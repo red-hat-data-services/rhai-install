@@ -115,7 +115,7 @@ All product lifecycle behavior resides in a reusable application core. The CLI, 
 
 The CLI translates flags, files, and standard input into core requests and renders results as text or structured data. The TUI builds the same requests through interactive forms and renders the same plans, events, and results as terminal views.
 
-The TUI must not shell out to the CLI as its primary integration. Both front ends should be distributed from the same source and, preferably, in one `rhoai` executable with `rhoai tui` as the interactive entry point.
+The TUI must not shell out to the CLI as its primary integration. Both front ends are distributed in one `rhai` executable, with `rhai tui` as the interactive entry point.
 
 ### 6.3 Separate product assembly from runtime reconciliation
 
@@ -136,6 +136,10 @@ CRD conversion, data migration, controller handoff, certificate rotation, and fi
 ### 6.7 Prefer capability discovery to distribution detection
 
 The portable core uses stable Kubernetes APIs and discovers required capabilities. Small profiles and adapters handle differences in gateway or ingress, identity, certificates, storage, security policy, and accelerators.
+
+### 6.8 Implement one Go application
+
+The installer is implemented in Go. Cobra defines the CLI command tree, flags, validation, and generated command reference. Bubble Tea v2 implements the TUI. Domain logic remains in packages that do not depend on Cobra or Bubble Tea so commands, screens, tests, and future interfaces invoke the same typed core API.
 
 ## 7. Logical architecture
 
@@ -179,9 +183,9 @@ The shared core is an externalized product-assembly control plane. It is invoked
 
 The core exposes operations rather than terminal concepts. Representative requests include:
 
-- Inspect an installation.
+- Read installation and operation status.
 - Resolve a target release and component selection.
-- Construct or explain a plan.
+- Construct, save, or explain a plan.
 - Render a plan for GitOps.
 - Execute, pause, resume, or roll back a plan.
 - Evaluate health and compatibility.
@@ -192,7 +196,7 @@ Every core request returns structured models and a stream of typed events. Front
 
 ### 8.1 Operation state machine
 
-All mutating operations use the same state model:
+All mutating operations use the same execution state model:
 
 ```text
 discovered -> planned -> approved -> executing -> verifying -> completed
@@ -204,7 +208,15 @@ discovered -> planned -> approved -> executing -> verifying -> completed
                                                     rolled-back
 ```
 
-The migration journal records state transitions and verified checkpoints. A process restart does not lose progress.
+The migration journal records state transitions and verified checkpoints. A process restart does not lose progress. Migration checkpoints use the user-facing vocabulary already defined by the CLI proposal:
+
+- `prepared`: the reviewed plan and rollback prerequisites are recorded; target ownership has not started.
+- `adopted`: ownership transfer has started and rollback may still be available.
+- `verified`: the target manager and independent workload checks passed; an explicit commit or rollback decision remains.
+- `committed`: target ownership is final and the rollback window is closed; source cleanup may still be retryable.
+- `rolled_back`: source management and the workload have been restored and verified.
+
+Failure is an operation state, not a checkpoint. A failed run retains its last successful checkpoint and reports the actions still available from that point.
 
 ### 8.2 Event model
 
@@ -223,23 +235,21 @@ The CLI can render these as text, JSON, or JSON Lines. The TUI can update panels
 
 ### 9.1 CLI
 
-The command names are illustrative; the command contract is architectural.
+The detailed command contract is defined in the [OpenShift AI CLI interface](../cli/cli-interface.md). Its primary commands are:
 
-- `rhoai inspect` discovers the installation and reports support status.
-- `rhoai plan` resolves a target release and prints the ordered change plan.
-- `rhoai install` installs a selected release and component set.
-- `rhoai upgrade` upgrades an installation using the new model.
-- `rhoai migrate` performs a source-model transition.
-- `rhoai resume` continues an interrupted plan.
-- `rhoai rollback` reverses a plan that has not crossed its commit point.
-- `rhoai render` emits staged GitOps artifacts.
-- `rhoai mirror` computes or performs a minimal disconnected mirror.
-- `rhoai health` reports component and dependency health.
-- `rhoai doctor` diagnoses lifecycle failures.
-- `rhoai support-bundle` collects redacted diagnostic evidence.
-- `rhoai tui` opens the interactive terminal interface.
+- `rhai status` discovers installations, ownership, health, and available actions.
+- `rhai doctor` diagnoses lifecycle failures without changing the cluster.
+- `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
+- `rhai show PLAN` inspects a saved plan without requiring cluster access.
+- `rhai apply PLAN` revalidates and executes an approved direct plan.
+- `rhai render PLAN --output DIR` renders an approved GitOps plan.
+- `rhai migrate resume`, `commit`, and `rollback` act on a recorded migration run.
+- `rhai images` produces the selected artifact inventory for disconnected mirroring.
+- `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
+- `rhai version` reports the build and supported artifact schemas.
+- `rhai tui` opens the interactive terminal interface.
 
-All commands support non-interactive execution, stable exit codes, machine-readable output, explicit configuration, plan-only operation, and idempotent reruns.
+`install`, `upgrade`, and `migrate` accept `--plan` for a read-only preview and `--plan --output FILE` for a saved plan. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
@@ -262,19 +272,14 @@ The TUI must:
 - Allow an operation to be paused and later resumed from either interface.
 - Remain usable over SSH and common terminal sizes and color modes.
 - Provide keyboard-only navigation and avoid using color as the sole status indicator.
-- Fall back to the CLI when no interactive terminal is available.
+- Exit with guidance to the equivalent CLI command when no interactive terminal is available.
 - Never introduce a workflow or default that cannot be expressed through the core API and CLI.
 
 ### 9.3 Configuration parity
 
-CLI flags and TUI forms produce the same versioned configuration document. Precedence is:
+CLI flags and TUI forms produce the same versioned configuration document. Product, capability, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use release-record defaults.
 
-1. Explicit request values.
-2. Configuration file values.
-3. Existing installation values retained by policy.
-4. Release-record defaults.
-
-The resolved configuration is included in the plan with secrets represented only by references.
+The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `show`, `apply`, or `render`; those commands do not reinterpret the original flags or TUI choices.
 
 ## 10. Core subsystems
 
@@ -282,6 +287,7 @@ The resolved configuration is included in the plan with secrets represented only
 
 - Resolves a product version to an immutable release-record digest.
 - Verifies signatures, provenance, and artifact digests.
+- Accepts the connected release source or a pinned local release-record file while preserving the same resolved identity.
 - Supports disconnected resolution through a mirrored release record.
 
 ### 10.2 Discovery and inventory
@@ -301,6 +307,8 @@ The resolved configuration is included in the plan with secrets represented only
 - Produces a deterministic ordered plan before mutation.
 - Explains each step, privileges, affected resources, preconditions, postconditions, reversibility, and rollback action.
 - Calculates changes from current inventory to target release and configuration.
+- Records cluster identity, source and target releases, deployer, artifacts, normalized inputs, relevant live state, proposed actions, and verification criteria in a versioned plan artifact.
+- Rejects an executable saved plan when the target, ownership, permissions, artifacts, or relevant state changed after review.
 
 ### 10.5 Lifecycle and migration engine
 
@@ -354,7 +362,15 @@ Every component publishes a versioned machine-readable contract declaring:
 - RBAC and exceptional privileges.
 - Images for each architecture and accelerator.
 
-### 11.3 Installation record and migration journal
+### 11.3 Saved plan
+
+A saved plan is a versioned, reviewable authorization artifact. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, proposed resource actions, and verification criteria.
+
+For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
+
+`rhai show` reads the plan locally. `rhai apply` acquires the installation lock, rechecks live preconditions, and executes a direct plan. `rhai render` emits a GitOps plan for review and reconciliation through Argo CD. A stale or conflicting plan performs no writes and reports the command required to replan.
+
+### 11.4 Installation record and migration journal
 
 The cluster contains a versioned installation record in a designated product-management namespace. The initial implementation may use a ConfigMap rather than introduce another continuously reconciled custom API.
 
@@ -364,13 +380,13 @@ It records:
 - Selected components, configuration checksums, and artifact digests.
 - Installation mode and GitOps ownership.
 - Current and last completed plan identifiers.
-- Migration checkpoints and commit-point state.
+- Migration checkpoint (`prepared`, `adopted`, `verified`, `committed`, or `rolled_back`) and commit-point state.
 - Stable field-manager identities and ownership-transfer metadata.
 - Overrides and resulting support status.
 
 Discovery reconciles this record with observed cluster state before every mutation.
 
-### 11.4 CRD lifecycle artifacts
+### 11.5 CRD lifecycle artifacts
 
 CRDs are versioned product APIs, not ordinary chart templates. A component owning CRDs publishes a separate lifecycle artifact containing schemas, conversion requirements, storage-version migration, and compatibility metadata.
 
@@ -410,11 +426,11 @@ Both modes share release resolution, discovery, validation, planning, health, an
 
 ### 14.1 Direct mode
 
-The core applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
+Guided execution reviews a plan and confirms it in one session. Automated or separately reviewed execution saves the same plan and passes it to `rhai apply`. The core acquires the relevant operation lock, rechecks live state, applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
 
 ### 14.2 GitOps mode
 
-The renderer emits immutable, digest-pinned stage bundles to Git or OCI. A GitOps system applies each stage, and the CLI, TUI, CI, or an agent observes postconditions before promotion.
+`rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. A GitOps system applies each stage, and the CLI, TUI, CI, or an agent observes postconditions before promotion.
 
 Imperative work is represented as explicit, signed, idempotent Jobs or component migration commands with durable results. It is not hidden in opaque Helm hooks.
 
@@ -559,7 +575,7 @@ Required lanes include:
 4. Implement the TUI over the same API and events.
 5. Package platform core and representative components as charts and CRD artifacts.
 6. Implement direct and GitOps execution.
-7. Implement health, doctor, support-bundle, and mirror workflows.
+7. Implement status, doctor, support-bundle, and image-inventory workflows.
 8. Demonstrate new-model upgrade and modular-operator migration.
 9. Demonstrate the verification matrix and incremental z-stream assembly.
 
@@ -594,19 +610,21 @@ The thin meta-operator plus independent module operators remains a valid transit
 
 1. Exact resources and capabilities in the minimal platform core.
 2. Release-record and component-contract schemas and signing authority.
-3. Language and packaging of the shared core, CLI, and TUI.
-4. Installation-record and migration-journal format, location, access, and retention.
-5. Component override policy and its effect on support status.
-6. GitOps stage promotion and migration-job observation mechanism.
-7. Standard component conditions, health checks, and support collectors.
-8. Supported transition period for the thin meta-operator.
-9. Which DSC and DSCI APIs remain as compatibility surfaces.
-10. Accessibility and minimum terminal requirements for the TUI.
+3. Installation-record and migration-journal format, location, access, and retention.
+4. Component override policy and its effect on support status.
+5. GitOps stage promotion and migration-job observation mechanism.
+6. Standard component conditions, health checks, and support collectors.
+7. Supported transition period for the thin meta-operator.
+8. Which DSC and DSCI APIs remain as compatibility surfaces.
+9. Accessibility and minimum terminal requirements for the TUI.
 
 ## 27. Source documents
 
 This architecture consolidates and resolves findings from:
 
+- [OpenShift AI CLI interface](../cli/cli-interface.md)
+- [RHAI terminal UI proposal](../cli/cli-tui.md)
+- [OpenShift AI Helm transition pilot](../pilot-proposal.md)
 - *OpenShift AI Installation, Upgrade & Migration Reboot*
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*
 - *OLM and Helm Upgrade and Migration Experience*

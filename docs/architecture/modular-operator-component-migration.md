@@ -205,7 +205,27 @@ Each source-to-target component transition publishes a versioned migration contr
 - Post-commit cleanup.
 - Support-bundle collectors and reason codes.
 
-The shared installer core executes this contract. The CLI and TUI present the same stages and results.
+The shared installer core executes this contract. The CLI and TUI present the same stages and results. The resulting run uses these durable checkpoints:
+
+- `prepared`: plan, source inventory, backup requirements, and rollback prerequisites are recorded.
+- `adopted`: ownership transfer has started and the target manager may own approved resources.
+- `verified`: target reconciliation, preservation checks, and independent workload evidence passed.
+- `committed`: target ownership is final and source cleanup may proceed or be retried.
+- `rolled_back`: source ownership and workload behavior are restored and verified.
+
+A failed or interrupted run retains its last completed checkpoint. It does not invent a separate failure checkpoint.
+
+### 8.1 Saved-plan workflow
+
+The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
+
+1. `rhai migrate --plan --output migration.json` discovers the source, resolves the target, and saves the reviewed handoff.
+2. `rhai show migration.json` inspects the exact plan locally.
+3. `rhai apply migration.json` revalidates the cluster, acquires the installation lock, records `prepared`, and begins the handoff.
+4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
+5. `rhai migrate resume`, `commit`, or `rollback` acts on that recorded run.
+
+Guided CLI and TUI sessions may perform planning and initial execution together, but they create the same plan and run records.
 
 ## 9. DSC and DSCI compatibility
 
@@ -327,6 +347,7 @@ No mutation occurs until validation succeeds.
 - Export customer custom resources and effective configuration.
 - Record stable endpoints, identities, certificates, and data checksums.
 - Verify the documented restore procedure.
+- Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
 ### 12.4 Fence the old writer
 
@@ -350,6 +371,8 @@ No mutation occurs until validation succeeds.
 - Preserve stable Services, Routes, Secrets, PVCs, and customer CRs.
 
 Helm adoption flags alone are insufficient. They do not migrate semantics, fields, CRDs, data, finalizers, or active controllers.
+
+Record `adopted` after the approved ownership changes are durable and before any later stage that depends on target ownership.
 
 ### 12.7 Migrate APIs and data
 
@@ -376,7 +399,7 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record the commit only after all required postconditions pass.
+Record `verified` only after all required postconditions and independent workload evidence pass. The run then pauses for an explicit `rhai migrate commit` or `rhai migrate rollback` decision. Record `committed` only after rechecking fresh evidence and live ownership; the rollback window closes at that point.
 
 ### 12.10 Clean up
 
@@ -386,6 +409,8 @@ After commit:
 - Remove OLM objects only when no remaining component depends on the old operator.
 - Retain public APIs and customer data according to policy.
 - Update the installation record to the target manager and artifact digests.
+
+A repeated commit retries only unfinished source cleanup and does not reopen rollback.
 
 ## 13. Ownership-transfer rules
 
@@ -468,7 +493,7 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 ## 17. Rollback and commit point
 
-Before commit, rollback must be able to:
+From `prepared`, `adopted`, or `verified`, rollback must be able to:
 
 1. Stop target writes.
 2. Restore source-compatible CRD and data state where declared reversible.
@@ -485,7 +510,7 @@ The component migration commit point occurs only after:
 - Configuration fidelity and support collection are verified.
 - Any irreversible transition is disclosed and approved.
 
-After commit, recovery is defined as forward repair or restore, not automatic Helm rollback.
+Successful rollback records `rolled_back`; repeating rollback makes no further changes. After `committed`, recovery is defined as forward repair or restore, not automatic Helm rollback.
 
 The platform-level commit point occurs later, after all components and shared services have committed and OLM/meta-operator cleanup can no longer affect workloads or retained state.
 
@@ -512,7 +537,7 @@ Each lane verifies:
 - Configuration fidelity.
 - Single-writer enforcement.
 - Least-privileged target RBAC.
-- Interruption and idempotent resume after every checkpoint.
+- Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
 - Rollback before commit and recovery after commit.
 - Health, diagnosis, and support-bundle output.
 - CLI and TUI presentation of the same plan and state.
@@ -528,7 +553,7 @@ A component is considered migrated only when:
 - The old writer can be fenced without deleting workloads or customer state.
 - Adoption preserves APIs, data, endpoints, identity, and supported customization.
 - CRD, webhook, data, finalizer, and ownership transitions pass all source lanes.
-- Resume and rollback pass after every durable stage.
+- Resume and rollback pass from every pre-commit checkpoint, and repeated commit and rollback are idempotent.
 - Runtime RBAC is narrower than or equal to the justified component scope.
 - Product health, diagnosis, mirroring, and support workflows include the component.
 - The release qualification matrix passes with the component selected and omitted.
