@@ -1,8 +1,8 @@
 # CLI walkthrough
 
-Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. The CLI and TUI send equivalent requests to the shared installer core, so a plan created in either interface has the same canonical digest, checks, mutation scopes, and recovery behavior. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
 
-**Jump to a rehearsal** · [Try the terminal UI](cli-tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+**Jump to a rehearsal** · [Try the terminal UI](cli-tui.md#start-at-home) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 
 ## Pilot test setup
 
@@ -11,7 +11,7 @@ This walkthrough uses model serving as its example workload. Use a pilot CLI bui
 | Scenario | Setup |
 | --- | --- |
 | Fresh install and Helm upgrade | Start with an empty `demo-direct` context. Select OpenShift AI, install the pinned base candidate (`0.1.0-demo.1`), then upgrade to the pinned target (`0.1.0-demo.2`). |
-| OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same pinned OLM source and a live endpoint. Migrate to the same Helm target. Reset the source between commit, resume, and rollback scenarios. |
+| OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same pinned OLM source and a live endpoint. Migrate the complete installation to the same pinned target release and its declared managers. Reset the source between commit, resume, and rollback scenarios. |
 | Shared workload | Use a lightweight ONNX model, a known-good prediction, and an independent probe. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
 
 Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. Map the pinned candidates to the intended 3.7 transition in the architecture document.
@@ -118,6 +118,7 @@ Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-
 Changes          install core, model serving (KServe), and pinned cert-manager
                  reuse the compatible shared gateway
 Blockers         none · required inputs and installer permissions checked
+Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
 Next             Install these components on demo-direct? [y] Install  [e] Edit selection  [Enter] Cancel
 > y
 Dependencies     cert-manager installed and ready · shared gateway reused
@@ -147,6 +148,7 @@ Choose target    0.1.0-demo.2
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 → 0.1.0-demo.2 · direct
 Changes          update KServe · keep the current selection and core image
 Blockers         none
+Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Next             Upgrade demo-direct to 0.1.0-demo.2? [y/N]
 > y
 Platform         ready
@@ -170,8 +172,11 @@ rhai show ./stale-upgrade-plan.json
 
 Then change the installation settings before applying it. The plan is stale, and the CLI names the change that requires a new review.
 
+Use the digest recorded by the review. The example below abbreviates the separate approval-system handoff as an environment variable.
+
 ```bash
-rhai apply ./stale-upgrade-plan.json
+rhai apply ./stale-upgrade-plan.json \
+  --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
 ```text
@@ -260,13 +265,17 @@ rhai migrate --context demo-olm --version 0.1.0-demo.2
 
 ```text
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · pinned OLM source → 0.1.0-demo.2
-Changes          hand off approved objects to Helm · preserve CRDs, customer resources, and data
+Changes          hand off the complete installation to its declared target managers
+                 preserve CRDs, customer resources, data, and shared services
 Blockers         none · CRD, gateway, and webhook preflight passed
-Next             Start handoff on demo-olm and pause after verification? [y/N]
+Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+Lock scopes      installation/serving-a · shared/gateway
+Next             Start handoff on demo-olm and stop after installation verification? [y/N]
 > y
 Run              mig-demo-01
-Cutover          source writer stopped · approved UIDs adopted by Helm
-Verification     known breaking setting converted · resources, data, and webhooks verified
+Cutover          source reconcilers suspended · approved UIDs adopted by target managers
+Verification     all selected managers and shared services verified
+                 known breaking setting converted · resources, data, and webhooks verified
 Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
 Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
 Checkpoint       verified · ready for commit or rollback
@@ -281,8 +290,9 @@ In a new terminal, run `rhai status --context demo-olm` to find the pending deci
 ```text
 Run              mig-demo-01
 Source           OLM · 3.6.0
-Target           Helm · 0.1.0-demo.2
+Target           release 0.1.0-demo.2 · declared target managers
 Last committed   OLM · 3.6.0
+Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       verified · commit pending
 Commit           rhai migrate commit --context demo-olm --run mig-demo-01
 Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
@@ -297,8 +307,8 @@ rhai status --context demo-olm --run mig-demo-01
 
 ```text
 Run              mig-demo-01 · committed
-Last committed   Helm · 0.1.0-demo.2
-Management       direct · source cleanup complete
+Last committed   release 0.1.0-demo.2 · declared target managers
+Management       direct · installation-wide source cleanup complete
 Platform         ready
 Workload         inference checks passed through verification
 Rollback window  closed
@@ -322,11 +332,11 @@ rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
   --output ./resume-plan.json
 ```
 
-Review the handoff plan, then start the run.
+Review the handoff plan and record its full digest in the approval system, then start the run with that independent binding.
 
 ```bash
 rhai show ./resume-plan.json
-rhai apply ./resume-plan.json
+rhai apply ./resume-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
 Interrupt the client after adoption. In a new terminal, use `status` to find the run and its recovery commands.
@@ -338,6 +348,7 @@ rhai status --context demo-olm-rollback
 ```text
 Context          demo-olm-rollback (api.demo-olm-rollback.invalid)
 Run              mig-demo-02
+Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       adopted
 Platform         cutover incomplete
 Workload         unverified · migration verification pending
@@ -356,8 +367,9 @@ Target           OpenShift AI · demo-olm-rollback · mig-demo-02
 Next             continue from adopted [y/N]
 > y
 Resume           plan and live state rechecked
-Already done     source paused and approved ownership metadata written
-Continuing       apply pinned target release
+Locks            installation and shared-dependency Leases reacquired with fresh fencing epochs
+Already done     source reconcilers suspended · completed component journal steps retained
+Continuing       apply unfinished actions from the pinned target release
 Checkpoint       verified · awaiting explicit commit or rollback
 ```
 
@@ -368,11 +380,11 @@ rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
   --output ./partial-apply-plan.json
 ```
 
-Review the handoff plan, then start the run.
+Review the handoff plan and approve its digest, then start the run.
 
 ```bash
 rhai show ./partial-apply-plan.json
-rhai apply ./partial-apply-plan.json
+rhai apply ./partial-apply-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
 Save the failed checkpoint and probe results, then roll back.
@@ -388,6 +400,7 @@ rhai status --context demo-olm-rollback --run mig-demo-03 --format json
   "product": "openshift-ai",
   "installationId": "serving-a",
   "runId": "mig-demo-03",
+  "planDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "sourceRelease": "3.6.0",
   "targetRelease": "0.1.0-demo.2",
   "committedRelease": "3.6.0",
@@ -422,6 +435,8 @@ Checkpoint       rolled_back
 
 Repeat the same rollback command. It should report that the run already rolled back and make no further cluster changes.
 
+Reset once more for the concurrency and stale-writer case. Let the first runner acquire the installation and shared-dependency Leases, then hold it at a fixture gate before its next mutation. Start an approved apply from a second runner. It must exit with `OPERATION_IN_PROGRESS`, name each conflicting scope, holder, run ID, and expiry, and perform zero writes. Next, inject renewal loss in the first runner and allow a replacement runner to acquire the expired Leases only after it reconciles live state with the last durable journal step. The old runner's next attempted stage must stop with `LEASE_LOST`; the replacement must continue without repeating completed steps. Preserve the Lease epochs, journal `resourceVersion` conflicts, and workload observations as test evidence.
+
 </details>
 
 ## Review and apply from CI
@@ -435,15 +450,16 @@ rhai install --plan --context demo-direct --product openshift-ai \
 rhai show ./install-plan.json --format json
 ```
 
-Once the review passes, use that job’s saved artifact in the execution step:
+Once the review passes, the approval system records the displayed `planDigest` and provides it to the execution job as a protected input. Passing the plan artifact alone is not approval. Do not recalculate the approval value from the artifact in the execution job.
 
 ```bash
-rhai apply ./install-plan.json --format json
+rhai apply ./install-plan.json \
+  --approved-digest "$APPROVED_PLAN_DIGEST" --format json
 ```
 
 ### Check the plan artifact when a preview is blocked
 
-On the reset fixture, first save a valid plan at `./install-plan.json`. Introduce an incompatible dependency and repeat the same preview with the same output path. Check that it exits `1`, names the dependency, and that `rhai apply ./install-plan.json` cannot execute the previous plan. Separately, start with an existing plan file and preview a same-release upgrade with settings that already match, using the same output path. Check that the preview exits `0`, replaces the file, and that applying the new plan reports zero changes.
+On the reset fixture, first save and approve a valid plan at `./install-plan.json`. Introduce an incompatible dependency and repeat the same preview with the same output path. Check that it exits `1`, names the dependency, and that `rhai apply ./install-plan.json --approved-digest "$PREVIOUSLY_APPROVED_PLAN_DIGEST"` cannot execute either a blocked result or the previous plan. Separately, start with an existing plan file and preview a same-release upgrade with settings that already match, using the same output path. Check that the preview exits `0`, replaces the file, changes the digest, invalidates the old approval, and that applying the newly approved plan reports zero changes.
 
 ### Migration from a saved plan
 
@@ -456,16 +472,17 @@ rhai migrate --plan --context demo-olm --version 0.1.0-demo.2 \
 rhai show ./migration-plan.json
 ```
 
-After review, apply and inspect this run. Keep the result with the CI job artifacts.
+After review, provide the independently approved digest to the execution job, then apply and inspect this installation-wide run. Keep the plan, approval record, and result with the CI job artifacts.
 
 ```bash
 set -e
-rhai apply ./migration-plan.json --format json > migration-result.json
+rhai apply ./migration-plan.json \
+  --approved-digest "$APPROVED_PLAN_DIGEST" --format json > migration-result.json
 run_id=$(jq -er '.runId' migration-result.json)
 rhai status --context demo-olm --run "$run_id" --format json
 ```
 
-After reviewing the evidence and deciding to commit, use the run ID from the same artifact. A successful status read alone does not authorize commit.
+After reviewing aggregate evidence for every selected manager, shared service, preservation check, and workload and deciding to commit, use the run ID from the same artifact. A successful status read alone does not authorize commit. This is one commit for the complete installation; there are no per-component commits.
 
 ```bash
 set -e
@@ -488,6 +505,7 @@ Run `rhai install --context demo-gitops`, choose OpenShift AI and model serving,
 Target           OpenShift AI · demo-gitops (api.demo-gitops.invalid) · 0.1.0-demo.2 · GitOps (Argo CD)
 Changes          generate pinned charts, values, and dependency actions for core and model serving
 Blockers         none
+Plan digest      sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711
 Next             generate configuration [y/N]
 > y
 Output           ./gitops/
@@ -502,6 +520,7 @@ Run `rhai install --context demo-disconnected`, choose OpenShift AI, then select
 Target           OpenShift AI · demo-disconnected (api.demo-disconnected.invalid) · 0.1.0-demo.2 · direct
 Changes          install core and model serving from mirror.demo.invalid
 Blockers         none · charts, images, dependencies, and jobs verified by digest
+Plan digest      sha256:c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de
 Next             apply this plan [y/N]
 > y
 Platform         ready
@@ -545,13 +564,17 @@ rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
   --config ./serving.yaml --output ./pre-sync-direct-plan.json
 rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
   --config ./serving.yaml --deployer argocd --output ./gitops-plan.json
-rhai render ./gitops-plan.json --output ./gitops/
+rhai render ./gitops-plan.json \
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
 ```
+
+Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance stages, including commit or rollback, only with a reviewed Git change after the previous journal result passes.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 
 ```bash
-rhai apply ./pre-sync-direct-plan.json
+rhai apply ./pre-sync-direct-plan.json \
+  --approved-digest "$DIRECT_APPROVED_PLAN_DIGEST"
 ```
 
 ### Disconnected mirror preparation and verification
@@ -579,7 +602,8 @@ rhai show ./mirror-plan.json
 After reviewing the inventory and saved plan:
 
 ```bash
-rhai apply ./mirror-plan.json
+rhai apply ./mirror-plan.json \
+  --approved-digest "$MIRROR_APPROVED_PLAN_DIGEST"
 ```
 
 </details>
