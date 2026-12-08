@@ -56,6 +56,8 @@ Next             rhai upgrade --context demo-direct --installation serving-a
 
 `status` is read-only and never prompts. With no arguments, it discovers installations in the current kubeconfig context. `--product` filters the result. `--run` selects a specific run, including a completed run. An unknown run ID or a run outside the supplied product filter reports a lookup failure (exit `1`). It lists each discovered installation with its installation ID, product, context, release, owner, platform readiness, workload verification, and next action. For a Helm-managed installation, include the release name, namespace, and revision when known. For a run, show the last recorded activity time and checkpoint. Status finds one matching active run automatically. When several match, it lists their run IDs and installations so the administrator can select one. Recovery instructions include the correct context and run ID. A completed read exits `0`, including confirmed absence, multiple matches, or a failed migration. Incomplete discovery exits `1`, identifies what could not be read, and reports the recovery step. Only suggest installation after absence is confirmed.
 
+For a migration run, show the pinned OLM source, Helm target, last committed release, checkpoint, and eligible actions together. The source stays the last committed release through verification and rollback. At commit, report the Helm target as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, and the full `targetInventoryDigest` from the reviewed plan so CI can match this run to its target inventory.
+
 For multiple installations, show each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID. Recovery commands include the context and run ID.
 
 | Discovered state | Next action |
@@ -105,6 +107,8 @@ Next             Run the install again without --plan to review and confirm.
 
 Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name and API server again in the preview before confirmation. OpenShift AI starts with the minimal core. In a terminal, `--plan` still offers the pickers and exits after the preview. Guided execution asks for confirmation after review. Cancelling leaves the cluster untouched.
 
+The selected product release record declares its capability catalog. Use it for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release, block writes, and offer to revise the selection or choose a compatible release.
+
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Skip the product picker. The proposed OpenShift AI identifier is `openshift-ai`. |
@@ -115,7 +119,7 @@ Guided install asks for the product, the target kubeconfig context, and then the
 
 For non-interactive install planning (including JSON output), supply the context with `--context NAME`, the product, and a pinned release. Omitted capabilities and an explicit empty list both select the minimal core. For example, `rhai install --plan --context demo-direct --product openshift-ai --version 0.1.0-demo.1` previews a core-only installation.
 
-A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, deploy the fixture model as a regular user and check a prediction. For a blocked preview, see [correct and retry](#when-a-preview-is-blocked). For scripts, see [release and preview options](#select-a-release-and-preview-changes).
+A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, run the check for the selected capability as a regular user. For a blocked preview, see [correct and retry](#when-a-preview-is-blocked). For scripts, see [release and preview options](#select-a-release-and-preview-changes).
 
 ## rhai upgrade
 
@@ -143,7 +147,7 @@ After execution, report the resulting release, readiness, and workload check. Fo
 
 ## rhai migrate
 
-**Usage** `rhai migrate [--installation ID] [--version VERSION] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. CI planning requires a context, an unambiguous installation, and a resolved target.
+**Usage** `rhai migrate [--installation ID] [--version VERSION | --release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. CI planning requires a context, an unambiguous installation, and a resolved target.
 
 ```text
 $ rhai migrate --context demo-olm --version 0.1.0-demo.2
@@ -159,7 +163,7 @@ Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
 
 ### Migration checkpoints
 
-Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. Before cutover, verify that the source operator can be stopped and restored while inference, applicable webhooks, and required resources remain available. Establish an independent probe baseline before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after verification.
+Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. Before cutover, verify that the source operator can be stopped and restored while the workload continues operating and its required resources and applicable webhooks remain available. Establish an independent probe baseline before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after verification.
 
 | Checkpoint | Meaning and available actions |
 | --- | --- |
@@ -177,9 +181,9 @@ Migration starts with the approved Operator Lifecycle Manager (OLM) source and p
 
 `resume` checks the saved plan and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in.
 
-At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. While rollback is available, restore the pinned source manager, verify resource preservation, and confirm inference again.
+At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. While rollback is available, restore the pinned source manager, verify resource preservation, and repeat the workload check.
 
-`commit` requires a verified run and fresh, passing probe evidence for the same run and endpoint. The probe runner attaches timestamped baseline and handoff results to the run, including endpoint, request and error counts, and latency. Commit checks that evidence against the agreed thresholds, rechecks live ownership and health, then records the commit point before retiring source management resources. A failure before the commit point leaves rollback available if live state permits it. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep the independent probe running through commit or completed rollback and record the final observation window.
+`commit` requires a verified run and fresh, passing probe evidence for the same run and workload. The probe runner records the workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks that evidence against the agreed thresholds, rechecks live ownership and health, then records the commit point before retiring source management resources. A failure before the commit point leaves rollback available if live state permits it. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep the independent probe running through commit or completed rollback and record the final observation window.
 
 See [migrate from OLM and commit](cli-walkthrough.md#2-migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
 
@@ -275,13 +279,17 @@ For GitOps, select `--deployer argocd` while planning, inspect the plan, and pas
 
 ## rhai images
 
-**Usage** `rhai images --release FILE --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected capabilities. Use it to prepare the mirror before disconnected preflight.
+**Usage** `rhai images --release FILE [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected capabilities. Use it to prepare the mirror before disconnected preflight.
 
 ```text
 $ rhai images --release release.yaml --config serving.yaml --registry mirror.demo.invalid --output mirror-images.json
 Inventory        mirror-images.json
 Registry         mirror.demo.invalid
 ```
+
+For disconnected migration, pass a local source inventory with `--from-olm FILE`. It identifies the exact OLM source build and the pinned artifacts required to restore it. Generate the combined inventory offline from the two local records and selected configuration. Label each entry as target, rollback, or both. Inventory generation requires no cluster or registry connection.
+
+Use `rhai migrate --plan --from-olm FILE --release FILE --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
 
 ## Support bundles
 
@@ -338,7 +346,7 @@ For image overrides, omitted keys retain their current values. An explicit `null
 
 ## Output and exit status
 
-Human-readable plans use **Target**, **Changes**, **Blockers**, and **Next**. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to deploy and probe the model.
+Human-readable plans use **Target**, **Changes**, **Blockers**, and **Next**. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 
@@ -356,13 +364,9 @@ Use `PLAN_STALE` when live state invalidates a reviewed plan, `DEPLOYER_CONFLICT
 
 Use one command definition for flag validation, usage, and help. Cobra is the proposed Go command library. Use the command overview’s task groups in root help, with additional utilities under advanced commands. Generate a Markdown reference from the command tree and publish it with the corresponding CLI release. Keep the walkthrough for administrator workflows and this spec for behavior that generated help cannot capture. Define typed Go results and publish versioned JSON schemas when the plan and output contracts stabilize.
 
-Confirm the product catalog and identifiers, default deadlines, permission model, and evidence freshness threshold. Define how each migration checkpoint handles failures and retries, and use the OLM handoff results to confirm the exact commit point before implementing it.
-
-## Build and distribution decisions
+## Build and distribution
 
 Use a dedicated repository for the Go source, tests, and CI. Pin the toolchain and track module versions and checksums in `go.mod` and `go.sum`. The proposed distribution path is GitHub Releases with per-platform archives and `SHA256SUMS` on each tag. For a private repository, grant download access to consumers and release asset write access to the publishing job.
-
-Confirm the repository, release publisher, required client OS and architecture pairs, and product integration and download-channel owners. Agree on installation and update paths, including how disconnected users obtain matching CLI and release artifacts.
 
 ## References
 

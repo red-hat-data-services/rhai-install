@@ -28,7 +28,7 @@ Check the API address before accepting the highlighted context. The current kube
 
 <img src="images/tui-components.png" alt="Component picker for demo-direct. Core is required, Model serving is checked and focused, and AutoRAG and OpenShell are unchecked." width="990">
 
-Start with **Core** included. Use the arrow keys to focus an optional component and **Space** to toggle it. **AutoRAG** and **OpenShell** illustrate additional choices a release catalog could offer. For this rehearsal, select **Model serving** and press **Enter** to review its dependencies before installation.
+Start with **Core** included. Use the arrow keys to focus an optional component and **Space** to toggle it. The TUI uses the same product release catalog as the CLI picker, flags, and saved configurations. This example release declares **AutoRAG** and **OpenShell** as optional capabilities. For this rehearsal, select **Model serving** and press **Enter** to review its dependencies before installation.
 
 ## Review an install
 
@@ -36,7 +36,7 @@ Start with **Core** included. Use the arrow keys to focus an optional component 
 
 Press **Enter** on the initially focused **Back** action to revise capabilities and rebuild the plan. To proceed, move right to **Install on demo-direct**, press **Enter**, and confirm the named cluster. If preflight finds an incompatible dependency, the review names the resource, observed and supported versions, and corrective action. Installation remains unavailable until the check passes.
 
-After confirmation, progress shows the current operation. Leaving progress opens Status. A successful install can show **Platform ready** and **Workload unverified** together. Deploy the model as a regular user and check a prediction. To rehearse the preview alone, exit before confirmation.
+After confirmation, progress shows the current operation. Leaving progress opens Status. A successful install can show **Platform ready** and **Workload unverified** together. For this model-serving example, deploy the model as a regular user and check a prediction. To rehearse the preview alone, exit before confirmation.
 
 ## Diagnose and recover
 

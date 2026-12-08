@@ -1,12 +1,12 @@
 # CLI walkthrough
 
-Use this guide to rehearse the [OpenShift AI lifecycle pilot](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+Use this guide to rehearse the pilot described in [OpenShift AI Transition to Helm](../helm-transition-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
 
 **Jump to a rehearsal** · [Try the terminal UI](tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Install and upgrade](#1-fresh-direct-install-and-helm-upgrade) · [Migrate and commit](#2-migrate-from-olm-and-commit) · [Resume or roll back](#3-resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 
 ## Pilot test setup
 
-Use a pilot CLI build, one agreed OpenShift version, and the fixtures below. The fixture handoff must include the pinned releases, a model deployment command for the regular user, the expected prediction, probe setup, and the reset and fault-injection instructions for the selected cluster. The commands and outputs illustrate the proposed interface. Substitute the contexts, release versions, and run IDs from your environment.
+This walkthrough uses model serving as its example workload. Use a pilot CLI build, one agreed OpenShift version, and the fixtures below. The fixture handoff must include the pinned releases, a model deployment command for the regular user, the expected prediction, probe setup, and the reset and fault-injection instructions for the selected cluster. The commands and outputs illustrate the proposed interface. Substitute the contexts, release versions, and run IDs from your environment.
 
 | Scenario | Setup |
 | --- | --- |
@@ -102,6 +102,8 @@ Required         OpenShift AI core
 
 Optional capabilities
   1. [ ] Model serving
+  2. [ ] AutoRAG
+  3. [ ] OpenShell
 
 Enter capability numbers to toggle, Enter to review, or q to cancel.
 > 1
@@ -180,6 +182,19 @@ Next             rhai upgrade --plan --context demo-direct --version 0.1.0-demo.
 
 </details>
 
+#### Upgrade with an unavailable capability
+
+On a separate fixture, select OpenShell from the illustrative base catalog above. Preview an upgrade to a candidate whose catalog omits OpenShell.
+
+```text
+$ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan
+Target           OpenShift AI · demo-direct · 0.1.0-demo.1 → 0.1.0-demo.2
+Changes          current selection includes OpenShell
+Blockers         OpenShell is unavailable in the target release
+Next             choose a release that supports OpenShell, or revise the selection and review again
+Writes           0
+```
+
 #### DevOps example with custom component images
 
 For this separate install rehearsal, reset the fixture and prepare the example config and profile directory below. Today DevOps exports the `rhods-operator` CSV, runs an OLM setup and profile restore script, then patches AutoML, AutoRAG, and Pipelines image variables by array position. The proposed CLI uses one configuration for the selected product, its capabilities, named image overrides, and hardware profile import.
@@ -232,7 +247,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### 2. Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../pilot-proposal.md#migration-from-olm). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [handoff experiment and probe setup](../helm-transition-proposal.md#migration-from-olm). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 ```bash
 rhai migrate --context demo-olm --version 0.1.0-demo.2
@@ -259,7 +274,19 @@ Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
 
 </details>
 
-In a new terminal, run `rhai status --context demo-olm` to find the pending decision. With the probe still running, use the commit command from the result.
+In a new terminal, run `rhai status --context demo-olm` to find the pending decision. The following example uses an illustrative source patch.
+
+```text
+Run              mig-demo-01
+Source           OLM · 3.6.0
+Target           Helm · 0.1.0-demo.2
+Last committed   OLM · 3.6.0
+Checkpoint       verified · commit pending
+Commit           rhai migrate commit --context demo-olm --run mig-demo-01
+Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+```
+
+With the probe still running, use the commit command from the result.
 
 ```bash
 rhai migrate commit --context demo-olm --run mig-demo-01
@@ -268,6 +295,7 @@ rhai status --context demo-olm --run mig-demo-01
 
 ```text
 Run              mig-demo-01 · committed
+Last committed   Helm · 0.1.0-demo.2
 Management       direct · source cleanup complete
 Platform         ready
 Workload         inference checks passed through verification
@@ -358,6 +386,10 @@ rhai status --context demo-olm-rollback --run mig-demo-03 --format json
   "product": "openshift-ai",
   "installationId": "serving-a",
   "runId": "mig-demo-03",
+  "sourceRelease": "3.6.0",
+  "targetRelease": "0.1.0-demo.2",
+  "committedRelease": "3.6.0",
+  "targetInventoryDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "lastActivityTime": "2026-12-08T09:15:00Z",
   "state": "failed",
   "platformReadiness": "unverified",
@@ -441,7 +473,7 @@ rhai migrate commit --context demo-olm --run "$run_id"
 
 ## Remaining Phase 1 coverage
 
-Use the [pilot acceptance criteria](../pilot-proposal.md#additional-phase-1-acceptance) for conditional GitOps and disconnected migration cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+Use the [migration coverage](../helm-transition-proposal.md#migration-in-disconnected-and-gitops-environments) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
 
 <details>
 <summary>Example previews and release evidence</summary>
@@ -530,7 +562,7 @@ rhai images --release ./fixtures/release-target.yaml \
   --output ./mirror-images.json
 ```
 
-Run the guided disconnected install with public egress blocked. Compare the inventory with the runtime image IDs and verify the inference response. Remove one required artifact from a disposable mirror to verify that preflight names the missing digest and blocks writes. Record the artifacts and administrator steps against the current mirroring workflow. If disconnected customers are expected to migrate to 3.7, repeat the OLM migration inside the disconnected environment. Use `rhai migrate --plan` with the local target release record and registry, and stage the pinned source and rollback artifacts there as well.
+Run the guided disconnected install with public egress blocked. Compare the inventory with the runtime image IDs and verify the inference response. Remove one required artifact from a disposable mirror to verify that preflight names the missing digest and blocks writes. Record the artifacts and administrator steps against the current mirroring workflow.
 
 For the non-interactive CI variant, use the same prepared source and saved selection. Review the plan before applying it.
 
@@ -549,6 +581,29 @@ rhai apply ./mirror-plan.json
 ```
 
 </details>
+
+#### Prepare a disconnected migration and test rollback coverage
+
+To exercise disconnected migration preflight, use a separate OLM fixture at `demo-olm-disconnected`. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
+
+```bash
+rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml \
+  --config ./serving.yaml --registry mirror.demo.invalid --output ./migration-images.json
+```
+
+In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
+
+```text
+$ rhai migrate --plan --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+Target           OpenShift AI · demo-olm-disconnected · OLM 3.6.0 → Helm 0.1.0-demo.2
+Blockers         source operator image unavailable · required for rollback
+Expected         mirror.demo.invalid/rhods-operator@sha256:9e41…
+Observed         missing
+Next             restore the pinned image from migration-images.json and rerun this preview
+Writes           0
+```
+
+Repeat with a mirror entry pointing to a different digest and verify that the blocker prints the observed digest. Restore the pinned artifact and rerun the preview before starting the migration.
 
 ## Rehearse with an administrator outside the pod
 
