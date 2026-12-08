@@ -124,7 +124,7 @@ Installation, upgrade, and migration are finite administrative operations. The i
 
 ### 6.4 Preserve one product without preserving one binary
 
-OpenShift AI retains one product version and support contract. A release record pins independently built artifacts into a tested combination. Unchanged component digests carry forward into later z-streams.
+OpenShift AI retains one product version and support contract. A release record defines the default component artifacts, the exact additional artifacts qualified within that release's compatibility envelope, and their constraints. Unchanged component digests carry forward into later z-streams.
 
 ### 6.5 Treat compatibility and ownership as data
 
@@ -294,7 +294,7 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.1 Release loader
 
-- Resolves a product version, assembly identifier, channel, or security advisory to one immutable release-record digest.
+- Resolves a product version, release channel, or security advisory to one immutable release-record digest.
 - Verifies signatures, provenance, and artifact digests.
 - Accepts the connected release source or a pinned local release-record file while preserving the same resolved identity.
 - Supports disconnected resolution through a mirrored release record.
@@ -310,7 +310,7 @@ The resolved configuration is included in the plan with secrets represented only
 - Selects a supported component graph.
 - Validates dependencies, conflicts, Kubernetes range, architecture, accelerator, capabilities, and support level.
 - Validates bring-your-own shared services against conformance requirements.
-- Calculates the smallest qualified change closure for an incremental assembly: directly changed components, transitively required dependencies, shared contracts, and lifecycle artifacts.
+- Calculates the smallest qualified change closure for an incremental release: directly changed components, transitively required dependencies, shared contracts, and lifecycle artifacts.
 - Rejects an independently published component version unless a signed product release record qualifies the resulting complete graph.
 
 ### 10.4 Plan engine
@@ -350,9 +350,10 @@ The release record is the source of truth for a supported product release. It is
 
 It contains:
 
-- Product version, unique assembly identifier, release channel, and schema version.
-- Exact chart, controller, operand image, CRD, and migration artifact digests.
-- Per-component version, support level, dependencies, conflicts, and compatible version or contract ranges.
+- Unique product version, release channel, and schema version. A published product version is never repointed to a different release record.
+- Exact chart, controller, operand image, CRD, and migration artifact digests for every default and qualified component entry.
+- For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
+- Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including Early Access refreshes and security fixes where applicable.
 - Supported Kubernetes ranges and required capabilities.
 - Architecture and accelerator variants.
@@ -361,6 +362,29 @@ It contains:
 - A recovery contract for every supported source-to-target transition, including the recovery class, rollback boundary, retained source artifacts, compatibility requirements, backup and restore requirements, and recovery procedure.
 - Platform-core and shared-service contracts.
 - Health checks, support collectors, and conformance references.
+
+An illustrative component entry is:
+
+```yaml
+productVersion: 3.8.0
+components:
+  mlflow:
+    default:
+      version: 2.15.1
+      digest: sha256:1515151515151515151515151515151515151515151515151515151515151515
+    qualified:
+      - version: 2.14.3
+        digest: sha256:2143214321432143214321432143214321432143214321432143214321432143
+      - version: 2.15.0
+        digest: sha256:2150215021502150215021502150215021502150215021502150215021502150
+      - version: 2.15.1
+        digest: sha256:1515151515151515151515151515151515151515151515151515151515151515
+    constraints:
+      platformAPI: v3
+      minimumSecureVersion: 2.14.3
+```
+
+The schema may encode ranges for dependency solving, but only the exact version-and-digest entries are eligible for supported resolution. The real schema uses complete digests and machine-readable support and test metadata.
 
 ### 11.2 Component contract
 
@@ -402,7 +426,7 @@ A replacement process may take an expired Lease only after inventorying live sta
 
 It records:
 
-- Product version, assembly identifier, release channel, applicable advisory identifiers, and release-record digest.
+- Product version, release channel, applicable advisory identifiers, and release-record digest.
 - Selected component versions, support levels, configuration checksums, and artifact digests.
 - Installation mode and GitOps ownership.
 - Current and last completed plan identifiers and canonical digests.
@@ -496,7 +520,7 @@ No mutation occurs before resolution and preflight succeed.
 9. Delay irreversible writes until the documented commit point.
 10. Verify the changed closure, its dependents, product health, workloads, endpoints, conditions, and support status.
 11. Stop at `verified` for an explicit commit or rollback decision when in-place rollback is supported.
-12. On commit, update the assembly and component inventory in the installation record and remove obsolete artifacts.
+12. On commit, update the product release and resolved component inventory in the installation record and remove obsolete artifacts.
 
 ## 16. Rollback and recovery
 
@@ -564,15 +588,19 @@ An OpenShift AI release is assembled rather than rebuilt monolithically:
 1. A component pipeline builds, signs, scans, and tests its artifacts.
 2. Contract tests validate the component independently.
 3. Release assembly updates that component in a candidate release record and computes the transitive compatibility closure.
-4. The candidate receives a new immutable assembly identifier even when its product version or release channel is unchanged.
+4. The candidate receives a new immutable product version: a new z-stream for a security fix, or a new prerelease version for an Early Access refresh.
 5. Product CI tests the candidate graph, affected upgrade and rollback paths, changed component workloads, and integration boundaries with unchanged dependents.
 6. Unchanged versions and digests carry forward, and qualification proves that the installer neither applies nor restarts them.
 7. Architecture and accelerator variants are promoted when their required lanes pass.
-8. The signed release record defines the supported product assembly.
+8. The signed release record defines the supported product release.
 
-This mechanism supports Early Access refreshes and urgent security fixes without rebuilding or upgrading the entire product. The release record identifies the reason, channel, advisory, directly changed components, transitive closure, and unchanged inventory. A security fix may use an accelerated qualification policy, but it does not bypass dependency resolution, artifact verification, recovery classification, or the required affected-path tests.
+This mechanism supports Early Access refreshes and urgent security fixes without rebuilding or upgrading the entire product. The release record identifies the reason, channel, advisory, directly changed components, transitive closure, and unchanged inventory. Security fixes ship in z-stream releases. A security fix may use an accelerated qualification policy, but it does not bypass dependency resolution, artifact verification, recovery classification, or the required affected-path tests.
 
-The supported unit remains an immutable product assembly, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot be applied to a supported installation until release assembly qualifies it. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
+Each product release defines a component compatibility envelope. The default exact version and digest are used for a new installation, while an existing qualified version may be retained during upgrade. Version ranges express compatibility constraints but do not admit untested future artifacts; support requires an exact version and digest on the release record's qualified allowlist. If a customer independently installs a qualified component artifact, the installer may validate and retain it, but it records the target product release only after the complete observed graph satisfies that release and passes verification.
+
+Membership in each component's qualified set is necessary but not sufficient. The resolved graph must also satisfy cross-component constraints and the release's qualification policy; qualification does not imply that every Cartesian combination of listed component versions was tested. The release record links the default graph, each permitted alternative, and any dependent combinations to their test evidence and support level.
+
+The supported unit remains an immutable product release, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot enter supported state until a product release qualifies it. Expanding an envelope requires a new product version and release record; it never silently changes the meaning of an existing release. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
 
 Independent builds do not permit unqualified combinations to be published.
 
@@ -615,8 +643,9 @@ Required lanes include:
 16. Concurrent-operation rejection, Lease expiry, stale-writer fencing, and recovery by a replacement process.
 17. Plan corruption, plan substitution, and approval-digest mismatch rejection before cluster writes.
 18. GitOps stage interruption, duplicate Job execution, promotion gating, commit, and rollback without a continuously running client.
-19. Incremental assemblies that change one component, include only required transitive changes, leave unrelated Helm revisions, workload templates, and managed fields unchanged, and cause no unrelated restarts.
-20. Early Access refresh and security-advisory assemblies, including affected-path rollback and support-status reporting.
+19. Incremental releases that change one component, include only required transitive changes, leave unrelated Helm revisions, workload templates, and managed fields unchanged, and cause no unrelated restarts.
+20. Default and non-default exact component versions and constrained dependent combinations from a release's qualified envelope, including whole-product validation before the release is committed.
+21. Early Access prereleases and security-advisory z-streams, including affected-path rollback and support-status reporting.
 
 ## 24. Delivery sequence
 
@@ -630,7 +659,7 @@ Required lanes include:
 6. Implement direct and GitOps execution.
 7. Implement status, doctor, support-bundle, and image-inventory workflows.
 8. Demonstrate new-model upgrade and modular-operator migration.
-9. Demonstrate the verification matrix and incremental z-stream assembly.
+9. Demonstrate the verification matrix, component compatibility envelopes, and incremental z-stream releases.
 
 ### Phase 2: product integration
 
