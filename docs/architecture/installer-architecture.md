@@ -1,0 +1,613 @@
+---
+title: OpenShift AI Installer Architecture
+status: draft
+date: 2026-12-08
+---
+
+# OpenShift AI Installer Architecture
+
+## 1. Executive summary
+
+OpenShift AI will use independently releasable Helm charts and a shared installer core to install, upgrade, configure, diagnose, and support the product. Two user interfaces sit on that core:
+
+- A command-line interface for people, agents, scripts, CI, and GitOps workflows.
+- A terminal user interface for interactive discovery, configuration, plan review, execution, progress monitoring, diagnosis, and support collection.
+
+The CLI and TUI are thin front ends. They use the same release resolver, cluster discovery, compatibility checks, planner, migration engine, executors, health model, and installation state. An operation created in one interface can be inspected, resumed, or diagnosed in the other.
+
+Helm is the packaging layer, not the lifecycle architecture. The complete design also includes:
+
+- An immutable, signed release record defining each supported OpenShift AI release.
+- Versioned component contracts declaring dependencies, capabilities, ownership, health, and lifecycle behavior.
+- Explicit lifecycle management for CRDs, custom resources, persisted data, webhooks, and shared services.
+- Deterministic plans with durable checkpoints, rollback boundaries, and audit records.
+- A cluster installation record independent of Helm release metadata.
+- Unified compatibility, health, diagnosis, mirroring, and support-bundle functions.
+
+The design removes the large, permanently privileged platform operator as the required product assembler. It does not remove component controllers that provide useful runtime reconciliation. Component-specific runtime behavior remains with component-owned controllers; product assembly moves into the release record and shared installer core.
+
+Migration of existing components and customer installations is defined separately in [OpenShift AI Modular Operator Component Migration](modular-operator-component-migration.md).
+
+## 2. Scope
+
+This document defines the target architecture for:
+
+- The shared installer core.
+- The CLI and TUI.
+- Direct and GitOps execution.
+- Release and component metadata.
+- Helm, CRD, and migration artifact packaging.
+- Installation, upgrade, configuration, mirroring, diagnosis, and support workflows.
+- Security, portability, disconnected use, incremental releases, and verification.
+
+It describes the destination architecture. The process for extracting components from the current RHOAI modular operator and transferring live ownership is covered by the companion migration document.
+
+## 3. Context
+
+The current product couples several concerns:
+
+- OLM packages and upgrades the RHOAI operator on OpenShift.
+- The platform operator initializes the cluster, selects components, owns shared services, coordinates component lifecycle, and reports status.
+- Many component reconcilers share one process, release train, permission envelope, and failure domain.
+- Generic Kubernetes installations use a different Helm-based path.
+- Product z-streams rebuild and re-release substantially more than the components that changed.
+- Long-lived installations accumulate migration risk and may require serial product and cluster upgrades.
+
+The operator was created for valid reasons. The original KfDef design could apply arbitrary Kustomize content but could not reliably own, customize, observe, upgrade, or clean up an integrated platform. DataScienceCluster and DSCInitialization made platform initialization and component lifecycle explicit. Later per-component reconcilers improved isolation inside the operator binary.
+
+The assumptions behind a single assembly operator have weakened:
+
+- Many components now have their own controllers or can own their lifecycle directly.
+- Component teams need independent repositories, patches, releases, and failure boundaries.
+- Permanent near-cluster-admin runtime permissions are no longer an acceptable default.
+- OLM and OpenShift are not the only target environment.
+- DSC and DSCI need not remain the only public control surface.
+- Source-to-target migrations can be modeled and tested as finite workflows outside a steady-state reconciler.
+
+Other assumptions remain true:
+
+- Only tested combinations of component versions are supportable.
+- Platform-wide configuration and shared services require clear ownership.
+- CRDs, stored objects, finalizers, webhooks, data, and field ownership need deliberate lifecycle handling.
+- Customers and support teams need one answer for what is installed, whether it is healthy, and whether it is supported.
+- Runtime reconciliation remains valuable where a component owns long-running desired state.
+
+The architecture therefore removes the shared process, not the product responsibilities.
+
+## 4. Goals
+
+The system must:
+
+1. Provide one supported installation and lifecycle model for OpenShift and other conformant Kubernetes distributions.
+2. Give the CLI and TUI equivalent functionality through one shared implementation.
+3. Support people, automation, agents, CI, and GitOps through the same plan model.
+4. Install a minimal core plus any supported combination of optional components.
+5. Allow components to release independently while preserving one coherent product release.
+6. Use elevated installation privilege only while a change is being performed.
+7. Give runtime components only the permissions required for their domains.
+8. Upgrade directly from each supported source state when a tested migration path exists.
+9. Make workflows idempotent, observable, interruptible, and resumable.
+10. Preserve a defined rollback path until an explicit commit point.
+11. Support connected, disconnected, proxy, FIPS, multi-architecture, and accelerator-specific environments.
+12. Produce one compatibility verdict, health report, diagnostic workflow, and support bundle.
+
+## 5. Non-goals
+
+The initial design does not:
+
+- Eliminate all operators, controllers, or Kubernetes custom APIs.
+- Claim that Helm alone makes upgrades or rollback safe.
+- Support arbitrary, untested combinations of component versions.
+- Promise rollback after an irreversible migration has crossed its commit point.
+- Require every component to expose a CRD when it already has an appropriate native API.
+- Deliver a non-Kubernetes runtime target in phase 1, although the contracts should not prevent one later.
+- Replace component-specific domain logic with generic installer logic.
+- Make a collection of uncoordinated independent charts the supported product model.
+- Put product lifecycle logic separately into the CLI and TUI.
+
+## 6. Architectural decisions
+
+### 6.1 Use a shared installer core
+
+All product lifecycle behavior resides in a reusable application core. The CLI, TUI, tests, and future interfaces call this core through a stable in-process API. They do not independently resolve releases, construct plans, invoke Helm, or interpret health.
+
+### 6.2 Make the CLI and TUI thin adapters
+
+The CLI translates flags, files, and standard input into core requests and renders results as text or structured data. The TUI builds the same requests through interactive forms and renders the same plans, events, and results as terminal views.
+
+The TUI must not shell out to the CLI as its primary integration. Both front ends should be distributed from the same source and, preferably, in one `rhoai` executable with `rhoai tui` as the interactive entry point.
+
+### 6.3 Separate product assembly from runtime reconciliation
+
+Installation, upgrade, and migration are finite administrative operations. The invoking administrator, CI identity, or GitOps controller supplies elevated privilege only while an operation is active. Long-running controllers remain only where they provide component runtime value and use scoped RBAC.
+
+### 6.4 Preserve one product without preserving one binary
+
+OpenShift AI retains one product version and support contract. A release record pins independently built artifacts into a tested combination. Unchanged component digests carry forward into later z-streams.
+
+### 6.5 Treat compatibility and ownership as data
+
+Supported Kubernetes versions, component combinations, dependencies, architectures, accelerators, feature gates, shared-service capabilities, and resource ownership are machine-readable inputs to planning.
+
+### 6.6 Treat migrations as workflows
+
+CRD conversion, data migration, controller handoff, certificate rotation, and field-ownership transfer are explicit, versioned stages. They are not hidden side effects of controller startup or `helm upgrade`.
+
+### 6.7 Prefer capability discovery to distribution detection
+
+The portable core uses stable Kubernetes APIs and discovers required capabilities. Small profiles and adapters handle differences in gateway or ingress, identity, certificates, storage, security policy, and accelerators.
+
+## 7. Logical architecture
+
+```text
+                         Signed release record
+                         + component contracts
+                                  |
+                                  v
+                    +---------------------------+
+                    |   Shared installer core   |
+                    |                           |
+      +-------------+ release and policy       +-------------+
+      |             | discovery and inventory  |             |
+      |             | resolver and planner     |             |
+      |             | migration and execution  |             |
+      |             | health and support       |             |
+      |             +------------+--------------+             |
+      |                          |                            |
+      v                          v                            v
+  CLI adapter                TUI adapter               Test harness
+ people, agents,          interactive plan,          deterministic core
+ CI, scripts, GitOps      progress, diagnosis        requests and events
+      |                          |                            |
+      +--------------------------+----------------------------+
+                                 |
+                       Direct or GitOps executor
+                                 |
+                                 v
+                       Kubernetes API and Helm
+                                 |
+          +----------------------+----------------------+
+          |                      |                      |
+          v                      v                      v
+   Platform core        Component charts       CRD and migration
+   and shared services  and runtime controllers lifecycle artifacts
+```
+
+The shared core is an externalized product-assembly control plane. It is invoked when needed and does not run permanently. Durable runtime reconciliation remains in component controllers and the customer's selected GitOps system.
+
+## 8. Shared core API and execution model
+
+The core exposes operations rather than terminal concepts. Representative requests include:
+
+- Inspect an installation.
+- Resolve a target release and component selection.
+- Construct or explain a plan.
+- Render a plan for GitOps.
+- Execute, pause, resume, or roll back a plan.
+- Evaluate health and compatibility.
+- Calculate a disconnected mirror set.
+- Create or analyze a support bundle.
+
+Every core request returns structured models and a stream of typed events. Front ends decide only how to present those models.
+
+### 8.1 Operation state machine
+
+All mutating operations use the same state model:
+
+```text
+discovered -> planned -> approved -> executing -> verifying -> completed
+                               |          |            |
+                               v          v            v
+                            paused      failed      rolling-back
+                                                       |
+                                                       v
+                                                    rolled-back
+```
+
+The migration journal records state transitions and verified checkpoints. A process restart does not lose progress.
+
+### 8.2 Event model
+
+The core emits stable event types for:
+
+- Phase and step started, progressed, blocked, retried, completed, or failed.
+- Approval required.
+- Warning or support-status change.
+- Resource applied, adopted, retained, or removed.
+- Health condition changed.
+- Commit point approaching or crossed.
+
+The CLI can render these as text, JSON, or JSON Lines. The TUI can update panels and progress views without parsing human-readable CLI output.
+
+## 9. User interfaces
+
+### 9.1 CLI
+
+The command names are illustrative; the command contract is architectural.
+
+- `rhoai inspect` discovers the installation and reports support status.
+- `rhoai plan` resolves a target release and prints the ordered change plan.
+- `rhoai install` installs a selected release and component set.
+- `rhoai upgrade` upgrades an installation using the new model.
+- `rhoai migrate` performs a source-model transition.
+- `rhoai resume` continues an interrupted plan.
+- `rhoai rollback` reverses a plan that has not crossed its commit point.
+- `rhoai render` emits staged GitOps artifacts.
+- `rhoai mirror` computes or performs a minimal disconnected mirror.
+- `rhoai health` reports component and dependency health.
+- `rhoai doctor` diagnoses lifecycle failures.
+- `rhoai support-bundle` collects redacted diagnostic evidence.
+- `rhoai tui` opens the interactive terminal interface.
+
+All commands support non-interactive execution, stable exit codes, machine-readable output, explicit configuration, plan-only operation, and idempotent reruns.
+
+### 9.2 TUI
+
+The TUI provides guided access to the same operations. Its primary views are:
+
+- Cluster and installation overview.
+- Target release and component selection.
+- Configuration and capability validation.
+- Change-plan review with affected resources and privileges.
+- Live execution, checkpoint, warning, and retry status.
+- Health and dependency topology.
+- Diagnosis and suggested safe actions.
+- Disconnected mirror selection and size estimate.
+- Support-bundle creation and redaction review.
+
+The TUI must:
+
+- Display the exact plan identifier and release digests used by the CLI.
+- Require explicit confirmation for irreversible stages and support-status changes.
+- Allow an operation to be paused and later resumed from either interface.
+- Remain usable over SSH and common terminal sizes and color modes.
+- Provide keyboard-only navigation and avoid using color as the sole status indicator.
+- Fall back to the CLI when no interactive terminal is available.
+- Never introduce a workflow or default that cannot be expressed through the core API and CLI.
+
+### 9.3 Configuration parity
+
+CLI flags and TUI forms produce the same versioned configuration document. Precedence is:
+
+1. Explicit request values.
+2. Configuration file values.
+3. Existing installation values retained by policy.
+4. Release-record defaults.
+
+The resolved configuration is included in the plan with secrets represented only by references.
+
+## 10. Core subsystems
+
+### 10.1 Release loader
+
+- Resolves a product version to an immutable release-record digest.
+- Verifies signatures, provenance, and artifact digests.
+- Supports disconnected resolution through a mirrored release record.
+
+### 10.2 Discovery and inventory
+
+- Detects Kubernetes version, APIs, architecture, security policy, and optional capabilities.
+- Inventories OLM objects, Helm releases, controllers, CRDs, stored versions, custom resources, webhooks, owner references, finalizers, managed fields, persistent data, and user changes.
+- Reconstructs current state from the cluster rather than trusting a previous local invocation.
+
+### 10.3 Compatibility resolver
+
+- Selects a supported component graph.
+- Validates dependencies, conflicts, Kubernetes range, architecture, accelerator, capabilities, and support level.
+- Validates bring-your-own shared services against conformance requirements.
+
+### 10.4 Plan engine
+
+- Produces a deterministic ordered plan before mutation.
+- Explains each step, privileges, affected resources, preconditions, postconditions, reversibility, and rollback action.
+- Calculates changes from current inventory to target release and configuration.
+
+### 10.5 Lifecycle and migration engine
+
+- Runs version-pair-specific install, upgrade, adoption, conversion, and removal steps.
+- Persists checkpoints outside the installer process.
+- Resumes safely and verifies postconditions before advancing.
+- Enforces a single writer for each managed field and resource.
+
+### 10.6 Executors
+
+The direct executor applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the installation record.
+
+The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. It never places credentials or secret values in rendered output.
+
+### 10.7 Health and support engine
+
+- Aggregates component health, dependencies, endpoints, migrations, CRD storage state, webhook availability, ownership conflicts, and release alignment.
+- Produces stable reason codes, remediation, and redacted support bundles.
+
+## 11. Authoritative artifacts
+
+### 11.1 Release record
+
+The release record is the source of truth for a supported product release. It is immutable, content-addressed, signed, and distributed through OCI.
+
+It contains:
+
+- Product and schema versions.
+- Exact chart, controller, operand image, CRD, and migration artifact digests.
+- Component dependencies and conflicts.
+- Supported Kubernetes ranges and required capabilities.
+- Architecture and accelerator variants.
+- Feature gates and support levels.
+- Supported source releases and migration identifiers.
+- Platform-core and shared-service contracts.
+- Health checks, support collectors, and conformance references.
+
+### 11.2 Component contract
+
+Every component publishes a versioned machine-readable contract declaring:
+
+- Identity, version, artifact digests, and support level.
+- Whether it is chart-only or includes a runtime controller.
+- Required and optional dependencies and capabilities.
+- Owned APIs, CRDs, fields, namespaces, webhooks, and cluster resources.
+- User-owned and retained resources.
+- Platform configuration consumed and conditions produced.
+- Install, upgrade, rollback, adoption, and uninstall behavior.
+- Backup, restore, and irreversible migration behavior.
+- Health checks, endpoints, diagnostics, and support collectors.
+- RBAC and exceptional privileges.
+- Images for each architecture and accelerator.
+
+### 11.3 Installation record and migration journal
+
+The cluster contains a versioned installation record in a designated product-management namespace. The initial implementation may use a ConfigMap rather than introduce another continuously reconciled custom API.
+
+It records:
+
+- Product version and release-record digest.
+- Selected components, configuration checksums, and artifact digests.
+- Installation mode and GitOps ownership.
+- Current and last completed plan identifiers.
+- Migration checkpoints and commit-point state.
+- Stable field-manager identities and ownership-transfer metadata.
+- Overrides and resulting support status.
+
+Discovery reconciles this record with observed cluster state before every mutation.
+
+### 11.4 CRD lifecycle artifacts
+
+CRDs are versioned product APIs, not ordinary chart templates. A component owning CRDs publishes a separate lifecycle artifact containing schemas, conversion requirements, storage-version migration, and compatibility metadata.
+
+The core applies CRD changes as explicit plan stages. It does not depend on Helm's `crds/` upgrade behavior.
+
+## 12. Packaging and component model
+
+The product uses independent Helm charts assembled by the release record:
+
+- A platform-core chart provides the smallest common product resources.
+- Shared-service charts supply capabilities OpenShift AI owns.
+- Component charts install workloads and any component-owned runtime controllers.
+- Adapter charts integrate provider- or distribution-specific capabilities without forking portable components.
+
+The release record, not an umbrella chart, is the authoritative composition mechanism. A generated convenience chart may exist but must not create a second version or dependency model.
+
+One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
+
+## 13. Shared services and minimal core
+
+The platform core owns only cross-component responsibilities that cannot be assigned cleanly to a component or external provider. Candidates include:
+
+- Product installation identity and release inventory.
+- Common namespaces, labels, and support metadata.
+- Platform configuration contracts.
+- Shared trust and certificate inputs.
+- Baseline network policy.
+- Common health and diagnostic registration.
+
+Gateway, authentication, monitoring, certificate issuance, queueing, service mesh, and other shared capabilities are not assumed implicitly. Each has a versioned consumer contract, an optional supplied implementation, external-provider discovery and conformance, a single lifecycle owner, and required health information.
+
+The exact minimal core is an early phase-1 decision. It must remain small enough that installing one optional component does not pull every product image or permission.
+
+## 14. Direct and GitOps modes
+
+Both modes share release resolution, discovery, validation, planning, health, and installation state.
+
+### 14.1 Direct mode
+
+The core applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
+
+### 14.2 GitOps mode
+
+The renderer emits immutable, digest-pinned stage bundles to Git or OCI. A GitOps system applies each stage, and the CLI, TUI, CI, or an agent observes postconditions before promotion.
+
+Imperative work is represented as explicit, signed, idempotent Jobs or component migration commands with durable results. It is not hidden in opaque Helm hooks.
+
+Both modes must converge on equivalent resources, installation records, field ownership, and support status.
+
+## 15. Fresh installation and upgrade
+
+### 15.1 Fresh installation
+
+1. Resolve and verify the target release record.
+2. Discover cluster version, APIs, architecture, security constraints, and capabilities.
+3. Resolve components and shared-service providers.
+4. Validate support, configuration, RBAC, storage, networking, certificates, images, and capacity.
+5. Present and approve a deterministic plan.
+6. Install or validate platform core and shared capabilities.
+7. Apply CRDs and verify webhook prerequisites.
+8. Install component charts and controllers in dependency order.
+9. Wait for contract-defined health and endpoints.
+10. Write the completed installation record and auditable summary.
+
+No mutation occurs before resolution and preflight succeed.
+
+### 15.2 Upgrade
+
+1. Reconcile observed state with the installation record.
+2. Resolve a supported source-to-target path.
+3. Back up irreconstructible data and verify restore prerequisites.
+4. Apply backward-compatible CRD and webhook prerequisites.
+5. Run bounded, resumable data and storage-version migrations.
+6. Upgrade controllers and workloads in dependency order.
+7. Maintain compatibility while old and new versions can overlap.
+8. Delay irreversible writes until the documented commit point.
+9. Verify workloads, endpoints, conditions, and support status.
+10. Commit the installation record and remove obsolete artifacts.
+
+## 16. Rollback and recovery
+
+Rollback is defined for each plan stage, not as a blanket `helm rollback` promise.
+
+Before the commit point, the system must be able to stop new writers, restore previous ownership and compatible configuration, reverse declared-reversible changes, and verify the previous control plane.
+
+After the commit point, recovery may require data restoration or a tested forward migration. The interfaces must identify this boundary before approval and throughout execution.
+
+Helm history is useful for chart-managed resources but is insufficient for databases, CRDs, deleted custom resources, external systems, and controller writes.
+
+## 17. API, data, ownership, and deletion
+
+- Add new API versions before removing old ones.
+- Preserve round-trip fidelity or provide a conversion webhook.
+- Verify conversion webhooks before a CRD depends on them.
+- Migrate stored objects and verify `status.storedVersions` before removing an old version.
+- Separate CRD rollout, stored-object conversion, and application-data migration.
+- Use bounded batches and durable checkpoints.
+- Classify resources as component-owned, platform-owned, shared, user-owned, or external.
+- Use owner references only when garbage collection matches the intended lifecycle.
+- Make finalizers idempotent, observable, bounded, and recoverable.
+- Preserve customer data by default during uninstall.
+
+## 18. Security
+
+- Install privilege comes from the invoking user, CI identity, or GitOps controller and exists only during a change.
+- Each runtime controller has its own service account and least-privileged RBAC.
+- Platform-core permissions are not a union of every optional component's permissions.
+- Privileged or host-level integrations are separate opt-in modules.
+- Release records, charts, images, and migration artifacts are verified by signature and digest.
+- Plans disclose cluster-scoped changes and exceptional privileges before execution.
+- Secrets are passed by reference and redacted from events, records, and bundles.
+- Network contracts support default-deny policy.
+
+## 19. Portability
+
+The default is one controller codebase, one custom API family where needed, and one primary chart per component.
+
+Variation belongs in small values profiles, capability-gated templates, provider interfaces, adapter charts, and thin marketplace wrappers. A separate controller or chart is justified only when reconciliation semantics, security boundaries, lifecycle ownership, certification, or release cadence materially differ.
+
+Portability testing covers behavior, upgrades, policy, storage, and traffic, not merely successful installation.
+
+## 20. Disconnected operation
+
+The core calculates the transitive artifact set for the chosen release, components, platform, architectures, accelerators, and migration path. It mirrors only that set, including release records, signatures, charts, images, CRD artifacts, migration artifacts, and support collectors.
+
+References are resolved through a recorded mirror mapping without changing the verified artifact identity. Preflight proves that all required digests are available before mutation.
+
+## 21. Incremental releases
+
+An OpenShift AI release is assembled rather than rebuilt monolithically:
+
+1. A component pipeline builds, signs, scans, and tests its artifacts.
+2. Contract tests validate the component independently.
+3. Release assembly updates the selected digest in a candidate release record.
+4. Product CI tests the candidate graph and affected upgrade paths.
+5. Unchanged digests carry forward.
+6. Architecture and accelerator variants are promoted when their required lanes pass.
+7. The signed release record defines the supported product release.
+
+Independent builds do not permit unqualified combinations to be published.
+
+## 22. Health, diagnosis, and support
+
+The shared core provides one product view containing:
+
+- Installed and desired releases.
+- Component versions, digests, support levels, and health.
+- Dependency and shared-service status.
+- Active or failed plan stage and last checkpoint.
+- CRD storage versions and webhook health.
+- Finalizers and ownership conflicts.
+- Endpoint and workload readiness.
+- Capability alignment, drift, and overrides.
+
+Reason codes and schemas are stable enough for automation. Support bundles are deterministic, redacted, and contain the exact plan and release metadata needed for reproduction.
+
+## 23. Verification strategy
+
+The same harness tests core requests through the CLI and TUI adapters and tests direct and GitOps execution with active workloads and persisted data.
+
+Required lanes include:
+
+1. Fresh installation on supported Kubernetes versions and representative distributions.
+2. Previous and oldest supported releases to the target.
+3. OLM installation to the new model.
+4. New-model release to new-model release.
+5. Kubernetes-first and product-first upgrade order.
+6. Interruption after every durable checkpoint.
+7. Drifted resources and user configuration.
+8. Old APIs and deprecated APIs disabled.
+9. Restricted RBAC, Pod Security, quotas, and default-deny networking.
+10. Disconnected, proxy, FIPS, certificate, architecture, and accelerator variants.
+11. Bring-your-own shared services.
+12. Backup, restore, rollback, and forward recovery.
+13. Manager adoption and prevention of dual reconciliation.
+14. Failure injection for APIs, webhooks, storage, nodes, and external systems.
+15. CLI and TUI plan, default, approval, resume, and result parity.
+
+## 24. Delivery sequence
+
+### Phase 1: isolated working variant
+
+1. Finalize minimal-core, release-record, component-contract, and installation-record schemas.
+2. Implement the shared core and its structured API and event model.
+3. Implement the CLI and automated contract tests.
+4. Implement the TUI over the same API and events.
+5. Package platform core and representative components as charts and CRD artifacts.
+6. Implement direct and GitOps execution.
+7. Implement health, doctor, support-bundle, and mirror workflows.
+8. Demonstrate new-model upgrade and modular-operator migration.
+9. Demonstrate the verification matrix and incremental z-stream assembly.
+
+### Phase 2: product integration
+
+1. Review the variant with product, support, security, certification, and field stakeholders.
+2. Onboard component repositories and pipelines to the component contract.
+3. Integrate release assembly into the product release process.
+4. Land the shared core, interfaces, charts, migration artifacts, and support workflows.
+5. Publish customer documentation and support policy.
+6. Retire old assembly paths only after parity and migration gates pass.
+
+The thin meta-operator plus independent module operators remains a valid transition architecture while component contracts and migration machinery mature.
+
+## 25. Risks and mitigations
+
+**CLI and TUI behavior diverges.** Keep all decisions and mutations in the shared core; test both adapters against identical request and event fixtures.
+
+**Independent releases create unsupported skew.** Use immutable release records, constraint resolution, contract tests, and product-level qualification.
+
+**Customers become integration engineers.** Keep the release record and installer as the supported assembly layer; raw independent charts are not the primary workflow.
+
+**Helm cannot manage CRD evolution safely.** Use dedicated CRD lifecycle artifacts and explicit plan stages.
+
+**GitOps applies stages out of order.** Emit separate immutable stages with promotion gates and observable postconditions.
+
+**Platform-specific behavior spreads.** Use capability contracts, small adapters, portable defaults, and conformance tests.
+
+**An installer failure leaves ambiguous state.** Use durable journals, deterministic plans, postcondition checks, and recovery from observed cluster state.
+
+## 26. Open decisions
+
+1. Exact resources and capabilities in the minimal platform core.
+2. Release-record and component-contract schemas and signing authority.
+3. Language and packaging of the shared core, CLI, and TUI.
+4. Installation-record and migration-journal format, location, access, and retention.
+5. Component override policy and its effect on support status.
+6. GitOps stage promotion and migration-job observation mechanism.
+7. Standard component conditions, health checks, and support collectors.
+8. Supported transition period for the thin meta-operator.
+9. Which DSC and DSCI APIs remain as compatibility surfaces.
+10. Accessibility and minimum terminal requirements for the TUI.
+
+## 27. Source documents
+
+This architecture consolidates and resolves findings from:
+
+- *OpenShift AI Installation, Upgrade & Migration Reboot*
+- *OpenShift AI Modular Operator Origins and Independent Component Installation*
+- *OLM and Helm Upgrade and Migration Experience*
+- *Kubernetes Upgrade Resilience and Cross Distribution Portability*

@@ -1,0 +1,607 @@
+---
+title: Migrating RHOAI Modular Operator Components to the New Installer
+status: draft
+date: 2026-12-08
+---
+
+# Migrating RHOAI Modular Operator Components to the New Installer
+
+## 1. Purpose
+
+This document defines the considerations, engineering process, runtime handoff, verification, and completion criteria for moving existing components out of the RHOAI modular operator and into the architecture defined by [OpenShift AI Installer Architecture](installer-architecture.md).
+
+It covers two related changes:
+
+1. **Product engineering migration:** extract component packaging, lifecycle, configuration, status, and ownership from the shared modular-operator boundary.
+2. **Customer installation migration:** transfer a live OLM-managed installation to the new installer without losing workloads, APIs, data, configuration, or stable endpoints.
+
+These are not ordinary chart conversions. The work must replace every responsibility currently performed by the modular operator and safely transfer ownership of live resources.
+
+## 2. Target outcome
+
+After a component has migrated:
+
+- Its artifacts are independently built, signed, versioned, and pinned by a product release record.
+- Its component contract declares dependencies, capabilities, ownership, health, RBAC, lifecycle, and support behavior.
+- A Helm chart packages its workloads and any component-owned controller.
+- CRDs and stored data have an explicit lifecycle outside ordinary Helm upgrades.
+- Component-specific runtime behavior is owned by a scoped component controller or is explicitly declared unnecessary.
+- Installation and migration logic runs through the shared installer core and is available through both CLI and TUI.
+- DSC and DSCI compatibility behavior is defined rather than implicitly lost.
+- Direct and GitOps installation produce equivalent supported state.
+- The old modular operator can relinquish the component without deleting customer state.
+- Health, diagnosis, and support collection remain available through one product interface.
+
+The migration is complete only when product assembly and customer handoff both meet these conditions.
+
+## 3. Migration principles
+
+### 3.1 Remove the process, not the responsibilities
+
+Moving manifests into a chart is insufficient. Version selection, dependency ordering, platform configuration, health, upgrades, cleanup, support, and compatibility must move to explicit owners.
+
+### 3.2 Separate install-time behavior from runtime behavior
+
+Finite operations such as CRD installation, adoption, data conversion, and ownership transfer belong in installer workflows. Continuous desired-state behavior belongs in a component-owned controller when it is needed.
+
+### 3.3 Preserve public behavior before redesigning it
+
+The first migration should preserve supported APIs, configuration, names, endpoints, data, and feature behavior. API redesign can follow as a separate, versioned change. Combining extraction and redesign unnecessarily expands migration risk.
+
+### 3.4 Enforce one writer
+
+The old modular operator and new component manager must never write the same field or shared resource concurrently. Coexistence is permitted only for disjoint ownership or read-only validation.
+
+### 3.5 Derive progress from durable state
+
+Every step must be idempotent and resumable. The migration journal and observed cluster state, not an in-memory sequence, determine the next action.
+
+### 3.6 Define rollback before mutation
+
+Each component migration has a commit point. Before it, the previous manager and ownership can be restored. After it, recovery may require a forward migration or data restore.
+
+### 3.7 Migrate in dependency-aware waves
+
+Leaf components, embedded reconcilers, and shared platform services have different risk. Components are not migrated in repository order or merely according to team readiness.
+
+## 4. Source architecture to inventory
+
+The term “modular operator” spans multiple implementation forms. A component may currently be:
+
+- An internal per-component reconciler running in the shared operator process.
+- A standalone module operator installed or supervised by the RHOAI meta-operator.
+- A chart-like collection of manifests with lifecycle logic in the platform operator.
+- A platform service owned through DSCI rather than a DSC component.
+- An external or upstream operator integrated by RHOAI.
+
+The migration process must identify the actual form. Repository layout alone does not establish runtime ownership.
+
+The current platform operator may own or influence:
+
+- DSC and DSCI fields, defaults, validation, and status.
+- Internal component custom resources and controllers.
+- Component manifests and image substitutions.
+- Namespaces, RBAC, SCCs, network policy, and secrets.
+- Gateway, authentication, monitoring, trusted CA, certificates, and routes.
+- Feature gates and distribution-specific behavior.
+- Dependency ordering and shared-service configuration.
+- Owner references, finalizers, cleanup, and uninstall.
+- Upgrade and migration behavior.
+- Aggregated conditions and support information.
+
+Every such responsibility needs an explicit destination.
+
+## 5. Component classification
+
+Each component is placed into one primary target class before implementation.
+
+### 5.1 Chart-only workload
+
+Use when the component has no continuous domain reconciliation beyond Kubernetes workload controllers. The chart and installer own finite lifecycle operations.
+
+### 5.2 Component-owned controller
+
+Use when the component manages a domain API, external systems, long-running orchestration, or drift that cannot be represented safely as static resources. The controller has scoped RBAC and an independent release artifact.
+
+### 5.3 Existing standalone module operator
+
+Retain the component-owned operator where it already provides the target ownership boundary. Replace meta-operator installation and platform injection with a chart, component contract, and explicit platform configuration contract.
+
+### 5.4 Shared platform service
+
+Use for gateway, authentication integration, monitoring integration, trusted CA distribution, common networking, or another capability consumed by multiple components. Assign one lifecycle owner and define a bring-your-own conformance contract where appropriate.
+
+### 5.5 External capability
+
+Use when OpenShift AI consumes but does not own the service. The installer discovers, validates, and records the provider without adopting or deleting it.
+
+If a component fits more than one class, split its artifacts and ownership instead of giving one controller an unnecessarily broad boundary.
+
+## 6. Required component inventory
+
+Before target design begins, the component team and migration owner produce a reviewed inventory.
+
+### 6.1 APIs and configuration
+
+- DSC component fields, states, defaults, validation, and feature gates.
+- DSCI platform configuration consumed by the component.
+- Public, internal, and upstream CRDs and API versions.
+- Stored custom-resource versions and conversion behavior.
+- ConfigMaps, Secrets, environment variables, and chart-like parameters.
+- User modifications and supported customization points.
+- Native REST or other service APIs that should remain authoritative.
+
+### 6.2 Runtime ownership
+
+- Reconcilers, watches, caches, leader election, and periodic tasks.
+- Resources created, patched, read, or deleted.
+- Server-Side Apply field-manager names and managed fields.
+- Owner references and garbage-collection behavior.
+- Finalizers and external cleanup.
+- Webhooks, certificates, and failure policies.
+- Cluster-scoped resources and exceptional privileges.
+
+### 6.3 Dependencies and integration
+
+- Required and optional components.
+- Shared services and platform configuration.
+- Gateway, route or ingress, authentication, certificate, storage, queueing, mesh, accelerator, and observability integrations.
+- Install and removal ordering.
+- Behavior when an optional dependency is absent or unhealthy.
+
+### 6.4 Data and identity
+
+- Databases, PVCs, object storage, model data, and caches.
+- Stable Services, Routes, Ingresses, hostnames, certificates, and ports.
+- Namespaces, service accounts, identities, and credentials.
+- Backup, restore, conversion, and irreversibility.
+
+### 6.5 Release and support
+
+- Controller, operand, and sidecar images.
+- Architecture and accelerator variants.
+- Disconnected image references.
+- Existing upgrade paths and known version-pair exceptions.
+- Health conditions, metrics, alerts, logs, must-gather content, and support procedures.
+- Uninstall and data-retention behavior.
+
+The inventory is executable input where possible. Discovery rules and ownership classifications should become part of the component contract and migration tests.
+
+## 7. Target readiness requirements
+
+A component is ready to enter customer-migration development only when it has:
+
+1. A versioned component contract.
+2. A Helm chart with deterministic rendering and stable values.
+3. A separate CRD lifecycle artifact where it owns CRDs.
+4. A component-owned controller or an approved chart-only rationale.
+5. Scoped RBAC and documented cluster-wide writes.
+6. Explicit dependency and shared-service contracts.
+7. Standard health conditions and diagnostic collectors.
+8. Install, upgrade, rollback, and uninstall behavior.
+9. Retained-resource and data policies.
+10. Direct and GitOps conformance tests.
+11. A release-record entry with signed artifact digests.
+12. A mapping from existing DSC and DSCI configuration.
+
+Clean installation must pass before live adoption work starts.
+
+## 8. Component migration contract
+
+Each source-to-target component transition publishes a versioned migration contract containing:
+
+- Supported source operator and component versions.
+- Target component and release-record versions.
+- Source-state detector and inventory rules.
+- Preconditions and unsupported-state diagnostics.
+- Backup and restore requirements.
+- Old-writer fencing mechanism.
+- New-controller installation and readiness checks.
+- Resource and field-ownership mapping.
+- CRD, stored-object, and application-data migrations.
+- Shared-service and webhook ordering.
+- Verification rules.
+- Rollback steps and commit point.
+- Post-commit cleanup.
+- Support-bundle collectors and reason codes.
+
+The shared installer core executes this contract. The CLI and TUI present the same stages and results.
+
+## 9. DSC and DSCI compatibility
+
+Existing customers express product intent through DSC and DSCI. Migrating implementation ownership must not silently discard that intent.
+
+For each component, define a field-level mapping from:
+
+- `DataScienceCluster.spec.components.<component>` to component selection, values, feature gates, and native API configuration.
+- Relevant `DSCInitialization` fields to platform-core, shared-service, and adapter configuration.
+- Existing status and conditions to the new health model.
+
+Every source field is classified as:
+
+- Preserved directly.
+- Translated to a new field or native API.
+- Replaced by capability discovery.
+- Deprecated with an explicit warning and documented alternative.
+- Unsupported and blocking migration.
+
+The migration plan displays the resolved mapping before mutation. Defaults are materialized so a later release cannot reinterpret an omitted source value differently.
+
+During the compatibility period, one of the following must be chosen explicitly:
+
+1. Preserve DSC and DSCI as read-only records of migrated intent.
+2. Provide a compatibility translator that writes the new configuration model.
+3. Convert and archive them as part of the installation record.
+
+The old modular operator must not continue reconciling translated fields after ownership moves.
+
+## 10. Relinquishing modular-operator ownership
+
+Per-component migration requires a non-destructive way to stop old reconciliation. Preferred mechanisms, in order, are:
+
+1. A supported per-component migration or externally-managed mode in the old operator.
+2. A migration shim that prevents writes for a named component while preserving status needed for the handoff.
+3. Fencing the complete platform operator and migrating an atomic dependency group.
+
+Setting a component to a normal removed state is not a valid fence if it deletes operands. Scaling down the operator is not sufficient unless webhooks, secondary controllers, and OLM-driven replacement behavior are also accounted for.
+
+Fencing must be observable and verified by proving that managed fields and resource versions remain unchanged during a defined quiet period or shadow-validation window.
+
+## 11. Engineering process for one component
+
+### Step 1: establish ownership and migration leads
+
+Assign a component owner, installer owner, migration owner, QE owner, and support reviewer. Record the component's dependency wave and blocking platform contracts.
+
+### Step 2: complete the source inventory
+
+Run automated discovery against representative installations and reconcile it with operator code and manifests. Include pristine, upgraded, drifted, and partially failed states.
+
+### Step 3: define the target boundary
+
+Classify the component, separate finite installation logic from continuous reconciliation, assign shared resources to one owner, and document external capability contracts.
+
+### Step 4: create independent artifacts
+
+Create the chart, controller image if needed, CRD artifact, migration artifact, diagnostics, component contract, and release-pipeline outputs. Preserve stable names and APIs unless a separately reviewed migration requires a change.
+
+### Step 5: implement clean install and uninstall
+
+Prove direct and GitOps installation, health, idempotent reinstall, retained-data behavior, and least-privileged uninstall before attempting adoption.
+
+### Step 6: implement configuration translation
+
+Translate DSC, DSCI, feature gates, environment-specific settings, image overrides, and supported drift into explicit target configuration. Report any lossy mapping as a blocking error unless product policy approves it.
+
+### Step 7: implement fencing and adoption
+
+Stop old writes without deletion, install the target manager, and transfer labels, owner references, finalizers, Helm metadata, and Server-Side Apply fields deliberately. Use read-only or shadow validation before enabling writes where possible.
+
+### Step 8: implement API and data migration
+
+Apply backward-compatible CRDs first, keep required conversion webhooks available, migrate stored objects and application data in resumable batches, and delay irreversible writes until the commit point.
+
+### Step 9: integrate product assembly
+
+Add the component to the release record, dependency graph, mirror calculation, shared-service resolution, health aggregation, support bundle, and product qualification matrix.
+
+### Step 10: test interruption and rollback
+
+Terminate the installer after every durable stage. Verify that resume is idempotent and that rollback restores the old manager and ownership before the commit point.
+
+### Step 11: demonstrate customer-state fidelity
+
+Compare APIs, workloads, endpoints, data, security configuration, user changes, and support status before and after migration. Differences require an explicit approved explanation.
+
+### Step 12: approve and document completion
+
+Component, installer, QE, security, support, and product owners approve the evidence. The release record may select the new component path only after all exit criteria pass.
+
+## 12. Live customer migration sequence
+
+The installer executes the following sequence for each component or atomic dependency group.
+
+### 12.1 Discover
+
+Inventory:
+
+- OLM Subscriptions, InstallPlans, CSVs, and operator deployment.
+- DSC, DSCI, component CRs, internal module CRs, and CRDs.
+- Stored API versions, webhooks, owner references, finalizers, and managed fields.
+- Workloads, Services, Routes or Ingresses, Secrets, PVCs, certificates, and namespaces.
+- Platform configuration, feature gates, image overrides, and user drift.
+- Persistent and external data.
+
+### 12.2 Validate
+
+- Resolve the target release and component migration contract.
+- Check dependencies, platform capabilities, source versions, and unsupported settings.
+- Verify backup, capacity, image availability, and required privileges.
+- Show the configuration mapping, ownership changes, commit point, and rollback plan.
+
+No mutation occurs until validation succeeds.
+
+### 12.3 Prepare recovery
+
+- Back up irreconstructible data.
+- Export customer custom resources and effective configuration.
+- Record stable endpoints, identities, certificates, and data checksums.
+- Verify the documented restore procedure.
+
+### 12.4 Fence the old writer
+
+- Activate the supported per-component fence or atomic operator fence.
+- Prevent OLM or another mechanism from restarting an active old writer unexpectedly.
+- Verify that the source controller is no longer mutating the component.
+- Keep workloads and retained resources running.
+
+### 12.5 Install and validate the target manager
+
+- Install scoped RBAC, CRD prerequisites, chart resources, and any component controller.
+- Verify controller health before enabling operand writes.
+- Run read-only or shadow checks where supported.
+
+### 12.6 Transfer ownership
+
+- Adopt resources under the target Helm release only where chart ownership is appropriate.
+- Transfer Server-Side Apply fields using stable manager identities.
+- Replace owner references only after proving that garbage collection cannot delete retained state.
+- Transfer or replace finalizers with an idempotent recovery path.
+- Preserve stable Services, Routes, Secrets, PVCs, and customer CRs.
+
+Helm adoption flags alone are insufficient. They do not migrate semantics, fields, CRDs, data, finalizers, or active controllers.
+
+### 12.7 Migrate APIs and data
+
+- Apply compatible CRD versions and conversion support.
+- Convert stored objects and verify `status.storedVersions`.
+- Run application-data migrations in bounded, checkpointed batches.
+- Keep old and new software mutually compatible until rollback is intentionally closed.
+
+### 12.8 Enable target reconciliation
+
+- Grant the target manager write ownership.
+- Verify expected conditions and absence of ownership conflicts.
+- Confirm that the old manager remains fenced.
+
+### 12.9 Verify and commit
+
+Verify:
+
+- Workload availability and data integrity.
+- Public APIs and custom resources.
+- Stable endpoints, certificates, identities, and network behavior.
+- Dependency and shared-service health.
+- Effective configuration and user changes.
+- Direct or GitOps convergence.
+- Diagnostics and support-bundle completeness.
+
+Record the commit only after all required postconditions pass.
+
+### 12.10 Clean up
+
+After commit:
+
+- Remove obsolete internal CRs, RBAC, deployments, and migration-only artifacts.
+- Remove OLM objects only when no remaining component depends on the old operator.
+- Retain public APIs and customer data according to policy.
+- Update the installation record to the target manager and artifact digests.
+
+## 13. Ownership-transfer rules
+
+Every resource is classified before migration:
+
+- **Adopt:** the target manager retains identity and assumes ownership.
+- **Retain external:** the target references the resource but never owns or deletes it.
+- **Replace in place:** configuration or ownership changes without changing identity.
+- **Create parallel and switch:** used when an atomic endpoint or controller switch is safer.
+- **Remove after commit:** obsolete source-control-plane resources only.
+- **Preserve indefinitely:** customer data or compatibility APIs retained by policy.
+
+Delete-and-recreate is prohibited by default for CRDs, customer custom resources, stable Services, Secrets, PVCs, databases, and externally visible identities.
+
+Shared resources have exactly one writer. Where multiple components contribute configuration, field ownership is partitioned or a dedicated shared-service owner performs composition.
+
+## 14. CRDs, webhooks, and finalizers
+
+### CRDs
+
+- Treat each CRD as a persisted public API unless explicitly proven internal.
+- Add target versions before removing source versions.
+- Preserve round-trip fidelity through conversion.
+- Migrate stored objects before dropping old storage versions.
+- Do not rely on Helm to upgrade or roll back CRDs.
+
+### Webhooks
+
+- Keep conversion webhooks available throughout dependent CRD transitions.
+- Install and verify target webhooks before switching references.
+- Avoid having old and new mutating webhooks process the same request.
+- Account for failure policy, selectors, certificates, and the webhook's own startup dependencies.
+
+### Finalizers
+
+- Identify every finalizer implementation and the resources it protects.
+- Never remove a finalizer merely to force progress without reproducing its required cleanup or retention behavior.
+- Transfer finalizer ownership only after the target controller can complete and recover the operation.
+
+## 15. Shared services and dependency groups
+
+Some components cannot move safely in isolation. Define an atomic dependency group when:
+
+- Two components write the same shared resource.
+- A component and its conversion or admission webhook must switch together.
+- A shared gateway, authentication, certificate, or monitoring contract changes incompatibly.
+- The old operator cannot fence only one member without deleting or mutating another.
+
+For each group, define install order, fence order, enablement order, verification, rollback, and commit as one migration contract.
+
+Bring-your-own services are validated before migration and remain external. The installer must not adopt or delete them.
+
+## 16. Recommended migration waves
+
+### Wave 0: contracts and migration infrastructure
+
+Deliver the release record, component contract, installation record, migration journal, ownership inventory, health model, and modular-operator fencing mechanism.
+
+### Wave 1: low-dependency leaf components
+
+Select components with little persistent data, few shared writes, no critical webhooks, and clear workload ownership. Use them to validate artifact, configuration, adoption, support, and release processes.
+
+### Wave 2: existing standalone module operators
+
+Move installation and platform injection from the meta-operator to the new installer while retaining component-owned reconciliation.
+
+### Wave 3: embedded stateful component reconcilers
+
+Extract controllers or chart-only lifecycle, migrate CRDs and data, and prove per-component fencing and rollback.
+
+### Wave 4: shared platform services
+
+Migrate gateway, authentication, monitoring, certificates, trusted CA, networking, and other multi-component capabilities after their consumer contracts are stable.
+
+### Wave 5: platform assembly and compatibility surfaces
+
+Move remaining DSCI and DSC assembly, aggregate status, support behavior, and cleanup. Remove the meta-operator only after no supported component or migration path depends on it.
+
+Wave order may change based on the dependency graph, but shared services and final platform removal should not be used as the first proof point.
+
+## 17. Rollback and commit point
+
+Before commit, rollback must be able to:
+
+1. Stop target writes.
+2. Restore source-compatible CRD and data state where declared reversible.
+3. Return fields, owner references, and finalizers to the old manager.
+4. Re-enable the old modular-operator reconciler.
+5. Verify workloads, endpoints, data, and old status.
+
+The component migration commit point occurs only after:
+
+- Target reconciliation is healthy.
+- Data and APIs pass integrity checks.
+- Stable endpoints and workloads pass availability checks.
+- No source writer remains active.
+- Configuration fidelity and support collection are verified.
+- Any irreversible transition is disclosed and approved.
+
+After commit, recovery is defined as forward repair or restore, not automatic Helm rollback.
+
+The platform-level commit point occurs later, after all components and shared services have committed and OLM/meta-operator cleanup can no longer affect workloads or retained state.
+
+## 18. Test matrix
+
+Every component migration is tested from:
+
+- The immediately previous supported source.
+- The oldest directly supported source.
+- A pristine installation.
+- A realistically drifted installation.
+- A partially failed prior upgrade.
+- Enabled, disabled, and removed component states where supported.
+- Default and customized DSC and DSCI configuration.
+- Direct and GitOps-managed target state.
+- Connected and disconnected clusters.
+- Supported Kubernetes or OpenShift versions, architectures, accelerators, proxy, FIPS, and custom certificates.
+
+Each lane verifies:
+
+- Workload and endpoint availability.
+- CRD, CR, Secret, PVC, Route or Ingress, certificate, and finalizer preservation.
+- API and data integrity.
+- Configuration fidelity.
+- Single-writer enforcement.
+- Least-privileged target RBAC.
+- Interruption and idempotent resume after every checkpoint.
+- Rollback before commit and recovery after commit.
+- Health, diagnosis, and support-bundle output.
+- CLI and TUI presentation of the same plan and state.
+
+## 19. Component exit criteria
+
+A component is considered migrated only when:
+
+- All current modular-operator responsibilities have named target owners.
+- Independent artifacts and component contracts are signed and published.
+- Clean direct and GitOps installation pass.
+- Existing DSC and DSCI intent is preserved or explicitly rejected before mutation.
+- The old writer can be fenced without deleting workloads or customer state.
+- Adoption preserves APIs, data, endpoints, identity, and supported customization.
+- CRD, webhook, data, finalizer, and ownership transitions pass all source lanes.
+- Resume and rollback pass after every durable stage.
+- Runtime RBAC is narrower than or equal to the justified component scope.
+- Product health, diagnosis, mirroring, and support workflows include the component.
+- The release qualification matrix passes with the component selected and omitted.
+- Support and field teams have a documented diagnostic and recovery procedure.
+
+Chart availability alone does not satisfy these criteria.
+
+## 20. Platform exit criteria
+
+The RHOAI modular operator can be removed from the supported target installation only when:
+
+- Every supported component satisfies the component exit criteria.
+- Shared platform services have one owner and versioned contracts.
+- Release selection, dependencies, configuration, status, upgrades, cleanup, and support have replacement implementations.
+- DSC and DSCI compatibility policy is implemented and documented.
+- OLM-to-new-installer migration passes all required source states.
+- No target runtime controller requires the old operator's service account or broad RBAC.
+- OLM and operator cleanup cannot garbage-collect retained APIs, data, or workloads.
+- Direct and GitOps modes converge on equivalent supported state.
+- The product-level rollback and recovery policy is approved.
+
+## 21. Required migration evidence
+
+Each component contributes the following evidence to its review:
+
+- Completed source inventory and ownership map.
+- Target architecture and component contract.
+- DSC and DSCI field mapping.
+- Rendered chart and CRD diffs.
+- RBAC comparison.
+- Dependency and shared-service map.
+- Automated clean-install, adoption, upgrade, interruption, rollback, and uninstall results.
+- Data and endpoint fidelity report.
+- Health and support-bundle examples.
+- Known limitations, blocked source states, and recovery instructions.
+
+This evidence is versioned with the migration contract so a later release can reproduce the decision.
+
+## 22. Risks and mitigations
+
+**A chart conversion omits hidden operator behavior.** Require code-backed inventory, responsibility mapping, and parity evidence before adoption work.
+
+**The old and new controllers fight.** Implement verified fencing, stable field managers, and single-writer assertions.
+
+**DSC or DSCI configuration is silently lost.** Use field-level mapping, materialized defaults, preflight comparison, and blocking errors for lossy translations.
+
+**Owner-reference changes delete workloads or data.** Classify retention before mutation and verify garbage-collection behavior in failure tests.
+
+**Shared services move too early.** Migrate in dependency waves and stabilize consumer contracts before shared-service ownership changes.
+
+**Component independence creates unsupported combinations.** Publish only release-record combinations that pass product qualification.
+
+**Rollback is claimed beyond technical possibility.** Define per-stage reversibility and distinguish rollback, restore, and forward recovery.
+
+**The transition requires permanent migration privileges.** Keep administrative actions in finite installer stages and retain only scoped runtime RBAC.
+
+## 23. Open decisions
+
+1. The exact modular-operator mechanism for per-component non-destructive fencing.
+2. Whether DSC and DSCI remain read-only compatibility APIs, receive a translator, or are archived after conversion.
+3. Which components form atomic dependency groups.
+4. The first component set for migration waves 1 and 2.
+5. Which source RHOAI versions receive direct migration paths.
+6. The platform-level OLM and meta-operator cleanup sequence.
+7. Retention periods for source compatibility APIs and migration journals.
+8. Approval authority for lossy configuration mappings or post-commit-only recovery.
+
+## 24. Sources
+
+This migration design derives from:
+
+- *OpenShift AI Installer Architecture*
+- *OpenShift AI Modular Operator Origins and Independent Component Installation*
+- *OLM and Helm Upgrade and Migration Experience*
+- *Kubernetes Upgrade Resilience and Cross Distribution Portability*
+- *OpenShift AI Installation, Upgrade & Migration Reboot*
