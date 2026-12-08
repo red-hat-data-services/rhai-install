@@ -58,7 +58,7 @@ Every step must be idempotent and resumable. The migration journal and observed 
 
 ### 3.6 Define rollback before mutation
 
-Each component migration has a commit point. Before it, the previous manager and ownership can be restored. After it, recovery may require a forward migration or data restore.
+Each customer installation migration has one commit point. Every component declares how its pre-commit steps restore the previous manager, ownership, API, and data state, and defers irreversible work until the installation commit. After that point, recovery may require a forward migration or data restore.
 
 ### 3.7 Migrate in dependency-aware waves
 
@@ -183,6 +183,7 @@ A component is ready to enter customer-migration development only when it has:
 10. Direct and GitOps conformance tests.
 11. A release-record entry with signed artifact digests.
 12. A mapping from existing DSC and DSCI configuration.
+13. For a component-owned controller, a tested way to install it without operand writes until ownership and API preparation are complete.
 
 Clean installation must pass before live adoption work starts.
 
@@ -201,19 +202,21 @@ Each source-to-target component transition publishes a versioned migration contr
 - CRD, stored-object, and application-data migrations.
 - Shared-service and webhook ordering.
 - Verification rules.
-- Rollback steps and commit point.
+- Pre-commit rollback steps, irreversible post-commit actions, and contribution to the installation-level commit preconditions.
 - Post-commit cleanup.
 - Support-bundle collectors and reason codes.
 
-The shared installer core executes this contract. The CLI and TUI present the same stages and results. The resulting run uses these durable checkpoints:
+The shared installer core executes this contract. The CLI and TUI present the same stages and results. One customer migration run covers the complete selected installation and has one commit point. Component and dependency-group progress is recorded as journal steps inside that run, not as independently committed migrations.
+
+The installation migration uses these durable checkpoints:
 
 - `prepared`: plan, source inventory, backup requirements, and rollback prerequisites are recorded.
-- `adopted`: ownership transfer has started and the target manager may own approved resources.
-- `verified`: target reconciliation, preservation checks, and independent workload evidence passed.
-- `committed`: target ownership is final and source cleanup may proceed or be retried.
+- `adopted`: ownership transfer has started and one or more target managers may own approved resources; no component has independently closed the installation rollback window.
+- `verified`: every selected component and shared service, preservation check, and independent workload test passed.
+- `committed`: target ownership for the complete installation is final and source cleanup may proceed or be retried.
 - `rolled_back`: source ownership and workload behavior are restored and verified.
 
-A failed or interrupted run retains its last completed checkpoint. It does not invent a separate failure checkpoint.
+A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless a future release record explicitly defines and qualifies that mixed-management state.
 
 ### 8.1 Saved-plan workflow
 
@@ -221,7 +224,7 @@ The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
 
 1. `rhai migrate --plan --output migration.json` discovers the source, resolves the target, and saves the reviewed handoff.
 2. `rhai show migration.json` inspects the exact plan locally.
-3. `rhai apply migration.json` revalidates the cluster, acquires the installation lock, records `prepared`, and begins the handoff.
+3. `rhai apply migration.json` verifies the approved plan digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
 4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
 5. `rhai migrate resume`, `commit`, or `rollback` acts on that recorded run.
 
@@ -295,7 +298,7 @@ Translate DSC, DSCI, feature gates, environment-specific settings, image overrid
 
 ### Step 7: implement fencing and adoption
 
-Stop old writes without deletion, install the target manager, and transfer labels, owner references, finalizers, Helm metadata, and Server-Side Apply fields deliberately. Use read-only or shadow validation before enabling writes where possible.
+Stop old writes without deletion, prepare compatible APIs, install the target manager in a provably suspended state, and transfer labels, owner references, finalizers, Helm metadata, and Server-Side Apply fields deliberately. Optional read-only or shadow validation is used only when the component contract defines and tests it.
 
 ### Step 8: implement API and data migration
 
@@ -319,7 +322,7 @@ Component, installer, QE, security, support, and product owners approve the evid
 
 ## 12. Live customer migration sequence
 
-The installer executes the following sequence for each component or atomic dependency group.
+One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it exposes one installation-level commit or rollback decision.
 
 ### 12.1 Discover
 
@@ -356,11 +359,13 @@ No mutation occurs until validation succeeds.
 - Verify that the source controller is no longer mutating the component.
 - Keep workloads and retained resources running.
 
-### 12.5 Install and validate the target manager
+### 12.5 Prepare compatible APIs and the suspended target manager
 
-- Install scoped RBAC, CRD prerequisites, chart resources, and any component controller.
-- Verify controller health before enabling operand writes.
-- Run read-only or shadow checks where supported.
+- Install and verify any conversion webhook before a CRD depends on it.
+- Apply additive, backward-compatible CRD versions required by both source and target managers before starting the target controller.
+- Install scoped RBAC, chart resources, and the target controller in a provably suspended state, such as zero replicas or an enforced observe-only migration mode.
+- Do not start a target controller merely because read-only or shadow behavior might be available; that behavior must be an explicit, tested component capability.
+- Verify the target image, configuration, RBAC, webhook prerequisites, and API compatibility while operand writes remain disabled.
 
 ### 12.6 Transfer ownership
 
@@ -376,14 +381,13 @@ Record `adopted` after the approved ownership changes are durable and before any
 
 ### 12.7 Migrate APIs and data
 
-- Apply compatible CRD versions and conversion support.
 - Convert stored objects and verify `status.storedVersions`.
 - Run application-data migrations in bounded, checkpointed batches.
 - Keep old and new software mutually compatible until rollback is intentionally closed.
 
 ### 12.8 Enable target reconciliation
 
-- Grant the target manager write ownership.
+- Start the suspended controller or switch it from observe-only to active reconciliation, then grant its planned write ownership.
 - Verify expected conditions and absence of ownership conflicts.
 - Confirm that the old manager remains fenced.
 
@@ -399,11 +403,11 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record `verified` only after all required postconditions and independent workload evidence pass. The run then pauses for an explicit `rhai migrate commit` or `rhai migrate rollback` decision. Record `committed` only after rechecking fresh evidence and live ownership; the rollback window closes at that point.
+Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. The run then pauses for one explicit `rhai migrate commit` or `rhai migrate rollback` decision. Record `committed` only after rechecking fresh aggregate evidence and live ownership for the complete installation; the rollback window closes at that point.
 
 ### 12.10 Clean up
 
-After commit:
+After the installation-level commit:
 
 - Remove obsolete internal CRs, RBAC, deployments, and migration-only artifacts.
 - Remove OLM objects only when no remaining component depends on the old operator.
@@ -463,7 +467,9 @@ For each group, define install order, fence order, enablement order, verificatio
 
 Bring-your-own services are validated before migration and remain external. The installer must not adopt or delete them.
 
-## 16. Recommended migration waves
+## 16. Recommended product-engineering migration waves
+
+These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. The customer handoff remains one planned installation-level transaction unless a separately supported mixed-management release is designed and qualified.
 
 ### Wave 0: contracts and migration infrastructure
 
@@ -493,7 +499,7 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 ## 17. Rollback and commit point
 
-From `prepared`, `adopted`, or `verified`, rollback must be able to:
+From `prepared`, `adopted`, or `verified`, installation-level rollback must be able to:
 
 1. Stop target writes.
 2. Restore source-compatible CRD and data state where declared reversible.
@@ -501,7 +507,7 @@ From `prepared`, `adopted`, or `verified`, rollback must be able to:
 4. Re-enable the old modular-operator reconciler.
 5. Verify workloads, endpoints, data, and old status.
 
-The component migration commit point occurs only after:
+The installation migration commit point occurs only after:
 
 - Target reconciliation is healthy.
 - Data and APIs pass integrity checks.
@@ -512,7 +518,7 @@ The component migration commit point occurs only after:
 
 Successful rollback records `rolled_back`; repeating rollback makes no further changes. After `committed`, recovery is defined as forward repair or restore, not automatic Helm rollback.
 
-The platform-level commit point occurs later, after all components and shared services have committed and OLM/meta-operator cleanup can no longer affect workloads or retained state.
+There is no earlier component-level commit point during the customer handoff. Component verification remains reversible journal state until the complete installation is committed. OLM and meta-operator cleanup begins only after that commit and must not affect retained APIs, workloads, or data.
 
 ## 18. Test matrix
 

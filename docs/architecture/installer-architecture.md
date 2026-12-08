@@ -187,7 +187,7 @@ The core exposes operations rather than terminal concepts. Representative reques
 - Resolve a target release and component selection.
 - Construct, save, or explain a plan.
 - Render a plan for GitOps.
-- Execute, pause, resume, or roll back a plan.
+- Execute a plan, recover after interruption, or roll back an eligible migration.
 - Evaluate health and compatibility.
 - Calculate a disconnected mirror set.
 - Create or analyze a support bundle.
@@ -200,20 +200,17 @@ All mutating operations use the same execution state model:
 
 ```text
 discovered -> planned -> approved -> executing -> verifying -> completed
-                               |          |            |
-                               v          v            v
-                            paused      failed      rolling-back
-                                                       |
-                                                       v
-                                                    rolled-back
+executing or verifying -> interrupted
+executing or verifying -> failed
+eligible migration rollback -> rolling_back -> rolled_back
 ```
 
 The migration journal records state transitions and verified checkpoints. A process restart does not lose progress. Migration checkpoints use the user-facing vocabulary already defined by the CLI proposal:
 
 - `prepared`: the reviewed plan and rollback prerequisites are recorded; target ownership has not started.
-- `adopted`: ownership transfer has started and rollback may still be available.
-- `verified`: the target manager and independent workload checks passed; an explicit commit or rollback decision remains.
-- `committed`: target ownership is final and the rollback window is closed; source cleanup may still be retryable.
+- `adopted`: ownership transfer has started for one or more components and installation-level rollback remains available.
+- `verified`: every selected target manager and independent workload check passed; one installation-level commit or rollback decision remains.
+- `committed`: target ownership for the complete installation is final and the rollback window is closed; source cleanup may still be retryable.
 - `rolled_back`: source management and the workload have been restored and verified.
 
 Failure is an operation state, not a checkpoint. A failed run retains its last successful checkpoint and reports the actions still available from that point.
@@ -267,9 +264,9 @@ The TUI provides guided access to the same operations. Its primary views are:
 
 The TUI must:
 
-- Display the exact plan identifier and release digests used by the CLI.
+- Display the exact plan identifier, canonical plan digest, and release digests used by the CLI.
 - Require explicit confirmation for irreversible stages and support-status changes.
-- Allow an operation to be paused and later resumed from either interface.
+- Allow the interface to close without cancelling the cluster operation and recover or retry it through the same core behavior used by the CLI.
 - Remain usable over SSH and common terminal sizes and color modes.
 - Provide keyboard-only navigation and avoid using color as the sole status indicator.
 - Exit with guidance to the equivalent CLI command when no interactive terminal is available.
@@ -307,8 +304,10 @@ The resolved configuration is included in the plan with secrets represented only
 - Produces a deterministic ordered plan before mutation.
 - Explains each step, privileges, affected resources, preconditions, postconditions, reversibility, and rollback action.
 - Calculates changes from current inventory to target release and configuration.
-- Records cluster identity, source and target releases, deployer, artifacts, normalized inputs, relevant live state, proposed actions, and verification criteria in a versioned plan artifact.
+- Records cluster identity, source and target releases, deployer, artifacts, normalized inputs, relevant live state, required mutation-lock scopes, proposed actions, and verification criteria in a versioned plan artifact.
 - Rejects an executable saved plan when the target, ownership, permissions, artifacts, or relevant state changed after review.
+- Canonically encodes the executable plan payload and assigns a cryptographic digest over that payload, excluding the digest and approval envelope themselves; the digest changes with any executable input or action.
+- Requires approval to reference that exact digest; non-interactive execution must supply an expected digest or a signed policy or CI attestation bound to it.
 
 ### 10.5 Lifecycle and migration engine
 
@@ -319,9 +318,9 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.6 Executors
 
-The direct executor applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the installation record.
+The direct executor acquires all required Leases and fencing epochs, applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the run journal and installation record with compare-and-swap writes.
 
-The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. It never places credentials or secret values in rendered output.
+The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. Each stage requiring mutation or verification includes a digest-pinned Job that acquires the plan's required Leases and fencing epochs, performs only that stage, verifies its postconditions, and writes the resulting journal step. Each Job uses stage-scoped RBAC that is removed when the stage advances; no elevated installer service account remains after the operation. Rendered output never contains credentials or secret values.
 
 ### 10.7 Health and support engine
 
@@ -364,27 +363,37 @@ Every component publishes a versioned machine-readable contract declaring:
 
 ### 11.3 Saved plan
 
-A saved plan is a versioned, reviewable authorization artifact. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, proposed resource actions, and verification criteria.
+A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, required mutation-lock scopes, proposed resource actions, verification criteria, and its canonical digest.
 
 For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
 
-`rhai show` reads the plan locally. `rhai apply` acquires the installation lock, rechecks live preconditions, and executes a direct plan. `rhai render` emits a GitOps plan for review and reconciliation through Argo CD. A stale or conflicting plan performs no writes and reports the command required to replan.
+Review and execution are bound to the canonical plan digest. In a guided session, confirmation records the digest displayed to the user. In a separated or non-interactive workflow, the approval record supplies the expected digest or a trusted signature or attestation over it. The plan's embedded digest detects accidental corruption; the independent approval binding prevents a replaced or edited plan from inheriting an earlier review.
+
+`rhai show` reads the plan and reports its digest locally. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
 
 ### 11.4 Installation record and migration journal
 
-The cluster contains a versioned installation record in a designated product-management namespace. The initial implementation may use a ConfigMap rather than introduce another continuously reconciled custom API.
+The cluster contains three kinds of versioned state in a designated product-management namespace:
+
+- One installation-record ConfigMap containing the last committed product state.
+- One run-journal ConfigMap per operation containing the plan digest, monotonic step sequence, checkpoints, postconditions, and current execution state.
+- One `coordination.k8s.io/v1` Lease per installation or shared-dependency scope, providing exclusive mutation rights.
+
+The plan identifies every installation and shared-dependency Lease required by the operation. The core acquires them in deterministic name order before mutation and releases all acquired Leases if any scope is unavailable. Acquiring a Lease uses compare-and-swap semantics to update its holder and increment a fencing epoch stored on that Lease. The holder identity, run identifier, epoch, acquisition time, renewal time, and expiry are recorded in the Lease and journal. The holder renews each Lease while a stage runs; loss of renewal or an epoch mismatch stops the shared core before its next Kubernetes mutation. Every mutation stage and journal update verifies all required Leases and epochs first. Updates to the installation record and journal use Kubernetes `resourceVersion` preconditions; a conflicting update stops the operation instead of being overwritten.
+
+A replacement process may take an expired Lease only after inventorying live state and reconciling it with the last durable journal step. A stale process whose Lease or epoch no longer matches must stop before another mutation. Runtime component controllers cannot update installer Leases or journals.
 
 It records:
 
 - Product version and release-record digest.
 - Selected components, configuration checksums, and artifact digests.
 - Installation mode and GitOps ownership.
-- Current and last completed plan identifiers.
+- Current and last completed plan identifiers and canonical digests.
 - Migration checkpoint (`prepared`, `adopted`, `verified`, `committed`, or `rolled_back`) and commit-point state.
 - Stable field-manager identities and ownership-transfer metadata.
 - Overrides and resulting support status.
 
-Discovery reconciles this record with observed cluster state before every mutation.
+Discovery reconciles this state with observed cluster resources before every mutation. The journal stores bounded structured state rather than unbounded command logs. It is operational state rather than an audit archive; completed runs are exported or compacted according to the retention policy without changing the last committed installation record.
 
 ### 11.5 CRD lifecycle artifacts
 
@@ -426,11 +435,15 @@ Both modes share release resolution, discovery, validation, planning, health, an
 
 ### 14.1 Direct mode
 
-Guided execution reviews a plan and confirms it in one session. Automated or separately reviewed execution saves the same plan and passes it to `rhai apply`. The core acquires the relevant operation lock, rechecks live state, applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
+Guided execution reviews a plan and confirms it in one session. Automated or separately reviewed execution saves the same plan and passes it to `rhai apply`. The core acquires all required Leases and fencing epochs, rechecks live state, applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
 
 ### 14.2 GitOps mode
 
-`rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. A GitOps system applies each stage, and the CLI, TUI, CI, or an agent observes postconditions before promotion.
+`rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. Git contains the desired run identifier, plan digest, and currently approved stage. A GitOps system applies that stage. Its stage Job becomes the finite checkpoint writer, holds the required Leases while mutating, verifies postconditions, and exits.
+
+Promotion is a new reviewed Git change that advances the desired stage only after the previous journal result is successful. Commit and rollback are explicit stage changes bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
+
+Leases, fencing epochs, and observed run-journal fields are operational state, not Git desired state. The rendered GitOps application must exclude them from pruning and drift overwrite while still allowing the stage Job to create and update them through the Kubernetes API.
 
 Imperative work is represented as explicit, signed, idempotent Jobs or component migration commands with durable results. It is not hidden in opaque Helm hooks.
 
@@ -496,6 +509,7 @@ Helm history is useful for chart-managed resources but is insufficient for datab
 - Platform-core permissions are not a union of every optional component's permissions.
 - Privileged or host-level integrations are separate opt-in modules.
 - Release records, charts, images, and migration artifacts are verified by signature and digest.
+- Saved-plan approvals are bound to the canonical plan digest; edited or substituted plans cannot reuse an earlier approval.
 - Plans disclose cluster-scoped changes and exceptional privileges before execution.
 - Secrets are passed by reference and redacted from events, records, and bundles.
 - Network contracts support default-deny policy.
@@ -564,6 +578,9 @@ Required lanes include:
 13. Manager adoption and prevention of dual reconciliation.
 14. Failure injection for APIs, webhooks, storage, nodes, and external systems.
 15. CLI and TUI plan, default, approval, resume, and result parity.
+16. Concurrent-operation rejection, Lease expiry, stale-writer fencing, and recovery by a replacement process.
+17. Plan corruption, plan substitution, and approval-digest mismatch rejection before cluster writes.
+18. GitOps stage interruption, duplicate Job execution, promotion gating, commit, and rollback without a continuously running client.
 
 ## 24. Delivery sequence
 
@@ -610,13 +627,14 @@ The thin meta-operator plus independent module operators remains a valid transit
 
 1. Exact resources and capabilities in the minimal platform core.
 2. Release-record and component-contract schemas and signing authority.
-3. Installation-record and migration-journal format, location, access, and retention.
-4. Component override policy and its effect on support status.
-5. GitOps stage promotion and migration-job observation mechanism.
-6. Standard component conditions, health checks, and support collectors.
-7. Supported transition period for the thin meta-operator.
-8. Which DSC and DSCI APIs remain as compatibility surfaces.
-9. Accessibility and minimum terminal requirements for the TUI.
+3. Accepted non-interactive approval attestations, trust roots, and the exact CLI syntax for supplying an expected plan digest.
+4. Installation-state retention, archival, and support-bundle limits after the ConfigMap and Lease schemas are prototyped.
+5. Component override policy and its effect on support status.
+6. GitOps repository layout, approval integration, and garbage collection for completed stage Jobs and RBAC.
+7. Standard component conditions, health checks, and support collectors.
+8. Supported transition period for the thin meta-operator.
+9. Which DSC and DSCI APIs remain as compatibility surfaces.
+10. Accessibility and minimum terminal requirements for the TUI.
 
 ## 27. Source documents
 
