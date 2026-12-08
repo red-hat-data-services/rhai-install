@@ -1,20 +1,20 @@
 # RHAI terminal UI proposal
 
-`rhai tui [--context NAME]` opens a keyboard-driven interface for installing a product, inspecting its owner, or diagnosing a failed operation. These screen designs use the pilot fixtures and illustrate the proposed Go CLI.
+`rhai tui [--context NAME]` opens a keyboard-driven interface for the complete installer lifecycle: installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-The preview shows how to choose a product, cluster, and components, then review the install plan. Highlighted keys show the administrator’s input.
+The preview below uses pilot fixtures to show product, cluster, and component selection followed by plan review. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
 
 <img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
 
-[Why a TUI for this pilot?](#why-a-tui-for-this-pilot) · [Start at Home](#try-the-terminal-ui) · [Choose a cluster](#choose-a-cluster) · [Choose components](#choose-components) · [Review an install](#review-an-install) · [Diagnose and recover](#diagnose-and-recover) · [Go implementation](#go-implementation)
+[Why a TUI?](#why-a-tui) · [Start at Home](#start-at-home) · [Choose a cluster](#choose-a-cluster) · [Choose components](#choose-components) · [Review and approve a plan](#review-and-approve-a-plan) · [Track progress](#track-progress) · [Upgrade and migrate](#upgrade-and-migrate) · [Diagnose and recover](#diagnose-and-recover) · [Disconnected and support workflows](#disconnected-and-support-workflows) · [Shared-core contract](#shared-core-contract) · [Go implementation](#go-implementation)
 
-## Why a TUI for this pilot?
+## Why a TUI?
 
-The proposed TUI ships inside the Go CLI. Installing or updating the `rhai` binary also installs or updates the screens. An administrator can open the product picker in a local terminal or an interactive SSH session on a bastion, using the kubeconfig already available there. The screens run on that host without a web server or browser connection.
+The TUI ships inside the Go `rhai` binary, so installing or updating the CLI also installs or updates the screens. An administrator can run it in a local terminal or interactive SSH session on a bastion using the kubeconfig already available there. It requires no web server or browser connection.
 
-Codex and OpenCode also offer interactive terminal interfaces. For RHAI, the benefit is that the picker shows available components, highlights the current choice, and lists the keys for changing it. The administrator can explore the choices and back out before confirming an installation.
+The interface makes available actions and consequences visible without requiring the administrator to remember commands. Pickers show valid products and capabilities, review screens show dependencies and ownership changes, and recovery screens offer only actions valid for the recorded checkpoint. Administrators can explore choices and leave before approving any cluster change.
 
-## Try the terminal UI
+## Start at Home
 
 ```bash
 rhai tui
@@ -22,41 +22,93 @@ rhai tui
 
 <img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
 
-Press **Enter** on **Install a product**. The first picker lists the products available from the release catalog. Choose **OpenShift AI** for this rehearsal. Opening the UI and browsing the pickers are read-only. From Home, **Esc** returns to the shell.
+The pilot image shows three actions. The complete Home screen provides:
+
+- Install a product
+- Upgrade or configure an installation
+- Migrate an OLM-managed installation
+- View installation status
+- Diagnose or recover a run
+- Prepare an image inventory
+- Collect or inspect a support bundle
+
+Opening the TUI and browsing these choices are read-only. A write can begin only after a plan and its canonical digest have been reviewed and approved. From Home, **Esc** returns to the shell.
 
 ## Choose a cluster
 
 <img src="images/tui-context.png" alt="OpenShift AI cluster picker. The cursor highlights demo-direct and its API server. A second row lists demo-gitops." width="990">
 
-Check the API address before accepting the highlighted context. The current kubeconfig context is initially selected when available. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in review.
+Check the API address before accepting the highlighted context. The current kubeconfig context is initially selected when available. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in every review and confirmation view.
 
 ## Choose components
 
 <img src="images/tui-components.png" alt="Component picker for demo-direct. Core is required, Model serving is checked and focused, and AutoRAG and OpenShell are unchecked." width="990">
 
-**Core** is required. Use the arrow keys to focus an optional component and **Space** to toggle its checkbox. The example catalog offers **Model serving**, **AutoRAG**, and **OpenShell**. Select **Model serving** and press **Enter** to review the dependencies for that selection.
+**Core** is required. Use the arrow keys to focus an optional component and **Space** to toggle its checkbox. The example catalog offers **Model serving**, **AutoRAG**, and **OpenShell**. Select **Model serving** and press **Enter** to ask the shared planner to resolve dependencies and preflight the selected cluster.
 
-## Review an install
+Upgrade and configuration flows start with the installed selection and show additions, removals, and changed settings. Migration starts with every selected component and shared service in the discovered OLM-managed installation; it does not offer component-by-component commit decisions.
+
+## Review and approve a plan
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
-Press **Enter** on the initially focused **Back** action to revise capabilities and rebuild the plan. To proceed, move right to **Install on demo-direct**, press **Enter**, and confirm the named cluster. If preflight finds an incompatible dependency, the review names the resource, observed and supported versions, and corrective action. Installation remains unavailable until the check passes.
+The review shows the exact plan identifier, target cluster and installation, source and target releases and digests, resource and ownership changes, privileges, dependencies to install or reuse, blockers, required lock scopes, and the full canonical plan digest. A details view shows dependency health and topology. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
 
-After confirmation, the progress screen shows the current operation. Leaving progress opens Status, where **Platform ready** and **Workload unverified** appear separately. In this example, KServe is ready and the model prediction still needs verification. [Pilot workload check](../pilot-proposal.md#verify-as-a-regular-user)
+When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it opens a final confirmation that repeats the cluster, operation, and full digest. Confirmation binds approval to that exact digest. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
+
+For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps.
+
+## Track progress
+
+After confirmation, the progress screen renders typed events emitted by the shared core. It shows the active stage, completed and pending actions, acquired Lease scopes, and any waiting, retry, or verification state. Platform readiness and independent workload verification remain separate outcomes.
+
+Closing the TUI does not cancel the cluster operation and does not invent a paused state. An in-cluster stage Job continues independently; a direct operation can be recovered or retried from its last durable journal step. On reopening, **View installation status** reconciles live resources with the journal and shows the safe next action. If another process holds a required Lease, the view identifies the scope, operation, holder, run ID, and expiry when available. A lost Lease, changed fencing epoch, or journal conflict stops further mutations and sends the user to recovery.
+
+## Upgrade and migrate
+
+Upgrade uses the same selection, plan, digest review, and execution flow as install. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. GitOps-owned changes are rendered for the owning application.
+
+Migration is one installation-wide run. Component and dependency-group actions appear as internal progress, while the durable lifecycle uses these checkpoints:
+
+- `prepared`: the plan and rollback prerequisites are recorded.
+- `adopted`: ownership transfer has begun and installation-level rollback remains open.
+- `verified`: all required managers, shared services, preservation checks, webhooks, and workload probes passed.
+- `committed`: one global commit point finalized target ownership and closed rollback.
+- `rolled_back`: source management and workloads were restored and verified.
+
+At `verified`, the run view offers **Commit installation**, **Roll back installation**, and **Refresh verification**. It displays aggregate probe evidence and the plan digest before confirmation. Commit and rollback reacquire the run's required Leases and recheck fencing, the journal, live ownership, and evidence. There is no per-component commit.
 
 ## Diagnose and recover
 
-From Home, choose **Diagnose a problem** and select the target. If you are already in **View installation status**, select the failed run and choose **Diagnose**. The example screen shows where the migration stopped and the action available for that run.
+From Home, choose **Diagnose or recover a run** and select the target. From installation status, select a failed or interrupted run and choose **Diagnose**. The example screen shows where migration stopped and the action available for that run.
 
 <img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 
-The screen includes the cluster context and run ID in the rollback command so you can copy it directly. Press **Esc** to return to the run. If you close the terminal, reopen `rhai tui` and choose **View installation status** to see the recorded checkpoint and available actions. [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
+The screen includes the context, installation, run ID, plan digest, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods as `rhai migrate resume`, `commit`, and `rollback`; it never reconstructs behavior from the displayed command. [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
+
+## Disconnected and support workflows
+
+**Prepare an image inventory** selects a pinned release record, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
+
+**Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
+
+## Shared-core contract
+
+The CLI and TUI differ only in interaction and presentation:
+
+- Both create the same typed install, upgrade, migration, recovery, image, and support requests.
+- Both receive the same typed plans, diagnostics, progress events, checkpoints, and results.
+- The core alone owns discovery, validation, canonical encoding, `planDigest`, approval checks, Lease coordination, execution, journaling, and recovery rules.
+- The TUI never shells out to the CLI, parses terminal text, or maintains separate lifecycle logic.
+- Equivalent requests must yield the same plan digest, blockers and reason codes, mutation scopes, and final state in contract tests.
 
 ## Go implementation
 
-Use **Go with Bubble Tea v2** for screen state, keyboard focus, and navigation. **Cobra** registers `rhai tui` and passes the selected context into the first screen. The TUI needs interactive input and output. When redirected, it exits with usage guidance.
+Use **Go with Bubble Tea v2** for screen state, keyboard focus, navigation, and rendering. **Cobra** only registers `rhai tui`, parses its flags, and launches the TUI adapter. Keep shared-core packages independent of Cobra, Bubble Tea, terminal capabilities, and rendered text.
 
-Keep navigation responsive while the CLI checks the cluster. For example, when the administrator presses **Enter** in the component picker, request the plan asynchronously and update the review screen when it arrives. **Back** returns to the picker. Confirming the named cluster submits the displayed plan to the shared CLI executor.
+Keep navigation responsive during discovery and cluster operations. Bubble Tea commands call core APIs asynchronously and convert typed core events into Bubble Tea messages. Returning **Back** changes the request and obtains a new plan. Confirming a plan passes its displayed digest through the core approval API. Progress subscribes to the same event stream used by CLI progress rendering.
+
+The TUI requires interactive input and output. When either is redirected, exit with usage guidance. Support terminals without color, do not rely on color alone for state, keep the focused control visible, expose all actions by keyboard, and preserve full identifiers in a details view even when a narrow layout abbreviates them.
 
 ## Design references
 
