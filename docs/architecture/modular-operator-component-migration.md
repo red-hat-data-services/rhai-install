@@ -50,7 +50,7 @@ The first migration should preserve supported APIs, configuration, names, endpoi
 
 ### 3.4 Enforce one writer
 
-The old modular operator and new component manager must never write the same field or shared resource concurrently. Coexistence is permitted only for disjoint ownership or read-only validation.
+The old modular operator and new component manager must never write the same field or shared resource concurrently. Coexistence is permitted only for disjoint ownership or read-only validation. Installer processes also require exclusive mutation rights for every affected installation and shared dependency. Kubernetes Leases, fencing epochs, and journal compare-and-swap prevent a competing or stale installer from advancing the handoff.
 
 ### 3.5 Derive progress from durable state
 
@@ -63,6 +63,10 @@ Each customer installation migration has one commit point. Every component decla
 ### 3.7 Migrate in dependency-aware waves
 
 Leaf components, embedded reconcilers, and shared platform services have different risk. Components are not migrated in repository order or merely according to team readiness.
+
+### 3.8 Bind execution to reviewed intent
+
+A saved plan is a proposal, not authorization. Guided confirmation and separated approval bind to the plan's canonical digest. Editing or replacing the plan changes that digest and invalidates the approval before any ownership or workload mutation.
 
 ## 4. Source architecture to inventory
 
@@ -197,6 +201,7 @@ Each source-to-target component transition publishes a versioned migration contr
 - Preconditions and unsupported-state diagnostics.
 - Backup and restore requirements.
 - Old-writer fencing mechanism.
+- Required installation and shared-dependency Lease-scope declarations.
 - New-controller installation and readiness checks.
 - Resource and field-ownership mapping.
 - CRD, stored-object, and application-data migrations.
@@ -222,13 +227,21 @@ A failed or interrupted run retains its last completed checkpoint and component-
 
 The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
 
-1. `rhai migrate --plan --output migration.json` discovers the source, resolves the target, and saves the reviewed handoff.
-2. `rhai show migration.json` inspects the exact plan locally.
-3. `rhai apply migration.json` verifies the approved plan digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
+1. `rhai migrate --plan --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
+2. `rhai show migration.json` inspects the exact plan and canonical digest locally. The approval system records that digest independently from the artifact.
+3. `rhai apply migration.json --approved-digest DIGEST` recomputes and verifies the digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
 4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
-5. `rhai migrate resume`, `commit`, or `rollback` acts on that recorded run.
+5. `rhai migrate resume`, `commit`, or `rollback` reacquires the run's required Leases, records and verifies fresh fencing epochs, checks journal state, and acts on that recorded run.
 
 Guided CLI and TUI sessions may perform planning and initial execution together, but they create the same plan and run records.
+
+### 8.2 Direct and GitOps execution
+
+Direct execution and GitOps use the same migration contract, canonical plan model, checkpoints, and postconditions. The direct executor acquires the required Leases and advances the journal through the shared core.
+
+For GitOps, `rhai render` verifies the approved plan digest and emits immutable stage bundles. Each mutation or verification stage contains a finite, digest-pinned Job with only stage-scoped RBAC. The Job acquires the required Leases, checks fencing epochs, performs one idempotent stage, writes its durable result with `resourceVersion` compare-and-swap, and exits. A reviewed Git change advances the desired stage only after the previous journal result passes; installation-level commit and rollback are explicit stage changes.
+
+Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
 
 ## 9. DSC and DSCI compatibility
 
@@ -340,12 +353,13 @@ Inventory:
 - Resolve the target release and component migration contract.
 - Check dependencies, platform capabilities, source versions, and unsupported settings.
 - Verify backup, capacity, image availability, and required privileges.
-- Show the configuration mapping, ownership changes, commit point, and rollback plan.
+- Show the canonical plan digest, required Lease scopes, configuration mapping, ownership changes, commit point, and rollback plan.
 
 No mutation occurs until validation succeeds.
 
 ### 12.3 Prepare recovery
 
+- Before the first cluster mutation, acquire every installation and shared-dependency Lease in deterministic name order and record its fencing epoch. If any scope is unavailable, release all acquired Leases and report `OPERATION_IN_PROGRESS` without changing ownership or workloads.
 - Back up irreconstructible data.
 - Export customer custom resources and effective configuration.
 - Record stable endpoints, identities, certificates, and data checksums.
@@ -403,7 +417,7 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. The run then pauses for one explicit `rhai migrate commit` or `rhai migrate rollback` decision. Record `committed` only after rechecking fresh aggregate evidence and live ownership for the complete installation; the rollback window closes at that point.
+Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. The run then stops for one explicit `rhai migrate commit` or `rhai migrate rollback` decision. Record `committed` only after reacquiring the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership for the complete installation; the rollback window closes at that point.
 
 ### 12.10 Clean up
 
@@ -463,7 +477,7 @@ Some components cannot move safely in isolation. Define an atomic dependency gro
 - A shared gateway, authentication, certificate, or monitoring contract changes incompatibly.
 - The old operator cannot fence only one member without deleting or mutating another.
 
-For each group, define install order, fence order, enablement order, verification, rollback, and commit as one migration contract.
+For each group, define install order, fence order, enablement order, verification, and contribution to installation-level rollback and commit preconditions as one migration contract. An atomic dependency group does not receive its own customer-visible commit point.
 
 Bring-your-own services are validated before migration and remain external. The installer must not adopt or delete them.
 
@@ -542,6 +556,9 @@ Each lane verifies:
 - API and data integrity.
 - Configuration fidelity.
 - Single-writer enforcement.
+- Competing-operation rejection for every required Lease scope.
+- Lease-renewal loss, fencing-epoch mismatch, and journal compare-and-swap failure stop a stale writer before its next mutation.
+- Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
 - Least-privileged target RBAC.
 - Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
 - Rollback before commit and recovery after commit.
@@ -560,6 +577,7 @@ A component is considered migrated only when:
 - Adoption preserves APIs, data, endpoints, identity, and supported customization.
 - CRD, webhook, data, finalizer, and ownership transitions pass all source lanes.
 - Resume and rollback pass from every pre-commit checkpoint, and repeated commit and rollback are idempotent.
+- The shared core rejects a missing or mismatched plan approval, a competing Lease holder, and a stale fencing epoch before unsafe writes.
 - Runtime RBAC is narrower than or equal to the justified component scope.
 - Product health, diagnosis, mirroring, and support workflows include the component.
 - The release qualification matrix passes with the component selected and omitted.
@@ -592,6 +610,8 @@ Each component contributes the following evidence to its review:
 - RBAC comparison.
 - Dependency and shared-service map.
 - Automated clean-install, adoption, upgrade, interruption, rollback, and uninstall results.
+- Canonical plan and independent approval digest, Lease and fencing-epoch traces, and durable journal transitions for the tested run.
+- Direct and staged GitOps results showing equivalent checkpoints, postconditions, and final supported state.
 - Data and endpoint fidelity report.
 - Health and support-bundle examples.
 - Known limitations, blocked source states, and recovery instructions.
@@ -603,6 +623,10 @@ This evidence is versioned with the migration contract so a later release can re
 **A chart conversion omits hidden operator behavior.** Require code-backed inventory, responsibility mapping, and parity evidence before adoption work.
 
 **The old and new controllers fight.** Implement verified fencing, stable field managers, and single-writer assertions.
+
+**A competing or stale installer continues mutating.** Acquire every required Lease in deterministic order, verify fencing epochs before each stage, use journal `resourceVersion` preconditions, and stop immediately when renewal or compare-and-swap fails.
+
+**An edited plan inherits an earlier approval.** Canonically digest executable plan content and require an independent approval binding to that exact digest.
 
 **DSC or DSCI configuration is silently lost.** Use field-level mapping, materialized defaults, preflight comparison, and blocking errors for lossy translations.
 

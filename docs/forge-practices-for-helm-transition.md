@@ -1,25 +1,57 @@
-# Forge practices for the OpenShift AI transition to Helm
+# Forge practices for the OpenShift AI installer transition
 
-**Start with Forge’s release inventory.** A reviewed mapping from each image digest to the chart or job that consumes it gives OpenShift AI a way to answer three questions from the same record. What will a fresh install deploy? What changes in a Helm upgrade? Which artifacts must be available in a disconnected cluster?
+Forge provides useful precedents for release inventory, chart boundaries, mirror checks, applied-state records, and qualification on an existing cluster. OpenShift AI should reuse those patterns where their assumptions match.
 
-Forge also provides precedents for chart boundaries, recording applied state, and testing an existing installation. Moving a live OpenShift AI installation from Operator Lifecycle Manager (OLM) to Helm adds a separate design problem. OpenShift AI must transfer ownership while workloads continue operating and the source operator can still be restored. The [pilot proposal](pilot-proposal.md) defines the demos and acceptance criteria.
+The target is broader than converting one OLM bundle into one Helm release. The shared installer core assembles a product from independently owned components, controllers, CRD lifecycle artifacts, shared services, and finite migration Jobs. It must also transfer a live installation from the modular operator with one reviewed plan, one durable run, and one installation-level commit point. The [installer architecture](architecture/installer-architecture.md), [component migration design](architecture/modular-operator-component-migration.md), and [pilot proposal](pilot-proposal.md) define those additional requirements.
 
 ## Practices to reuse
 
-| Practice | How Forge uses it | How OpenShift AI should apply it |
+| Practice | Forge precedent | OpenShift AI application |
 | --- | --- | --- |
-| Chart boundaries | Forge deploys its shared platform once per cluster, pins its subchart versions, and packages each user’s workspace separately. [Platform chart](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/charts/forge-platform/Chart.yaml) · [Workspace chart](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/charts/openshell-saw/Chart.yaml) | Group resources by owner and lifetime. For each optional capability, declare which dependencies its chart installs and which it expects to reuse. A capability upgrade or removal must preserve shared services and customer resources. |
-| Release inventory | A reviewed YAML inventory associates each selected package’s digest with at least one place the image is actually used. Chart defaults alone do not establish what a deployment will pull. [Inventory format](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/releases/tag-inventories/README.md) | Extend the record to cover pinned charts, images, hooks, and jobs. Resolve the administrator’s selection and check the resulting manifests against the inventory. For an incremental release, change one component, carry forward unchanged digests, and compare the two candidates against what runs on the cluster. |
-| Mirror verification | The deploy guard checks the digest behind each expected mirror tag. Its tests cover both a missing tag and a tag pointing to the wrong image. [Mirror guard tests](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/tests/test_release_mirror_guard.py) | Reuse both failure cases. Before a disconnected install, check the artifacts for the selected capabilities. Before migration, also check that the mirror holds the pinned artifacts needed to restore OLM management. A failed check must leave the source in control. |
-| Applied state and concurrent writes | Forge records the deployed release ID and inventory hash on the cluster. Its operating model uses compare-and-swap when updating applied configuration to detect a competing write. [Release record tests](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/tests/test_forge_release_record.py) · [Operating model](https://special-carnival-gw9n3rg.pages.github.io/DESIGN.html#operating) | Record the last committed release separately from an active operation. Bind each checkpoint update to the state the writer observed so a stale or competing run cannot advance the migration or overwrite the recovery point. |
-| Qualification on an existing cluster | Forge’s end-to-end workflow takes an existing deployment and exercises it without provisioning a replacement. [Qualification workflow](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/.github/workflows/e2e-existing-deployment.yml) | Give the workload check its own client, inputs, and expected result. Run it against the same installation before, during, and after an upgrade or ownership change. Select an operation appropriate to the component under test. |
+| Chart boundaries | Forge deploys its shared platform once per cluster, pins its subchart versions, and packages each user's workspace separately. [Platform chart](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/charts/forge-platform/Chart.yaml) · [Workspace chart](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/charts/openshell-saw/Chart.yaml) | Group resources by owner and lifetime rather than repository layout. Give each optional capability an explicit component contract. Keep shared services under one owner and treat customer-provided services as external. A capability upgrade or removal must preserve shared services and retained customer resources. |
+| Release inventory | A reviewed YAML inventory associates each selected package digest with at least one place the image is consumed. Chart defaults alone do not prove what a deployment will pull. [Inventory format](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/releases/tag-inventories/README.md) | Use a signed product release record covering charts, images, controllers, CRD lifecycle artifacts, migration and verification Jobs, signatures, platform constraints, and supported component combinations. Resolve the selected transitive set and compare it with rendered manifests and live workloads. Carry unchanged digests forward in incremental releases. |
+| Mirror verification | Forge's deploy guard tests both a missing mirror tag and a tag resolving to the wrong digest. [Mirror guard tests](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/tests/test_release_mirror_guard.py) | Reuse both failure cases for every selected artifact. Migration preflight must also verify the pinned source and rollback artifacts. A missing artifact or digest mismatch blocks mutation and leaves the source manager in control. |
+| Applied state | Forge records the deployed release ID and inventory hash on the cluster. [Release record tests](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/tests/test_forge_release_record.py) | Keep one installation record for the last committed product state and separate run journals for active or completed operations. Do not overwrite the committed source release merely because migration reached adoption or verification. |
+| Concurrent-write detection | Forge's operating model uses compare-and-swap when updating applied configuration. [Operating model](https://special-carnival-gw9n3rg.pages.github.io/DESIGN.html#operating) | Retain compare-and-swap for installation and journal updates, and add one Kubernetes Lease per installation or shared-dependency mutation scope. Deterministic multi-Lease acquisition, fencing epochs, renewal, and `resourceVersion` preconditions prevent competing and stale writers from advancing a run. |
+| Qualification on an existing cluster | Forge's end-to-end workflow exercises an existing deployment rather than provisioning a replacement. [Qualification workflow](https://github.com/rh-forge/forge-saw/blob/6d60ccbce38fd6c88f5ee69c19055d01d0a652e0/.github/workflows/e2e-existing-deployment.yml) | Give each workload probe its own client, inputs, expected result, and thresholds. Run it against the same installation before, during, and after upgrade, ownership transfer, commit, or rollback. Preserve identities, APIs, endpoints, data, and supported customer changes. |
 
-## Where the OLM handoff needs additional design
+## Where Forge is a precedent, not a complete design
 
-Forge’s inventory identifies **what should run**. Its applied record identifies **what was deployed**. For migration, OpenShift AI also needs to know **who can reconcile each resource now** and **what the source needs to resume**.
+Forge does not by itself define the following OpenShift AI requirements:
 
-1. **Before handoff**, inventory the resources that Helm will adopt, those a shared service will keep managing, and those that must survive untouched. Include CRDs, customer settings and data, and applicable admission and conversion webhooks. On a disposable installation, prove the source operator can be paused and restored while these resources and the workload remain available.
-2. **During handoff**, stop the source writer before Helm adopts the reviewed resources. Persist the last completed step on the cluster. After an interruption, compare that checkpoint with live ownership before resuming or rolling back.
-3. **At verification**, check resource preservation, the independent workload result, and the new manager’s ability to reconcile a controlled change. Keep source restoration available until explicit commit. On rollback, verify that the restored operator reconciles again and the workload still passes. [Pilot migration evidence](pilot-proposal.md#migration-evidence)
+- Non-destructive fencing and restoration of the modular operator and its component reconcilers.
+- Transfer of Server-Side Apply fields, owner references, finalizers, and stable resource identities.
+- CRD versioning, conversion webhooks, stored-object migration, and application-data migration.
+- Installation of target controllers in a suspended state until API, data, and ownership preparation is complete.
+- Canonical saved-plan digests and an approval supplied independently from the plan artifact.
+- One customer migration run with aggregate verification and a single installation-level commit or rollback decision.
+- GitOps stage Jobs, stage-scoped RBAC, and protection of operational Lease and journal state from prune or overwrite.
 
-For administrator-facing behavior, see the [fresh-install interface](cli/cli-interface.md#install-a-product), [Helm upgrade interface](cli/cli-interface.md#rhai-upgrade), and [migration checkpoints](cli/cli-interface.md#migration-checkpoints).
+These responsibilities must be implemented explicitly in the installer and component migration contracts. They must not be hidden in opaque Helm hooks or inferred from chart labels.
+
+## Additional design for an OLM handoff
+
+1. **Plan and approve the complete installation.** Inventory every selected component, target manager, shared service, CRD, webhook, retained customer resource, data store, and source restoration artifact. The plan records the required mutation-lock scopes and canonical digest. Guided confirmation or a separate approval system binds to that exact digest.
+2. **Coordinate and prepare recovery.** Before the first cluster mutation, acquire all required Leases in deterministic order and record fencing epochs. Make rollback prerequisites durable, then record `prepared`. If any Lease is held, return `OPERATION_IN_PROGRESS` and release the others without changing ownership or workloads.
+3. **Fence, prepare, and adopt.** Suspend source reconciliation without deleting operands. Install target controllers with operand writes disabled, prepare compatible CRDs and conversion paths, then transfer only the reviewed fields and resources. Record component actions as journal steps and `adopted` once ownership transfer has begun.
+4. **Verify and make one decision.** Check every selected manager, shared service, API and data preservation rule, webhook, and independent workload probe. Record `verified` only when the complete installation passes. Reacquire the Leases and recheck fresh aggregate evidence before one explicit `commit` or `rollback`; components do not commit independently.
+5. **Recover from interruption or contention.** Resume from the last durable journal step after reconciling live state. Lease-renewal failure, a changed fencing epoch, or a journal compare-and-swap conflict stops the stale writer before its next mutation. A replacement may take an expired Lease only after reconciliation.
+
+## Direct and GitOps implications
+
+Direct execution and GitOps use the same canonical plan model, migration contract, checkpoints, and postconditions. The difference is who advances the work.
+
+For direct execution, the shared core holds the required Leases while it performs and journals each stage. For GitOps, `rhai render` emits immutable, digest-pinned stage bundles. Each finite stage Job acquires the same Leases, uses scoped RBAC, verifies its postconditions, writes its journal result, and exits. A reviewed Git change advances the desired stage only after the previous result passes. Commit and rollback are explicit desired-stage changes for the same run and plan digest.
+
+Leases, fencing epochs, and observed journal fields remain cluster operational state. Argo CD must not prune them or force them back to values stored in Git.
+
+## Practical reuse rule
+
+Reuse Forge's formats, tests, or implementation only when the owning lifecycle and failure assumptions match. Keep these four records distinct:
+
+- The release record says what product combination is supported and which immutable artifacts implement it.
+- The saved plan says what exact actions were reviewed for one target cluster and carries the canonical digest.
+- The installation record says what product state is last committed.
+- The run journal and Leases say what operation is in progress, what is durable, and who may mutate next.
+
+For administrator-facing behavior, see the [fresh-install interface](cli/cli-interface.md#install-a-product), [upgrade interface](cli/cli-interface.md#rhai-upgrade), and [migration checkpoints](cli/cli-interface.md#migration-checkpoints).
