@@ -2,7 +2,7 @@
 
 `rhai tui [--context NAME]` opens a keyboard-driven interface for installing a product, inspecting its owner, or diagnosing a failed operation. These screen designs use the pilot fixtures and illustrate the proposed Go CLI.
 
-[Start at Home](#try-the-terminal-ui) · [Choose a cluster](#choose-a-cluster) · [Review an install](#review-an-install) · [Diagnose and recover](#diagnose-and-recover) · [Go implementation](#go-implementation)
+[Start at Home](#try-the-terminal-ui) · [Choose a cluster](#choose-a-cluster) · [Choose components](#choose-components) · [Review an install](#review-an-install) · [Diagnose and recover](#diagnose-and-recover) · [Go implementation](#go-implementation)
 
 ## Try the terminal UI
 
@@ -20,7 +20,11 @@ Press **Enter** on **Install a product**. The first picker lists the products av
 
 Check the API address before accepting the highlighted context. The current kubeconfig context is initially selected when available. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in review.
 
-On the next screen, **Core** is required. Press **Space** on **Model serving** and **Enter** to review. The footer shows the keys available on each screen. The cursor and text labels keep choices legible with color disabled.
+## Choose components
+
+![Component picker for demo-direct. Core is required, Model serving is checked and focused, and AutoRAG and OpenShell are unchecked.](images/tui-components.png)
+
+Start with **Core** included. Use the arrow keys to focus an optional component and **Space** to toggle it. **AutoRAG** and **OpenShell** illustrate additional choices a release catalog could offer. For this rehearsal, select **Model serving** and press **Enter** to review its dependencies before installation.
 
 ## Review an install
 
