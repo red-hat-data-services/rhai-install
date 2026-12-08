@@ -4,16 +4,45 @@ Use this specification to implement or integrate with `rhai`. It defines the Go 
 
 ## Command overview
 
-| Task | Commands and examples |
-| --- | --- |
-| Use the interactive terminal UI | [`rhai tui [--context NAME]` — terminal UI proposal](tui.md) |
-| Inspect the cluster | [Status and example](#rhai-status) · [Diagnose a fault](#rhai-doctor) |
-| Manage an installation | [Install and preview](#install-a-product) · [Upgrade](#rhai-upgrade) · [Migrate](#rhai-migrate) · [Migration recovery](#migration-checkpoints) |
-| Work with a saved plan | [Show, apply, and render](#work-with-a-saved-plan) · [Stale plan](#stale-plan-example) |
-| Prepare and troubleshoot | [Mirror inventory](#rhai-images) · [Support bundles](#support-bundles) · [CLI version](#rhai-version) |
-| Integrate with CI | [Planning rules](#writing-a-plan-for-ci) · [Shared options](#shared-options) · [JSON and exit codes](#output-and-exit-status) |
+Start with `rhai status` on an existing cluster or `rhai install` on a new one. The commands below illustrate the proposed interface. Linked task names open the full reference.
 
-Examples illustrate the proposed interface. In terminal transcripts, lines beginning with `$` are commands and the lines below are example output.
+| Task | Example command | What happens |
+| --- | --- | --- |
+| [Inspect the cluster](#rhai-status) | `rhai status` | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
+| [Diagnose a fault](#rhai-doctor) | `rhai doctor` | Runs read-only checks and identifies the affected resource and next recovery step when known. |
+| [Open the terminal UI](tui.md) | `rhai tui` | Opens a keyboard-driven menu for installation, status, and diagnosis. |
+| [Install a product](#install-a-product) | `rhai install` | Choose a product, cluster, and capabilities. Review dependencies and confirm before installation. |
+| [Upgrade a Helm release](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the changes from the installed release to the target and asks for confirmation. |
+| [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and pauses at verification for commit or rollback. |
+
+**Preview and reuse a plan.** Add `--plan` to install, upgrade, or migrate to preview changes without writing to the cluster. Add `--output` to save that preview for later use.
+
+| Task | Example command | What happens |
+| --- | --- | --- |
+| [Save a plan](#choose-how-to-run-an-operation) | `rhai install --plan --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
+| [Inspect it](#work-with-a-saved-plan) | `rhai show install.json` | Displays the recorded target and changes locally. |
+| [Apply it](#work-with-a-saved-plan) | `rhai apply install.json` | Rechecks the cluster and executes the reviewed direct plan. A stale plan blocks writes. |
+| [Render for Argo CD](#work-with-a-saved-plan) | `rhai render gitops-plan.json --output ./gitops/` | Writes pinned configuration from a plan created with `--deployer argocd` for review in Git. |
+
+**Recover a migration.** Copy the context and run ID printed by `rhai status`. The examples below use one illustrative run.
+
+| Task | Example command | What happens |
+| --- | --- | --- |
+| [Resume](#migration-checkpoints) | `rhai migrate resume --context demo-olm --run mig-demo-01` | Continues from the recorded checkpoint or refreshes verification evidence. |
+| [Commit](#migration-checkpoints) | `rhai migrate commit --context demo-olm --run mig-demo-01` | Rechecks a verified handoff, finalizes Helm ownership, and closes the rollback window. |
+| [Roll back](#migration-checkpoints) | `rhai migrate rollback --context demo-olm --run mig-demo-01` | Restores OLM management while rollback is available and verifies the workload. |
+
+**Prepare, troubleshoot, and automate.**
+
+| Task | Example command | What happens |
+| --- | --- | --- |
+| [Prepare a mirror](#rhai-images) | `rhai images --release release.yaml --config serving.yaml --registry mirror.demo.invalid --output images.json` | Lists the pinned artifacts to mirror. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
+| [Collect diagnostics](#support-bundles) | `rhai support-bundle collect --output run.tar.gz` | Writes a redacted archive. Use `--preview` to inspect its proposed contents first. |
+| [Analyze a bundle](#support-bundles) | `rhai support-bundle analyze run.tar.gz` | Reads the saved diagnostic evidence locally. |
+| [Check the CLI build](#rhai-version) | `rhai version` | Reports the CLI build and supported artifact versions. |
+| [Read status in CI](#output-and-exit-status) | `rhai status --context demo-olm --format json` | Writes one versioned JSON result. Exit zero means discovery succeeded, even when the reported run failed. |
+
+In the terminal transcripts below, lines beginning with `$` are commands. The following lines show example output.
 
 ### Worked examples
 
