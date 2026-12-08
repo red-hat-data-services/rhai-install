@@ -4,31 +4,35 @@
 
 [Start at Home](#try-the-terminal-ui) · [Choose a cluster](#choose-a-cluster) · [Choose components](#choose-components) · [Review an install](#review-an-install) · [Diagnose and recover](#diagnose-and-recover) · [Go implementation](#go-implementation)
 
+The animation follows a fresh install through plan review. Highlighted keys show the administrator’s input. The individual screens below can be read at your own pace.
+
+<img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
+
 ## Try the terminal UI
 
 ```bash
 rhai tui
 ```
 
-![Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices.](images/tui-home.png)
+<img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
 
 Press **Enter** on **Install a product**. The first picker lists the products available from the release catalog. Choose **OpenShift AI** for this rehearsal. Opening the UI and browsing the pickers are read-only. From Home, **Esc** returns to the shell.
 
 ## Choose a cluster
 
-![OpenShift AI cluster picker. The cursor highlights demo-direct and its API server. A second row lists demo-gitops.](images/tui-context.png)
+<img src="images/tui-context.png" alt="OpenShift AI cluster picker. The cursor highlights demo-direct and its API server. A second row lists demo-gitops." width="990">
 
 Check the API address before accepting the highlighted context. The current kubeconfig context is initially selected when available. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in review.
 
 ## Choose components
 
-![Component picker for demo-direct. Core is required, Model serving is checked and focused, and AutoRAG and OpenShell are unchecked.](images/tui-components.png)
+<img src="images/tui-components.png" alt="Component picker for demo-direct. Core is required, Model serving is checked and focused, and AutoRAG and OpenShell are unchecked." width="990">
 
 Start with **Core** included. Use the arrow keys to focus an optional component and **Space** to toggle it. **AutoRAG** and **OpenShell** illustrate additional choices a release catalog could offer. For this rehearsal, select **Model serving** and press **Enter** to review its dependencies before installation.
 
 ## Review an install
 
-![Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus.](images/tui-review.png)
+<img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
 Press **Enter** on the initially focused **Back** action to revise capabilities and rebuild the plan. To proceed, move right to **Install on demo-direct**, press **Enter**, and confirm the named cluster. If preflight finds an incompatible dependency, the review names the resource, observed and supported versions, and corrective action. Installation remains unavailable until the check passes.
 
@@ -38,7 +42,7 @@ After confirmation, progress shows the current operation. Leaving progress opens
 
 On the rollback fixture, open **View installation status**, select the failed migration, then choose **Diagnose**. **Diagnose a problem** on Home also opens diagnostics after target selection. This example shows a separate run in which ownership changed before the target chart failed to apply.
 
-![Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03.](images/tui-doctor.png)
+<img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 
 The displayed shell command is available to copy. Press **Esc** to return to the run. Status offers actions according to live ownership and the recorded checkpoint.
 
