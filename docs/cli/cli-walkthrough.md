@@ -2,7 +2,7 @@
 
 Use this guide to rehearse the pilot described in [OpenShift AI Transition to Helm](../helm-transition-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
 
-**Jump to a rehearsal** · [Try the terminal UI](tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Install and upgrade](#1-fresh-direct-install-and-helm-upgrade) · [Migrate and commit](#2-migrate-from-olm-and-commit) · [Resume or roll back](#3-resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+**Jump to a rehearsal** · [Try the terminal UI](tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 
 ## Pilot test setup
 
@@ -34,7 +34,7 @@ Next             rhai install --context demo-direct
 
 ## Diagnose a fault with `rhai doctor`
 
-Check the fresh-install fixture with the first command. Use the second command after the [rollback rehearsal](#3-resume-an-interrupted-run-or-roll-back-before-commit) has produced a failed run and before rolling it back.
+Check the fresh-install fixture with the first command. Use the second command after the [rollback rehearsal](#resume-an-interrupted-run-or-roll-back-before-commit) has produced a failed run and before rolling it back.
 
 ```bash
 rhai doctor --context demo-direct
@@ -68,7 +68,7 @@ If the analysis confirms the failure and an open rollback window, run the recove
 
 Use the same inference check for fresh install, upgrade, migration, and rollback.
 
-### 1. Fresh direct install and Helm upgrade
+### Fresh direct install
 
 On an existing cluster without OpenShift AI, `rhai status` suggests `rhai install`. Choose OpenShift AI, select the demo-direct cluster, then enable model serving. This example uses cert-manager as the missing dependency and reuses a shared gateway. Confirm the dependency and version against the pilot fixture.
 
@@ -131,7 +131,9 @@ As a regular user, deploy the fixture model and verify the prediction after elev
 
 Use separate reset fixtures for the dependency checks. Repeat the install with a compatible dependency already present, then with an incompatible version. Confirm the first run reuses the dependency and the second stops before any writes. Repeat with a required customer input missing and check the setup instruction.
 
-Start the independent probe and record a baseline prediction. Leave the probe running while you upgrade. Run the guided upgrade and select the supported target shown below. In the preview, check that KServe changes and the installed selection carries forward.
+### Helm-to-Helm upgrade
+
+Start with Helm candidate `0.1.0-demo.1` installed on `demo-direct`, model serving enabled, and the fixture model returning the expected prediction. Start the independent probe and record a baseline prediction. Leave the probe running while you upgrade. Run the guided upgrade and select the supported target shown below. In the preview, check that KServe changes and the installed selection carries forward.
 
 ```bash
 rhai upgrade --context demo-direct
@@ -245,7 +247,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 </details>
 
-### 2. Migrate from OLM and commit
+### Migrate from OLM and commit
 
 Complete the [handoff experiment and probe setup](../helm-transition-proposal.md#migration-from-olm). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
@@ -306,7 +308,7 @@ Check the probe's final window to confirm continuity through commit.
 
 In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai migrate resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
 
-### 3. Resume an interrupted run or roll back before commit
+### Resume an interrupted run or roll back before commit
 
 In separate runs, interrupt the client and inject a partial apply failure. Use the run ID and checkpoint that `rhai status` reports to choose the recovery command.
 

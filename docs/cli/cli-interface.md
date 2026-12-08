@@ -4,7 +4,7 @@ Use this specification to implement or integrate with `rhai`. It defines the Go 
 
 ## Command overview
 
-Start with `rhai status` on an existing cluster or `rhai install` on a new one. The commands below illustrate the proposed interface. Linked task names open the full reference.
+If you are unsure what is installed or who manages it, run `rhai status`. To install a product for the first time on this cluster, run `rhai install`. The commands below illustrate the proposed interface. Linked task names open the full reference.
 
 | Task | Example command | What happens |
 | --- | --- | --- |
@@ -15,11 +15,11 @@ Start with `rhai status` on an existing cluster or `rhai install` on a new one. 
 | [Upgrade a Helm release](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the changes from the installed release to the target and asks for confirmation. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and pauses at verification for commit or rollback. |
 
-**Preview and reuse a plan.** Add `--plan` to install, upgrade, or migrate to preview changes without writing to the cluster. Add `--output` to save that preview for later use.
+**Preview and reuse a plan.** Add `--plan` to install, upgrade, or migrate for a preview without cluster writes.
 
 | Task | Example command | What happens |
 | --- | --- | --- |
-| [Save a plan](#choose-how-to-run-an-operation) | `rhai install --plan --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
+| [Save a plan in a terminal](#choose-how-to-run-an-operation) | `rhai install --plan --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
 | [Inspect it](#work-with-a-saved-plan) | `rhai show install.json` | Displays the recorded target and changes locally. |
 | [Apply it](#work-with-a-saved-plan) | `rhai apply install.json` | Rechecks the cluster and executes the reviewed direct plan. A stale plan blocks writes. |
 | [Render for Argo CD](#work-with-a-saved-plan) | `rhai render gitops-plan.json --output ./gitops/` | Writes pinned configuration from a plan created with `--deployer argocd` for review in Git. |
@@ -36,7 +36,7 @@ Start with `rhai status` on an existing cluster or `rhai install` on a new one. 
 
 | Task | Example command | What happens |
 | --- | --- | --- |
-| [Prepare a mirror](#rhai-images) | `rhai images --release release.yaml --config serving.yaml --registry mirror.demo.invalid --output images.json` | Lists the pinned artifacts to mirror. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
+| [Find mirror inventory options](#rhai-images) | `rhai images --help` | Shows the inputs for generating a pinned mirror inventory. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
 | [Collect diagnostics](#support-bundles) | `rhai support-bundle collect --output run.tar.gz` | Writes a redacted archive. Use `--preview` to inspect its proposed contents first. |
 | [Analyze a bundle](#support-bundles) | `rhai support-bundle analyze run.tar.gz` | Reads the saved diagnostic evidence locally. |
 | [Check the CLI build](#rhai-version) | `rhai version` | Reports the CLI build and supported artifact versions. |
@@ -44,34 +44,28 @@ Start with `rhai status` on an existing cluster or `rhai install` on a new one. 
 
 In the terminal transcripts below, lines beginning with `$` are commands. The following lines show example output.
 
-### Worked examples
-
-| To see how to… | Walkthrough example |
-| --- | --- |
-| Choose a product and cluster, then install model serving | [Guided install and Helm upgrade](cli-walkthrough.md#1-fresh-direct-install-and-helm-upgrade) |
-| Change one component image | [Named image overrides](cli-walkthrough.md#devops-example-with-custom-component-images) |
-| Inspect a fault and recover an interrupted migration | [Doctor output](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor) · [Resume or roll back](cli-walkthrough.md#3-resume-an-interrupted-run-or-roll-back-before-commit) |
-| Execute a reviewed plan in CI | [Save, inspect, and apply a plan](cli-walkthrough.md#review-and-apply-from-ci) |
-
 ## Choose how to run an operation
 
-On a new cluster, start with `rhai install`. Choose the product, confirm the target cluster, and then select its capabilities. On a cluster you are taking over, start with `rhai status` to see who manages the installation and which command to run next.
+**Terminal.** Run `rhai install`, `rhai upgrade`, or `rhai migrate` to review a plan and confirm before execution. Add `--plan` to stop after review. A terminal preview can still prompt for choices. Add `--output FILE` to write the plan locally without changing the cluster.
 
-Use `install`, `upgrade`, or `migrate` for the operation you want. Add `--plan` to preview the changes without writing to the cluster. Both modes use the same planner and checks.
-
-| Operation | Guide me through it | Preview it without changing the cluster |
-| --- | --- | --- |
-| Fresh installation | `rhai install` | `rhai install --plan` |
-| Helm upgrade | `rhai upgrade` | `rhai upgrade --plan` |
-| Migration from OLM | `rhai migrate` | `rhai migrate --plan` |
-
-- **Guided operation.** The command collects any missing choices, builds a plan, and shows it. Confirm to execute the plan in the same session.
-- **Preview only.** Add `--plan` to the operation. In a terminal, the command can still prompt for missing choices and then exits after the preview. In CI or JSON mode, supply all required inputs.
-- **Review now, execute later.** Add `--plan --output FILE` to the operation. Inspect the saved file with `rhai show FILE`, then run `rhai apply FILE` when ready. The file records the operation and target, so `apply` needs only the file and any runtime options. It rechecks live state before writing.
+For automation, use the [CI saved-plan example](#writing-a-plan-for-ci).
 
 ## rhai status
 
-**Usage** `rhai status [--context NAME] [--product ID] [--run ID] [--format text|json]`
+`status` is read-only and never prompts. Use it to discover installations, inspect a run, or read downloaded release evidence.
+
+```text
+rhai status [--context NAME] [--product ID] [--run ID] [--format text|json]
+rhai status --evidence FILE [--format text|json]
+```
+
+| What to inspect | Example | Result |
+| --- | --- | --- |
+| Current cluster | `rhai status` | Installations, owners, readiness, workload verification, and available actions. |
+| One migration | `rhai status --context demo-olm --run mig-demo-01` | Source, target, committed release, checkpoint, and eligible recovery commands. |
+| Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
+
+**For automation.** Exit `0` means the read succeeded, including when a run failed, several installations matched, or nothing is installed. Inspect the reported state and next action before proceeding. An incomplete discovery or unknown run exits `1`. Combining `--evidence` with cluster selectors exits `2`.
 
 ```text
 $ rhai status --context demo-direct
@@ -83,7 +77,7 @@ Workload         unverified
 Next             rhai upgrade --context demo-direct --installation serving-a
 ```
 
-`status` is read-only and never prompts. With no arguments, it discovers installations in the current kubeconfig context. `--product` filters the result. `--run` selects a specific run, including a completed run. An unknown run ID or a run outside the supplied product filter reports a lookup failure (exit `1`). It lists each discovered installation with its installation ID, product, context, release, owner, platform readiness, workload verification, and next action. For a Helm-managed installation, include the release name, namespace, and revision when known. For a run, show the last recorded activity time and checkpoint. Status finds one matching active run automatically. When several match, it lists their run IDs and installations so the administrator can select one. Recovery instructions include the correct context and run ID. A completed read exits `0`, including confirmed absence, multiple matches, or a failed migration. Incomplete discovery exits `1`, identifies what could not be read, and reports the recovery step. Only suggest installation after absence is confirmed.
+Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, and revision when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
 
 For a migration run, show the pinned OLM source, Helm target, last committed release, checkpoint, and eligible actions together. The source stays the last committed release through verification and rollback. At commit, report the Helm target as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, and the full `targetInventoryDigest` from the reviewed plan so CI can match this run to its target inventory.
 
@@ -98,7 +92,7 @@ For multiple installations, show each ID with its product, namespace, version, a
 | OLM managed | Suggest a supported migration or report the blocker. |
 | Migration in progress, interrupted, or verified | Show the checkpoint and the actions available in the [migration checkpoints](#migration-checkpoints). |
 
-**Local evidence.** `rhai status --evidence FILE` reports component digests, rebuild and test results, and publication by architecture. A valid file exits `0` even if it records a failed or pending check. An unreadable or invalid file exits `1`. Combining evidence mode with a cluster selector (`--context`, `--product`, or `--run`) is invalid usage and exits `2`.
+**Local evidence.** `rhai status --evidence FILE` reports component digests, rebuild and test results, and publication by architecture. A valid file exits `0` even if it records a failed or pending check. An unreadable or invalid file exits `1`. Cluster selectors are `--context`, `--product`, and `--run`.
 
 ```text
 $ rhai status --evidence zstream-evidence.json
@@ -118,13 +112,15 @@ Recovery         source management can be restored
 Next             rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
-`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. Support bundle preview shows the proposed contents, such as release IDs, checkpoints, events, and the probe summary. The archive omits credentials and workload data. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
+`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
 
 A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [support bundle collection](#support-bundles).
 
 ## Install a product
 
-**Usage** `rhai install [--plan [--output FILE]]`. Guided install asks for **product → cluster context → capabilities → review → confirmation**. With `--plan`, the interaction ends at review.
+Install a product on a selected cluster. In a terminal, cluster changes begin after you confirm the reviewed direct install. With `--plan`, execution ends at review.
+
+**Usage** `rhai install [options] [--plan [--output FILE]]`. [Fresh install walkthrough](cli-walkthrough.md#fresh-direct-install)
 
 ```text
 $ rhai install --product openshift-ai --context demo-direct --version 0.1.0-demo.1 --enable model-serving --plan
@@ -152,7 +148,9 @@ A completed install reports installed and reused dependencies, platform readines
 
 ## rhai upgrade
 
-**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--config FILE] [--plan [--output FILE]]`.
+Upgrade a Helm release or update its configuration. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade)
+
+**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--release FILE] [--config FILE] [--plan [--output FILE]]`.
 
 ```text
 $ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan --output upgrade.json
@@ -172,11 +170,13 @@ After review     rhai apply upgrade.json
 
 Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Upgrade follows the current owner and directs GitOps-managed changes to the owning application. To select a target, use `--installation ID` from status when several installations match. Interactive use offers a choice. Non-interactive planning requires an explicit context and an unambiguous installation. Specify the target release for a version change or migration.
 
-After execution, report the resulting release, readiness, and workload check. For same-release configuration updates, see [image overrides](#image-overrides-and-hardware-profiles). For drift after review, see the [stale plan example](#stale-plan-example).
+After execution, report the resulting release, readiness, and workload check. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](#stale-plan-example).
 
 ## rhai migrate
 
-**Usage** `rhai migrate [--installation ID] [--version VERSION | --release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. CI planning requires a context, an unambiguous installation, and a resolved target.
+**Usage** `rhai migrate [--installation ID] [--version VERSION] [--release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. When supplied together, `--version` and `--release` must identify the same release.
+
+**Terminal.** Confirm the plan to start the ownership handoff. Verification pauses for a separate commit or rollback.
 
 ```text
 $ rhai migrate --context demo-olm --version 0.1.0-demo.2
@@ -190,23 +190,30 @@ Commit           rhai migrate commit --context demo-olm --run mig-demo-01
 Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
 ```
 
+**CI.** Preview with an explicit context, an unambiguous installation, and a resolved target. Apply the resulting saved plan to start the handoff. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
+
 ### Migration checkpoints
 
 Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. Before cutover, verify that the source operator can be stopped and restored while the workload continues operating and its required resources and applicable webhooks remain available. Establish an independent probe baseline before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after verification.
 
-| Checkpoint | Meaning and available actions |
-| --- | --- |
-| `prepared` | Recorded the reviewed plan and rollback prerequisites. Use `rhai migrate resume` if execution was interrupted here. |
-| `adopted` | Ownership handoff started. Run `resume` after fixing a retryable failure or `rollback` if available. |
-| `verified` | The target manager applied a change, and resource preservation, applicable webhooks, and workload checks passed. Run `commit` or `rollback`. If the evidence needs refreshing, run `resume`. |
-| `committed` | Target ownership is final and the rollback window is closed. Report any pending source cleanup and how to retry it. |
-| `rolled_back` | Source management and workload checks have been verified. Repeating rollback leaves the cluster unchanged. |
-
-| Recovery action | Interactive, in the selected context | CI, fully qualified |
+| What `status` shows | What it means | Available action |
 | --- | --- | --- |
-| Continue or refresh evidence | `rhai migrate resume [--run ID]` | `rhai migrate resume --context NAME --run ID` |
-| Finalize a verified handoff | `rhai migrate commit --run ID` | `rhai migrate commit --context NAME --run ID` |
-| Restore source management | `rhai migrate rollback --run ID` | `rhai migrate rollback --context NAME --run ID` |
+| `prepared`, interrupted | The plan and rollback prerequisites were recorded. | Use `rhai migrate resume` to continue. |
+| `adopted`, interrupted | Ownership transfer started. | Resume from the checkpoint, or roll back if offered. |
+| `failed`, checkpoint `adopted` | Adoption completed before a later step failed. | Diagnose the failing step with `rhai doctor`. Follow the reported recovery command. |
+| `verified` | The target applied a change and preservation, webhook, and workload checks passed. | Commit to finalize, roll back while available, or resume to refresh evidence. |
+| `committed` | Helm ownership is final. The rollback window has closed. | Repeat commit if source cleanup is pending. |
+| `rolled_back` | Source management and the workload have been verified. | Recovery is complete. Repeating rollback makes no further changes. |
+
+This excerpt shows the recovery fields after a partial chart apply. Copy the command for the run you inspected. [Recovery walkthrough](cli-walkthrough.md#resume-an-interrupted-run-or-roll-back-before-commit)
+
+```text
+$ rhai status --context demo-olm-rollback --run mig-demo-03
+Run              mig-demo-03 · failed
+Checkpoint       adopted
+Reason           TARGET_APPLY_FAILED
+Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+```
 
 `resume` checks the saved plan and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in.
 
@@ -214,7 +221,7 @@ At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe
 
 `commit` requires a verified run and fresh, passing probe evidence for the same run and workload. The probe runner records the workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks that evidence against the agreed thresholds, rechecks live ownership and health, then records the commit point before retiring source management resources. A failure before the commit point leaves rollback available if live state permits it. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep the independent probe running through commit or completed rollback and record the final observation window.
 
-See [migrate from OLM and commit](cli-walkthrough.md#2-migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
+See [migrate from OLM and commit](cli-walkthrough.md#migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
 
 ### Migration result for CI
 
@@ -236,6 +243,8 @@ For `rhai apply migration.json --format json`, an example stdout result after su
 Exit `0` here means verification passed. The operator still decides whether to commit or roll back. Commit rechecks the evidence at execution time.
 
 ## Work with a saved plan
+
+`show` reads a local plan. Passing a direct plan to `apply` authorizes cluster changes immediately after its live checks pass. For an Argo CD plan, `render` writes files for review in Git.
 
 | Usage | Behavior |
 | --- | --- |
@@ -286,6 +295,21 @@ In a guided session, keep the current choices. After a correction, **Retry check
 
 ### Writing a plan for CI
 
+Supply the inputs explicitly. This example previews an install and inspects the saved plan. Stop the job if planning fails.
+
+```bash
+set -e
+rhai install --plan --context demo-direct --product openshift-ai \
+  --enable model-serving --version 0.1.0-demo.1 --output install.json
+rhai show install.json --format json
+```
+
+After approval, pass that same artifact to the execution job. Passing the file to `apply` authorizes the direct operation. The CLI rechecks the recorded target and live state before changing the installation. [CI walkthrough](cli-walkthrough.md#review-and-apply-from-ci)
+
+```bash
+rhai apply install.json --format json
+```
+
 A successful preview exits `0`, including when the change set is empty. With `--output`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker. With `--output FILE`, treat the destination as belonging to this planning attempt. Before preflight, invalidate any previous executable plan there. Reject an unrelated existing file without modifying it. Publish the complete new plan atomically only on success. On a blocked preview, the path must be absent or contain a non-executable blocked result that `apply` rejects. If the destination cannot be invalidated, stop immediately with a file error. In that case, the old file may still exist and the caller must discard it. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
 
 ### Contents and execution
@@ -308,10 +332,14 @@ For GitOps, select `--deployer argocd` while planning, inspect the plan, and pas
 
 ## rhai images
 
-**Usage** `rhai images --release FILE [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected capabilities. Use it to prepare the mirror before disconnected preflight.
+**Usage** `rhai images --release FILE [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected capabilities. Use it to prepare the mirror before disconnected preflight. [Mirror preparation walkthrough](cli-walkthrough.md#disconnected-mirror-preparation-and-verification)
+
+```bash
+rhai images --release release.yaml --config serving.yaml \
+  --registry mirror.demo.invalid --output mirror-images.json
+```
 
 ```text
-$ rhai images --release release.yaml --config serving.yaml --registry mirror.demo.invalid --output mirror-images.json
 Inventory        mirror-images.json
 Registry         mirror.demo.invalid
 ```
@@ -385,7 +413,7 @@ Human-readable plans use **Target**, **Changes**, **Blockers**, and **Next**. Th
 | `1` | Operation blocked, failed, timed out, or could not complete discovery. `doctor` uses this code when it detects a fault. |
 | `2` | Invalid command usage, flag, or combination of arguments. |
 
-See the [failed migration example](cli-walkthrough.md#3-resume-an-interrupted-run-or-roll-back-before-commit) for a status result in JSON.
+See the [failed migration example](cli-walkthrough.md#resume-an-interrupted-run-or-roll-back-before-commit) for a status result in JSON.
 
 Use `PLAN_STALE` when live state invalidates a reviewed plan, `DEPLOYER_CONFLICT` for an ownership mismatch, and `TARGET_APPLY_FAILED` for failed target application during migration.
 
