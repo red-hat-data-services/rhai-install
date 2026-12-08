@@ -87,9 +87,10 @@ The system must:
 7. Give runtime components only the permissions required for their domains.
 8. Upgrade directly from each supported source state when a tested migration path exists.
 9. Make workflows idempotent, observable, interruptible, and resumable.
-10. Preserve a defined rollback path until an explicit commit point.
-11. Support connected, disconnected, proxy, FIPS, multi-architecture, and accelerator-specific environments.
-12. Produce one compatibility verdict, health report, diagnostic workflow, and support bundle.
+10. Upgrade a qualified component or dependency closure without changing unrelated component revisions.
+11. Preserve a defined rollback path until an explicit commit point.
+12. Support connected, disconnected, proxy, FIPS, multi-architecture, and accelerator-specific environments.
+13. Produce one compatibility verdict, health report, diagnostic workflow, and support bundle.
 
 ## 5. Non-goals
 
@@ -293,7 +294,7 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.1 Release loader
 
-- Resolves a product version to an immutable release-record digest.
+- Resolves a product version, assembly identifier, channel, or security advisory to one immutable release-record digest.
 - Verifies signatures, provenance, and artifact digests.
 - Accepts the connected release source or a pinned local release-record file while preserving the same resolved identity.
 - Supports disconnected resolution through a mirrored release record.
@@ -309,12 +310,15 @@ The resolved configuration is included in the plan with secrets represented only
 - Selects a supported component graph.
 - Validates dependencies, conflicts, Kubernetes range, architecture, accelerator, capabilities, and support level.
 - Validates bring-your-own shared services against conformance requirements.
+- Calculates the smallest qualified change closure for an incremental assembly: directly changed components, transitively required dependencies, shared contracts, and lifecycle artifacts.
+- Rejects an independently published component version unless a signed product release record qualifies the resulting complete graph.
 
 ### 10.4 Plan engine
 
 - Produces a deterministic ordered plan before mutation.
 - Explains each step, privileges, affected resources, preconditions, postconditions, reversibility, and rollback action.
 - Calculates changes from current inventory to target release and configuration.
+- Classifies every selected component as directly changed, transitively changed, or unchanged. Unchanged components receive no apply, restart, migration, or Helm revision unless their contract declares a required action in the qualified closure.
 - Records cluster identity, source and target releases, deployer, artifacts, normalized inputs, relevant live state, required mutation-lock scopes, proposed actions, and verification criteria in a versioned plan artifact.
 - Rejects an executable saved plan when the target, ownership, permissions, artifacts, or relevant state changed after review.
 - Canonically encodes the executable plan payload and assigns a cryptographic digest over that payload, excluding the digest and approval envelope themselves; the digest changes with any executable input or action.
@@ -346,9 +350,10 @@ The release record is the source of truth for a supported product release. It is
 
 It contains:
 
-- Product and schema versions.
+- Product version, unique assembly identifier, release channel, and schema version.
 - Exact chart, controller, operand image, CRD, and migration artifact digests.
-- Component dependencies and conflicts.
+- Per-component version, support level, dependencies, conflicts, and compatible version or contract ranges.
+- Release reason and advisory identifiers, including Early Access refreshes and security fixes where applicable.
 - Supported Kubernetes ranges and required capabilities.
 - Architecture and accelerator variants.
 - Feature gates and support levels.
@@ -397,8 +402,8 @@ A replacement process may take an expired Lease only after inventorying live sta
 
 It records:
 
-- Product version and release-record digest.
-- Selected components, configuration checksums, and artifact digests.
+- Product version, assembly identifier, release channel, applicable advisory identifiers, and release-record digest.
+- Selected component versions, support levels, configuration checksums, and artifact digests.
 - Installation mode and GitOps ownership.
 - Current and last completed plan identifiers and canonical digests.
 - Operation checkpoint, recovery class, rollback boundary, and commit-point state. Migration uses `prepared`, `adopted`, `verified`, `committed`, and `rolled_back`; an in-place upgrade uses `prepared`, `applied`, `verified`, `committed`, and `rolled_back`.
@@ -482,15 +487,16 @@ No mutation occurs before resolution and preflight succeed.
 
 1. Reconcile observed state with the installation record.
 2. Resolve a supported source-to-target path and its recovery contract.
-3. Retain the pinned source controllers and artifacts and, where required, back up irreconstructible data and verify restore prerequisites.
-4. Apply backward-compatible CRD and webhook prerequisites.
-5. Run bounded, resumable data and storage-version migrations.
-6. Upgrade controllers and workloads in dependency order.
-7. Maintain source-and-target compatibility while the rollback window is open.
-8. Delay irreversible writes until the documented commit point.
-9. Verify workloads, endpoints, conditions, and support status.
-10. Stop at `verified` for an explicit commit or rollback decision when in-place rollback is supported.
-11. On commit, update the installation record and remove obsolete artifacts.
+3. Calculate and display the directly changed, transitively changed, and unchanged components.
+4. Retain the pinned source controllers and artifacts and, where required, back up irreconstructible data and verify restore prerequisites.
+5. Apply backward-compatible CRD and webhook prerequisites in the qualified change closure.
+6. Run bounded, resumable data and storage-version migrations required by that closure.
+7. Upgrade changed controllers and workloads in dependency order without applying or restarting unrelated components.
+8. Maintain source-and-target compatibility while the rollback window is open.
+9. Delay irreversible writes until the documented commit point.
+10. Verify the changed closure, its dependents, product health, workloads, endpoints, conditions, and support status.
+11. Stop at `verified` for an explicit commit or rollback decision when in-place rollback is supported.
+12. On commit, update the assembly and component inventory in the installation record and remove obsolete artifacts.
 
 ## 16. Rollback and recovery
 
@@ -557,11 +563,16 @@ An OpenShift AI release is assembled rather than rebuilt monolithically:
 
 1. A component pipeline builds, signs, scans, and tests its artifacts.
 2. Contract tests validate the component independently.
-3. Release assembly updates the selected digest in a candidate release record.
-4. Product CI tests the candidate graph and affected upgrade paths.
-5. Unchanged digests carry forward.
-6. Architecture and accelerator variants are promoted when their required lanes pass.
-7. The signed release record defines the supported product release.
+3. Release assembly updates that component in a candidate release record and computes the transitive compatibility closure.
+4. The candidate receives a new immutable assembly identifier even when its product version or release channel is unchanged.
+5. Product CI tests the candidate graph, affected upgrade and rollback paths, changed component workloads, and integration boundaries with unchanged dependents.
+6. Unchanged versions and digests carry forward, and qualification proves that the installer neither applies nor restarts them.
+7. Architecture and accelerator variants are promoted when their required lanes pass.
+8. The signed release record defines the supported product assembly.
+
+This mechanism supports Early Access refreshes and urgent security fixes without rebuilding or upgrading the entire product. The release record identifies the reason, channel, advisory, directly changed components, transitive closure, and unchanged inventory. A security fix may use an accelerated qualification policy, but it does not bypass dependency resolution, artifact verification, recovery classification, or the required affected-path tests.
+
+The supported unit remains an immutable product assembly, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot be applied to a supported installation until release assembly qualifies it. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
 
 Independent builds do not permit unqualified combinations to be published.
 
@@ -604,6 +615,8 @@ Required lanes include:
 16. Concurrent-operation rejection, Lease expiry, stale-writer fencing, and recovery by a replacement process.
 17. Plan corruption, plan substitution, and approval-digest mismatch rejection before cluster writes.
 18. GitOps stage interruption, duplicate Job execution, promotion gating, commit, and rollback without a continuously running client.
+19. Incremental assemblies that change one component, include only required transitive changes, leave unrelated Helm revisions, workload templates, and managed fields unchanged, and cause no unrelated restarts.
+20. Early Access refresh and security-advisory assemblies, including affected-path rollback and support-status reporting.
 
 ## 24. Delivery sequence
 

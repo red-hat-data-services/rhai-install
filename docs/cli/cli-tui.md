@@ -66,7 +66,9 @@ Closing the TUI does not cancel the cluster operation and does not invent a paus
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. It also shows the version-pair recovery class (`in_place`, `restore`, or `forward_only`), rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. GitOps-owned changes are rendered for the owning application.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified assemblies by release channel or security advisory. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. For an incremental assembly it shows the assembly identifier, channel, release reason or advisory, and separate **Direct changes**, **Transitive changes**, and **Unchanged** groups. The TUI does not offer arbitrary component versions outside a signed assembly.
+
+The review also shows the version-pair recovery class (`in_place`, `restore`, or `forward_only`), rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. An unchanged component must have no apply, restart, migration, or Helm revision in the plan. If a dependency or shared contract must move with the requested component, the TUI places it under **Transitive changes** and explains the constraint. GitOps-owned changes are rendered for the owning application.
 
 An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. At `verified`, the run view offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. Rollback resumes and verifies the pinned source release; it does not merely invoke Helm history. A `restore` or `forward_only` upgrade shows the tested recovery procedure instead of offering an in-place rollback action, and requires explicit confirmation at its declared boundary.
 

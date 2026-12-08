@@ -146,7 +146,11 @@ rhai upgrade --context demo-direct
 ```text
 Choose target    0.1.0-demo.2
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 → 0.1.0-demo.2 · direct
-Changes          update KServe · keep the current selection and core image
+Assembly         ea.3 · early-access
+Reason           Early Access component refresh
+Direct change    KServe
+Transitive       none
+Unchanged        platform core · shared gateway · all other selected components
 Recovery         in_place · 0.1.0-demo.1 artifacts retained until explicit commit
 Boundary         after target verification and administrator commit
 Blockers         none
@@ -163,7 +167,7 @@ Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
 
 </details>
 
-Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record. Confirm that the base release remains the last committed release and its pinned artifacts remain available. After the observation window passes, commit the verified run:
+Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record. Record the Helm revisions, workload templates, pod UIDs and cluster events, managed fields, and digests of the components classified as unchanged; the installer must not change them or cause a restart. Confirm that the base release remains the last committed release and its pinned artifacts remain available. After the observation window passes, commit the verified run:
 
 ```bash
 rhai upgrade commit --context demo-direct --run upg-demo-01
@@ -193,6 +197,27 @@ Data restore     not required
 ```
 
 Make a controlled configuration change supported by the source release and verify that its controller reconciles it. Repeating rollback must make no additional changes. A candidate passes this rehearsal only if rollback resumes the source release against the live compatible state; restoring a backup is a different `restore` recovery class and does not satisfy the `in_place` result.
+
+#### Component-scoped security update
+
+Repeat the workflow with a qualified assembly published for an illustrative security advisory. The advisory resolves an immutable product assembly; it does not install an arbitrary component build.
+
+```bash
+rhai upgrade --context demo-direct --advisory RHSA-DEMO-0001 --plan
+```
+
+```text
+Target           OpenShift AI · 0.1.0-demo.2 → security assembly security.1
+Reason           security advisory RHSA-DEMO-0001
+Direct change    KServe controller image
+Transitive       none
+Unchanged        platform core · shared gateway · all other selected components
+Recovery         in_place
+Blockers         none
+Next             run without --plan to review and confirm this assembly
+```
+
+Apply the assembly on a reset fixture, verify the remediated digest, exercise the affected workload and integration boundaries, and complete both commit and rollback runs. Prove that unchanged component Helm revisions, workload templates, digests, and managed fields did not change and that the installer caused no unrelated pod restart. If compatibility resolution adds a CRD, shared service, or dependent component, it must appear under **Transitive** with the constraint that required it; an unexplained extra change fails the rehearsal.
 
 <details>
 <summary>Stale plan rehearsal</summary>

@@ -79,13 +79,14 @@ rhai status --evidence FILE [--format text|json]
 $ rhai status --context demo-direct
 Target           demo-direct · OpenShift AI · serving-a
 Release          serving · namespace redhat-ods-applications · revision 1 · 0.1.0-demo.1
+Assembly         ea.2 · early-access
 Management       Helm · direct
 Platform         ready
 Workload         unverified
 Next             rhai upgrade --context demo-direct --installation serving-a
 ```
 
-Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, and revision when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
+Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, revision, product version, assembly identifier, channel, and component versions when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
 
 For an upgrade or migration run, show the source, target, last committed release, recovery class and boundary, plan digest, checkpoint, and eligible actions together. While a run is active, also show its required lock scopes and the holder and expiry of any acquired Lease. The source stays the last committed release through verification and rollback. At commit, report the target release as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, `recoveryClass`, `rollbackBoundary`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan so CI can match the run to the reviewed proposal and target inventory.
 
@@ -95,7 +96,7 @@ For multiple installations, show each ID with its product, namespace, version, a
 | --- | --- |
 | Product absent | Suggest `rhai install` after discovery confirms absence. |
 | Discovery incomplete | Report what prevented discovery and how to retry. |
-| Target managed | Suggest a supported upgrade or identify the owning GitOps application. |
+| Target managed | Suggest qualified upgrades in the installed channel, identify applicable security advisories, optionally offer Early Access assemblies, or identify the owning GitOps application. |
 | Install incomplete | Identify unfinished work and give the retry or replan command. |
 | Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
 | OLM managed | Suggest a supported migration or report the blocker. |
@@ -160,12 +161,16 @@ A completed install reports installed and reused dependencies, platform readines
 
 Upgrade a Helm release or update its configuration. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade)
 
-**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--release FILE] [--config FILE] [--plan [--output FILE]]`.
+**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--release FILE] [--channel CHANNEL] [--advisory ID] [--config FILE] [--plan [--output FILE]]`.
 
 ```text
 $ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
-Changes          update KServe · reuse shared gateway
+Assembly         ea.3 · early-access
+Reason           Early Access component refresh
+Direct change    KServe
+Transitive       none
+Unchanged        platform core · shared gateway · all other selected components
 Recovery         in_place · source artifacts retained until explicit commit
 Boundary         after target verification and administrator commit
 Blockers         none
@@ -180,8 +185,12 @@ After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
 | `rhai upgrade --config FILE` | Change settings on the installed release. Add a target version or release record to upgrade and change settings together. |
 | `rhai upgrade --version VERSION` | Preview the change to the selected release and confirm to execute. Keep installed capabilities unless the administrator changes them. |
+| `rhai upgrade --channel early-access` | Choose a qualified assembly from that release channel. The target remains an immutable product assembly, not an arbitrary component build. |
+| `rhai upgrade --advisory ID` | Resolve the newest qualified assembly for the current installation that remediates the named security advisory. Show the advisory and affected components before confirmation. |
 
 Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Upgrade follows the current owner and directs GitOps-managed changes to the owning application. To select a target, use `--installation ID` from status when several installations match. Interactive use offers a choice. Non-interactive planning requires an explicit context and an unambiguous installation. Specify the target release for a version change or migration.
+
+For an incremental assembly, show its unique assembly identifier, channel, release reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and unchanged components. The planner computes the smallest qualified closure from the signed release record. It must not apply, restart, migrate, or create a Helm revision for an unchanged component unless the plan classifies a contract-required action as transitive and explains it. There is intentionally no option to install an arbitrary component version outside a qualified assembly.
 
 After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](#stale-plan-example).
 
@@ -342,7 +351,7 @@ A successful preview exits `0`, including when the change set is empty. With `--
 
 ### Contents and execution
 
-A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target releases, pinned charts and image digests, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
+A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target product versions and assembly identifiers, release channel and reason, advisory identifiers, pinned charts and image digests, directly changed, transitively changed, and unchanged component sets, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 `show` can inspect a plan even if the cluster is unreachable. It recomputes the digest and rejects a corrupt envelope before rendering it. Its JSON output is for review and uses the public output schema. Automation executes the original saved plan artifact plus an independent approval binding. Plans with blocked checks are ineligible for execution. An incompatible dependency diagnostic includes observed and supported versions, the owner when known, and the resolution. Missing permissions or customer inputs identify the affected check and the action required.
 
@@ -407,12 +416,14 @@ The version output identifies the CLI build and supported artifact versions. Use
 
 ### Select a release and preview changes
 
-These options apply to install, upgrade, and migrate.
+These are release-selection options. `--version` and `--release` apply to install, upgrade, and migrate; `--channel` and `--advisory` are upgrade-discovery filters.
 
 | Option | Behavior |
 | --- | --- |
 | `--version VERSION` | Select a release of the chosen product. A guided connected install starts with its default release. |
 | `--release FILE` | Use a pinned release record from a prepared source. If a version is also supplied, both must identify the same release. |
+| `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. Non-interactive execution still resolves one immutable assembly. |
+| `--advisory ID` | For upgrade discovery, require a qualified target assembly that remediates the advisory for the current installation. If combined with another target selector, all selectors must resolve to the same assembly. |
 | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
 | `--plan [--output FILE]` | Preview without cluster writes. Add an output path to save the plan. These operations accept `--output` only with `--plan`. CI and JSON mode use this path to plan without prompts. |
 
@@ -432,7 +443,7 @@ For image overrides, omitted keys retain their current values. An explicit `null
 
 ## Output and exit status
 
-Human-readable plans use **Target**, **Changes**, **Recovery**, **Boundary**, **Blockers**, **Plan digest**, and **Next** when recovery applies. Display the full digest at every approval boundary, even when other views abbreviate it. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
+Human-readable plans use **Target**, **Changes**, **Recovery**, **Boundary**, **Blockers**, **Plan digest**, and **Next** when those fields apply. Incremental upgrades also use **Assembly**, **Reason**, **Direct change**, **Transitive**, and **Unchanged**. Display the full digest at every approval boundary, even when other views abbreviate it. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 
