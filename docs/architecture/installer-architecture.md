@@ -98,7 +98,7 @@ The initial design does not:
 - Eliminate all operators, controllers, or Kubernetes custom APIs.
 - Claim that Helm alone makes upgrades or rollback safe.
 - Support arbitrary, untested combinations of component versions.
-- Promise rollback after an irreversible migration has crossed its commit point.
+- Promise in-place rollback after an irreversible transition has crossed its declared boundary.
 - Require every component to expose a CRD when it already has an appropriate native API.
 - Deliver a non-Kubernetes runtime target in phase 1, although the contracts should not prevent one later.
 - Replace component-specific domain logic with generic installer logic.
@@ -202,7 +202,7 @@ All mutating operations use the same execution state model:
 discovered -> planned -> approved -> executing -> verifying -> completed
 executing or verifying -> interrupted
 executing or verifying -> failed
-eligible migration rollback -> rolling_back -> rolled_back
+eligible rollback -> rolling_back -> rolled_back
 ```
 
 The migration journal records state transitions and verified checkpoints. A process restart does not lose progress. Migration checkpoints use the user-facing vocabulary already defined by the CLI proposal:
@@ -214,6 +214,16 @@ The migration journal records state transitions and verified checkpoints. A proc
 - `rolled_back`: source management and the workload have been restored and verified.
 
 Failure is an operation state, not a checkpoint. A failed run retains its last successful checkpoint and reports the actions still available from that point.
+
+An upgrade that advertises in-place rollback also records these checkpoints:
+
+- `prepared`: the reviewed plan, source artifacts, and any backup prerequisites are durable; target mutation has not started.
+- `applied`: the target release is active, while the source remains the last committed release and can still be resumed.
+- `verified`: target health and independent workload checks passed; the rollback window remains open for an explicit commit or rollback decision.
+- `committed`: the target becomes the last committed release and source-artifact cleanup may proceed; in-place rollback is no longer promised.
+- `rolled_back`: source controllers and workloads are restored and verified.
+
+Migration and upgrade use distinct checkpoints where their semantics differ: migration uses `adopted` for ownership transfer, while upgrade uses `applied` for a new product release. They share the explicit `verified`, `committed`, and `rolled_back` outcomes.
 
 ### 8.2 Event model
 
@@ -240,6 +250,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai show PLAN` inspects a saved plan without requiring cluster access.
 - `rhai apply PLAN` revalidates and executes an approved direct plan.
 - `rhai render PLAN --output DIR` renders an approved GitOps plan.
+- `rhai upgrade resume`, `commit`, and `rollback` act on an upgrade run whose recovery contract provides those actions.
 - `rhai migrate resume`, `commit`, and `rollback` act on a recorded migration run.
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
 - `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
@@ -342,6 +353,7 @@ It contains:
 - Architecture and accelerator variants.
 - Feature gates and support levels.
 - Supported source releases and migration identifiers.
+- A recovery contract for every supported source-to-target transition, including the recovery class, rollback boundary, retained source artifacts, compatibility requirements, backup and restore requirements, and recovery procedure.
 - Platform-core and shared-service contracts.
 - Health checks, support collectors, and conformance references.
 
@@ -363,7 +375,7 @@ Every component publishes a versioned machine-readable contract declaring:
 
 ### 11.3 Saved plan
 
-A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, required mutation-lock scopes, proposed resource actions, verification criteria, and its canonical digest.
+A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, required mutation-lock scopes, proposed resource actions, verification criteria, recovery class and boundary, and its canonical digest.
 
 For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
 
@@ -389,7 +401,7 @@ It records:
 - Selected components, configuration checksums, and artifact digests.
 - Installation mode and GitOps ownership.
 - Current and last completed plan identifiers and canonical digests.
-- Migration checkpoint (`prepared`, `adopted`, `verified`, `committed`, or `rolled_back`) and commit-point state.
+- Operation checkpoint, recovery class, rollback boundary, and commit-point state. Migration uses `prepared`, `adopted`, `verified`, `committed`, and `rolled_back`; an in-place upgrade uses `prepared`, `applied`, `verified`, `committed`, and `rolled_back`.
 - Stable field-manager identities and ownership-transfer metadata.
 - Overrides and resulting support status.
 
@@ -469,21 +481,32 @@ No mutation occurs before resolution and preflight succeed.
 ### 15.2 Upgrade
 
 1. Reconcile observed state with the installation record.
-2. Resolve a supported source-to-target path.
-3. Back up irreconstructible data and verify restore prerequisites.
+2. Resolve a supported source-to-target path and its recovery contract.
+3. Retain the pinned source controllers and artifacts and, where required, back up irreconstructible data and verify restore prerequisites.
 4. Apply backward-compatible CRD and webhook prerequisites.
 5. Run bounded, resumable data and storage-version migrations.
 6. Upgrade controllers and workloads in dependency order.
-7. Maintain compatibility while old and new versions can overlap.
+7. Maintain source-and-target compatibility while the rollback window is open.
 8. Delay irreversible writes until the documented commit point.
 9. Verify workloads, endpoints, conditions, and support status.
-10. Commit the installation record and remove obsolete artifacts.
+10. Stop at `verified` for an explicit commit or rollback decision when in-place rollback is supported.
+11. On commit, update the installation record and remove obsolete artifacts.
 
 ## 16. Rollback and recovery
 
-Rollback is defined for each plan stage, not as a blanket `helm rollback` promise.
+Rollback is defined by the source-to-target recovery contract and each plan stage, not as a blanket `helm rollback` promise. Every supported transition declares one of these recovery classes:
 
-Before the commit point, the system must be able to stop new writers, restore previous ownership and compatible configuration, reverse declared-reversible changes, and verify the previous control plane.
+- `in_place`: the previous manager or release can resume against the current cluster state without restoring application data.
+- `restore`: recovery requires a tested backup restore. The plan states the recovery point objective, recovery time objective, data that may be lost, and exact restore procedure.
+- `forward_only`: rollback is unsafe after a declared irreversible boundary. The plan identifies that boundary and the tested forward-recovery procedure.
+
+The plan and both interfaces show the class, boundary, retained artifacts, compatibility requirements, and available recovery command before approval and throughout execution. A transition must not be described simply as “rollback supported” when its actual recovery class is `restore` or `forward_only`.
+
+A supported direct OLM-to-installer migration must be `in_place` from `prepared` through `verified`: it restores the pinned OLM source as the manager, preserves customer data and stable endpoints, and proves source reconciliation before reporting `rolled_back`. Irreversible migration work is post-commit cleanup. A path that cannot meet this condition is not offered as a direct reversible migration.
+
+For a product release upgrade, `in_place` is the preferred class. The source and target must satisfy the declared compatibility window—normally target and immediately previous release—through verification. Source controllers and artifacts remain available, and the source stays the last committed release, until an explicit upgrade commit. A weaker `restore` or `forward_only` transition is permitted only when the release record declares it, qualification exercises it, and the administrator explicitly approves the data-loss or forward-recovery boundary.
+
+Before the commit point of an `in_place` transition, the system must be able to stop new writers, restore previous ownership and compatible configuration, reverse pre-commit changes, and verify the previous control plane without restoring application data.
 
 After the commit point, recovery may require data restoration or a tested forward migration. The interfaces must identify this boundary before approval and throughout execution.
 

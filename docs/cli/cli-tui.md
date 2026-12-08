@@ -66,7 +66,9 @@ Closing the TUI does not cancel the cluster operation and does not invent a paus
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. GitOps-owned changes are rendered for the owning application.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. It also shows the version-pair recovery class (`in_place`, `restore`, or `forward_only`), rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. GitOps-owned changes are rendered for the owning application.
+
+An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. At `verified`, the run view offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. Rollback resumes and verifies the pinned source release; it does not merely invoke Helm history. A `restore` or `forward_only` upgrade shows the tested recovery procedure instead of offering an in-place rollback action, and requires explicit confirmation at its declared boundary.
 
 Migration is one installation-wide run. Component and dependency-group actions appear as internal progress, while the durable lifecycle uses these checkpoints:
 
@@ -84,7 +86,7 @@ From Home, choose **Diagnose or recover a run** and select the target. From inst
 
 <img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 
-The screen includes the context, installation, run ID, plan digest, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods as `rhai migrate resume`, `commit`, and `rollback`; it never reconstructs behavior from the displayed command. [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
+The screen includes the context, installation, run ID, plan digest, recovery class and boundary, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods used by `rhai upgrade` or `rhai migrate` recovery commands; it never reconstructs behavior from the displayed command. [Upgrade recovery contract](cli-interface.md#upgrade-recovery-contract) · [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
 
 ## Disconnected and support workflows
 

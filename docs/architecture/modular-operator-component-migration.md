@@ -58,7 +58,7 @@ Every step must be idempotent and resumable. The migration journal and observed 
 
 ### 3.6 Define rollback before mutation
 
-Each customer installation migration has one commit point. Every component declares how its pre-commit steps restore the previous manager, ownership, API, and data state, and defers irreversible work until the installation commit. After that point, recovery may require a forward migration or data restore.
+Each customer installation migration has one commit point. A supported direct OLM-to-installer migration has an `in_place` recovery contract through `verified`: every component declares how its pre-commit steps restore the pinned OLM manager, ownership, source-compatible APIs, and data state without restoring application data. Irreversible work is deferred until the installation commit. After that point, recovery may require a forward migration or data restore.
 
 ### 3.7 Migrate in dependency-aware waves
 
@@ -199,7 +199,8 @@ Each source-to-target component transition publishes a versioned migration contr
 - Target component and release-record versions.
 - Source-state detector and inventory rules.
 - Preconditions and unsupported-state diagnostics.
-- Backup and restore requirements.
+- Recovery class and boundary. A supported direct migration uses `in_place` before commit.
+- Backup and restore requirements for disaster recovery and post-commit recovery; backup restoration is not the normal pre-commit rollback path.
 - Old-writer fencing mechanism.
 - Required installation and shared-dependency Lease-scope declarations.
 - New-controller installation and readiness checks.
@@ -364,6 +365,8 @@ No mutation occurs until validation succeeds.
 - Export customer custom resources and effective configuration.
 - Record stable endpoints, identities, certificates, and data checksums.
 - Verify the documented restore procedure.
+- Verify that the pinned source operator and all artifacts needed to resume OLM reconciliation are available by digest.
+- Rehearse or prove the component rollback steps that restore source-compatible ownership, APIs, and data state without a backup restore.
 - Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
 ### 12.4 Fence the old writer
@@ -516,10 +519,10 @@ Wave order may change based on the dependency graph, but shared services and fin
 From `prepared`, `adopted`, or `verified`, installation-level rollback must be able to:
 
 1. Stop target writes.
-2. Restore source-compatible CRD and data state where declared reversible.
+2. Restore source-compatible CRD and data state without restoring application data or losing writes accepted during the handoff.
 3. Return fields, owner references, and finalizers to the old manager.
-4. Re-enable the old modular-operator reconciler.
-5. Verify workloads, endpoints, data, and old status.
+4. Re-enable the pinned old modular-operator reconciler and prove that it can reconcile a controlled change.
+5. Verify workloads, endpoints, data, and source status before recording `rolled_back`.
 
 The installation migration commit point occurs only after:
 
@@ -528,9 +531,11 @@ The installation migration commit point occurs only after:
 - Stable endpoints and workloads pass availability checks.
 - No source writer remains active.
 - Configuration fidelity and support collection are verified.
-- Any irreversible transition is disclosed and approved.
+- All pre-commit transitions remain in-place reversible; irreversible transitions are deferred to documented post-commit cleanup.
 
 Successful rollback records `rolled_back`; repeating rollback makes no further changes. After `committed`, recovery is defined as forward repair or restore, not automatic Helm rollback.
+
+If a source-to-target path cannot satisfy this in-place guarantee, the product must not advertise it as a supported direct migration or expose `rollbackAvailable: true`. It requires a separately qualified restore-based or forward-only procedure with its data-loss boundary, recovery point objective, recovery time objective, and customer approval stated before mutation.
 
 There is no earlier component-level commit point during the customer handoff. Component verification remains reversible journal state until the complete installation is committed. OLM and meta-operator cleanup begins only after that commit and must not affect retained APIs, workloads, or data.
 
@@ -561,7 +566,7 @@ Each lane verifies:
 - Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
 - Least-privileged target RBAC.
 - Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
-- Rollback before commit and recovery after commit.
+- In-place rollback from `prepared`, `adopted`, and `verified`, including source reconciliation without backup restoration, plus separately tested recovery after commit.
 - Health, diagnosis, and support-bundle output.
 - CLI and TUI presentation of the same plan and state.
 
@@ -576,7 +581,7 @@ A component is considered migrated only when:
 - The old writer can be fenced without deleting workloads or customer state.
 - Adoption preserves APIs, data, endpoints, identity, and supported customization.
 - CRD, webhook, data, finalizer, and ownership transitions pass all source lanes.
-- Resume and rollback pass from every pre-commit checkpoint, and repeated commit and rollback are idempotent.
+- In-place resume and rollback pass from every pre-commit checkpoint without restoring application data, the source operator reconciles after rollback, and repeated commit and rollback are idempotent.
 - The shared core rejects a missing or mismatched plan approval, a competing Lease holder, and a stale fencing epoch before unsafe writes.
 - Runtime RBAC is narrower than or equal to the justified component scope.
 - Product health, diagnosis, mirroring, and support workflows include the component.
@@ -613,6 +618,7 @@ Each component contributes the following evidence to its review:
 - Canonical plan and independent approval digest, Lease and fencing-epoch traces, and durable journal transitions for the tested run.
 - Direct and staged GitOps results showing equivalent checkpoints, postconditions, and final supported state.
 - Data and endpoint fidelity report.
+- Evidence that pre-commit rollback restored source reconciliation in place, including the controlled change and workload probe result.
 - Health and support-bundle examples.
 - Known limitations, blocked source states, and recovery instructions.
 

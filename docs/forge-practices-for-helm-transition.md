@@ -25,6 +25,7 @@ Forge does not by itself define the following OpenShift AI requirements:
 - Installation of target controllers in a suspended state until API, data, and ownership preparation is complete.
 - Canonical saved-plan digests and an approval supplied independently from the plan artifact.
 - One customer migration run with aggregate verification and a single installation-level commit or rollback decision.
+- A version-pair recovery contract for ordinary upgrades, including recovery class, compatibility window, rollback boundary, retained source artifacts, and explicit commit when in-place rollback is offered.
 - GitOps stage Jobs, stage-scoped RBAC, and protection of operational Lease and journal state from prune or overwrite.
 
 These responsibilities must be implemented explicitly in the installer and component migration contracts. They must not be hidden in opaque Helm hooks or inferred from chart labels.
@@ -32,9 +33,9 @@ These responsibilities must be implemented explicitly in the installer and compo
 ## Additional design for an OLM handoff
 
 1. **Plan and approve the complete installation.** Inventory every selected component, target manager, shared service, CRD, webhook, retained customer resource, data store, and source restoration artifact. The plan records the required mutation-lock scopes and canonical digest. Guided confirmation or a separate approval system binds to that exact digest.
-2. **Coordinate and prepare recovery.** Before the first cluster mutation, acquire all required Leases in deterministic order and record fencing epochs. Make rollback prerequisites durable, then record `prepared`. If any Lease is held, return `OPERATION_IN_PROGRESS` and release the others without changing ownership or workloads.
+2. **Coordinate and prepare recovery.** Before the first cluster mutation, acquire all required Leases in deterministic order and record fencing epochs. Make the `in_place` rollback prerequisites durable—including the pinned OLM source artifacts and source-compatible API and data path—then record `prepared`. If any Lease is held, return `OPERATION_IN_PROGRESS` and release the others without changing ownership or workloads.
 3. **Fence, prepare, and adopt.** Suspend source reconciliation without deleting operands. Install target controllers with operand writes disabled, prepare compatible CRDs and conversion paths, then transfer only the reviewed fields and resources. Record component actions as journal steps and `adopted` once ownership transfer has begun.
-4. **Verify and make one decision.** Check every selected manager, shared service, API and data preservation rule, webhook, and independent workload probe. Record `verified` only when the complete installation passes. Reacquire the Leases and recheck fresh aggregate evidence before one explicit `commit` or `rollback`; components do not commit independently.
+4. **Verify and make one decision.** Check every selected manager, shared service, API and data preservation rule, webhook, and independent workload probe. Record `verified` only when the complete installation passes. Reacquire the Leases and recheck fresh aggregate evidence before one explicit `commit` or `rollback`; components do not commit independently. Rollback must resume and prove OLM reconciliation without restoring application data.
 5. **Recover from interruption or contention.** Resume from the last durable journal step after reconciling live state. Lease-renewal failure, a changed fencing epoch, or a journal compare-and-swap conflict stops the stale writer before its next mutation. A replacement may take an expired Lease only after reconciliation.
 
 ## Direct and GitOps implications

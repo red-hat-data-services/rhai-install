@@ -147,17 +147,52 @@ rhai upgrade --context demo-direct
 Choose target    0.1.0-demo.2
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 → 0.1.0-demo.2 · direct
 Changes          update KServe · keep the current selection and core image
+Recovery         in_place · 0.1.0-demo.1 artifacts retained until explicit commit
+Boundary         after target verification and administrator commit
 Blockers         none
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Next             Upgrade demo-direct to 0.1.0-demo.2? [y/N]
 > y
+Run              upg-demo-01 · verified
+Last committed   0.1.0-demo.1
 Platform         ready
 Workload         independent inference check passed
+Commit           rhai upgrade commit --context demo-direct --run upg-demo-01
+Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
 ```
 
 </details>
 
-Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record.
+Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record. Confirm that the base release remains the last committed release and its pinned artifacts remain available. After the observation window passes, commit the verified run:
+
+```bash
+rhai upgrade commit --context demo-direct --run upg-demo-01
+```
+
+```text
+Run              upg-demo-01 · committed
+Last committed   0.1.0-demo.2
+Recovery         in_place window closed · use the release contract for post-commit recovery
+```
+
+#### Rehearse upgrade rollback
+
+On a reset copy of the same fixture, repeat the upgrade as `upg-demo-02`, stop at `verified`, and roll back before commit:
+
+```bash
+rhai upgrade rollback --context demo-direct --run upg-demo-02
+rhai status --context demo-direct --run upg-demo-02
+```
+
+```text
+Run              upg-demo-02 · rolled_back
+Last committed   0.1.0-demo.1
+Source           pinned controllers active and verified
+Workload         independent inference check passed
+Data restore     not required
+```
+
+Make a controlled configuration change supported by the source release and verify that its controller reconciles it. Repeating rollback must make no additional changes. A candidate passes this rehearsal only if rollback resumes the source release against the live compatible state; restoring a backup is a different `restore` recovery class and does not satisfy the `in_place` result.
 
 <details>
 <summary>Stale plan rehearsal</summary>

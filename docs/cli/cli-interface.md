@@ -12,7 +12,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | [Diagnose a fault](#rhai-doctor) | `rhai doctor` | Runs read-only checks and identifies the affected resource and next recovery step when known. |
 | [Open the terminal UI](cli-tui.md) | `rhai tui` | Opens the keyboard-driven interface for installation, upgrade, migration, recovery, status, mirroring preparation, and support. |
 | [Install a product](#install-a-product) | `rhai install` | Choose a product, cluster, and capabilities. Review dependencies and confirm before installation. |
-| [Upgrade an installation](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the changes from the installed release to the target and asks for confirmation. |
+| [Upgrade an installation](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the version-pair recovery contract and release changes, then asks for confirmation. An in-place upgrade stops at verification for commit or rollback. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and stops at verification for commit or rollback. |
 
 **Preview and reuse a plan.** Add `--plan` to install, upgrade, or migrate for a preview without cluster writes.
@@ -31,6 +31,14 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | [Resume](#migration-checkpoints) | `rhai migrate resume --context demo-olm --run mig-demo-01` | Continues from the recorded checkpoint or refreshes verification evidence. |
 | [Commit](#migration-checkpoints) | `rhai migrate commit --context demo-olm --run mig-demo-01` | Rechecks the verified installation-wide handoff, finalizes target ownership, and closes the rollback window. |
 | [Roll back](#migration-checkpoints) | `rhai migrate rollback --context demo-olm --run mig-demo-01` | Restores OLM management while rollback is available and verifies the workload. |
+
+**Recover an upgrade.** An upgrade with `in_place` recovery uses the same explicit decision without pretending that Helm history alone restores APIs or data.
+
+| Task | Example command | What happens |
+| --- | --- | --- |
+| [Resume](#upgrade-recovery-contract) | `rhai upgrade resume --context demo-direct --run upg-demo-01` | Continues from the recorded upgrade checkpoint or refreshes verification evidence. |
+| [Commit](#upgrade-recovery-contract) | `rhai upgrade commit --context demo-direct --run upg-demo-01` | Rechecks the verified target, records it as committed, and closes the in-place rollback window. |
+| [Roll back](#upgrade-recovery-contract) | `rhai upgrade rollback --context demo-direct --run upg-demo-01` | Restores the pinned source release while the window is open and verifies the workload. |
 
 **Prepare, troubleshoot, and automate.**
 
@@ -62,7 +70,7 @@ rhai status --evidence FILE [--format text|json]
 | What to inspect | Example | Result |
 | --- | --- | --- |
 | Current cluster | `rhai status` | Installations, owners, readiness, workload verification, and available actions. |
-| One migration | `rhai status --context demo-olm --run mig-demo-01` | Source, target, committed release, checkpoint, and eligible recovery commands. |
+| One upgrade or migration | `rhai status --context demo-direct --run upg-demo-01` | Source, target, committed release, recovery class and boundary, checkpoint, and eligible recovery commands. |
 | Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
 
 **For automation.** Exit `0` means the read succeeded, including when a run failed, several installations matched, or nothing is installed. Inspect the reported state and next action before proceeding. An incomplete discovery or unknown run exits `1`. Combining `--evidence` with cluster selectors exits `2`.
@@ -79,7 +87,7 @@ Next             rhai upgrade --context demo-direct --installation serving-a
 
 Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, and revision when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
 
-For a migration run, show the pinned OLM source, target managers, last committed release, plan digest, checkpoint, and eligible actions together. While a run is active, also show its required lock scopes and the holder and expiry of any acquired Lease. The source stays the last committed release through verification and rollback. At commit, report the target release as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan so CI can match the run to the reviewed proposal and target inventory.
+For an upgrade or migration run, show the source, target, last committed release, recovery class and boundary, plan digest, checkpoint, and eligible actions together. While a run is active, also show its required lock scopes and the holder and expiry of any acquired Lease. The source stays the last committed release through verification and rollback. At commit, report the target release as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, `recoveryClass`, `rollbackBoundary`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan so CI can match the run to the reviewed proposal and target inventory.
 
 For multiple installations, show each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID. Recovery commands include the context and run ID.
 
@@ -88,7 +96,8 @@ For multiple installations, show each ID with its product, namespace, version, a
 | Product absent | Suggest `rhai install` after discovery confirms absence. |
 | Discovery incomplete | Report what prevented discovery and how to retry. |
 | Target managed | Suggest a supported upgrade or identify the owning GitOps application. |
-| Install or upgrade incomplete | Identify unfinished work and give the retry or replan command. |
+| Install incomplete | Identify unfinished work and give the retry or replan command. |
+| Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
 | OLM managed | Suggest a supported migration or report the blocker. |
 | Migration in progress, interrupted, or verified | Show the checkpoint and the actions available in the [migration checkpoints](#migration-checkpoints). |
 
@@ -157,6 +166,8 @@ Upgrade a Helm release or update its configuration. Guided execution requires co
 $ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Changes          update KServe · reuse shared gateway
+Recovery         in_place · source artifacts retained until explicit commit
+Boundary         after target verification and administrator commit
 Blockers         none
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Saved            upgrade.json
@@ -172,7 +183,19 @@ After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d
 
 Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Upgrade follows the current owner and directs GitOps-managed changes to the owning application. To select a target, use `--installation ID` from status when several installations match. Interactive use offers a choice. Non-interactive planning requires an explicit context and an unambiguous installation. Specify the target release for a version change or migration.
 
-After execution, report the resulting release, readiness, and workload check. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](#stale-plan-example).
+After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](#stale-plan-example).
+
+### Upgrade recovery contract
+
+Every supported source-to-target pair declares one recovery class in its release record and saved plan:
+
+- `in_place`: the pinned source release can resume without restoring application data. The preferred compatibility window is the target and immediately previous release.
+- `restore`: recovery requires a tested backup restore. The preview states the recovery point objective, recovery time objective, and data that may be lost.
+- `forward_only`: rollback is unsafe after the displayed irreversible boundary. The preview states the tested forward-recovery action.
+
+An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. Source controllers and artifacts remain available, and irreversible cleanup is prohibited. At `verified`, the command stops and prints `rhai upgrade commit` and `rhai upgrade rollback` with the context and run ID. Commit rechecks fresh target and workload evidence, records the target as the committed release, and permits cleanup. Rollback stops target writers, resumes the pinned source release against compatible APIs and data, verifies the source control plane and workload, and records `rolled_back`.
+
+`resume`, `commit`, and `rollback` follow the run-selection, Lease, fencing, and idempotency rules defined for migration. A `restore` or `forward_only` plan does not present an in-place rollback command; it requires explicit approval immediately before crossing its declared boundary and reports the tested restore or forward-recovery procedure instead.
 
 ## rhai migrate
 
@@ -202,7 +225,7 @@ Migration starts with the approved Operator Lifecycle Manager (OLM) source and p
 | What `status` shows | What it means | Available action |
 | --- | --- | --- |
 | `prepared`, interrupted | The plan and rollback prerequisites were recorded. | Use `rhai migrate resume` to continue. |
-| `adopted`, interrupted | Ownership transfer started for one or more components; installation-level rollback remains open. | Resume from the checkpoint, or roll back if offered. |
+| `adopted`, interrupted | Ownership transfer started for one or more components; installation-level rollback remains open. | Resume from the checkpoint or roll back. |
 | `failed`, checkpoint `adopted` | Adoption completed before a later step failed. | Diagnose the failing step with `rhai doctor`. Follow the reported recovery command. |
 | `verified` | Every selected target manager, preservation check, webhook, shared service, and independent workload check passed. | Commit the complete installation, roll back while available, or resume to refresh evidence. |
 | `committed` | Target ownership for the complete installation is final. The rollback window has closed. | Repeat commit if source cleanup is pending. |
@@ -220,9 +243,9 @@ Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-dem
 
 `resume` checks the saved plan digest, durable journal, and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in. Each mutation command reacquires the plan's required Leases in deterministic order, records fresh fencing epochs, and uses journal `resourceVersion` compare-and-swap before continuing.
 
-At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. While rollback is available, restore the pinned source manager, verify resource preservation, and repeat the workload check.
+At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
 
-`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring source management resources. A failure before the commit point leaves installation-level rollback available if live state permits it. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
+`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring source management resources. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
 
 See [migrate from OLM and commit](cli-walkthrough.md#migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
 
@@ -319,7 +342,7 @@ A successful preview exits `0`, including when the change set is empty. With `--
 
 ### Contents and execution
 
-A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target releases, pinned charts and image digests, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
+A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target releases, pinned charts and image digests, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 `show` can inspect a plan even if the cluster is unreachable. It recomputes the digest and rejects a corrupt envelope before rendering it. Its JSON output is for review and uses the public output schema. Automation executes the original saved plan artifact plus an independent approval binding. Plans with blocked checks are ineligible for execution. An incompatible dependency diagnostic includes observed and supported versions, the owner when known, and the resolution. Missing permissions or customer inputs identify the affected check and the action required.
 
@@ -409,7 +432,7 @@ For image overrides, omitted keys retain their current values. An explicit `null
 
 ## Output and exit status
 
-Human-readable plans use **Target**, **Changes**, **Blockers**, **Plan digest**, and **Next**. Display the full digest at every approval boundary, even when other views abbreviate it. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
+Human-readable plans use **Target**, **Changes**, **Recovery**, **Boundary**, **Blockers**, **Plan digest**, and **Next** when recovery applies. Display the full digest at every approval boundary, even when other views abbreviate it. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 
