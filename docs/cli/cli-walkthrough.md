@@ -1,8 +1,8 @@
 # CLI walkthrough
 
-Use this guide to rehearse the pilot described in [OpenShift AI Transition to Helm](../helm-transition-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
 
-**Jump to a rehearsal** · [Try the terminal UI](tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+**Jump to a rehearsal** · [Try the terminal UI](cli-tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 
 ## Pilot test setup
 
@@ -249,7 +249,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../helm-transition-proposal.md#migration-from-olm). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [handoff experiment and probe setup](../pilot-proposal.md#demo-sequence). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 ```bash
 rhai migrate --context demo-olm --version 0.1.0-demo.2
@@ -475,7 +475,7 @@ rhai migrate commit --context demo-olm --run "$run_id"
 
 ## Remaining Phase 1 coverage
 
-Use the [migration coverage](../helm-transition-proposal.md#migration-in-disconnected-and-gitops-environments) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+Use the [migration coverage](../pilot-proposal.md#migration-in-disconnected-and-gitops-environments) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
 
 <details>
 <summary>Example previews and release evidence</summary>

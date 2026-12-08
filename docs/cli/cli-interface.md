@@ -10,7 +10,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | --- | --- | --- |
 | [Inspect the cluster](#rhai-status) | `rhai status` | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | [Diagnose a fault](#rhai-doctor) | `rhai doctor` | Runs read-only checks and identifies the affected resource and next recovery step when known. |
-| [Open the terminal UI](tui.md) | `rhai tui` | Opens a keyboard-driven menu for installation, status, and diagnosis. |
+| [Open the terminal UI](cli-tui.md) | `rhai tui` | Opens a keyboard-driven menu for installation, status, and diagnosis. |
 | [Install a product](#install-a-product) | `rhai install` | Choose a product, cluster, and capabilities. Review dependencies and confirm before installation. |
 | [Upgrade a Helm release](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the changes from the installed release to the target and asks for confirmation. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and pauses at verification for commit or rollback. |
