@@ -1,0 +1,557 @@
+# CLI walkthrough
+
+Use this guide to rehearse the [OpenShift AI lifecycle pilot](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+
+**Jump to a rehearsal** · [Try the terminal UI](tui.md#try-the-terminal-ui) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Install and upgrade](#1-fresh-direct-install-and-helm-upgrade) · [Migrate and commit](#2-migrate-from-olm-and-commit) · [Resume or roll back](#3-resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+
+## Pilot test setup
+
+Use a pilot CLI build, one agreed OpenShift version, and the fixtures below. The fixture handoff must include the pinned releases, a model deployment command for the regular user, the expected prediction, probe setup, and the reset and fault-injection instructions for the selected cluster. The commands and outputs illustrate the proposed interface. Substitute the contexts, release versions, and run IDs from your environment.
+
+| Scenario | Setup |
+| --- | --- |
+| Fresh install and Helm upgrade | Start with an empty `demo-direct` context. Select OpenShift AI, install the pinned base candidate (`0.1.0-demo.1`), then upgrade to the pinned target (`0.1.0-demo.2`). |
+| OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same pinned OLM source and a live endpoint. Migrate to the same Helm target. Reset the source between commit, resume, and rollback scenarios. |
+| Shared workload | Use a lightweight ONNX model, a known-good prediction, and an independent probe. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
+
+Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. Map the pinned candidates to the intended 3.7 transition in the architecture document.
+
+## Start with `rhai status`
+
+Check the fixture before choosing an operation.
+
+```bash
+rhai status --context demo-direct
+```
+
+On the fresh-install fixture, expect a result like this:
+
+```text
+Context          demo-direct
+Installation     OpenShift AI absent
+Next             rhai install --context demo-direct
+```
+
+## Diagnose a fault with `rhai doctor`
+
+Check the fresh-install fixture with the first command. Use the second command after the [rollback rehearsal](#3-resume-an-interrupted-run-or-roll-back-before-commit) has produced a failed run and before rolling it back.
+
+```bash
+rhai doctor --context demo-direct
+rhai doctor --context demo-olm-rollback --run mig-demo-03
+```
+
+Example result from the controlled migration failure:
+
+```text
+Target           OpenShift AI · demo-olm-rollback · mig-demo-03
+Fault            TARGET_APPLY_FAILED · target chart apply failed
+Checkpoint       adopted · ownership handoff recorded
+Commit           blocked
+Rollback         available
+Next             rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+```
+
+For the support rehearsal, use the fixture’s diagnostic identity. Preview and collect a redacted bundle, then analyze it locally.
+
+```bash
+run_id='mig-demo-03'
+rhai support-bundle collect --context demo-olm-rollback --run "$run_id" --preview
+rhai support-bundle collect --context demo-olm-rollback --run "$run_id" \
+  --output ./mig-demo-03.tar.gz
+rhai support-bundle analyze ./mig-demo-03.tar.gz
+```
+
+If the analysis confirms the failure and an open rollback window, run the recovery command from the diagnostic result.
+
+## Rehearse the lifecycle
+
+Use the same inference check for fresh install, upgrade, migration, and rollback.
+
+### 1. Fresh direct install and Helm upgrade
+
+On an existing cluster without OpenShift AI, `rhai status` suggests `rhai install`. Choose OpenShift AI, select the demo-direct cluster, then enable model serving. This example uses cert-manager as the missing dependency and reuses a shared gateway. Confirm the dependency and version against the pilot fixture.
+
+To rehearse the picker and preview without installing, run `rhai install --plan`. For the guided installation, run:
+
+```bash
+rhai install --version 0.1.0-demo.1
+```
+
+<details>
+<summary>Install picker and preview</summary>
+
+This example uses the current context, `demo-direct`. To skip the cluster prompt, pass `--context demo-direct`.
+
+```text
+Select a product to install
+  1. OpenShift AI
+
+Enter a product number, or q to cancel.
+> 1
+
+Which cluster should receive OpenShift AI?
+  1. demo-direct  (current)   api.demo-direct.invalid
+  2. demo-gitops              api.demo-gitops.invalid
+
+Press Enter to use demo-direct, enter another number, or q to cancel.
+>
+
+Target           OpenShift AI · demo-direct · 0.1.0-demo.1 · connected · direct
+Required         OpenShift AI core
+
+Optional capabilities
+  1. [ ] Model serving
+
+Enter capability numbers to toggle, Enter to review, or q to cancel.
+> 1
+Selected         Model serving
+>
+```
+
+Press Enter to review. The preview allows editing, cancellation, or confirmation.
+
+```text
+Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · direct
+Changes          install core, model serving (KServe), and pinned cert-manager
+                 reuse the compatible shared gateway
+Blockers         none · required inputs and installer permissions checked
+Next             Install these components on demo-direct? [y] Install  [e] Edit selection  [Enter] Cancel
+> y
+Dependencies     cert-manager installed and ready · shared gateway reused
+Platform         ready for model serving
+Workload         unverified · deploy a model as a regular user and check a prediction
+```
+
+</details>
+
+As a regular user, deploy the fixture model and verify the prediction after elevated installer access ends. Include the model deployment steps in the demo handoff.
+
+Use separate reset fixtures for the dependency checks. Repeat the install with a compatible dependency already present, then with an incompatible version. Confirm the first run reuses the dependency and the second stops before any writes. Repeat with a required customer input missing and check the setup instruction.
+
+Start the independent probe and record a baseline prediction. Leave the probe running while you upgrade. Run the guided upgrade and select the supported target shown below. In the preview, check that KServe changes and the installed selection carries forward.
+
+```bash
+rhai upgrade --context demo-direct
+```
+
+<details>
+<summary>Upgrade preview and result</summary>
+
+```text
+Choose target    0.1.0-demo.2
+Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 → 0.1.0-demo.2 · direct
+Changes          update KServe · keep the current selection and core image
+Blockers         none
+Next             Upgrade demo-direct to 0.1.0-demo.2? [y/N]
+> y
+Platform         ready
+Workload         independent inference check passed
+```
+
+</details>
+
+Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record.
+
+<details>
+<summary>Stale plan rehearsal</summary>
+
+Reset the upgrade fixture to the base release, then save and inspect an upgrade plan.
+
+```bash
+rhai upgrade --plan --context demo-direct --version 0.1.0-demo.2 \
+  --output ./stale-upgrade-plan.json
+rhai show ./stale-upgrade-plan.json
+```
+
+Then change the installation settings before applying it. The plan is stale, and the CLI names the change that requires a new review.
+
+```bash
+rhai apply ./stale-upgrade-plan.json
+```
+
+```text
+Apply            blocked · PLAN_STALE
+Context          demo-direct (api.demo-direct.invalid)
+Changed          model serving configuration has changed since review
+Writes           0
+Next             rhai upgrade --plan --context demo-direct --version 0.1.0-demo.2 --output ./upgrade-plan.json
+```
+
+</details>
+
+#### DevOps example with custom component images
+
+For this separate install rehearsal, reset the fixture and prepare the example config and profile directory below. Today DevOps exports the `rhods-operator` CSV, runs an OLM setup and profile restore script, then patches AutoML, AutoRAG, and Pipelines image variables by array position. The proposed CLI uses one configuration for the selected product, its capabilities, named image overrides, and hardware profile import.
+
+```bash
+rhai install --context demo-direct --version 3.7.0-ea.1 --config ./dev-install.yaml
+```
+
+On an existing Helm installation, edit the config and run `rhai upgrade --config ./dev-install.yaml` to update the same release.
+
+<details>
+<summary>Example configuration, override rules, and profile recovery</summary>
+
+Example `dev-install.yaml`. The candidate version, configuration keys, and digest placeholders illustrate the proposed interface. Use a published candidate whose release record declares these override points, and supply full image digests.
+
+```yaml
+product: openshift-ai
+
+capabilities:
+  - automl
+  - autorag
+  - pipelines
+
+imageOverrides:
+  automl: quay.io/opendatahub/odh-automl@sha256:...
+  autorag: quay.io/opendatahub/odh-autorag@sha256:...
+  pipelines-components: quay.io/opendatahub/odh-pipelines-components@sha256:...
+
+hardwareProfiles:
+  importFrom: ./profiles/
+```
+
+To rehearse a blocked preview, use valid digests except for the AutoRAG entry. Run the install with the config above. The proposed message is:
+
+```text
+Target           OpenShift AI · demo-direct
+Blocked          The AutoRAG image digest is incomplete. No cluster changes were made.
+Location         dev-install.yaml:10 · imageOverrides.autorag
+Fix              Replace the digest with sha256: followed by 64 hexadecimal characters.
+Next             Fix the file, then press Enter to retry checks, or q to exit.
+```
+
+Correct the file and press Enter. Check that the preview still includes the other two image selections and asks for confirmation before installation.
+
+In a separate run, interrupt profile import after the platform is ready. Run the retry command printed in the result, using the plan path it supplies. See [configuration rules](cli-interface.md#image-overrides-and-hardware-profiles) for overrides and profile preservation.
+
+In the rehearsal, verify the three digests in the workloads that use them. Change one digest and confirm the other two stay pinned. Recover a failed profile import and verify the profile is available without reinstalling healthy components.
+
+</details>
+
+### 2. Migrate from OLM and commit
+
+Complete the [handoff experiment and probe setup](../pilot-proposal.md#migration-from-olm). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+
+```bash
+rhai migrate --context demo-olm --version 0.1.0-demo.2
+```
+
+<details>
+<summary>Migration preview and evidence required for commit</summary>
+
+```text
+Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · pinned OLM source → 0.1.0-demo.2
+Changes          hand off approved objects to Helm · preserve CRDs, customer resources, and data
+Blockers         none · CRD, gateway, and webhook preflight passed
+Next             Start handoff on demo-olm and pause after verification? [y/N]
+> y
+Run              mig-demo-01
+Cutover          source writer stopped · approved UIDs adopted by Helm
+Verification     known breaking setting converted · resources, data, and webhooks verified
+Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
+Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
+Checkpoint       verified · ready for commit or rollback
+Commit           rhai migrate commit --context demo-olm --run mig-demo-01
+Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+```
+
+</details>
+
+In a new terminal, run `rhai status --context demo-olm` to find the pending decision. With the probe still running, use the commit command from the result.
+
+```bash
+rhai migrate commit --context demo-olm --run mig-demo-01
+rhai status --context demo-olm --run mig-demo-01
+```
+
+```text
+Run              mig-demo-01 · committed
+Management       direct · source cleanup complete
+Platform         ready
+Workload         inference checks passed through verification
+Rollback window  closed
+```
+
+Check the probe's final window to confirm continuity through commit.
+
+In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai migrate resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
+
+### 3. Resume an interrupted run or roll back before commit
+
+In separate runs, interrupt the client and inject a partial apply failure. Use the run ID and checkpoint that `rhai status` reports to choose the recovery command.
+
+<details>
+<summary>Resume and rollback rehearsals</summary>
+
+Use the rollback fixture and a reviewed saved plan. Arrange the interruption and fault injection in the fixture.
+
+```bash
+rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
+  --output ./resume-plan.json
+```
+
+Review the handoff plan, then start the run.
+
+```bash
+rhai show ./resume-plan.json
+rhai apply ./resume-plan.json
+```
+
+Interrupt the client after adoption. In a new terminal, use `status` to find the run and its recovery commands.
+
+```bash
+rhai status --context demo-olm-rollback
+```
+
+```text
+Context          demo-olm-rollback (api.demo-olm-rollback.invalid)
+Run              mig-demo-02
+Checkpoint       adopted
+Platform         cutover incomplete
+Workload         unverified · migration verification pending
+Resume           rhai migrate resume --context demo-olm-rollback --run mig-demo-02
+Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-demo-02
+```
+
+For this interactive rehearsal, omit the run ID. Confirm that the CLI shows `mig-demo-02` and asks before resuming. In CI, use the full command printed by status.
+
+```bash
+rhai migrate resume --context demo-olm-rollback
+```
+
+```text
+Target           OpenShift AI · demo-olm-rollback · mig-demo-02
+Next             continue from adopted [y/N]
+> y
+Resume           plan and live state rechecked
+Already done     source paused and approved ownership metadata written
+Continuing       apply pinned target release
+Checkpoint       verified · awaiting explicit commit or rollback
+```
+
+Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure.
+
+```bash
+rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
+  --output ./partial-apply-plan.json
+```
+
+Review the handoff plan, then start the run.
+
+```bash
+rhai show ./partial-apply-plan.json
+rhai apply ./partial-apply-plan.json
+```
+
+Save the failed checkpoint and probe results, then roll back.
+
+```bash
+rhai status --context demo-olm-rollback --run mig-demo-03 --format json
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "context": "demo-olm-rollback",
+  "product": "openshift-ai",
+  "installationId": "serving-a",
+  "runId": "mig-demo-03",
+  "lastActivityTime": "2026-12-08T09:15:00Z",
+  "state": "failed",
+  "platformReadiness": "unverified",
+  "workloadVerification": "unverified",
+  "checkpoint": "adopted",
+  "reason": "TARGET_APPLY_FAILED",
+  "commitEligible": false,
+  "rollbackAvailable": true,
+  "nextAction": "rollback",
+  "nextCommand": "rhai migrate rollback --context demo-olm-rollback --run mig-demo-03"
+}
+```
+
+This result comes from a successful status read. The run itself failed, and `nextAction` is `rollback`. See the [exit and output contract](cli-interface.md#output-and-exit-status) for automation.
+
+```bash
+rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+rhai status --context demo-olm-rollback --run mig-demo-03
+```
+
+```text
+Rollback         target writer suspended, adopted objects and metadata restored
+Source           pinned Operator active and verified managing the fixture
+Preservation     customer resource UIDs and fixture data match baseline
+Probe            recovery window · 600 requests · 0 failures · p99 48 ms
+Checkpoint       rolled_back
+```
+
+Repeat the same rollback command. It should report that the run already rolled back and make no further cluster changes.
+
+</details>
+
+## Review and apply from CI
+
+The earlier rehearsal used `rhai install` to review and confirm in one session. On a reset fixture, add `--plan --output FILE` to save the same installation plan for separate review and application. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
+
+```bash
+set -e
+rhai install --plan --context demo-direct --product openshift-ai \
+  --enable model-serving --version 0.1.0-demo.1 --output ./install-plan.json
+rhai show ./install-plan.json --format json
+```
+
+Once the review passes, use that job’s saved artifact in the execution step:
+
+```bash
+rhai apply ./install-plan.json --format json
+```
+
+### Check the plan artifact when a preview is blocked
+
+On the reset fixture, first save a valid plan at `./install-plan.json`. Introduce an incompatible dependency and repeat the same preview with the same output path. Check that it exits `1`, names the dependency, and that `rhai apply ./install-plan.json` cannot execute the previous plan. Separately, start with an existing plan file and preview a same-release upgrade with settings that already match, using the same output path. Check that the preview exits `0`, replaces the file, and that applying the new plan reports zero changes.
+
+### Migration from a saved plan
+
+Use a reset OLM fixture and keep the independent probe running. This Bash example uses `jq` to capture the actual run ID. Review the saved plan before the apply step.
+
+```bash
+set -e
+rhai migrate --plan --context demo-olm --version 0.1.0-demo.2 \
+  --output ./migration-plan.json
+rhai show ./migration-plan.json
+```
+
+After review, apply and inspect this run. Keep the result with the CI job artifacts.
+
+```bash
+set -e
+rhai apply ./migration-plan.json --format json > migration-result.json
+run_id=$(jq -er '.runId' migration-result.json)
+rhai status --context demo-olm --run "$run_id" --format json
+```
+
+After reviewing the evidence and deciding to commit, use the run ID from the same artifact. A successful status read alone does not authorize commit.
+
+```bash
+set -e
+run_id=$(jq -er '.runId' migration-result.json)
+rhai migrate commit --context demo-olm --run "$run_id"
+```
+
+## Remaining Phase 1 coverage
+
+Use the [pilot acceptance criteria](../pilot-proposal.md#additional-phase-1-acceptance) for conditional GitOps and disconnected migration cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+
+<details>
+<summary>Example previews and release evidence</summary>
+
+**GitOps preview**
+
+Run `rhai install --context demo-gitops`, choose OpenShift AI and model serving, then select **GitOps (Argo CD)**. After sync, check the owner in `rhai status` and compare the charts, values, dependencies, and prediction with the direct install.
+
+```text
+Target           OpenShift AI · demo-gitops (api.demo-gitops.invalid) · 0.1.0-demo.2 · GitOps (Argo CD)
+Changes          generate pinned charts, values, and dependency actions for core and model serving
+Blockers         none
+Next             generate configuration [y/N]
+> y
+Output           ./gitops/
+Next             review the generated configuration in Git, then sync with Argo CD
+```
+
+**Disconnected preview**
+
+Run `rhai install --context demo-disconnected`, choose OpenShift AI, then select **Disconnected** and provide the prepared mirror or release bundle. Use the same model serving selection.
+
+```text
+Target           OpenShift AI · demo-disconnected (api.demo-disconnected.invalid) · 0.1.0-demo.2 · direct
+Changes          install core and model serving from mirror.demo.invalid
+Blockers         none · charts, images, dependencies, and jobs verified by digest
+Next             apply this plan [y/N]
+> y
+Platform         ready
+Workload         unverified · run the independent inference check
+```
+
+**Modeled z-stream evidence**
+
+Download `zstream-evidence.json` from CI. Use the output to confirm which artifacts carried forward, which components were rebuilt and tested, and which architectures published. Keep the full digests, applicable accelerator results, and the assembled release’s end-to-end run with the demo evidence.
+
+```bash
+rhai status --evidence ./zstream-evidence.json
+```
+
+Example output with abbreviated digests:
+
+```text
+Component   Base image       Target image     Build and test result
+Core        sha256:2c0b…     sha256:2c0b…      existing artifact carried forward
+KServe      sha256:37ac…     sha256:51de…      rebuilt and component tests passed
+
+Lane        Assembled slice checks      Publication
+amd64       integration and E2E pass   0.1.0-demo.2 published for amd64
+arm64       integration pending        pending
+```
+
+</details>
+
+<details>
+<summary>GitOps and disconnected setup for later Phase 1 checks</summary>
+
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Before syncing anything, run `rhai install --context demo-gitops --plan --save-config ./serving.yaml` in a terminal. Choose OpenShift AI and model serving. Use the exported selection for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local target release record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+
+### GitOps ownership test
+
+On the empty GitOps fixture, save a direct plan before running the guided GitOps install. For the CI variant, render the GitOps configuration from a saved GitOps plan. Run the direct apply only after Argo CD owns the resources. Verify the result is `DEPLOYER_CONFLICT`, that no writes occurred, and that the message points to the owning Argo CD application.
+
+```bash
+set -e
+rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
+  --config ./serving.yaml --output ./pre-sync-direct-plan.json
+rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
+  --config ./serving.yaml --deployer argocd --output ./gitops-plan.json
+rhai render ./gitops-plan.json --output ./gitops/
+```
+
+After Argo CD syncs the reviewed configuration, test the earlier direct plan:
+
+```bash
+rhai apply ./pre-sync-direct-plan.json
+```
+
+### Disconnected mirror preparation and verification
+
+Generate the mirror inventory from the saved product and capability selection. Use it to seed the private registry with the selected images, their dependencies, and jobs. Stage the pinned charts, release metadata, and model artifact with the prepared source.
+
+```bash
+rhai images --release ./fixtures/release-target.yaml \
+  --config ./serving.yaml --registry mirror.demo.invalid \
+  --output ./mirror-images.json
+```
+
+Run the guided disconnected install with public egress blocked. Compare the inventory with the runtime image IDs and verify the inference response. Remove one required artifact from a disposable mirror to verify that preflight names the missing digest and blocks writes. Record the artifacts and administrator steps against the current mirroring workflow. If disconnected customers are expected to migrate to 3.7, repeat the OLM migration inside the disconnected environment. Use `rhai migrate --plan` with the local target release record and registry, and stage the pinned source and rollback artifacts there as well.
+
+For the non-interactive CI variant, use the same prepared source and saved selection. Review the plan before applying it.
+
+```bash
+set -e
+rhai install --plan --context demo-disconnected \
+  --release ./fixtures/release-target.yaml --config ./serving.yaml \
+  --registry mirror.demo.invalid --output ./mirror-plan.json
+rhai show ./mirror-plan.json
+```
+
+After reviewing the inventory and saved plan:
+
+```bash
+rhai apply ./mirror-plan.json
+```
+
+</details>
+
+## Rehearse with an administrator outside the pod
+
+Give the administrator a tagged release link. Have them download the archive for their OS and architecture, verify it against `SHA256SUMS`, extract `rhai` onto `PATH`, and run `rhai version`. Pin the same tag for CI.
+
+On a reset fixture, ask an administrator to install the minimal core and discover an upgrade target without consulting this guide. On the serving fixture, start with `rhai status` and ask the administrator to select OpenShift AI, install model serving, explain the target and dependency choices, and get a prediction as a regular user. Check that cancellation, a stale plan, and unknown installation state never lead to writes. Give DevOps a config with one invalid digest. Using only the CLI output, ask them to find the field, fix it, and reach the preview with the other choices intact. Then rehearse a single-image update and recovery from a failed hardware profile import. In a new terminal, ask the administrator to find an interrupted migration and recover using only the CLI output. Record where they needed help and rerun after fixes.
