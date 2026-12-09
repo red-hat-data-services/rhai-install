@@ -277,7 +277,6 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai status` discovers installations, ownership, health, and available actions.
 - `rhai doctor` diagnoses lifecycle failures without changing the cluster.
 - `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
-- `rhai show PLAN` inspects a saved plan without requiring cluster access.
 - `rhai apply PLAN` revalidates and executes an approved direct plan.
 - `rhai render PLAN --output DIR` renders an approved GitOps plan.
 - `rhai upgrade resume`, `commit`, and `rollback` act on an upgrade run whose recovery contract provides those actions.
@@ -287,7 +286,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai version` reports the build and supported artifact schemas.
 - `rhai tui` opens the interactive terminal interface.
 
-`install`, `upgrade`, and `migrate` accept `--plan` for a read-only preview and `--plan --output FILE` for a saved plan. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install`, `upgrade`, and `migrate` accept `--dry-run` for a terminal preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
@@ -317,7 +316,7 @@ The TUI must:
 
 CLI flags and TUI forms produce the same versioned configuration document. Product, capability, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use parent and variant defaults. The schema exposes only contract-declared configuration points; explicit defaults do not imply that every internal chart or controller setting is a public override.
 
-The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `show`, `apply`, or `render`; those commands do not reinterpret the original flags or TUI choices.
+The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `apply` or `render`. Both use the recorded actions.
 
 ## 10. Core subsystems
 
@@ -451,7 +450,7 @@ For migration it also records resources to preserve, ownership handoff, checkpoi
 
 Review and execution are bound to the canonical plan digest. In a guided session, confirmation records the digest displayed to the user. In a separated or non-interactive workflow, the approval record supplies the expected digest or a trusted signature or attestation over it. The plan's embedded digest detects accidental corruption; the independent approval binding prevents a replaced or edited plan from inheriting an earlier review.
 
-`rhai show` reads the plan and reports its digest locally. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
+Review the saved, redacted JSON locally. Before acting, both executors validate the plan envelope and recompute its canonical digest. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
 
 ### 11.6 Installation record and migration journal
 

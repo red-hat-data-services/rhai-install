@@ -26,12 +26,12 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | [Upgrade an installation](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the version-pair recovery contract and release changes, then asks for confirmation. An in-place upgrade stops at verification for commit or rollback. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and stops at verification for commit or rollback. |
 
-**Preview and reuse a plan.** Add `--plan` to install, upgrade, or migrate for a preview without cluster writes.
+**Preview and reuse a plan.** Use `--dry-run` for a terminal preview or `--output FILE` to save a reviewable plan. Both exit before cluster writes.
 
 | Task | Example command | What happens |
 | --- | --- | --- |
-| [Save a plan in a terminal](#choose-how-to-run-an-operation) | `rhai install --plan --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
-| [Inspect it](#work-with-a-saved-plan) | `rhai show install.json` | Displays the recorded plan and changes locally. |
+| [Save a plan for review](#choose-how-to-run-an-operation) | `rhai install --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
+| [Inspect it](#work-with-a-saved-plan) | `cat install.json` | Displays the recorded plan and changes locally. |
 | [Apply it](#work-with-a-saved-plan) | `rhai apply install.json --approved-digest sha256:...` | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
 | [Render for Argo CD](#work-with-a-saved-plan) | `rhai render gitops-plan.json --approved-digest sha256:... --output ./gitops/` | Verifies approval and writes staged, pinned GitOps configuration. |
 
@@ -65,7 +65,11 @@ In the terminal transcripts below, lines beginning with `$` are commands. The fo
 
 ## Choose how to run an operation
 
-**Terminal.** Run `rhai install`, `rhai upgrade`, or `rhai migrate` to review a plan and confirm its canonical digest before execution. Add `--plan` to stop after review. A terminal preview can still prompt for choices. Add `--output FILE` to write the plan locally without changing the cluster. The confirmation applies only to the displayed digest; any executable change produces a different digest and requires another review.
+Every install, upgrade, and migration resolves a plan. In a terminal, running the command without either preview option prompts for approval of the displayed canonical digest before execution. Any executable change requires a fresh review.
+
+- `--dry-run` displays the preview and exits without saving a file. It requires interactive stdin and stdout and text output.
+- `--output FILE` previews the change, writes the resolved plan as human-readable, secret-redacted JSON on success, and exits before execution. It works in the terminal and in CI. For non-interactive planning, supply all required inputs.
+- Combining `--dry-run` with `--output FILE` is invalid usage (exit `2`).
 
 For automation, use the [CI saved-plan example](#writing-a-plan-for-ci).
 
@@ -148,20 +152,20 @@ A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [suppo
 
 ## Install a product
 
-Install a product on a selected cluster. In a terminal, cluster changes begin after you confirm the reviewed direct install. With `--plan`, execution ends at review.
+Install a product on a selected cluster. In a terminal, cluster changes begin after you confirm the reviewed direct install. Both preview modes exit before installation.
 
-**Usage** `rhai install [options] [--plan [--output FILE]]`. [Fresh install walkthrough](cli-walkthrough.md#fresh-direct-install)
+**Usage** `rhai install [options] [--dry-run | --output FILE]`. [Fresh install walkthrough](cli-walkthrough.md#fresh-direct-install)
 
 ```text
-$ rhai install --product openshift-ai --context demo-direct --version 0.1.0-demo.1 --enable model-serving --plan
+$ rhai install --product openshift-ai --context demo-direct --version 0.1.0-demo.1 --enable model-serving --dry-run
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
-Next             Run the install again without --plan to review and confirm.
+Next             Run the install again without --dry-run to review and confirm.
 ```
 
-Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. In a terminal, `--plan` still offers the pickers and exits after the preview. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
+Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. In a terminal, `--dry-run` still offers the pickers and exits after the preview. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
 
 The selected parent release and promoted variant declare the capability catalog. Use them for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. The catalog contains installer-managed capabilities at Technology Preview or later; Developer Preview capabilities are not accepted even if they use a similar name. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release and variant, block writes, and offer to revise the selection or choose a compatible release.
 
@@ -173,7 +177,7 @@ The selected parent release and promoted variant declare the capability catalog.
 | `--save-config FILE` | Export the selection for reuse, including secret references. Omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
-For non-interactive install planning (including JSON output), supply the context with `--context NAME`, the product, and a pinned release. Omitted capabilities and an explicit empty list both select the minimal core. For example, `rhai install --plan --context demo-direct --product openshift-ai --version 0.1.0-demo.1` previews a core-only installation.
+For non-interactive install planning (including JSON output), supply the context with `--context NAME`, the product, and a pinned release. Omitted capabilities and an explicit empty list both select the minimal core. For example, `rhai install --context demo-direct --product openshift-ai --version 0.1.0-demo.1 --output core.json` saves a core-only plan.
 
 A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, run the check for the selected capability as a regular user. For a blocked preview, see [correct and retry](#when-a-preview-is-blocked). For scripts, see [release and preview options](#select-a-release-and-preview-changes).
 
@@ -181,10 +185,10 @@ A completed install reports installed and reused dependencies, platform readines
 
 Upgrade a Helm release or update its configuration. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade)
 
-**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--release FILE] [--channel CHANNEL] [--advisory ID] [--config FILE] [--plan [--output FILE]]`.
+**Usage** `rhai upgrade [--installation ID] [--version VERSION] [--release FILE] [--channel CHANNEL] [--advisory ID] [--config FILE] [--dry-run | --output FILE]`.
 
 ```text
-$ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan --output upgrade.json
+$ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Reason           Technology Preview component refresh
 Direct change    KServe
@@ -195,7 +199,7 @@ Boundary         after target verification and administrator commit
 Blockers         none
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Saved            upgrade.json
-Review           rhai show upgrade.json
+Review           cat upgrade.json
 After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 ```
 
@@ -237,7 +241,7 @@ An `in_place` upgrade records `prepared`, `applied`, and `verified` while the so
 
 ## rhai migrate
 
-**Usage** `rhai migrate [--installation ID] [--version VERSION] [--release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. When supplied together, `--version` and `--release` must identify the same release.
+**Usage** `rhai migrate [--installation ID] [--version VERSION] [--release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--dry-run | --output FILE]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. When supplied together, `--version` and `--release` must identify the same release.
 
 **Terminal.** Confirm the plan to start one ownership handoff covering the complete target manager map. Component progress is journaled inside that run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest. Verification stops for one installation-level commit or rollback decision.
 
@@ -309,23 +313,14 @@ Exit `0` here means verification passed. The operator still decides whether to c
 
 ## Work with a saved plan
 
-`show` reads a local plan and reports its canonical digest. The plan file is a proposal, not proof of approval. Interactive `apply` and `render` redisplay the digest and require confirmation. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest.
+Read the saved JSON with `cat`, `jq`, or an editor. Review the actions and record the full `planDigest` with the approval. Before any cluster changes or GitOps output, `apply` and `render` validate the envelope, recompute the canonical payload digest, and check it against the embedded digest and approval. Interactive execution displays the verified digest for confirmation. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest.
 
 | Usage | Behavior |
 | --- | --- |
-| `rhai show PLAN [--format text\|json]` | Inspect the recorded changes and canonical digest locally. |
 | `rhai apply PLAN [--approved-digest DIGEST]` | Verify approval, recheck live state, and execute the recorded direct operation. |
 | `rhai render PLAN [--approved-digest DIGEST] --output DIR` | Verify approval and write a GitOps plan’s pinned stages for review in Git. |
 
 ```text
-$ rhai show upgrade.json
-Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
-Changes          update Deployment/kserve-controller-manager in redhat-ods-applications
-                 keep the existing gateway and core image
-Blockers         none at planning time
-Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
-Next             rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
-
 $ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Release          serving · 0.1.0-demo.2 · revision 2
 Platform         ready
@@ -346,18 +341,18 @@ A stale plan instead produces a blocked result and exit `1`:
 $ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
-Next             rhai upgrade --context demo-direct --installation serving-a --version 0.1.0-demo.2 --plan --output upgrade.json
+Next             rhai upgrade --context demo-direct --installation serving-a --version 0.1.0-demo.2 --output upgrade.json
 ```
 
 Guided commands, automation, and the TUI use the same planner and executors. Planning discovers live state and records the proposed changes. The core canonically encodes the executable payload and computes its digest without including the digest or approval envelope themselves. Any change to executable inputs or actions changes the digest. Plan files include references to secrets and omit their values.
 
-Use `--plan` without `--output` for a read-only preview. With `--plan --output FILE`, the CLI saves the plan and prints the next commands using the actual filename and full digest. For example, after saving a direct upgrade plan as `upgrade.json`, print `Review: rhai show upgrade.json` and `Apply after review: rhai apply upgrade.json --approved-digest DIGEST`. For a GitOps plan, print the equivalent render command. Guided execution shows the plan and digest inline before confirmation. If execution stops partway, the result and subsequent status read identify the existing run or saved plan needed for recovery.
+After saving a plan, print its actual path, full digest, and the applicable apply or render command. Guided execution shows the plan and digest inline before confirmation. If execution stops partway, the result and subsequent status read identify the existing run or saved plan needed for recovery.
 
 ### When a preview is blocked
 
 A blocked preview names the target, explains the problem in plain language, states that the cluster was untouched, and gives one specific correction. For invalid configuration, identify the file, key, and line when known. Include the same location in JSON diagnostics. For a missing permission or incompatible service, identify the affected resource and the action the administrator can take.
 
-In a guided session, keep the current choices. After a correction, **Retry checks** reloads any edited config and rebuilds the preview. Offer **Edit selection** for picker choices, **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A retry that passes returns to review and still requires explicit confirmation before cluster changes. With `--plan` it ends at the preview. In CI or JSON mode, report the correction and exit without prompting.
+In a guided session, keep the current choices. After a correction, **Retry checks** reloads any edited config and rebuilds the preview. Offer **Edit selection** for picker choices, **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and `--output FILE` saves the plan. In CI or JSON mode, report the correction and exit without prompting.
 
 ### Writing a plan for CI
 
@@ -365,9 +360,9 @@ Supply the inputs explicitly. This example previews an install and inspects the 
 
 ```bash
 set -e
-rhai install --plan --context demo-direct --product openshift-ai \
+rhai install --context demo-direct --product openshift-ai \
   --enable model-serving --version 0.1.0-demo.1 --output install.json
-rhai show install.json --format json
+jq . install.json
 ```
 
 After approval, pass the plan and its independently recorded digest to the execution job. The example assumes the approval system supplies `APPROVED_PLAN_DIGEST` from the reviewed JSON output as a protected job input; do not derive it again from the plan in the execution job. A trusted signed approval attestation can carry the same binding. The CLI rechecks the approval binding, target, required locks, and live state before changing the installation. [CI walkthrough](cli-walkthrough.md#review-and-apply-from-ci)
@@ -382,7 +377,7 @@ A successful preview exits `0`, including when the change set is empty. With `--
 
 A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target product versions, normalized variants, release channel and reason, advisory identifiers, parent-release, variant-manifest, and promotion-record digests, resolved component versions, digests, and qualification status, directly changed, transitively changed, and retained component sets, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
-`show` can inspect a plan even if the cluster is unreachable. It recomputes the digest and rejects a corrupt envelope before rendering it. Its JSON output is for review and uses the public output schema. Automation executes the original saved plan artifact plus an independent approval binding. Plans with blocked checks are ineligible for execution. An incompatible dependency diagnostic includes observed and supported versions, the owner when known, and the resolution. Missing permissions or customer inputs identify the affected check and the action required.
+Automation executes the original saved plan artifact with an independent approval binding. Plans with blocked checks are ineligible for execution. An incompatible dependency diagnostic includes observed and supported versions, the owner when known, and the resolution. Missing permissions or customer inputs identify the affected check and the action required.
 
 Show the effective selection and a summary of planned resource changes. Identify affected resources by kind, namespace when applicable, and name. For updates, show the relevant before and after values with secrets redacted. Mark a plan with no changes explicitly so operators and CI can distinguish it from a blocked plan.
 
@@ -412,7 +407,7 @@ Registry         mirror.demo.invalid
 
 For disconnected migration, pass a local source inventory with `--from-olm FILE`. It identifies the exact OLM source build and the pinned artifacts required to restore it. Generate the combined inventory offline from the two local records and selected configuration. Label each entry as target, rollback, or both. Inventory generation requires no cluster or registry connection.
 
-Use `rhai migrate --plan --from-olm FILE --release FILE --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
+Use `rhai migrate --dry-run --from-olm FILE --release FILE --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
 
 ## Support bundles
 
@@ -456,7 +451,8 @@ These are release-selection options. `--version` and `--release` apply to instal
 | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. If combined with another target selector, all selectors must resolve to the same release. |
 | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
-| `--plan [--output FILE]` | Preview without cluster writes. Add an output path to save the plan. These operations accept `--output` only with `--plan`. CI and JSON mode use this path to plan without prompts. |
+| `--dry-run` | Preview in a terminal without saving or applying. |
+| `--output FILE` | Preview and save a plan for review or CI. Mutually exclusive with `--dry-run`. |
 
 ### Shared options
 
@@ -484,7 +480,7 @@ Human-readable plans use **Target**, **Changes**, **Recovery**, **Boundary**, **
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | Command succeeded. A successful `status` read can report a failed run. `show` can successfully inspect a blocked result. A successful preview with zero changes also exits zero. |
+| `0` | Command succeeded. A successful `status` read can report a failed run. A successful preview with zero changes also exits zero. |
 | `1` | Operation blocked, failed, timed out, or could not complete discovery. `doctor` uses this code when it detects a fault. |
 | `2` | Invalid command usage, flag, or combination of arguments. |
 

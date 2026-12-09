@@ -85,7 +85,7 @@ Use the same inference check for fresh install, upgrade, migration, and rollback
 
 On an existing cluster without OpenShift AI, `rhai status` suggests `rhai install`. Choose OpenShift AI, select the demo-direct cluster, then enable model serving. This example uses cert-manager as the missing dependency and reuses a shared gateway. Confirm the dependency and version against the pilot fixture.
 
-To rehearse the picker and preview without installing, run `rhai install --plan`. For the guided installation, run:
+To rehearse the picker and preview without installing, run `rhai install --dry-run`. For the guided installation, run:
 
 ```bash
 rhai install --version 0.1.0-demo.1
@@ -215,7 +215,7 @@ Make a controlled configuration change supported by the source release and verif
 Repeat the workflow with a qualified z-stream release published for an illustrative security advisory. The advisory resolves an immutable product release; it does not install an arbitrary component build.
 
 ```bash
-rhai upgrade --context demo-direct --advisory RHSA-DEMO-0001 --plan
+rhai upgrade --context demo-direct --advisory RHSA-DEMO-0001 --dry-run
 ```
 
 ```text
@@ -226,7 +226,7 @@ Transitive       none
 Retained         MLflow 2.15.0 (qualified) · platform core · shared gateway · all other selected components
 Recovery         in_place
 Blockers         none
-Next             run without --plan to review and confirm this z-stream release
+Next             run without --dry-run to review and confirm this z-stream release
 ```
 
 Apply the z-stream on a reset fixture, verify the remediated digest, exercise the affected workload and integration boundaries, and complete both commit and rollback runs. Prove that retained component Helm revisions, workload templates, digests, and managed fields did not change and that the installer caused no unrelated pod restart. If compatibility resolution adds a CRD, shared service, or dependent component, it must appear under **Transitive** with the constraint that required it; an unexplained extra change fails the rehearsal.
@@ -236,7 +236,7 @@ Apply the z-stream on a reset fixture, verify the remediated digest, exercise th
 Prepare a fixture whose complete observed state satisfies release `3.8.0`, except that MLflow was independently upgraded before the product transition. The `3.8.0` release record uses MLflow `2.15.1` by default and also lists exact version `2.15.0` and its digest as qualified.
 
 ```text
-$ rhai upgrade --context demo-direct --version 3.8.0 --plan
+$ rhai upgrade --context demo-direct --version 3.8.0 --dry-run
 Target           OpenShift AI · 3.7.2 → 3.8.0
 Direct change    none
 Transitive       none
@@ -253,9 +253,9 @@ Apply the plan and run the release's complete verification. Confirm that MLflow 
 Reset the upgrade fixture to the base release, then save and inspect an upgrade plan.
 
 ```bash
-rhai upgrade --plan --context demo-direct --version 0.1.0-demo.2 \
+rhai upgrade --context demo-direct --version 0.1.0-demo.2 \
   --output ./stale-upgrade-plan.json
-rhai show ./stale-upgrade-plan.json
+cat ./stale-upgrade-plan.json
 ```
 
 Then change the installation settings before applying it. The plan is stale, and the CLI names the change that requires a new review.
@@ -272,7 +272,7 @@ Apply            blocked · PLAN_STALE
 Context          demo-direct (api.demo-direct.invalid)
 Changed          model serving configuration has changed since review
 Writes           0
-Next             rhai upgrade --plan --context demo-direct --version 0.1.0-demo.2 --output ./upgrade-plan.json
+Next             rhai upgrade --context demo-direct --version 0.1.0-demo.2 --output ./upgrade-plan.json
 ```
 
 </details>
@@ -282,7 +282,7 @@ Next             rhai upgrade --plan --context demo-direct --version 0.1.0-demo.
 On a separate fixture, select OpenShell from the illustrative base catalog above. Preview an upgrade to a candidate whose catalog omits OpenShell.
 
 ```text
-$ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan
+$ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --dry-run
 Target           OpenShift AI · demo-direct · 0.1.0-demo.1 → 0.1.0-demo.2
 Changes          current selection includes OpenShell
 Blockers         OpenShell is unavailable in the target release
@@ -416,14 +416,14 @@ In separate runs, interrupt the client and inject a partial apply failure. Use t
 Use the rollback fixture and a reviewed saved plan. Arrange the interruption and fault injection in the fixture.
 
 ```bash
-rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
+rhai migrate --context demo-olm-rollback --version 0.1.0-demo.2 \
   --output ./resume-plan.json
 ```
 
 Review the handoff plan and record its full digest in the approval system, then start the run with that independent binding.
 
 ```bash
-rhai show ./resume-plan.json
+cat ./resume-plan.json
 rhai apply ./resume-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
@@ -464,14 +464,14 @@ Checkpoint       verified · awaiting explicit commit or rollback
 Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure.
 
 ```bash
-rhai migrate --plan --context demo-olm-rollback --version 0.1.0-demo.2 \
+rhai migrate --context demo-olm-rollback --version 0.1.0-demo.2 \
   --output ./partial-apply-plan.json
 ```
 
 Review the handoff plan and approve its digest, then start the run.
 
 ```bash
-rhai show ./partial-apply-plan.json
+cat ./partial-apply-plan.json
 rhai apply ./partial-apply-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
@@ -529,13 +529,13 @@ Reset once more for the concurrency and stale-writer case. Let the first runner 
 
 ## Review and apply from CI
 
-The earlier rehearsal used `rhai install` to review and confirm in one session. On a reset fixture, add `--plan --output FILE` to save the same installation plan for separate review and application. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
+The earlier rehearsal used `rhai install` to review and confirm in one session. On a reset fixture, add `--output FILE` to save the same installation plan for separate review and application. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
 
 ```bash
 set -e
-rhai install --plan --context demo-direct --product openshift-ai \
+rhai install --context demo-direct --product openshift-ai \
   --enable model-serving --version 0.1.0-demo.1 --output ./install-plan.json
-rhai show ./install-plan.json --format json
+jq . ./install-plan.json
 ```
 
 Once the review passes, the approval system records the displayed `planDigest` and provides it to the execution job as a protected input. Passing the plan artifact alone is not approval. Do not recalculate the approval value from the artifact in the execution job.
@@ -555,9 +555,9 @@ Use a reset OLM fixture and keep the independent probe running. This Bash exampl
 
 ```bash
 set -e
-rhai migrate --plan --context demo-olm --version 0.1.0-demo.2 \
+rhai migrate --context demo-olm --version 0.1.0-demo.2 \
   --output ./migration-plan.json
-rhai show ./migration-plan.json
+cat ./migration-plan.json
 ```
 
 After review, provide the independently approved digest to the execution job, then apply and inspect this installation-wide run. Keep the plan, approval record, and result with the CI job artifacts.
@@ -640,7 +640,7 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Before syncing anything, run `rhai install --context demo-gitops --plan --save-config ./serving.yaml` in a terminal. Choose OpenShift AI and model serving. Use the exported selection for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Create `./serving.yaml` with `product: openshift-ai` and `capabilities: [model-serving]` for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 
@@ -648,9 +648,9 @@ On the empty GitOps fixture, save a direct plan before running the guided GitOps
 
 ```bash
 set -e
-rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
+rhai install --context demo-gitops --version 0.1.0-demo.2 \
   --config ./serving.yaml --output ./pre-sync-direct-plan.json
-rhai install --plan --context demo-gitops --version 0.1.0-demo.2 \
+rhai install --context demo-gitops --version 0.1.0-demo.2 \
   --config ./serving.yaml --deployer argocd --output ./gitops-plan.json
 rhai render ./gitops-plan.json \
   --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
@@ -681,10 +681,10 @@ For the non-interactive CI variant, use the same prepared source and saved selec
 
 ```bash
 set -e
-rhai install --plan --context demo-disconnected \
+rhai install --context demo-disconnected \
   --release ./fixtures/release-target.yaml --config ./serving.yaml \
   --registry mirror.demo.invalid --output ./mirror-plan.json
-rhai show ./mirror-plan.json
+cat ./mirror-plan.json
 ```
 
 After reviewing the inventory and saved plan:
@@ -708,7 +708,7 @@ rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-t
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
 
 ```text
-$ rhai migrate --plan --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+$ rhai migrate --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
 Target           OpenShift AI · demo-olm-disconnected · OLM 3.6.0 → Helm 0.1.0-demo.2
 Blockers         source operator image unavailable · required for rollback
 Expected         mirror.demo.invalid/rhods-operator@sha256:9e41…

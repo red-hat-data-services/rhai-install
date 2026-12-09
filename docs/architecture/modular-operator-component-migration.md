@@ -239,8 +239,8 @@ A failed or interrupted run retains its last completed checkpoint and component-
 
 The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
 
-1. `rhai migrate --plan --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
-2. `rhai show migration.json` inspects the exact plan and canonical digest locally. The approval system records that digest independently from the artifact.
+1. `rhai migrate --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
+2. Inspect the exact actions and embedded `planDigest` locally with `jq . migration.json`. The approval system records that digest independently from the artifact.
 3. `rhai apply migration.json --approved-digest DIGEST` recomputes and verifies the digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
 4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
 5. `rhai migrate resume`, `commit`, or `rollback` reacquires the run's required Leases, records and verifies fresh fencing epochs, checks journal state, and acts on that recorded run.
