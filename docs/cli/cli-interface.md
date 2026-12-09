@@ -20,7 +20,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | Task | Example command | What happens |
 | --- | --- | --- |
 | [Save a plan in a terminal](#choose-how-to-run-an-operation) | `rhai install --plan --output install.json` | Collects the installation choices and saves the resolved plan after preflight passes. |
-| [Inspect it](#work-with-a-saved-plan) | `rhai show install.json` | Displays the recorded target and changes locally. |
+| [Inspect it](#work-with-a-saved-plan) | `rhai show install.json` | Displays the recorded plan and changes locally. |
 | [Apply it](#work-with-a-saved-plan) | `rhai apply install.json --approved-digest sha256:...` | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
 | [Render for Argo CD](#work-with-a-saved-plan) | `rhai render gitops-plan.json --approved-digest sha256:... --output ./gitops/` | Verifies approval and writes staged, pinned GitOps configuration. |
 
