@@ -46,13 +46,15 @@ Check the API address before accepting the highlighted context. The current kube
 
 **Core** is required. Use the arrow keys to focus an optional component and **Space** to toggle its checkbox. The example catalog offers **Model serving**, **AutoRAG**, and **OpenShell**. Select **Model serving** and press **Enter** to ask the shared planner to resolve dependencies and preflight the selected cluster.
 
+The picker renders only capabilities in the selected signed parent release and promoted variant. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster.
+
 Upgrade and configuration flows start with the installed selection and show additions, removals, and changed settings. Migration starts with every selected component and shared service in the discovered OLM-managed installation; it does not offer component-by-component commit decisions.
 
 ## Review and approve a plan
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
-The review shows the exact plan identifier, target cluster and installation, source and target releases and digests, resource and ownership changes, privileges, dependencies to install or reuse, blockers, required lock scopes, and the full canonical plan digest. A details view shows dependency health and topology. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
+The review shows the exact plan identifier, target cluster and installation, source and target product versions, normalized architecture and accelerator variants, parent, variant, and promotion digests, resource and ownership changes, privileges, dependencies to install or reuse, blockers, required lock scopes, and the full canonical plan digest. A details view shows dependency health and topology. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it opens a final confirmation that repeats the cluster, operation, and full digest. Confirmation binds approval to that exact digest. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
@@ -66,7 +68,7 @@ Closing the TUI does not cancel the cluster operation and does not invent a paus
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified product releases by channel or security advisory. Security fixes resolve to z-stream releases. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. For an incremental release it shows the product version, channel, release reason or advisory, and separate **Direct changes**, **Transitive changes**, and **Retained** groups. The TUI does not offer arbitrary component versions outside a signed product release.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified product releases by channel or security advisory. Security fixes resolve to z-stream releases. An early-access channel may contain installer-managed Technology Preview components but excludes Developer Preview software. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. For an incremental release it shows the product version, channel, release reason or advisory, and separate **Direct changes**, **Transitive changes**, and **Retained** groups. The TUI does not offer arbitrary component versions outside a signed product release.
 
 The retained group shows each observed component version and whether it is the release default or another exact qualified artifact. The review also shows the version-pair recovery class (`in_place`, `restore`, or `forward_only`), rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. A retained component must have no apply, restart, migration, or Helm revision in the plan. If a dependency, security floor, denied version, or shared contract requires a change, the TUI places it under **Transitive changes** and explains the constraint. GitOps-owned changes are rendered for the owning application.
 
@@ -92,9 +94,11 @@ The screen includes the context, installation, run ID, plan digest, recovery cla
 
 ## Disconnected and support workflows
 
-**Prepare an image inventory** selects a pinned release record, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
+**Prepare an image inventory** selects a pinned parent release and promoted architecture and accelerator variant, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
 
 **Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
+
+Status, diagnosis, image inventory, and support-bundle views remain scoped to installer-managed inventory. They do not discover or classify Developer Preview software. Adding Developer Preview software therefore does not alter the TUI's support verdict for the managed base installation.
 
 ## Shared-core contract
 

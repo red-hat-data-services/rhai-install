@@ -68,6 +68,12 @@ Leaf components, embedded reconcilers, and shared platform services have differe
 
 A saved plan is a proposal, not authorization. Guided confirmation and separated approval bind to the plan's canonical digest. Editing or replacing the plan changes that digest and invalidates the approval before any ownership or workload mutation.
 
+### 3.9 Start installer integration at Technology Preview
+
+Developer Preview (Experimental) software is not an installer-managed source or target. It has no release-record entry, installation record, ownership handoff, compatibility verdict, status, diagnosis, or support-bundle integration. Its presence does not alter the support status of the managed base installation.
+
+When a capability advances to Technology Preview, its owners must choose and qualify the entry path. The normal choices are to require removal of the Developer Preview instance before installation or to install the managed version in a new namespace. In-place adoption is permitted only when the component supplies an explicit migration contract, resource inventory, ownership transfer, data treatment, verification, and recovery procedure. Similar names or resources do not authorize the installer to infer an existing Developer Preview installation.
+
 ## 4. Source architecture to inventory
 
 The term “modular operator” spans multiple implementation forms. A component may currently be:
@@ -222,7 +228,7 @@ The installation migration uses these durable checkpoints:
 - `committed`: target ownership for the complete installation is final and source cleanup may proceed or be retried.
 - `rolled_back`: source ownership and workload behavior are restored and verified.
 
-A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless a future release record explicitly defines and qualifies that mixed-management state.
+A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. RHOAI 3.7 is the first planned use of such a state: fresh and upgraded installations converge on the same manager map described in [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md).
 
 ### 8.1 Saved-plan workflow
 
@@ -320,7 +326,7 @@ Apply backward-compatible CRDs first, keep required conversion webhooks availabl
 
 ### Step 9: integrate product assembly
 
-Add the component to the release record, dependency graph, mirror calculation, shared-service resolution, health aggregation, support bundle, and product qualification matrix.
+At Technology Preview or later, add the component to the release record, dependency graph, mirror calculation, shared-service resolution, health aggregation, support bundle, and product qualification matrix. Define whether an earlier Developer Preview installation must be removed, can coexist in a separate namespace, or has an explicitly qualified migration. Do not add Developer Preview artifacts or state to installer inventory.
 
 ### Step 10: test interruption and rollback
 
@@ -427,7 +433,7 @@ Record component verification as journal steps. Record the installation-level `v
 After the installation-level commit:
 
 - Remove obsolete internal CRs, RBAC, deployments, and migration-only artifacts.
-- Remove OLM objects only when no remaining component depends on the old operator.
+- Remove only unambiguously owned RHOAI Subscription, ClusterServiceVersion, catalog, namespace, or OperatorGroup resources when no remaining component or rollback path depends on them and no unrelated operator shares them. Retain cluster OLM services, OLM APIs, shared resources, and every unrelated operator.
 - Retain public APIs and customer data according to policy.
 - Update the installation record to the target manager and artifact digests.
 
@@ -486,7 +492,7 @@ Bring-your-own services are validated before migration and remain external. The 
 
 ## 16. Recommended product-engineering migration waves
 
-These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. The customer handoff remains one planned installation-level transaction unless a separately supported mixed-management release is designed and qualified.
+These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. For RHOAI 3.7, the selected 3.7 component groups transfer within one planned installation-level transaction and commit into the qualified hybrid graph. Later releases may transfer additional groups through their own installation-level upgrade and commit.
 
 ### Wave 0: contracts and migration infrastructure
 
@@ -602,6 +608,7 @@ The RHOAI modular operator can be removed from the supported target installation
 - No target runtime controller requires the old operator's service account or broad RBAC.
 - OLM and operator cleanup cannot garbage-collect retained APIs, data, or workloads.
 - Direct and GitOps modes converge on equivalent supported state.
+- The reviewed cleanup is limited to unambiguously owned RHOAI resources; cluster OLM services and unrelated operator resources remain installed and unaffected.
 - The product-level rollback and recovery policy is approved.
 
 ## 21. Required migration evidence

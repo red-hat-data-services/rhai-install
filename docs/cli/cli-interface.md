@@ -88,9 +88,9 @@ Workload         unverified
 Next             rhai upgrade --context demo-direct --installation serving-a
 ```
 
-Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, revision, product version, channel, resolved component versions, and support verdict when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
+Cluster discovery uses the current kubeconfig context by default. Filter by product with `--product` or select an active or completed run with `--run`. A run outside the product filter fails lookup. For Helm installations, include the release name, namespace, revision, product version, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, resolved component versions, and support verdict when known. For a run, include the last recorded activity and checkpoint. Select one matching active run automatically. When several match, list their IDs and installations.
 
-For an upgrade or migration run, show the source, target, last committed release, resolved component versions and digests, qualification status, recovery class and boundary, plan digest, checkpoint, and eligible actions together. While a run is active, also show its required lock scopes and the holder and expiry of any acquired Lease. The source stays the last committed release through verification and rollback. At commit, report the target release as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, `sourceReleaseRecordDigest`, `targetReleaseRecordDigest`, `committedReleaseRecordDigest`, `resolvedComponents` with each component's qualification status, `recoveryClass`, `rollbackBoundary`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan so CI can match the run to the reviewed proposal and target inventory.
+For an upgrade or migration run, show the source, target, last committed release, resolved variants, component versions and digests, qualification status, recovery class and boundary, plan digest, checkpoint, and eligible actions together. While a run is active, also show its required lock scopes and the holder and expiry of any acquired Lease. The source stays the last committed release through verification and rollback. At commit, report the target release as committed even if source cleanup is pending. In status JSON, include `sourceRelease`, `targetRelease`, `committedRelease`, the source, target, and committed parent, variant, and promotion digests, `resolvedComponents` with each component's qualification status and manager, `recoveryClass`, `rollbackBoundary`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan so CI can match the run to the reviewed proposal and target inventory.
 
 For multiple installations, show each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID. Recovery commands include the context and run ID.
 
@@ -98,7 +98,8 @@ For multiple installations, show each ID with its product, namespace, version, a
 | --- | --- |
 | Product absent | Suggest `rhai install` after discovery confirms absence. |
 | Discovery incomplete | Report what prevented discovery and how to retry. |
-| Target managed | Suggest qualified upgrades in the installed channel, identify applicable security-advisory z-streams, optionally offer Early Access releases, or identify the owning GitOps application. |
+| Target managed | Suggest qualified upgrades in the installed channel, identify applicable security-advisory z-streams, optionally offer installer-managed Technology Preview releases, or identify the owning GitOps application. |
+| Qualified hybrid | Report each component manager, keep the RHOAI operator for its assigned components, state that cluster OLM and unrelated operators are retained, and suggest the next qualified product transition. |
 | Install incomplete | Identify unfinished work and give the retry or replan command. |
 | Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
 | OLM managed | Suggest a supported migration or report the blocker. |
@@ -110,6 +111,12 @@ For multiple installations, show each ID with its product, namespace, version, a
 $ rhai status --evidence zstream-evidence.json
 Publication      amd64 published · arm64 pending
 ```
+
+### Developer Preview boundary
+
+Developer Preview (Experimental) software is outside `rhai`. It does not appear in the capability picker, signed release record, installation record, resolved component graph, support verdict, `rhai status`, `rhai doctor`, upgrade plan, image inventory, or support bundle. `rhai status` remains unaware of it and continues to report the managed base installation. The unsupported status of Developer Preview software does not by itself make that base installation unsupported.
+
+The Developer Preview delivery mechanism and documentation own installation, removal, and diagnostics. When a capability reaches Technology Preview and becomes installer-managed, its product release defines the supported entry path. That path may require removal of the Developer Preview installation, installation into a new namespace, or an explicitly qualified migration. `rhai` must not infer or silently adopt a Developer Preview instance. A generic name, namespace, API, or ownership conflict may still block a Technology Preview plan, but the diagnostic reports the conflicting resource and corrective action rather than claiming that `rhai` manages or has classified Developer Preview software.
 
 ## rhai doctor
 
@@ -145,7 +152,7 @@ Next             Run the install again without --plan to review and confirm.
 
 Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. In a terminal, `--plan` still offers the pickers and exits after the preview. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
 
-The selected product release record declares its capability catalog. Use it for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release, block writes, and offer to revise the selection or choose a compatible release.
+The selected parent release and promoted variant declare the capability catalog. Use them for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. The catalog contains installer-managed capabilities at Technology Preview or later; Developer Preview capabilities are not accepted even if they use a similar name. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release and variant, block writes, and offer to revise the selection or choose a compatible release.
 
 | Install option | Behavior |
 | --- | --- |
@@ -168,7 +175,7 @@ Upgrade a Helm release or update its configuration. Guided execution requires co
 ```text
 $ rhai upgrade --context demo-direct --version 0.1.0-demo.2 --plan --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
-Reason           Early Access component refresh
+Reason           Technology Preview component refresh
 Direct change    KServe
 Transitive       none
 Retained         MLflow 2.15.0 (qualified) · platform core · shared gateway · all other selected components
@@ -186,12 +193,12 @@ After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
 | `rhai upgrade --config FILE` | Change settings on the installed release. Add a target version or release record to upgrade and change settings together. |
 | `rhai upgrade --version VERSION` | Preview the change to the selected release and confirm to execute. Keep installed capabilities unless the administrator changes them. |
-| `rhai upgrade --channel early-access` | Choose a qualified product release from that channel. The target remains an immutable product release, not an arbitrary component build. |
+| `rhai upgrade --channel early-access` | Choose a qualified, installer-managed product release from that channel. This channel may contain Technology Preview components but never Developer Preview software. The target remains an immutable product release, not an arbitrary component build. |
 | `rhai upgrade --advisory ID` | Resolve the newest qualified z-stream release for the current installation that remediates the named security advisory. Show the advisory and affected components before confirmation. |
 
 Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Upgrade follows the current owner and directs GitOps-managed changes to the owning application. To select a target, use `--installation ID` from status when several installations match. Interactive use offers a choice. Non-interactive planning requires an explicit context and an unambiguous installation. Specify the target release for a version change or migration.
 
-For an incremental release, show its unique product version, channel, release reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and retained components. The planner computes the smallest qualified closure from the signed release record. It must not apply, restart, migrate, or create a Helm revision for a retained component unless the plan classifies a contract-required action as transitive and explains it. There is intentionally no option to install an arbitrary component version outside a qualified product release.
+For an incremental release, show its unique product version, normalized variant, channel, release reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and retained components. The planner computes the smallest qualified closure from the signed parent and promoted child. It must not apply, restart, migrate, or create a Helm revision for a retained component unless the plan classifies a contract-required action as transitive and explains it. There is intentionally no option to install an arbitrary component version outside a qualified product release.
 
 ### Component compatibility envelope
 
@@ -201,7 +208,7 @@ Semantic-version ranges may express compatibility constraints, but they never ad
 
 An individually qualified component is not sufficient when the complete combination violates a cross-component constraint or lacks required qualification evidence. In that case, report the conflicting versions and the tested combinations or corrective target; do not imply that all combinations in the per-component lists are supported.
 
-If the customer independently upgraded a component to an exact qualified artifact, `rhai upgrade` may produce no action for that component. The installation is recorded as the target product release only after the entire observed component graph, required security floors, health checks, and workload verification satisfy the target and the administrator commits the run. Expanding the qualified list requires a new immutable product version and release record.
+If the customer independently upgraded an installer-managed component to an exact qualified artifact, `rhai upgrade` may produce no action for that component. This retention rule does not adopt Developer Preview software. The installation is recorded as the target product release only after the entire managed component graph, required security floors, health checks, and workload verification satisfy the target and the administrator commits the run. Expanding the qualified list requires a new immutable product version and release record.
 
 After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](#stale-plan-example).
 
@@ -221,7 +228,7 @@ An `in_place` upgrade records `prepared`, `applied`, and `verified` while the so
 
 **Usage** `rhai migrate [--installation ID] [--version VERSION] [--release FILE] [--from-olm FILE] [--registry HOST] [--config FILE] [--plan [--output FILE]]`. Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. When supplied together, `--version` and `--release` must identify the same release.
 
-**Terminal.** Confirm the plan to start one ownership handoff covering the complete selected installation. Component progress is journaled inside that run. Verification stops for one installation-level commit or rollback decision.
+**Terminal.** Confirm the plan to start one ownership handoff covering the complete target manager map. Component progress is journaled inside that run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest. Verification stops for one installation-level commit or rollback decision.
 
 ```text
 $ rhai migrate --context demo-olm --version 0.1.0-demo.2
@@ -240,7 +247,7 @@ Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
 
 ### Migration checkpoints
 
-Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. One run covers every selected component and shared service in the installation; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Before cutover, verify that the source operator can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after installation-level verification.
+Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. One run covers every component and shared service in the target manager map; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Components assigned to the RHOAI operator remain under it. Before cutover, verify that the source reconcilers being transferred can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after installation-level verification.
 
 | What `status` shows | What it means | Available action |
 | --- | --- | --- |
@@ -265,7 +272,7 @@ Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-dem
 
 At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
 
-`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring source management resources. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
+`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring only the source resources for transferred components. For a hybrid target, the RHOAI operator and its OLM resources remain for components still assigned to it. Cluster OLM and unrelated operators are always retained. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
 
 See [migrate from OLM and commit](cli-walkthrough.md#migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
 
@@ -362,7 +369,7 @@ A successful preview exits `0`, including when the change set is empty. With `--
 
 ### Contents and execution
 
-A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target product versions, release channel and reason, advisory identifiers, release-record digests, resolved component versions, digests, and qualification status, directly changed, transitively changed, and retained component sets, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
+A plan is a versioned `rhai` artifact. It records the operation and deployer, selected product and installation, kubeconfig context and cluster identity, source and target product versions, normalized variants, release channel and reason, advisory identifiers, parent-release, variant-manifest, and promotion-record digests, resolved component versions, digests, and qualification status, directly changed, transitively changed, and retained component sets, normalized inputs, current owner and relevant state, required installation and shared-dependency lock scopes, proposed resource actions, verification criteria, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. Include dependency installs, compatible dependencies to reuse, and customer inputs. For migration, also record the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 `show` can inspect a plan even if the cluster is unreachable. It recomputes the digest and rejects a corrupt envelope before rendering it. Its JSON output is for review and uses the public output schema. Automation executes the original saved plan artifact plus an independent approval binding. Plans with blocked checks are ineligible for execution. An incompatible dependency diagnostic includes observed and supported versions, the owner when known, and the resolution. Missing permissions or customer inputs identify the affected check and the action required.
 
@@ -376,7 +383,7 @@ An interrupted or partial apply reports completed and pending actions. Reapplyin
 
 See [review and apply from CI](cli-walkthrough.md#review-and-apply-from-ci) for an end-to-end example.
 
-For GitOps, select `--deployer argocd` while planning, inspect the plan, approve its digest, and pass both to `rhai render`. The plan selects the render format. `apply` accepts direct plans, and `render` accepts GitOps plans. The output contains immutable stage bundles plus the desired run ID, plan digest, and current stage. A digest-pinned stage Job acquires the required Leases, writes the durable journal result, and exits. Advancing, committing, or rolling back is a reviewed Git change to the desired stage after the previous result passes. Stage-scoped RBAC is removed as the stage advances. Argo CD must not prune or overwrite Lease, fencing-epoch, or observed journal fields. For a disconnected operation, use a pinned release record and prepared registry. Preflight checks dependency and Job artifacts by digest, including source and rollback artifacts for migration.
+For GitOps, select `--deployer argocd` while planning, inspect the plan, approve its digest, and pass both to `rhai render`. The plan selects the render format. `apply` accepts direct plans, and `render` accepts GitOps plans. The output contains immutable stage bundles plus the desired run ID, plan digest, and current stage. A digest-pinned stage Job acquires the required Leases, writes the durable journal result, and exits. Advancing, committing, or rolling back is a reviewed Git change to the desired stage after the previous result passes. Stage-scoped RBAC is removed as the stage advances. Argo CD must not prune or overwrite Lease, fencing-epoch, or observed journal fields. For a disconnected operation, use pinned parent, variant, and promotion artifacts with the prepared registry. Preflight checks dependency and Job artifacts by digest, including source and rollback artifacts for migration.
 
 ## rhai images
 
@@ -399,6 +406,8 @@ Use `rhai migrate --plan --from-olm FILE --release FILE --registry HOST` against
 ## Support bundles
 
 **Usage** `rhai support-bundle collect [--context NAME] [--run ID]` with either `--preview` or `--output FILE`. Preview the proposed contents and redactions or write the redacted archive. Use `rhai support-bundle analyze FILE` to inspect it locally.
+
+Collection is limited to the base installation, its installer-managed components and dependencies, and the selected run. It does not discover, identify, or intentionally collect Developer Preview resources or namespaces.
 
 ```text
 $ rhai support-bundle collect --context demo-olm --run mig-demo-01 --preview
@@ -432,8 +441,8 @@ These are release-selection options. `--version` and `--release` apply to instal
 | Option | Behavior |
 | --- | --- |
 | `--version VERSION` | Select a release of the chosen product. A guided connected install starts with its default release. |
-| `--release FILE` | Use a pinned release record from a prepared source. If a version is also supplied, both must identify the same release. |
-| `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. Non-interactive execution still resolves one immutable product version and release record. |
+| `--release FILE` | Use a pinned release bundle or descriptor that resolves an immutable parent, promoted variant, and promotion record from a prepared source. If a version is also supplied, both must identify the same parent release. |
+| `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. If combined with another target selector, all selectors must resolve to the same release. |
 | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
 | `--plan [--output FILE]` | Preview without cluster writes. Add an output path to save the plan. These operations accept `--output` only with `--plan`. CI and JSON mode use this path to plan without prompts. |
@@ -450,7 +459,11 @@ These are release-selection options. `--version` and `--release` apply to instal
 
 ### Image overrides and hardware profiles
 
-For image overrides, omitted keys retain their current values. An explicit `null` restores the pinned release digest. On upgrade, carry forward supported overrides and block unresolved ones for review. Reject invalid digests. The plan shows the effective and previous digests. Plan hardware profile imports by name, keep identical profiles in place, preview changes to same-name profiles, and wait for the profile API and namespace before import. A failed profile import after the platform becomes ready reports the failed profile separately and provides the retry or replan command. During migration, map supported OLM CSV overrides by name, report which digests carry forward, and preserve existing profiles by default. Block unresolved overrides until the administrator supplies a mapping or explicitly selects the release default.
+Explicit defaults do not create a universal override API. The component contract and selected parent release define the named configuration points that may be changed, their value constraints, and settings that remain immutable for security, ownership, or lifecycle reasons. Unknown names, arbitrary Helm values, protected settings, and out-of-policy values block planning before writes.
+
+For a declared image override, omitted keys retain their current values. An explicit `null` restores the pinned variant digest. On upgrade, carry forward an override only when the target contract still declares it and the exact artifact remains qualified; otherwise block it for review. Reject invalid or unqualified digests. The plan shows the effective and previous digests. Direct cluster changes outside the declared surface are reported as drift and are never silently converted into supported configuration.
+
+Plan hardware profile imports by name, keep identical profiles in place, preview changes to same-name profiles, and wait for the profile API and namespace before import. A failed profile import after the platform becomes ready reports the failed profile separately and provides the retry or replan command. During migration, map supported OLM CSV overrides by name, report which qualified digests carry forward, and preserve existing profiles by default. Block unresolved overrides until the administrator supplies a supported mapping or explicitly selects the release default.
 
 ## Output and exit status
 
@@ -475,6 +488,8 @@ Keep the installer core independent of Cobra, Bubble Tea, terminal capabilities,
 Cobra owns CLI argument parsing, flag validation, usage, and help, then maps the command to a core request. Bubble Tea v2 owns TUI state and navigation and converts asynchronous core events into messages. Text, JSON, and TUI views render the same typed plan, result, diagnostic, checkpoint, and progress values. Contract tests must prove that equivalent CLI and TUI requests yield the same canonical plan digest, validation reasons, mutation scopes, and final state.
 
 Use the command overview's task groups in root help, with additional utilities under advanced commands. Generate a Markdown reference from the Cobra command tree and publish it with the corresponding CLI release. Keep the walkthrough for administrator workflows and this spec for behavior that generated help cannot capture. Publish versioned JSON schemas when the plan and output contracts stabilize.
+
+Phase 1 may use AI-assisted narrative documentation. Each document still has an accountable owner, receives technical review, and has its acceptance-path commands and examples executed against the build it names. AI-generated prose does not define CLI behavior, release policy, or support commitments; the implementation, schemas, and reviewed architecture do. CI checks generated command reference for drift, and walkthrough rehearsal records the build and fixture used.
 
 ## Build and distribution
 

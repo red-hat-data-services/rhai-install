@@ -4,9 +4,18 @@ Red Hat AI Install is the home for work on installation, upgrade, and migration 
 
 ## Project status
 
-This project is in its early stages. The repository will initially be used to track issues and record architectural information.
+This project is in its early architecture and prototyping stages. The current proposal uses a shared Go installer core with CLI and TUI adapters; implementation details remain subject to validation through the pilot.
 
-The implementation and repository structure have not been decided. Future work may include a command-line interface, a user interface, or a monorepo that contains both.
+Start with these design documents:
+
+- [Installer architecture](docs/architecture/installer-architecture.md)
+- [CLI interface](docs/cli/cli-interface.md)
+- [TUI proposal](docs/cli/cli-tui.md)
+- [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md)
+- [RHOAI 3.7 hybrid management decision](docs/architecture/rhoai-3.7-hybrid-management-decision.md)
+- [Independent variant promotion decision](docs/architecture/independent-variant-promotion-decision.md)
+- [CLI implementation language decision](docs/architecture/cli-implementation-language-decision.md)
+- [Helm transition pilot](docs/pilot-proposal.md)
 
 ## Current scope
 

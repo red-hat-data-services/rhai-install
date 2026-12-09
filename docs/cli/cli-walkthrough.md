@@ -146,7 +146,7 @@ rhai upgrade --context demo-direct
 ```text
 Choose target    0.1.0-demo.2
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 → 0.1.0-demo.2 · direct
-Reason           Early Access component refresh
+Reason           Technology Preview component refresh
 Direct change    KServe
 Transitive       none
 Retained         MLflow 2.15.0 (qualified) · platform core · shared gateway · all other selected components
@@ -627,7 +627,7 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Before syncing anything, run `rhai install --context demo-gitops --plan --save-config ./serving.yaml` in a terminal. Choose OpenShift AI and model serving. Use the exported selection for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local target release record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Before syncing anything, run `rhai install --context demo-gitops --plan --save-config ./serving.yaml` in a terminal. Choose OpenShift AI and model serving. Use the exported selection for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 
