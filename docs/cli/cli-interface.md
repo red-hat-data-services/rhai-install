@@ -493,13 +493,10 @@ Use `PLAN_APPROVAL_REQUIRED` when non-interactive execution has no acceptable ap
 
 ## Go implementation and documentation
 
-Keep the installer core independent of Cobra, Bubble Tea, terminal capabilities, and text rendering. It owns discovery, validation, planning, canonical plan encoding, approval verification, Lease coordination, execution, recovery, and typed results and events. Both front ends construct the same typed requests and call these APIs directly; neither parses the other's output or reimplements lifecycle rules.
+The CLI and TUI share a Go installer core for planning and execution. The choice of Go, Cobra, and Bubble Tea v2 is explained in the [CLI Implementation Language Decision](../architecture/cli-implementation-language-decision.md).
 
-Cobra owns CLI argument parsing, flag validation, usage, and help, then maps the command to a core request. Bubble Tea v2 owns TUI state and navigation and converts asynchronous core events into messages. Text, JSON, and TUI views render the same typed plan, result, diagnostic, checkpoint, and progress values. Contract tests must prove that equivalent CLI and TUI requests yield the same canonical plan digest, validation reasons, mutation scopes, and final state.
-
-Use the command overview's task groups in root help, with additional utilities under advanced commands. Generate a Markdown reference from the Cobra command tree and publish it with the corresponding CLI release. Keep the walkthrough for administrator workflows and this spec for behavior that generated help cannot capture. Publish versioned JSON schemas when the plan and output contracts stabilize.
-
-Phase 1 may use AI-assisted narrative documentation. Each document still has an accountable owner, receives technical review, and has its acceptance-path commands and examples executed against the build it names. AI-generated prose does not define CLI behavior, release policy, or support commitments; the implementation, schemas, and reviewed architecture do. CI checks generated command reference for drift, and walkthrough rehearsal records the build and fixture used.
+- Generate the Markdown command reference from the Cobra command tree, check it for drift in CI, and publish it with the corresponding CLI release.
+- Publish versioned JSON schemas for saved plans and command output when those contracts stabilize.
 
 ## Build and distribution
 

@@ -121,15 +121,14 @@ The CLI and TUI differ only in interaction and presentation:
 
 ## Go implementation
 
-Use **Go with Bubble Tea v2** for screen state, keyboard focus, navigation, and rendering. **Cobra** parses the command and flags, then routes interactive requests to Home or the selected Bubble Tea workflow. Keep shared-core packages independent of Cobra, Bubble Tea, terminal capabilities, and rendered text.
+For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../architecture/cli-implementation-language-decision.md).
 
-Keep navigation responsive during discovery and cluster operations. Bubble Tea commands call core APIs asynchronously and convert typed core events into Bubble Tea messages. Returning **Back** changes the request and obtains a new plan. Confirming a plan passes its displayed digest through the core approval API. Progress subscribes to the same event stream used by CLI progress rendering.
-
-Check both stdin and stdout before launching a screen. Bare `rhai` prints root help to stdout and exits zero if either is redirected. Explicit commands keep their own output and approval rules. [Command behavior](cli-interface.md#choose-how-to-run-an-operation) Support terminals without color, do not rely on color alone for state, keep the focused control visible, expose all actions by keyboard, and preserve full identifiers in a details view even when a narrow layout abbreviates them.
+- **Terminal detection.** Open a screen only when both stdin and stdout are terminals. If either is redirected, bare `rhai` prints root help to stdout and exits `0`. [Command behavior](cli-interface.md#choose-how-to-run-an-operation)
+- **Keyboard and color.** Honor `NO_COLOR`. Use distinct focus and selection markers in monochrome, such as `>` for focus and `[x]` for selection. Keep all actions keyboard-accessible and full identifiers available in the details view on narrow terminals.
+- **Async cancellation.** When **Esc** or **Back** leaves discovery, preflight, or planning, cancel the pending request and ignore late results from that screen.
 
 ## Design references
 
-- Bubble Tea documents the Go model, update, and view functions and the commands that return messages for asynchronous work. [Bubble Tea v2](https://pkg.go.dev/charm.land/bubbletea/v2)
 - Cobra provides the command tree, flag parsing, and help used to expose the TUI alongside the other Go CLI commands. [Cobra](https://github.com/spf13/cobra)
 - OpenCode lets users discover actions available in the current view and backs out of shell mode with Esc. RHAI applies those ideas with a short footer that names the available keys and where Back leads. [OpenCode TUI](https://opencode.ai/docs/cli/tui/)
 - Codex shows the active working directory near the top and presents named choices for review. RHAI uses that space for the cluster and API server and puts the target name in the installation action. [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)

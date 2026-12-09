@@ -151,5 +151,6 @@ If evidence is needed before implementation begins, compare one thin vertical sl
 - Kubernetes identifies `client-go` as an officially maintained client and Rust clients as community maintained: [Kubernetes client libraries](https://kubernetes.io/docs/reference/using-api/client-libraries/)
 - Helm exposes chart and release operations through the same Go action packages used by its CLI: [Helm Go SDK](https://helm.sh/docs/v3/sdk/gosdk/)
 - kube-rs provides a Rust Kubernetes client and controller runtime: [kube-rs](https://github.com/kube-rs/kube)
+- Bubble Tea v2 provides Go primitives for keyboard input, asynchronous commands, and terminal rendering. [Bubble Tea v2](https://pkg.go.dev/charm.land/bubbletea/v2)
 - Ratatui provides Rust terminal-interface primitives and widgets: [Ratatui](https://ratatui.rs/)
 - OpenShift documents its FIPS-compatible Go compiler and approved cryptographic-module model: [OpenShift FIPS support](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/pdf/installation_overview/installing-fips#page=45)
