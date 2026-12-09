@@ -103,6 +103,10 @@ For an upgrade or migration run, show the source, target, last committed release
 
 For multiple installations, show each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID. Recovery commands include the context and run ID.
 
+For a failed or blocked run, show the recorded reason and a plain-language description, the affected resource's kind, namespace, and name when known, the last checkpoint, and the eligible next action. Print the exact recovery command when eligibility is known. When more diagnosis is needed or recovery eligibility is unverified, say so and suggest `rhai doctor` with the context and run ID. For a GitOps-owned run, identify the owning application and the Git action needed. Status reports available evidence without running additional diagnostic checks. A recovery command rechecks eligibility before making changes.
+
+In JSON output, use `reason` and `message` for the fault. Include `affectedResource` with `kind`, `name`, and `namespace` when known; omit `namespace` for cluster-scoped resources and omit `affectedResource` when the resource is unknown. Use `nextAction` and `nextCommand` for the available action. When eligibility cannot be determined, set `nextAction` to `diagnose` and point `nextCommand` to `rhai doctor`.
+
 | Discovered state | Next action |
 | --- | --- |
 | Product absent | Suggest `rhai install` after discovery confirms absence. |
@@ -263,7 +267,7 @@ Migration starts with the approved Operator Lifecycle Manager (OLM) source and p
 | --- | --- | --- |
 | `prepared`, interrupted | The plan and rollback prerequisites were recorded. | Use `rhai resume` to continue. |
 | `adopted`, interrupted | Ownership transfer started for one or more components; installation-level rollback remains open. | Resume from the checkpoint or roll back. |
-| `failed`, checkpoint `adopted` | Adoption completed before a later step failed. | Diagnose the failing step with `rhai doctor`. Follow the reported recovery command. |
+| `failed`, checkpoint `adopted` | Adoption completed before a later step failed. | Follow the reported recovery command, or use `rhai doctor` if more diagnosis is needed. |
 | `verified` | Every selected target manager, preservation check, webhook, shared service, and independent workload check passed. | Commit the complete installation, roll back while available, or resume to refresh evidence. |
 | `committed` | Target ownership for the complete installation is final. The rollback window has closed. | Repeat commit if source cleanup is pending. |
 | `rolled_back` | Source management and the workload have been verified. | Recovery is complete. Repeating rollback makes no further changes. |
@@ -274,8 +278,9 @@ This excerpt shows the recovery fields after a partial chart apply. Copy the com
 $ rhai status --context demo-olm-rollback --run mig-demo-03
 Run              mig-demo-03 · failed
 Checkpoint       adopted
-Reason           TARGET_APPLY_FAILED
-Rollback         rhai rollback --context demo-olm-rollback --run mig-demo-03
+Fault            TARGET_APPLY_FAILED · target chart apply failed
+Resource         Deployment/kserve-controller-manager · redhat-ods-applications
+Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
 At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.

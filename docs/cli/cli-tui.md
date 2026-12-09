@@ -75,6 +75,8 @@ After confirmation, the progress screen renders typed events emitted by the shar
 
 Closing the TUI does not cancel the cluster operation and does not invent a paused state. An in-cluster stage Job continues independently; a direct operation can be recovered or retried from its last durable journal step. On reopening, **View installation status** reconciles live resources with the journal and shows the safe next action. If another process holds a required Lease, the view identifies the scope, operation, holder, run ID, and expiry when available. A lost Lease, changed fencing epoch, or journal conflict stops further mutations and sends the user to recovery.
 
+For a failed or blocked run, the status view shows the recorded fault, affected resource when known, and available recovery action. It offers **Diagnose** when more information is needed or recovery eligibility is unverified. [CLI status](cli-interface.md#rhai-status)
+
 ## Upgrade and migrate
 
 Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified product releases by channel or security advisory. Security fixes resolve to z-stream releases. An early-access channel may contain installer-managed Technology Preview components but excludes Developer Preview software. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. For an incremental release it shows the product version, channel, release reason or advisory, and separate **Direct changes**, **Transitive changes**, and **Retained** groups. The TUI does not offer arbitrary component versions outside a signed product release.

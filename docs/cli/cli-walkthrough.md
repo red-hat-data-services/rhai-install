@@ -437,7 +437,7 @@ Continuing       apply unfinished actions from the pinned target release
 Checkpoint       verified · awaiting explicit commit or rollback
 ```
 
-Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure.
+Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure for `Deployment/kserve-controller-manager` in `redhat-ods-applications`.
 
 ```bash
 rhai migrate --context demo-olm-rollback --version 0.1.0-demo.2 \
@@ -451,7 +451,18 @@ cat ./partial-apply-plan.json
 rhai apply ./partial-apply-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
-Save the failed checkpoint and probe results, then roll back.
+Inspect the failed run. Status reports the recorded fault, affected resource, and eligible next command without running additional diagnostics.
+
+```text
+$ rhai status --context demo-olm-rollback --run mig-demo-03
+Run              mig-demo-03 · failed
+Checkpoint       adopted
+Fault            TARGET_APPLY_FAILED · target chart apply failed
+Resource         Deployment/kserve-controller-manager · redhat-ods-applications
+Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
+```
+
+Run `rhai doctor --context demo-olm-rollback --run mig-demo-03` when the cause or recovery action needs further investigation. Save the failed checkpoint and probe results, then roll back.
 
 ```bash
 rhai status --context demo-olm-rollback --run mig-demo-03 --format json
@@ -475,6 +486,12 @@ rhai status --context demo-olm-rollback --run mig-demo-03 --format json
   "workloadVerification": "unverified",
   "checkpoint": "adopted",
   "reason": "TARGET_APPLY_FAILED",
+  "message": "target chart apply failed",
+  "affectedResource": {
+    "kind": "Deployment",
+    "namespace": "redhat-ods-applications",
+    "name": "kserve-controller-manager"
+  },
   "commitEligible": false,
   "rollbackAvailable": true,
   "nextAction": "rollback",
