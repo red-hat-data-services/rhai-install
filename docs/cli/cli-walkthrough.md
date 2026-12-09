@@ -94,37 +94,9 @@ rhai install --version 0.1.0-demo.1
 <details>
 <summary>Install picker and preview</summary>
 
-This example uses the current context, `demo-direct`. To skip the cluster prompt, pass `--context demo-direct`.
+From Home (`rhai`), choose **Install a product**. The direct command above opens the same product picker. Use the arrow keys and **Enter** to choose **OpenShift AI**, then **demo-direct**. Check the displayed API server. Core is required. Press **Space** on **Model serving** and **Enter** to review. To skip the cluster picker, supply `--context demo-direct`. [Shared screens and keyboard controls](cli-tui.md#start-at-home)
 
-```text
-Select a product to install
-  1. OpenShift AI
-
-Enter a product number, or q to cancel.
-> 1
-
-Which cluster should receive OpenShift AI?
-  1. demo-direct  (current)   api.demo-direct.invalid
-  2. demo-gitops              api.demo-gitops.invalid
-
-Press Enter to use demo-direct, enter another number, or q to cancel.
->
-
-Target           OpenShift AI · demo-direct · 0.1.0-demo.1 · connected · direct
-Required         OpenShift AI core
-
-Optional capabilities
-  1. [ ] Model serving
-  2. [ ] AutoRAG
-  3. [ ] OpenShell
-
-Enter capability numbers to toggle, Enter to review, or q to cancel.
-> 1
-Selected         Model serving
->
-```
-
-Press Enter to review. The preview allows editing, cancellation, or confirmation.
+In review, **Back** is focused. Select **Install on demo-direct** to open the confirmation screen, check the cluster and full plan digest, and confirm. The excerpts below show the review and resulting installation.
 
 ```text
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · direct
@@ -132,8 +104,9 @@ Changes          install core, model serving (KServe), and pinned cert-manager
                  reuse the compatible shared gateway
 Blockers         none · required inputs and installer permissions checked
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
-Next             Install these components on demo-direct? [y] Install  [e] Edit selection  [Enter] Cancel
-> y
+Review           [ Back ]    Install on demo-direct
+
+After confirmation
 Dependencies     cert-manager installed and ready · shared gateway reused
 Platform         ready for model serving
 Workload         unverified · deploy a model as a regular user and check a prediction
@@ -167,8 +140,9 @@ Recovery         in_place · 0.1.0-demo.1 artifacts retained until explicit comm
 Boundary         after target verification and administrator commit
 Blockers         none
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
-Next             Upgrade demo-direct to 0.1.0-demo.2? [y/N]
-> y
+Review           [ Back ]    Upgrade on demo-direct
+
+After confirmation
 Run              upg-demo-01 · verified
 Last committed   0.1.0-demo.1
 Platform         ready
@@ -329,10 +303,10 @@ Target           OpenShift AI · demo-direct
 Blocked          The AutoRAG image digest is incomplete. No cluster changes were made.
 Location         dev-install.yaml:10 · imageOverrides.autorag
 Fix              Replace the digest with sha256: followed by 64 hexadecimal characters.
-Next             Fix the file, then press Enter to retry checks, or q to exit.
+Next             Fix the file, then choose Retry checks or Exit.
 ```
 
-Correct the file and press Enter. Check that the preview still includes the other two image selections and asks for confirmation before installation.
+Correct the file and select **Retry checks**. Check that the preview still includes the other two image selections and asks for confirmation before installation.
 
 In a separate run, interrupt profile import after the platform is ready. Run the retry command printed in the result, using the plan path it supplies. See [configuration rules](cli-interface.md#image-overrides-and-hardware-profiles) for overrides and profile preservation.
 
@@ -358,8 +332,9 @@ Changes          hand off the complete installation to its declared target manag
 Blockers         none · CRD, gateway, and webhook preflight passed
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Lock scopes      installation/serving-a · shared/gateway
-Next             Start handoff on demo-olm and stop after installation verification? [y/N]
-> y
+Review           [ Back ]    Start handoff on demo-olm
+
+After confirmation
 Run              mig-demo-01
 Cutover          source reconcilers suspended · approved UIDs adopted by target managers
 Verification     all selected managers and shared services verified
@@ -452,8 +427,9 @@ rhai migrate resume --context demo-olm-rollback
 
 ```text
 Target           OpenShift AI · demo-olm-rollback · mig-demo-02
-Next             continue from adopted [y/N]
-> y
+Review           [ Back ]    Resume mig-demo-02
+
+After confirmation
 Resume           plan and live state rechecked
 Locks            installation and shared-dependency Leases reacquired with fresh fencing epochs
 Already done     source reconcilers suspended · completed component journal steps retained
@@ -594,8 +570,9 @@ Target           OpenShift AI · demo-gitops (api.demo-gitops.invalid) · 0.1.0-
 Changes          generate pinned charts, values, and dependency actions for core and model serving
 Blockers         none
 Plan digest      sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711
-Next             generate configuration [y/N]
-> y
+Review           [ Back ]    Generate GitOps configuration
+
+After confirmation
 Output           ./gitops/
 Next             review the generated configuration in Git, then sync with Argo CD
 ```
@@ -609,8 +586,9 @@ Target           OpenShift AI · demo-disconnected (api.demo-disconnected.invali
 Changes          install core and model serving from mirror.demo.invalid
 Blockers         none · charts, images, dependencies, and jobs verified by digest
 Plan digest      sha256:c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de
-Next             apply this plan [y/N]
-> y
+Review           [ Back ]    Install on demo-disconnected
+
+After confirmation
 Platform         ready
 Workload         unverified · run the independent inference check
 ```

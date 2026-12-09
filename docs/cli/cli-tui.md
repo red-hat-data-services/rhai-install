@@ -7,7 +7,7 @@ role: proposed user-visible interface contract
 
 # RHAI terminal UI proposal
 
-`rhai tui [--context NAME]` opens a keyboard-driven interface for the complete installer lifecycle: installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
+Run `rhai [--context NAME]` in a terminal to open Home. Its workflows cover installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
 The preview below uses pilot fixtures to show product, cluster, and component selection followed by plan review. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
 
@@ -26,12 +26,12 @@ The interface makes available actions and consequences visible without requiring
 ## Start at Home
 
 ```bash
-rhai tui
+rhai
 ```
 
 <img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
 
-The pilot image shows three actions. The complete Home screen provides:
+Run `rhai install`, `rhai upgrade`, or `rhai migrate` to start directly in the corresponding workflow. Supplied choices skip their pickers. Both entry points use the same review and digest confirmation screens. The pilot image shows three actions. The complete Home screen provides:
 
 - Install a product
 - Upgrade or configure an installation
@@ -121,11 +121,11 @@ The CLI and TUI differ only in interaction and presentation:
 
 ## Go implementation
 
-Use **Go with Bubble Tea v2** for screen state, keyboard focus, navigation, and rendering. **Cobra** only registers `rhai tui`, parses its flags, and launches the TUI adapter. Keep shared-core packages independent of Cobra, Bubble Tea, terminal capabilities, and rendered text.
+Use **Go with Bubble Tea v2** for screen state, keyboard focus, navigation, and rendering. **Cobra** parses the command and flags, then routes interactive requests to Home or the selected Bubble Tea workflow. Keep shared-core packages independent of Cobra, Bubble Tea, terminal capabilities, and rendered text.
 
 Keep navigation responsive during discovery and cluster operations. Bubble Tea commands call core APIs asynchronously and convert typed core events into Bubble Tea messages. Returning **Back** changes the request and obtains a new plan. Confirming a plan passes its displayed digest through the core approval API. Progress subscribes to the same event stream used by CLI progress rendering.
 
-The TUI requires interactive input and output. When either is redirected, exit with usage guidance. Support terminals without color, do not rely on color alone for state, keep the focused control visible, expose all actions by keyboard, and preserve full identifiers in a details view even when a narrow layout abbreviates them.
+Check both stdin and stdout before launching a screen. Bare `rhai` prints root help to stdout and exits zero if either is redirected. Explicit commands keep their own output and approval rules. [Command behavior](cli-interface.md#choose-how-to-run-an-operation) Support terminals without color, do not rely on color alone for state, keep the focused control visible, expose all actions by keyboard, and preserve full identifiers in a details view even when a narrow layout abbreviates them.
 
 ## Design references
 

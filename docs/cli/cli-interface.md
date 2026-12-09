@@ -21,7 +21,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | --- | --- | --- |
 | [Inspect the cluster](#rhai-status) | `rhai status` | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | [Diagnose a fault](#rhai-doctor) | `rhai doctor` | Runs read-only checks and identifies the affected resource and next recovery step when known. |
-| [Open the terminal UI](cli-tui.md) | `rhai tui` | Opens the keyboard-driven interface for installation, upgrade, migration, recovery, status, mirroring preparation, and support. |
+| [Open the terminal UI](cli-tui.md) | `rhai` | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | [Install a product](#install-a-product) | `rhai install` | Choose a product, cluster, and capabilities. Review dependencies and confirm before installation. |
 | [Upgrade an installation](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the version-pair recovery contract and release changes, then asks for confirmation. An in-place upgrade stops at verification for commit or rollback. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and stops at verification for commit or rollback. |
@@ -65,7 +65,9 @@ In the terminal transcripts below, lines beginning with `$` are commands. The fo
 
 ## Choose how to run an operation
 
-Every install, upgrade, and migration resolves a plan. In a terminal, running the command without either preview option prompts for approval of the displayed canonical digest before execution. Any executable change requires a fresh review.
+Every install, upgrade, and migration resolves a plan. In an interactive terminal, choose a task from Home or run `rhai install`, `rhai upgrade`, or `rhai migrate` to enter the same Bubble Tea workflow directly. Supplied inputs skip their pickers. Even with all inputs supplied, a guided mutation opens review and requires confirmation of the displayed canonical digest. Any executable change requires a fresh review.
+
+For either preview mode, a fully specified command prints the result and exits. If a terminal preview needs choices, it opens only the missing pickers before displaying the result. JSON and redirected output never open screens or prompt. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
 
 - `--dry-run` displays the preview and exits without saving a file. It requires interactive stdin and stdout and text output.
 - `--output FILE` previews the change, writes the resolved plan as human-readable, secret-redacted JSON on success, and exits before execution. It works in the terminal and in CI. For non-interactive planning, supply all required inputs.
@@ -165,7 +167,7 @@ Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
 Next             Run the install again without --dry-run to review and confirm.
 ```
 
-Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. In a terminal, `--dry-run` still offers the pickers and exits after the preview. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
+Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
 
 The selected parent release and promoted variant declare the capability catalog. Use them for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. The catalog contains installer-managed capabilities at Technology Preview or later; Developer Preview capabilities are not accepted even if they use a similar name. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release and variant, block writes, and offer to revise the selection or choose a compatible release.
 
@@ -251,8 +253,9 @@ Target           demo-olm · pinned OLM source → 0.1.0-demo.2
 Changes          hand off the selected installation to approved target managers
 Blockers         none
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
-Next             Start handoff and stop after installation verification? [y/N]
-> y
+Review           [ Back ]    Start handoff on demo-olm
+
+After confirmation
 Run              mig-demo-01 · verified
 Commit           rhai migrate commit --context demo-olm --run mig-demo-01
 Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01

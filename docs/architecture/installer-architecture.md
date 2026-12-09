@@ -122,7 +122,7 @@ All product lifecycle behavior resides in a reusable application core. The CLI, 
 
 The CLI translates flags, files, and standard input into core requests and renders results as text or structured data. The TUI builds the same requests through interactive forms and renders the same plans, events, and results as terminal views.
 
-The TUI must not shell out to the CLI as its primary integration. Both front ends are distributed in one `rhai` executable, with `rhai tui` as the interactive entry point.
+The TUI must not shell out to the CLI as its primary integration. Both front ends are distributed in one `rhai` executable, with bare `rhai` opening Home in a terminal and guided lifecycle commands opening the same Bubble Tea screens at the requested workflow.
 
 ### 6.3 Separate product assembly from runtime reconciliation
 
@@ -284,7 +284,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
 - `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
 - `rhai version` reports the build and supported artifact schemas.
-- `rhai tui` opens the interactive terminal interface.
+- Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
 `install`, `upgrade`, and `migrate` accept `--dry-run` for a terminal preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
