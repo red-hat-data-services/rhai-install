@@ -1,0 +1,32 @@
+apiVersion: install.rhai.redhat.com/v1alpha1
+kind: RHAIOperation
+metadata:
+  name: run-kserve-migration-001
+  namespace: redhat-ai-system
+spec:
+  installationRef: rhai-demo
+  operation: migrate
+  plan:
+    name: plan-kserve-migration-001
+    digest: sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1
+  target:
+    productVersion: 3.8.0
+    variantDigest: sha256:abababababababababababababababababababababababababababababababab
+  mutationLease: rhai-demo-mutation
+status:
+  checkpoint: verified
+  stage: verify
+  outcome: AwaitingDecision
+  resultDigest: sha256:f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3
+  availableActions:
+    - commit
+    - rollback
+  conditions:
+    - type: StageSucceeded
+      status: "True"
+      reason: VerificationPassed
+      lastTransitionTime: "2026-12-09T14:30:00Z"
+    - type: Committed
+      status: "False"
+      reason: DecisionRequired
+      lastTransitionTime: "2026-12-09T14:30:00Z"

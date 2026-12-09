@@ -206,7 +206,7 @@ Although fresh installation and upgrade require different recovery tests, they m
 The mirror inventory for RHOAI 3.7 includes the transitive artifacts required by both paths:
 
 - Product release, variant, signature, and promotion artifacts.
-- Helm charts, component images, controllers, CRD lifecycle artifacts, and verification Jobs.
+- Helm charts, component images, controllers, CRD lifecycle metadata within component releases, and verification Jobs.
 - The pinned RHOAI operator bundle, catalog content, and operand images required for the operator-managed component set.
 - Source artifacts required for an eligible upgrade rollback.
 

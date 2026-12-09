@@ -1,0 +1,65 @@
+{
+  "artifactType": "rhai.stage-result",
+  "schemaVersion": "v1alpha1",
+  "name": "run-kserve-migration-001-verified",
+  "digest": "sha256:f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+  "createdAt": "2026-12-09T14:30:00Z",
+  "producer": "installer-stage-executor",
+  "content": {
+    "installation": "rhai-demo",
+    "plan": {
+      "name": "plan-kserve-migration-001",
+      "digest": "sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+    },
+    "run": "run-kserve-migration-001",
+    "stage": "verify",
+    "checkpoint": "verified",
+    "outcome": "succeeded",
+    "checks": [
+      { "name": "controller-ready", "outcome": "passed", "observed": "1/1 replicas ready" },
+      { "name": "webhooks-ready", "outcome": "passed", "observed": "admission probe accepted" },
+      { "name": "inferenceservices-reconciled", "outcome": "passed", "observed": "12/12 Ready" },
+      { "name": "servingruntimes-reconciled", "outcome": "passed", "observed": "4/4 accepted" },
+      { "name": "prediction-baseline", "outcome": "passed", "observed": "responses matched approved baseline" }
+    ],
+    "ownershipTransfer": {
+      "component": "kserve",
+      "state": "verified",
+      "fencingEpoch": 42,
+      "source": { "manager": "rhoai-operator", "reconciliation": "fenced" },
+      "target": { "manager": "rhai-installer-helm", "reconciliation": "active" },
+      "fieldOwnership": [
+        { "resource": "Deployment/kserve-controller-manager", "fields": ["spec"], "fieldManager": "rhai-installer" },
+        { "resource": "ValidatingWebhookConfiguration/inferenceservice.serving.kserve.io", "fields": ["webhooks"], "fieldManager": "rhai-installer" }
+      ],
+      "retainedResources": [
+        "CustomResourceDefinition/inferenceservices.serving.kserve.io",
+        "serving.kserve.io/v1beta1/InferenceService/*",
+        "serving.kserve.io/v1alpha1/ServingRuntime/*"
+      ],
+      "rollback": { "sourceCanResume": true, "targetRemovalRequiredFirst": true }
+    },
+    "evidence": [
+      "oci://registry.example.invalid/rhai/runtime/rhai-demo/evidence/run-kserve-migration-001@sha256:1313131313131313131313131313131313131313131313131313131313131313"
+    ],
+    "installationState": {
+      "committedVersion": "3.7.0",
+      "targetVersion": "3.8.0",
+      "targetCommitted": false
+    },
+    "summary": {
+      "outcome": "awaiting_decision",
+      "headline": "KServe 0.21.0 passed target verification; OpenShift AI 3.7.0 remains committed.",
+      "facts": {
+        "sourceManager": "rhoai-operator",
+        "targetManager": "rhai-installer-helm",
+        "verifiedInferenceServices": "12/12",
+        "verifiedServingRuntimes": "4/4"
+      }
+    },
+    "availableActions": [
+      { "action": "commit", "command": "rhai migrate commit --run run-kserve-migration-001" },
+      { "action": "rollback", "command": "rhai migrate rollback --run run-kserve-migration-001" }
+    ]
+  }
+}

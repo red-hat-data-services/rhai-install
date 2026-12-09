@@ -1,0 +1,74 @@
+{
+  "artifactType": "rhai.product-release",
+  "schemaVersion": "v1alpha1",
+  "name": "rhoai-3.8.0",
+  "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+  "createdAt": "2026-12-01T14:00:00Z",
+  "producer": "release-pipeline",
+  "content": {
+    "product": "openshift-ai",
+    "version": "3.8.0",
+    "assemblyIdentity": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "variantSlots": [
+      { "name": "linux-amd64-cpu", "architecture": "amd64", "accelerator": "none" },
+      { "name": "linux-amd64-nvidia", "architecture": "amd64", "accelerator": "nvidia" }
+    ],
+    "components": {
+      "kserve": {
+        "default": {
+          "version": "0.21.0-redhat-1",
+          "componentReleaseDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "qualified": [
+          {
+            "version": "0.21.0-redhat-1",
+            "componentReleaseDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "manager": "rhai-installer-helm",
+        "supportLevel": "general_availability",
+        "constraints": {
+          "kubernetes": ">=1.32 <1.36",
+          "deploymentModes": ["Standard", "Knative"],
+          "minimumSecureVersion": "0.21.0-redhat-1"
+        }
+      },
+      "data-science-pipelines": {
+        "default": { "version": "2.6.0-redhat-1" },
+        "manager": "rhoai-operator",
+        "supportLevel": "general_availability"
+      }
+    },
+    "supportedTransitions": [
+      {
+        "sourceProductVersion": "3.7.0",
+        "supported": true,
+        "intermediateReleaseRequired": false,
+        "managerChanges": [
+          {
+            "component": "kserve",
+            "from": "rhoai-operator",
+            "to": "rhai-installer-helm",
+            "componentReleaseDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "retainedManagers": [
+          { "component": "data-science-pipelines", "manager": "rhoai-operator" }
+        ],
+        "installationRecoveryDecision": "single_commit_or_rollback"
+      }
+    ],
+    "prohibitedTransitions": [
+      {
+        "source": "3.6.x",
+        "target": "3.8.0",
+        "reason": "Upgrade to 3.7.x before entering the hybrid transition."
+      }
+    ],
+    "supportPolicy": {
+      "developerPreviewManaged": false,
+      "unknownOverrides": "rejected",
+      "componentAlternativesRequireExactQualification": true
+    }
+  }
+}

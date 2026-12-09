@@ -1,0 +1,28 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "rhoai-3.8.0-linux-amd64-cpu",
+      "digest": {
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      }
+    }
+  ],
+  "predicateType": "https://schemas.example.invalid/rhai/variant-promotion/v1",
+  "predicate": {
+    "origin": "new_installer_release_contract",
+    "parent": {
+      "version": "3.8.0",
+      "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+    },
+    "slot": "linux-amd64-cpu",
+    "decision": "promoted",
+    "promotedAt": "2026-12-01T16:10:00Z",
+    "authority": "rhoai-variant-promotion",
+    "qualification": {
+      "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "uri": "registry.example.invalid/rhai/attestations/rhoai-3.8.0-amd64-cpu@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    "immutable": true
+  }
+}

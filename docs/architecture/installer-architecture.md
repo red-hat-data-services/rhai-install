@@ -362,9 +362,9 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.6 Executors
 
-The direct executor acquires all required Leases and fencing epochs, applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the run journal and installation record with compare-and-swap writes.
+The direct executor acquires all required Leases and fencing epochs, applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, publishes immutable stage results, and updates operation and installation records with compare-and-swap writes.
 
-The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. Each stage requiring mutation or verification includes a digest-pinned Job that acquires the plan's required Leases and fencing epochs, performs only that stage, verifies its postconditions, and writes the resulting journal step. Each Job uses stage-scoped RBAC that is removed when the stage advances; no elevated installer service account remains after the operation. Rendered output never contains credentials or secret values.
+The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. Each stage requiring mutation or verification includes a digest-pinned Job that acquires the plan's required Leases and fencing epochs, performs only that stage, verifies its postconditions, publishes an immutable stage result, and advances the operation record. Each Job uses stage-scoped RBAC that is removed when the stage advances; no elevated installer service account remains after the operation. Rendered output never contains credentials or secret values.
 
 ### 10.7 Health and support engine
 
@@ -372,6 +372,8 @@ The GitOps renderer emits the same plan as pinned, staged artifacts with machine
 - Produces stable reason codes, remediation, and redacted support bundles.
 
 ## 11. Authoritative artifacts
+
+The design distinguishes existing delivery artifacts from new installer contracts. Component images, currently produced SBOMs, current OLM artifacts, and any existing charts, CRDs, provenance, test evidence, or support tools remain owned by their current delivery systems and are reused by immutable reference. Missing component-owned deliverables are added to component pipelines. The component release combines artifact inventory, component behavior, CRD lifecycle, and migration policy. The product release combines common product identity and source-to-target transition policy. Variant manifests, promotion records, and qualification decisions remain separate where their producers, signing authorities, or promotion cadence differ. Plan bundles, installation snapshots, operation records, and stage results are new per-installation runtime data. The [installer data overview](../data-architecture/installer-data-overview.md#21-origin-classifications) defines these origin classes.
 
 ### 11.1 Parent product release
 
@@ -452,19 +454,21 @@ Review and execution are bound to the canonical plan digest. In a guided session
 
 Review the saved, redacted JSON locally. Before acting, both executors validate the plan envelope and recompute its canonical digest. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
 
-### 11.6 Installation record and migration journal
+### 11.6 Installation and operation records
 
 The cluster contains three kinds of versioned state in a designated product-management namespace:
 
-- One installation-record ConfigMap containing the last committed product state.
-- One run-journal ConfigMap per operation containing the plan digest, monotonic step sequence, checkpoints, postconditions, and current execution state.
+- One compact `RHAIInstallation` custom resource containing the identity and summary of the last committed product state plus immutable artifact references.
+- One compact `RHAIOperation` custom resource per operation containing the plan reference, current checkpoint, concise conditions, recovery actions, and immutable stage-result references.
 - One `coordination.k8s.io/v1` Lease per installation or shared-dependency scope, providing exclusive mutation rights.
 
-The plan identifies every installation and shared-dependency Lease required by the operation. The core acquires them in deterministic name order before mutation and releases all acquired Leases if any scope is unavailable. Acquiring a Lease uses compare-and-swap semantics to update its holder and increment a fencing epoch stored on that Lease. The holder identity, run identifier, epoch, acquisition time, renewal time, and expiry are recorded in the Lease and journal. The holder renews each Lease while a stage runs; loss of renewal or an epoch mismatch stops the shared core before its next Kubernetes mutation. Every mutation stage and journal update verifies all required Leases and epochs first. Updates to the installation record and journal use Kubernetes `resourceVersion` preconditions; a conflicting update stops the operation instead of being overwritten.
+These custom resources are control records, not payload stores. Complete plans, installation snapshots, rendered manifests, detailed stage results, logs, evidence, and support bundles are immutable external artifacts. ConfigMaps and oversized custom resources are not used for installer payloads. The [installer data storage design](../data-architecture/installer-data-storage-design.md) defines placement, publication, retention, and recovery behavior.
 
-A replacement process may take an expired Lease only after inventorying live state and reconciling it with the last durable journal step. A stale process whose Lease or epoch no longer matches must stop before another mutation. Runtime component controllers cannot update installer Leases or journals.
+The plan identifies every installation and shared-dependency Lease required by the operation. The core acquires them in deterministic name order before mutation and releases all acquired Leases if any scope is unavailable. Acquiring a Lease uses compare-and-swap semantics to update its holder and increment a fencing epoch stored on that Lease. The holder identity, run identifier, epoch, acquisition time, renewal time, and expiry are recorded in the Lease and operation record. The holder renews each Lease while a stage runs; loss of renewal or an epoch mismatch stops the shared core before its next Kubernetes mutation. Every mutation stage and operation-record update verifies all required Leases and epochs first. Updates to the installation and operation records use Kubernetes `resourceVersion` preconditions; a conflicting update stops the operation instead of being overwritten.
 
-It records:
+A replacement process may take an expired Lease only after inventorying live state and reconciling it with the last durable journal step. A stale process whose Lease or epoch no longer matches must stop before another mutation. Runtime component controllers cannot update installer Leases, operation records, or result artifacts.
+
+Together, the installation and operation records expose:
 
 - Product version, release channel, applicable advisory identifiers, parent-release digest, normalized variant identifier, variant-manifest digest, and promotion-record digest.
 - Selected component versions, support levels, configuration checksums, and artifact digests.
@@ -474,11 +478,11 @@ It records:
 - Stable field-manager identities and ownership-transfer metadata.
 - Declared configuration overrides, their validation classification, and resulting support status.
 
-Discovery reconciles this state with observed cluster resources before every mutation. The journal stores bounded structured state rather than unbounded command logs. It is operational state rather than an audit archive; completed runs are exported or compacted according to the retention policy without changing the last committed installation record.
+Discovery reconciles this state with observed cluster resources before every mutation. The logical run journal consists of bounded operation control state plus ordered immutable stage-result artifacts rather than unbounded command logs in the Kubernetes API. It is operational state rather than an audit archive; completed runs are retained, summarized, or collected according to policy without changing the last committed installation record.
 
-### 11.7 CRD lifecycle artifacts
+### 11.7 CRD lifecycle metadata
 
-CRDs are versioned product APIs, not ordinary chart templates. A component owning CRDs publishes a separate lifecycle artifact containing schemas, conversion requirements, storage-version migration, and compatibility metadata.
+CRDs are versioned product APIs, not ordinary chart templates. A component owning CRDs publishes schemas, conversion requirements, storage-version migration, and compatibility metadata in the CRD lifecycle section of its component release.
 
 The core applies CRD changes as explicit plan stages. It does not depend on Helm's `crds/` upgrade behavior.
 
@@ -524,7 +528,7 @@ Guided execution reviews a plan and confirms it in one session. Automated or sep
 
 Promotion is a new reviewed Git change that advances the desired stage only after the previous journal result is successful. Commit and rollback are explicit stage changes bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
 
-Leases, fencing epochs, and observed run-journal fields are operational state, not Git desired state. The rendered GitOps application must exclude them from pruning and drift overwrite while still allowing the stage Job to create and update them through the Kubernetes API.
+Leases, fencing epochs, and observed operation-record fields are operational state, not Git desired state. The rendered GitOps application must exclude them from pruning and drift overwrite while still allowing the stage Job to create and update them through the Kubernetes API.
 
 Imperative work is represented as explicit, signed, idempotent Jobs or component migration commands with durable results. It is not hidden in opaque Helm hooks.
 
@@ -693,7 +697,7 @@ Required lanes include:
 
 ### Phase 1: isolated working variant
 
-1. Finalize minimal-core, parent-release, variant-manifest, promotion-record, component-contract, and installation-record schemas.
+1. Finalize minimal-core, product-release, variant-manifest, promotion-record, component-release, plan-bundle, and installation-record schemas.
 2. Implement the shared core and its structured API and event model.
 3. Implement the CLI and automated contract tests.
 4. Implement the TUI over the same API and events.
@@ -707,7 +711,7 @@ Required lanes include:
 ### Phase 2: product integration
 
 1. Review the variant with product, support, security, certification, and field stakeholders.
-2. Onboard component repositories and pipelines to the component contract.
+2. Onboard component repositories and pipelines to the component release contract.
 3. Integrate release assembly into the product release process.
 4. Land the shared core, interfaces, charts, migration artifacts, and support workflows.
 5. Publish customer documentation and support policy.
@@ -725,7 +729,7 @@ RHOAI 3.7 uses this transition architecture for both fresh installations and upg
 
 **Customers become integration engineers.** Keep the parent release, promoted variant, and installer as the supported assembly layer; raw independent charts are not the primary workflow.
 
-**Helm cannot manage CRD evolution safely.** Use dedicated CRD lifecycle artifacts and explicit plan stages.
+**Helm cannot manage CRD evolution safely.** Use dedicated CRD lifecycle metadata within the component release and explicit plan stages.
 
 **GitOps applies stages out of order.** Emit separate immutable stages with promotion gates and observable postconditions.
 
@@ -738,7 +742,7 @@ RHOAI 3.7 uses this transition architecture for both fresh installations and upg
 1. Exact resources and capabilities in the minimal platform core.
 2. Parent-release, variant-manifest, promotion-record, and component-contract schemas and signing authority.
 3. Accepted non-interactive approval attestations, trust roots, and the exact CLI syntax for supplying an expected plan digest.
-4. Installation-state retention, archival, and support-bundle limits after the ConfigMap and Lease schemas are prototyped.
+4. Exact installation and operation schemas, cluster-object size budgets, retention periods, approved artifact-store backends, and support-bundle limits.
 5. GitOps repository layout, approval integration, and garbage collection for completed stage Jobs and RBAC.
 6. Standard component conditions, health checks, and support collectors.
 7. Supported transition period for the thin meta-operator.
@@ -751,6 +755,9 @@ This architecture relates to the repository documents below and consolidates fin
 
 - [OpenShift AI CLI interface](../cli/cli-interface.md)
 - [RHAI terminal UI proposal](../cli/cli-tui.md)
+- [Installer data overview](../data-architecture/installer-data-overview.md)
+- [Installer data format selection](../data-architecture/installer-data-format-selection.md)
+- [Installer data storage design](../data-architecture/installer-data-storage-design.md)
 - [OpenShift AI Helm transition pilot](../pilot-proposal.md)
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)

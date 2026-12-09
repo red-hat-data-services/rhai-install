@@ -1,0 +1,140 @@
+{
+  "artifactType": "rhai.plan-bundle",
+  "schemaVersion": "v1alpha1",
+  "name": "plan-kserve-migration-001",
+  "digest": "sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+  "createdAt": "2026-12-09T14:05:00Z",
+  "producer": "installer-planner",
+  "content": {
+    "installation": "rhai-demo",
+    "clusterIdentity": "cluster-demo-01",
+    "operation": "migrate",
+    "observedState": {
+      "capturedAt": "2026-12-09T14:00:00Z",
+      "observationDigest": "sha256:1515151515151515151515151515151515151515151515151515151515151515",
+      "cluster": {
+        "kubernetesVersion": "1.33.5",
+        "distribution": "openshift",
+        "distributionVersion": "4.20.3",
+        "architecture": "amd64"
+      },
+      "committedProduct": {
+        "version": "3.7.0",
+        "manager": "rhoai-operator",
+        "operatorImage": "registry.example.invalid/rhoai/operator@sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "components": [
+        {
+          "name": "kserve",
+          "version": "0.20.0-redhat-2",
+          "manager": "rhoai-operator",
+          "namespace": "redhat-ods-applications",
+          "workloads": { "ready": 3, "expected": 3 },
+          "customResources": {
+            "InferenceService.serving.kserve.io": 12,
+            "ServingRuntime.serving.kserve.io": 4
+          },
+          "drift": []
+        }
+      ],
+      "olm": {
+        "subscriptions": ["rhods-operator"],
+        "installedCSVs": ["rhods-operator.3.7.0"]
+      }
+    },
+    "normalizedConfiguration": {
+      "input": "customer-configuration.yaml",
+      "target": {
+        "channel": "stable",
+        "productVersion": "3.8.0",
+        "productReleaseDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "variant": "linux-amd64-cpu",
+        "variantDigest": "sha256:abababababababababababababababababababababababababababababababab"
+      },
+      "components": {
+        "kserve": {
+          "version": "0.21.0-redhat-1",
+          "componentReleaseDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "manager": "rhai-installer-helm",
+          "deploymentMode": "Standard",
+          "overrides": {}
+        }
+      },
+      "deployer": { "type": "argocd", "namespace": "openshift-gitops" },
+      "secretReferences": [
+        { "purpose": "artifact-store", "name": "rhai-artifact-store", "key": "config.json" }
+      ]
+    },
+    "execution": {
+      "source": {
+        "productVersion": "3.7.0",
+        "component": { "name": "kserve", "version": "0.20.0-redhat-2", "manager": "rhoai-operator" }
+      },
+      "target": {
+        "productVersion": "3.8.0",
+        "productReleaseDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "variantDigest": "sha256:abababababababababababababababababababababababababababababababab",
+        "promotionDigest": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "component": { "name": "kserve", "version": "0.21.0-redhat-1", "manager": "rhai-installer-helm" }
+      },
+      "preconditions": [
+        "cluster identity equals cluster-demo-01",
+        "committed product remains 3.7.0",
+        "source custom resources are readable",
+        "no other mutation lease is active"
+      ],
+      "lock": {
+        "lease": "redhat-ai-system/rhai-demo-mutation",
+        "fencingEpoch": 42
+      },
+      "stages": [
+        { "name": "prepare", "checkpoint": "prepared", "actions": ["mirror immutable artifacts", "capture source snapshot", "render GitOps resources"] },
+        { "name": "adopt", "checkpoint": "adopted", "actions": ["fence source reconciler", "install target CRDs", "install target controller", "transfer declared field ownership"] },
+        { "name": "verify", "checkpoint": "verified", "actions": ["check controller and webhooks", "reconcile existing custom resources", "run prediction probes"] },
+        { "name": "commit", "checkpoint": "committed", "actions": ["record target as committed", "retire source KServe reconciliation"] },
+        { "name": "rollback", "checkpoint": "rolled_back", "actions": ["remove target manager", "restore source reconciliation", "verify source health"] }
+      ],
+      "recovery": {
+        "class": "pre_commit_reversible",
+        "commitScope": "installation",
+        "rollbackBoundary": "before installation-level commit",
+        "retained": ["KServe CRDs", "InferenceServices", "ServingRuntimes"]
+      },
+      "approval": { "required": true, "boundToPlanDigest": true }
+    },
+    "mirror": {
+      "destination": "registry.airgap.example.invalid/red-hat-ai",
+      "entries": [
+        {
+          "type": "image",
+          "source": "registry.example.invalid/kserve/controller@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "mirror": "registry.airgap.example.invalid/red-hat-ai/kserve/controller@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "verified": true
+        },
+        {
+          "type": "helm-chart",
+          "source": "oci://registry.example.invalid/kserve/charts/kserve-crd@sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "mirror": "oci://registry.airgap.example.invalid/red-hat-ai/kserve/charts/kserve-crd@sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "verified": true
+        },
+        {
+          "type": "release-metadata",
+          "source": "oci://registry.example.invalid/rhai/releases/3.8.0/variants/linux-amd64-cpu@sha256:abababababababababababababababababababababababababababababababab",
+          "mirror": "oci://registry.airgap.example.invalid/red-hat-ai/releases/3.8.0/variants/linux-amd64-cpu@sha256:abababababababababababababababababababababababababababababababab",
+          "verified": true
+        }
+      ],
+      "completeness": { "required": 3, "mirrored": 3, "missing": [] }
+    },
+    "gitOps": {
+      "desiredCheckpoint": "verified",
+      "executorManifest": "../gitops/verify-job.yaml",
+      "ownershipBoundary": {
+        "gitOwns": ["desired checkpoint", "immutable release and plan references", "finite executor specification"],
+        "runtimeOwns": ["Lease", "RHAIOperation status", "observed postconditions", "immutable StageResult"],
+        "pruneExclusions": ["coordination.k8s.io/v1/Lease", "install.rhai.redhat.com/v1alpha1/RHAIOperation/status"]
+      }
+    }
+  },
+  "artifact": "oci://registry.example.invalid/rhai/runtime/rhai-demo/plan-bundles/plan-kserve-migration-001@sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+}

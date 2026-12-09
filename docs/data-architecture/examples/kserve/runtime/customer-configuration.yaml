@@ -1,0 +1,28 @@
+artifactType: rhai.customer-configuration
+schemaVersion: v1alpha1
+name: rhai-demo
+origin: new_installer_runtime
+content:
+  clusterIdentity: cluster-demo-01
+  target:
+    channel: stable
+    productVersion: 3.8.0
+    variant: linux-amd64-cpu
+  capabilities:
+    modelServing:
+      enabled: true
+      provider: kserve
+      configuration:
+        deploymentMode: Standard
+  deployer:
+    type: argocd
+    namespace: openshift-gitops
+  artifactStore:
+    repository: oci://registry.example.invalid/rhai/runtime/rhai-demo
+    credentialRef:
+      name: rhai-artifact-store
+      key: config.json
+  policy:
+    requirePlanApproval: true
+    protectedSettings:
+      allowOverride: false

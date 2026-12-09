@@ -1,0 +1,177 @@
+{
+  "artifactType": "rhai.component-release",
+  "schemaVersion": "v1alpha1",
+  "name": "kserve-0.21.0-redhat-1",
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "createdAt": "2026-12-01T13:05:00Z",
+  "producer": "component-build-pipeline",
+  "content": {
+    "component": "kserve",
+    "version": "0.21.0-redhat-1",
+    "displayName": "KServe",
+    "supportLevel": "general_availability",
+    "manager": {
+      "identity": "rhai-installer-helm",
+      "type": "helm",
+      "runtimeController": "kserve-controller-manager",
+      "namespace": "redhat-ods-applications"
+    },
+    "artifacts": [
+      {
+        "name": "kserve-controller",
+        "role": "controller",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "uri": "registry.example.invalid/rhai/kserve-controller@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "name": "kserve-storage-initializer",
+        "role": "workload-helper",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "uri": "registry.example.invalid/rhai/kserve-storage-initializer@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      {
+        "name": "kserve-agent",
+        "role": "workload-helper",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "uri": "registry.example.invalid/rhai/kserve-agent@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      {
+        "name": "kserve-crd",
+        "role": "crd-chart",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.cncf.helm.chart.content.v1.tar+gzip",
+        "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "uri": "registry.example.invalid/rhai/charts/kserve-crd@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      {
+        "name": "kserve-resources",
+        "role": "controller-chart",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.cncf.helm.chart.content.v1.tar+gzip",
+        "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "uri": "registry.example.invalid/rhai/charts/kserve-resources@sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      {
+        "name": "kserve-runtime-configs",
+        "role": "runtime-config-chart",
+        "origin": "existing_delivery",
+        "mediaType": "application/vnd.cncf.helm.chart.content.v1.tar+gzip",
+        "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "uri": "registry.example.invalid/rhai/charts/kserve-runtime-configs@sha256:6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      {
+        "name": "kserve-migration-verifier",
+        "role": "migration-verifier",
+        "origin": "new_component_delivery",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212",
+        "uri": "registry.example.invalid/rhai/kserve-migration-verifier@sha256:1212121212121212121212121212121212121212121212121212121212121212"
+      }
+    ],
+    "evidence": {
+      "sbom": {
+        "origin": "existing_delivery",
+        "mediaType": "application/spdx+json",
+        "digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "uri": "registry.example.invalid/rhai/sbom/kserve@sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "buildProvenance": {
+        "origin": "existing_delivery",
+        "availability": "inventory_required"
+      }
+    },
+    "dependencies": [
+      { "capability": "kubernetes.admissionregistration.v1", "required": true },
+      { "capability": "networking.gateway-api", "requiredWhen": { "deploymentMode": "Standard" } },
+      { "capability": "knative.serving", "requiredWhen": { "deploymentMode": "Knative" } }
+    ],
+    "configuration": {
+      "supported": {
+        "deploymentMode": ["Standard", "Knative"],
+        "defaultDeploymentMode": "Standard",
+        "enableModelMesh": false,
+        "enableClusterServingRuntimes": true
+      },
+      "protected": ["controller.image.digest", "webhook.failurePolicy", "rbac.clusterRoleRules"]
+    },
+    "ownedResources": {
+      "namespacedAPIs": [
+        "serving.kserve.io/v1beta1/InferenceService",
+        "serving.kserve.io/v1alpha1/ServingRuntime"
+      ],
+      "clusterAPIs": [
+        "serving.kserve.io/v1alpha1/ClusterServingRuntime",
+        "serving.kserve.io/v1alpha1/ClusterStorageContainer"
+      ],
+      "fieldManager": "rhai-kserve",
+      "crdLifecycle": {
+        "chartArtifact": "kserve-crd",
+        "apply": {
+          "method": "server_side_apply",
+          "fieldManager": "rhai-kserve-crd",
+          "forceConflicts": false,
+          "beforeController": true
+        },
+        "resources": [
+          { "name": "inferenceservices.serving.kserve.io", "scope": "Namespaced", "servedVersions": ["v1beta1"], "storageVersion": "v1beta1", "conversion": "None", "retainOnUninstall": true },
+          { "name": "servingruntimes.serving.kserve.io", "scope": "Namespaced", "servedVersions": ["v1alpha1"], "storageVersion": "v1alpha1", "conversion": "None", "retainOnUninstall": true },
+          { "name": "clusterservingruntimes.serving.kserve.io", "scope": "Cluster", "servedVersions": ["v1alpha1"], "storageVersion": "v1alpha1", "conversion": "None", "retainOnUninstall": true },
+          { "name": "clusterstoragecontainers.serving.kserve.io", "scope": "Cluster", "servedVersions": ["v1alpha1"], "storageVersion": "v1alpha1", "conversion": "None", "retainOnUninstall": true },
+          { "name": "inferencegraphs.serving.kserve.io", "scope": "Namespaced", "servedVersions": ["v1alpha1"], "storageVersion": "v1alpha1", "conversion": "None", "retainOnUninstall": true }
+        ],
+        "preconditions": ["all_stored_versions_are_served", "no_deleting_crds", "source_conversion_webhooks_available_when_required"],
+        "postconditions": ["established_condition_true", "names_accepted_condition_true", "stored_versions_match_contract"],
+        "rollback": {
+          "schemaDowngradeAllowed": false,
+          "backupRequiredBeforeStorageMigration": true
+        }
+      }
+    },
+    "health": {
+      "controller": { "deployment": "redhat-ods-applications/kserve-controller-manager", "minimumAvailable": 1 },
+      "webhooks": ["inferenceservice.serving.kserve.io", "servingruntime.serving.kserve.io"],
+      "workloadProbe": { "artifact": "kserve-migration-verifier", "successCondition": "prediction.response.matches_baseline" }
+    },
+    "lifecycle": {
+      "installOrder": ["crds", "controller", "runtime-configs", "verify"],
+      "upgrade": "explicit_plan_stage",
+      "uninstall": { "retainCRDs": true, "retainCustomResources": true },
+      "migration": {
+        "sourceManager": "rhoai-operator",
+        "targetManager": "rhai-installer-helm",
+        "supportedSourceVersions": ["0.20.0-redhat-2"],
+        "recoveryClass": "in_place_pre_commit",
+        "rollbackBoundary": "installation_commit",
+        "preserve": ["serving.kserve.io custom resources", "KServe CRDs", "customer model storage", "stable inference endpoints where supported"],
+        "preconditions": ["source_operator_healthy", "source_kserve_reconciler_can_be_fenced", "all_inferenceservices_have_stable_status", "required_target_artifacts_available", "independent_prediction_baseline_passes"],
+        "stages": [
+          { "checkpoint": "prepared", "actions": ["capture_inventory", "record_baseline", "acquire_leases"] },
+          { "checkpoint": "adopted", "actions": ["fence_source_reconciler", "apply_crds", "install_target_controller", "transfer_fields"] },
+          { "checkpoint": "verified", "actions": ["verify_controller", "verify_webhooks", "verify_custom_resources", "repeat_prediction_probe"] },
+          { "checkpoint": "committed", "actions": ["commit_installation_record", "remove_source_kserve_management", "schedule_retained_artifact_cleanup"] }
+        ],
+        "rollback": {
+          "allowedBefore": "installation_commit",
+          "actions": ["fence_target_controller", "restore_source_reconciler", "restore_source_field_ownership", "verify_source_reconciliation", "repeat_prediction_probe"],
+          "dataRestoreExpected": false,
+          "sourceControllerCompatibilityWithTargetCRDs": "qualification_required"
+        },
+        "forwardRecovery": {
+          "afterCommit": true,
+          "actions": ["repair_target_controller", "reconcile_crd_storage", "repeat_product_verification"]
+        },
+        "destructiveCleanupRequires": ["committed", "retention_window_elapsed", "fresh_target_verification"]
+      }
+    },
+    "diagnostics": {
+      "resources": ["deployments", "pods", "events", "webhooks", "custom-resource-status"],
+      "redact": ["Secret.data", "Secret.stringData", "connection.credentials"]
+    }
+  }
+}

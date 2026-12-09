@@ -1,0 +1,27 @@
+{
+  "artifactType": "rhai.installation-snapshot",
+  "schemaVersion": "v1alpha1",
+  "name": "rhai-demo-committed-3.7.0",
+  "origin": "new_installer_runtime",
+  "digest": "sha256:f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+  "createdAt": "2026-12-09T14:12:00Z",
+  "installation": "rhai-demo",
+  "clusterIdentity": "cluster-demo-01",
+  "commitState": "committed",
+  "productVersion": "3.7.0",
+  "components": [
+    {
+      "name": "kserve",
+      "version": "0.20.0-redhat-2",
+      "manager": "rhoai-operator",
+      "operatorImage": "registry.example.invalid/rhoai/operator@sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "customResources": { "InferenceService": 12, "ServingRuntime": 4 }
+    }
+  ],
+  "currentOperation": {
+    "run": "run-kserve-migration-001",
+    "checkpoint": "verified",
+    "targetVersion": "3.8.0",
+    "committed": false
+  }
+}

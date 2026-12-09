@@ -27,9 +27,17 @@ A materialized product variant for an accelerator family or stack, such as NVIDI
 
 A materialized product variant for one CPU architecture or an explicitly supported architecture set, such as `amd64` or `arm64`. In this repository, *architecture* means CPU instruction-set architecture unless the text says *system architecture*.
 
+### Artifact store
+
+A customer-controlled durable backend for immutable installer payloads such as plans, installation snapshots, stage results, evidence, and support bundles. Supported backends can include OCI registries and approved object storage; cluster control records refer to artifacts by location and digest.
+
 ### Assembly identity
 
 The immutable digest of the parent product release. All promoted variants of one product version share this common identity while retaining their own variant and promotion digests.
+
+### Attestation
+
+A verifiable claim binding a typed statement, such as provenance, qualification, promotion, approval, or test results, to one or more immutable subjects. A valid signature proves who made the claim and that it was not changed; trust policy still determines whether the claim is sufficient.
 
 ### Capability
 
@@ -57,11 +65,15 @@ Able to satisfy declared API or dependency constraints. Compatibility alone does
 
 ### Component
 
-An independently owned product building block with a versioned component contract. A component may be a chart-only workload, contain a scoped runtime controller, wrap an existing operator, or provide a shared platform service.
+An independently owned product building block with a versioned component release. A component may be a chart-only workload, contain a scoped runtime controller, wrap an existing operator, or provide a shared platform service.
 
 ### Component contract
 
-Versioned machine-readable metadata describing a component's artifacts, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior.
+The lifecycle-policy section of a component release, describing dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is not a separately published top-level artifact.
+
+### Component release
+
+One immutable, signed publication for one component version. It combines exact artifact inventory, the component contract, CRD lifecycle metadata where applicable, and migration and recovery behavior under one component-build and signing boundary.
 
 ### Configuration
 
@@ -113,11 +125,15 @@ One managed instance of the product on a cluster. Its installation record identi
 
 ### Installation record
 
-Versioned cluster state containing the last committed product and variant identity, resolved components, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+Compact versioned cluster state containing the identity and summary of the last committed product state plus references to immutable installation artifacts. It is independent of Helm release metadata and is not a container for large plans, manifests, or evidence.
 
 ### Manager
 
 The controller or lifecycle mechanism responsible for the desired state of a component or resource. Examples include the RHOAI modular operator, a component-owned controller, or installer-managed chart lifecycle. Manager assignment is distinct from the deployer applying a plan.
+
+### OCI artifact
+
+A content-addressed object packaged and distributed using the Open Container Initiative image and distribution specifications. Its descriptor identifies the media type, digest, and size; an RHAI-specific payload schema defines its lifecycle meaning.
 
 ### OLM
 
@@ -127,6 +143,10 @@ Operator Lifecycle Manager, the cluster subsystem that installs and upgrades ope
 
 A component whose lifecycle remains under the RHOAI modular operator installed and upgraded through OLM.
 
+### Operation record
+
+Compact versioned cluster state for one install, upgrade, migration, recovery, or uninstall run. It identifies the plan, current checkpoint, fencing state, concise conditions, recovery actions, and immutable stage-result references. Together with those result artifacts, it forms the logical run journal.
+
 ### Parent product release
 
 The immutable, signed artifact defining the common meaning of one product version: component compatibility envelopes, manager assignments, recovery contracts, support policy, and permitted variant slots. Its digest is the assembly identity. It deliberately does not contain future child digests.
@@ -134,6 +154,10 @@ The immutable, signed artifact defining the common meaning of one product versio
 ### Plan
 
 A versioned, reviewable proposal produced from normalized configuration, a pinned target release and variant, and observed cluster state. It contains exact actions, artifacts, ownership changes, checks, recovery boundaries, and a canonical digest. A plan is not authorization by itself.
+
+### Plan bundle
+
+The immutable artifact containing one plan together with its captured observations, normalized configuration, mirror mapping, and GitOps rendering metadata. These remain distinguishable sections but share one operation identity, digest, retention policy, and publication boundary.
 
 ### Plan digest
 
@@ -179,6 +203,10 @@ An operation that returns management and workload behavior to the pinned source 
 
 One durable execution of an approved plan. A run has an identifier, journal, state transitions, checkpoints, evidence, Lease fencing information, and final outcome. A plan may be reviewed before a run exists.
 
+### Run journal
+
+The durable operational history of a run, consisting of the compact operation record and ordered immutable stage-result artifacts. It is not a single growing ConfigMap or custom resource and is distinct from an unlimited audit or command log.
+
 ### Shared installer core
 
 The UI-independent application logic used by the CLI, TUI, tests, direct executor, and GitOps renderer for discovery, compatibility, planning, approval, execution, recovery, health, and support.
@@ -186,6 +214,10 @@ The UI-independent application logic used by the CLI, TUI, tests, direct executo
 ### Shared service
 
 A product or customer-provided capability consumed by multiple components, such as identity, certificates, gateways, storage, or observability. It has one declared lifecycle owner and explicit consumer contracts.
+
+### Software bill of materials
+
+A standard inventory of software and related supply-chain information, such as an SPDX or CycloneDX document. An SBOM is evidence about artifact contents; it is not the qualified product graph or a declaration of lifecycle support.
 
 ### Source and target
 

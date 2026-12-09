@@ -1,0 +1,23 @@
+{
+  "artifactType": "rhai.support-bundle-index",
+  "schemaVersion": "v1alpha1",
+  "name": "rhai-demo-run-kserve-migration-001",
+  "origin": "new_installer_runtime",
+  "createdAt": "2026-12-09T14:35:00Z",
+  "digest": "sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4",
+  "installation": "rhai-demo",
+  "run": "run-kserve-migration-001",
+  "artifacts": [
+    { "role": "plan-bundle", "digest": "sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1" },
+    { "role": "committed-snapshot", "digest": "sha256:f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2" },
+    { "role": "verified-result", "digest": "sha256:f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3" }
+  ],
+  "collected": ["installer logs", "Kubernetes events", "controller status", "redacted resource manifests"],
+  "redaction": {
+    "policy": "rhai-support-redaction-v1",
+    "removed": ["Secret.data", "Secret.stringData", "credential environment variables"],
+    "findings": 0
+  },
+  "missing": [],
+  "supportContext": { "committedProductVersion": "3.7.0", "targetVerified": "3.8.0", "targetCommitted": false }
+}

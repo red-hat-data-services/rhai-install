@@ -634,7 +634,7 @@ rhai render ./gitops-plan.json \
   --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
 ```
 
-Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance stages, including commit or rollback, only with a reviewed Git change after the previous journal result passes.
+Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, publishes its durable result, advances the operation record, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed operation-record fields. Advance stages, including commit or rollback, only with a reviewed Git change after the previous stage result passes.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 

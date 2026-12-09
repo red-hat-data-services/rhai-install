@@ -1,0 +1,26 @@
+{
+  "artifactType": "rhai.availability-index",
+  "schemaVersion": "v1alpha1",
+  "name": "stable",
+  "updatedAt": "2026-12-01T16:15:00Z",
+  "origin": "derived_publication",
+  "content": {
+    "channel": "stable",
+    "releases": [
+      {
+        "productVersion": "3.8.0",
+        "parentDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "availableVariants": [
+          {
+            "slot": "linux-amd64-cpu",
+            "variantDigest": "sha256:abababababababababababababababababababababababababababababababab",
+            "promotionDigest": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+          }
+        ],
+        "pendingVariants": ["linux-amd64-nvidia"],
+        "releaseReasons": ["feature_release"],
+        "advisories": ["RHSA-2099:0001"]
+      }
+    ]
+  }
+}

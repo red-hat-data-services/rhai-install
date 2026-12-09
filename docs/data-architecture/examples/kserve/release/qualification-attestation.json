@@ -1,0 +1,50 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "rhoai-3.8.0-parent",
+      "digest": {
+        "sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+      }
+    },
+    {
+      "name": "rhoai-3.8.0-linux-amd64-cpu",
+      "digest": {
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      }
+    }
+  ],
+  "predicateType": "https://schemas.example.invalid/rhai/qualification/v1",
+  "predicate": {
+    "origin": "derived_publication",
+    "decision": "qualified",
+    "qualifiedAt": "2026-12-01T16:00:00Z",
+    "authority": "rhoai-product-qualification",
+    "componentGraph": [
+      {
+        "component": "kserve",
+        "version": "0.21.0-redhat-1",
+        "componentReleaseDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "environment": {
+      "architecture": "amd64",
+      "accelerator": "none",
+      "kubernetesVersions": ["1.32.7", "1.33.5"]
+    },
+    "sourceEvidence": [
+      {
+        "origin": "existing_delivery",
+        "uri": "https://evidence.example.invalid/kserve/0.21.0/component-tests",
+        "digest": "sha256:1313131313131313131313131313131313131313131313131313131313131313"
+      },
+      {
+        "origin": "existing_delivery",
+        "uri": "https://evidence.example.invalid/rhoai/3.8.0/kserve-integration-tests",
+        "digest": "sha256:1414141414141414141414141414141414141414141414141414141414141414"
+      }
+    ],
+    "validUntil": "2027-03-09T00:00:00Z",
+    "invalidatedBy": ["artifact_digest_change", "test_environment_change", "security_denial"]
+  }
+}

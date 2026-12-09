@@ -17,25 +17,33 @@ All documents in this repository are **drafts appearing in this pull request for
 3. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
 4. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
 
+### Data architecture
+
+5. [Installer data overview](docs/data-architecture/installer-data-overview.md) — data families, existing-versus-new origin, producers, ownership boundaries, and evidence.
+6. [Installer data format selection](docs/data-architecture/installer-data-format-selection.md) — proposed open-format choices separated from artifact origin and current availability.
+7. [Installer data storage design](docs/data-architecture/installer-data-storage-design.md) — cluster control records, external artifacts, durability, retention, and recovery.
+8. [Illustrative KServe data artifacts](docs/data-architecture/examples/kserve/README.md) — non-normative, end-to-end fixtures for release, runtime, cluster, and GitOps data.
+
 ### User-visible behavior
 
-5. [CLI interface](docs/cli/cli-interface.md) — proposed command and automation contract.
-6. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-7. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+9. [CLI interface](docs/cli/cli-interface.md) — proposed command and automation contract.
+10. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+11. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
 ### Delivery and validation
 
-8. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-9. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+12. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
+13. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
 
-10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+14. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.
 - Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.
+- The data overview inventories information, authority, and existing-versus-new origin; the format selection proposes representations; the storage design defines physical placement and durability boundaries. The KServe fixtures are illustrative and non-normative tests of those proposals.
 - The CLI and TUI documents define proposed user-visible contracts.
 - The migration design expands the component and customer-handoff model.
 - The walkthrough is illustrative and non-normative. Its commands, values, and output do not override the architecture or interface proposals.

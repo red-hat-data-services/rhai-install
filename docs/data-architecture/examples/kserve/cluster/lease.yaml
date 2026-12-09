@@ -1,0 +1,14 @@
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: rhai-demo-mutation
+  namespace: redhat-ai-system
+  annotations:
+    rhai.redhat.com/fencing-epoch: "42"
+    rhai.redhat.com/plan-digest: sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1
+spec:
+  holderIdentity: run-kserve-migration-001
+  leaseDurationSeconds: 60
+  acquireTime: "2026-12-09T14:11:00Z"
+  renewTime: "2026-12-09T14:30:00Z"
+  leaseTransitions: 1

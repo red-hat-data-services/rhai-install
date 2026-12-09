@@ -186,9 +186,9 @@ The inventory is executable input where possible. Discovery rules and ownership 
 
 A component is ready to enter customer-migration development only when it has:
 
-1. A versioned component contract.
+1. A versioned component release containing its artifact inventory and lifecycle contract.
 2. A Helm chart with deterministic rendering and stable values.
-3. A separate CRD lifecycle artifact where it owns CRDs.
+3. A CRD lifecycle section in the component release where it owns CRDs.
 4. A component-owned controller or an approved chart-only rationale.
 5. Scoped RBAC and documented cluster-wide writes.
 6. Explicit dependency and shared-service contracts.
@@ -253,7 +253,7 @@ Direct execution and GitOps use the same migration contract, canonical plan mode
 
 For GitOps, `rhai render` verifies the approved plan digest and emits immutable stage bundles. Each mutation or verification stage contains a finite, digest-pinned Job with only stage-scoped RBAC. The Job acquires the required Leases, checks fencing epochs, performs one idempotent stage, writes its durable result with `resourceVersion` compare-and-swap, and exits. A reviewed Git change advances the desired stage only after the previous journal result passes; installation-level commit and rollback are explicit stage changes.
 
-Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
+Leases, fencing epochs, and observed operation-record fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
 
 ## 9. DSC and DSCI compatibility
 
@@ -311,7 +311,7 @@ Classify the component, separate finite installation logic from continuous recon
 
 ### Step 4: create independent artifacts
 
-Create the chart, controller image if needed, CRD artifact, migration artifact, diagnostics, component contract, and release-pipeline outputs. Preserve stable names and APIs unless a separately reviewed migration requires a change.
+Create the chart, controller image if needed, CRD definitions, migration and verification tools, diagnostics, and consolidated component release. Preserve stable names and APIs unless a separately reviewed migration requires a change.
 
 ### Step 5: implement clean install and uninstall
 

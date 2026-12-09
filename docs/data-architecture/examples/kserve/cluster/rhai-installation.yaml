@@ -1,0 +1,28 @@
+apiVersion: install.rhai.redhat.com/v1alpha1
+kind: RHAIInstallation
+metadata:
+  name: rhai-demo
+  namespace: redhat-ai-system
+spec:
+  clusterIdentity: cluster-demo-01
+status:
+  committedRelease:
+    productVersion: 3.7.0
+    snapshotDigest: sha256:f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2
+  currentOperation:
+    name: run-kserve-migration-001
+    checkpoint: verified
+    targetProductVersion: 3.8.0
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: CommittedReleaseHealthy
+      lastTransitionTime: "2026-12-09T14:00:00Z"
+    - type: MigrationInProgress
+      status: "True"
+      reason: AwaitingCommitOrRollback
+      lastTransitionTime: "2026-12-09T14:30:00Z"
+    - type: TargetVerified
+      status: "True"
+      reason: AllVerificationChecksPassed
+      lastTransitionTime: "2026-12-09T14:30:00Z"
