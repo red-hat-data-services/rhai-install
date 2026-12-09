@@ -285,7 +285,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai version` reports the build and supported artifact schemas.
 - Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
-`install`, `upgrade`, and `migrate` accept `--dry-run` for a terminal preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 

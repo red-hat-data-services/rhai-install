@@ -522,7 +522,17 @@ Reset once more for the concurrency and stale-writer case. Let the first runner 
 
 ## Review and apply from CI
 
-The earlier rehearsal used `rhai install` to review and confirm in one session. On a reset fixture, add `--output FILE` to save the same installation plan for separate review and application. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
+On a reset fixture, preview an install without saving a plan. This Bash example pipes the versioned JSON result to `jq`. `pipefail` makes a blocked preview fail the pipeline.
+
+```bash
+set -o pipefail
+rhai install --context demo-direct --product openshift-ai \
+  --enable model-serving --version 0.1.0-demo.1 --dry-run --format json | jq .
+```
+
+A successful preview exits `0`. Missing required non-interactive inputs exit `2`, and a blocked preflight exits `1`. The preview makes no cluster changes and does not save an executable plan.
+
+For separate review and application, use `--output FILE` to save a plan. Review that saved plan and its digest before applying it. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
 
 ```bash
 set -e
@@ -711,6 +721,8 @@ Observed         missing
 Next             restore the pinned image from migration-images.json and rerun this preview
 Writes           0
 ```
+
+For headless preflight, pass the same inputs with `--dry-run --format json`. The missing rollback artifact is reported in JSON and the command exits `1` without changing the cluster.
 
 Repeat with a mirror entry pointing to a different digest and verify that the blocker prints the observed digest. Restore the pinned artifact and rerun the preview before starting the migration.
 

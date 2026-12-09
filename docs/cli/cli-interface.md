@@ -26,7 +26,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | [Upgrade an installation](#rhai-upgrade) | `rhai upgrade --version 0.1.0-demo.2` | Reviews the version-pair recovery contract and release changes, then asks for confirmation. An in-place upgrade stops at verification for commit or rollback. |
 | [Migrate from OLM](#rhai-migrate) | `rhai migrate --version 0.1.0-demo.2` | Reviews the ownership handoff. After confirmation, runs it and stops at verification for commit or rollback. |
 
-**Preview and reuse a plan.** Use `--dry-run` for a terminal preview or `--output FILE` to save a reviewable plan. Both exit before cluster writes.
+**Preview and reuse a plan.** Use `--dry-run` to preview changes or `--output FILE` to save a reviewable plan. Both exit before cluster writes.
 
 | Task | Example command | What happens |
 | --- | --- | --- |
@@ -59,13 +59,13 @@ In the terminal transcripts below, lines beginning with `$` are commands. The fo
 
 Every install, upgrade, and migration resolves a plan. In an interactive terminal, choose a task from Home or run `rhai install`, `rhai upgrade`, or `rhai migrate` to enter the same Bubble Tea workflow directly. Supplied inputs skip their pickers. Even with all inputs supplied, a guided mutation opens review and requires confirmation of the displayed canonical digest. Any executable change requires a fresh review.
 
-For either preview mode, a fully specified command prints the result and exits. If a terminal preview needs choices, it opens only the missing pickers before displaying the result. JSON and redirected output never open screens or prompt. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
+For either preview mode, a fully specified command prints the result and exits. If an interactive terminal preview needs choices, it opens only the missing pickers before displaying the result. JSON output and invocations with redirected stdin or stdout never open screens or prompt. Non-interactive previews require the same explicit inputs as CI planning; report missing required inputs and exit `2`. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
 
-- `--dry-run` displays the preview and exits without saving a file. It requires interactive stdin and stdout and text output.
+- `--dry-run` displays the preview in text or JSON and exits without saving a plan file or changing the cluster. It works in a terminal, a redirected shell, and CI.
 - `--output FILE` previews the change, writes the resolved plan as human-readable, secret-redacted JSON on success, and exits before execution. It works in the terminal and in CI. For non-interactive planning, supply all required inputs.
 - Combining `--dry-run` with `--output FILE` is invalid usage (exit `2`).
 
-For automation, use the [CI saved-plan example](#writing-a-plan-for-ci).
+Both modes use the same planner and redact secret values. JSON previews include the target, proposed changes, dependencies, blockers, and the plan digest when planning succeeds. A successful preview exits `0`; a blocked preview exits `1`. A dry-run preview does not authorize execution. To apply changes later, save and review a plan. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
 
 ## rhai status
 
@@ -461,7 +461,7 @@ These are release-selection options. `--version` and `--release` apply to instal
 | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. If combined with another target selector, all selectors must resolve to the same release. |
 | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
-| `--dry-run` | Preview in a terminal without saving or applying. |
+| `--dry-run` | Preview in text or JSON without saving a plan or applying changes. |
 | `--output FILE` | Preview and save a plan for review or CI. Mutually exclusive with `--dry-run`. |
 
 ### Shared options
