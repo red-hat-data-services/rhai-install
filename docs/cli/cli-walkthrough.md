@@ -62,7 +62,7 @@ Fault            TARGET_APPLY_FAILED · target chart apply failed
 Checkpoint       adopted · ownership handoff recorded
 Commit           blocked
 Rollback         available
-Next             rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
 For the support rehearsal, use the fixture’s diagnostic identity. Preview and collect a redacted bundle, then analyze it locally.
@@ -147,8 +147,8 @@ Run              upg-demo-01 · verified
 Last committed   0.1.0-demo.1
 Platform         ready
 Workload         independent inference check passed
-Commit           rhai upgrade commit --context demo-direct --run upg-demo-01
-Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
+Commit           rhai commit --context demo-direct --run upg-demo-01
+Rollback         rhai rollback --context demo-direct --run upg-demo-01
 ```
 
 </details>
@@ -156,7 +156,7 @@ Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
 Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record. Record the Helm revisions, workload templates, pod UIDs and cluster events, managed fields, and digests of the components classified as retained; the installer must not change them or cause a restart. Confirm that the base release remains the last committed release and its pinned artifacts remain available. After the observation window passes, commit the verified run:
 
 ```bash
-rhai upgrade commit --context demo-direct --run upg-demo-01
+rhai commit --context demo-direct --run upg-demo-01
 ```
 
 ```text
@@ -170,7 +170,7 @@ Recovery         in_place window closed · use the release contract for post-com
 On a reset copy of the same fixture, repeat the upgrade as `upg-demo-02`, stop at `verified`, and roll back before commit:
 
 ```bash
-rhai upgrade rollback --context demo-direct --run upg-demo-02
+rhai rollback --context demo-direct --run upg-demo-02
 rhai status --context demo-direct --run upg-demo-02
 ```
 
@@ -342,8 +342,8 @@ Verification     all selected managers and shared services verified
 Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
 Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
 Checkpoint       verified · ready for commit or rollback
-Commit           rhai migrate commit --context demo-olm --run mig-demo-01
-Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+Commit           rhai commit --context demo-olm --run mig-demo-01
+Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 </details>
@@ -357,14 +357,14 @@ Target           release 0.1.0-demo.2 · declared target managers
 Last committed   OLM · 3.6.0
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       verified · commit pending
-Commit           rhai migrate commit --context demo-olm --run mig-demo-01
-Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+Commit           rhai commit --context demo-olm --run mig-demo-01
+Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 With the probe still running, use the commit command from the result.
 
 ```bash
-rhai migrate commit --context demo-olm --run mig-demo-01
+rhai commit --context demo-olm --run mig-demo-01
 rhai status --context demo-olm --run mig-demo-01
 ```
 
@@ -379,7 +379,7 @@ Rollback window  closed
 
 Check the probe's final window to confirm continuity through commit.
 
-In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai migrate resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
+In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
 
 ### Resume an interrupted run or roll back before commit
 
@@ -415,14 +415,14 @@ Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       adopted
 Platform         cutover incomplete
 Workload         unverified · migration verification pending
-Resume           rhai migrate resume --context demo-olm-rollback --run mig-demo-02
-Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-demo-02
+Resume           rhai resume --context demo-olm-rollback --run mig-demo-02
+Rollback         rhai rollback --context demo-olm-rollback --run mig-demo-02
 ```
 
 For this interactive rehearsal, omit the run ID. Confirm that the CLI shows `mig-demo-02` and asks before resuming. In CI, use the full command printed by status.
 
 ```bash
-rhai migrate resume --context demo-olm-rollback
+rhai resume --context demo-olm-rollback
 ```
 
 ```text
@@ -478,14 +478,14 @@ rhai status --context demo-olm-rollback --run mig-demo-03 --format json
   "commitEligible": false,
   "rollbackAvailable": true,
   "nextAction": "rollback",
-  "nextCommand": "rhai migrate rollback --context demo-olm-rollback --run mig-demo-03"
+  "nextCommand": "rhai rollback --context demo-olm-rollback --run mig-demo-03"
 }
 ```
 
 This result comes from a successful status read. The run itself failed, and `nextAction` is `rollback`. See the [exit and output contract](cli-interface.md#output-and-exit-status) for automation.
 
 ```bash
-rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+rhai rollback --context demo-olm-rollback --run mig-demo-03
 rhai status --context demo-olm-rollback --run mig-demo-03
 ```
 
@@ -551,7 +551,7 @@ After reviewing aggregate evidence for every selected manager, shared service, p
 ```bash
 set -e
 run_id=$(jq -er '.runId' migration-result.json)
-rhai migrate commit --context demo-olm --run "$run_id"
+rhai commit --context demo-olm --run "$run_id"
 ```
 
 ## Remaining Phase 1 coverage

@@ -35,21 +35,13 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | [Apply it](#work-with-a-saved-plan) | `rhai apply install.json --approved-digest sha256:...` | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
 | [Render for Argo CD](#work-with-a-saved-plan) | `rhai render gitops-plan.json --approved-digest sha256:... --output ./gitops/` | Verifies approval and writes staged, pinned GitOps configuration. |
 
-**Recover a migration.** Copy the context and run ID printed by `rhai status`. The examples below use one illustrative run.
+**Recover a run.** Copy the context and run ID printed by `rhai status`. The same commands work for upgrades and migrations.
 
 | Task | Example command | What happens |
 | --- | --- | --- |
-| [Resume](#migration-checkpoints) | `rhai migrate resume --context demo-olm --run mig-demo-01` | Continues from the recorded checkpoint or refreshes verification evidence. |
-| [Commit](#migration-checkpoints) | `rhai migrate commit --context demo-olm --run mig-demo-01` | Rechecks the verified installation-wide handoff, finalizes target ownership, and closes the rollback window. |
-| [Roll back](#migration-checkpoints) | `rhai migrate rollback --context demo-olm --run mig-demo-01` | Restores OLM management while rollback is available and verifies the workload. |
-
-**Recover an upgrade.** An upgrade with `in_place` recovery uses the same explicit decision without pretending that Helm history alone restores APIs or data.
-
-| Task | Example command | What happens |
-| --- | --- | --- |
-| [Resume](#upgrade-recovery-contract) | `rhai upgrade resume --context demo-direct --run upg-demo-01` | Continues from the recorded upgrade checkpoint or refreshes verification evidence. |
-| [Commit](#upgrade-recovery-contract) | `rhai upgrade commit --context demo-direct --run upg-demo-01` | Rechecks the verified target, records it as committed, and closes the in-place rollback window. |
-| [Roll back](#upgrade-recovery-contract) | `rhai upgrade rollback --context demo-direct --run upg-demo-01` | Restores the pinned source release while the window is open and verifies the workload. |
+| [Resume](#recover-a-run) | `rhai resume --context demo-olm --run mig-demo-01` | Continues from the recorded checkpoint or refreshes verification evidence. |
+| [Commit](#recover-a-run) | `rhai commit --context demo-direct --run upg-demo-01` | Rechecks the verified target and commits the run. |
+| [Roll back](#recover-a-run) | `rhai rollback --context demo-olm --run mig-demo-01` | Restores and verifies the source while the rollback window is open. |
 
 **Prepare, troubleshoot, and automate.**
 
@@ -145,7 +137,7 @@ Target           demo-olm-rollback · mig-demo-03
 Fault            TARGET_APPLY_FAILED · target chart apply failed
 Checkpoint       adopted
 Recovery         source management can be restored
-Next             rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
 `doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
@@ -237,9 +229,9 @@ Every supported source-to-target pair declares one recovery class in its release
 - `restore`: recovery requires a tested backup restore. The preview states the recovery point objective, recovery time objective, and data that may be lost.
 - `forward_only`: rollback is unsafe after the displayed irreversible boundary. The preview states the tested forward-recovery action.
 
-An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. Source controllers and artifacts remain available, and irreversible cleanup is prohibited. At `verified`, the command stops and prints `rhai upgrade commit` and `rhai upgrade rollback` with the context and run ID. Commit rechecks fresh target and workload evidence, records the target as the committed release, and permits cleanup. Rollback stops target writers, resumes the pinned source release against compatible APIs and data, verifies the source control plane and workload, and records `rolled_back`.
+An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. Source controllers and artifacts remain available, and irreversible cleanup is prohibited. At `verified`, the command stops and prints `rhai commit` and `rhai rollback` with the context and run ID. Commit rechecks fresh target and workload evidence, records the target as the committed release, and permits cleanup. Rollback stops target writers, resumes the pinned source release against compatible APIs and data, verifies the source control plane and workload, and records `rolled_back`.
 
-`resume`, `commit`, and `rollback` follow the run-selection, Lease, fencing, and idempotency rules defined for migration. A `restore` or `forward_only` plan does not present an in-place rollback command; it requires explicit approval immediately before crossing its declared boundary and reports the tested restore or forward-recovery procedure instead.
+`resume`, `commit`, and `rollback` follow the [run-selection and execution rules](#recover-a-run). A `restore` or `forward_only` plan does not present an in-place rollback command; it requires explicit approval immediately before crossing its declared boundary and reports the tested restore or forward-recovery procedure instead.
 
 ## rhai migrate
 
@@ -257,8 +249,8 @@ Review           [ Back ]    Start handoff on demo-olm
 
 After confirmation
 Run              mig-demo-01 · verified
-Commit           rhai migrate commit --context demo-olm --run mig-demo-01
-Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+Commit           rhai commit --context demo-olm --run mig-demo-01
+Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 **CI.** Preview with an explicit context, an unambiguous installation, and a resolved target. Apply the resulting saved plan to start the handoff. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
@@ -269,7 +261,7 @@ Migration starts with the approved Operator Lifecycle Manager (OLM) source and p
 
 | What `status` shows | What it means | Available action |
 | --- | --- | --- |
-| `prepared`, interrupted | The plan and rollback prerequisites were recorded. | Use `rhai migrate resume` to continue. |
+| `prepared`, interrupted | The plan and rollback prerequisites were recorded. | Use `rhai resume` to continue. |
 | `adopted`, interrupted | Ownership transfer started for one or more components; installation-level rollback remains open. | Resume from the checkpoint or roll back. |
 | `failed`, checkpoint `adopted` | Adoption completed before a later step failed. | Diagnose the failing step with `rhai doctor`. Follow the reported recovery command. |
 | `verified` | Every selected target manager, preservation check, webhook, shared service, and independent workload check passed. | Commit the complete installation, roll back while available, or resume to refresh evidence. |
@@ -283,10 +275,8 @@ $ rhai status --context demo-olm-rollback --run mig-demo-03
 Run              mig-demo-03 · failed
 Checkpoint       adopted
 Reason           TARGET_APPLY_FAILED
-Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+Rollback         rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
-
-`resume` checks the saved plan digest, durable journal, and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in. Each mutation command reacquires the plan's required Leases in deterministic order, records fresh fencing epochs, and uses journal `resourceVersion` compare-and-swap before continuing.
 
 At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
 
@@ -313,6 +303,18 @@ For `rhai apply migration.json --format json`, an example stdout result after su
 ```
 
 Exit `0` here means verification passed. The operator still decides whether to commit or roll back. Commit rechecks the evidence at execution time.
+
+## Recover a run
+
+```text
+rhai resume [--context NAME] [--run ID]
+rhai commit [--context NAME] --run ID
+rhai rollback [--context NAME] --run ID
+```
+
+The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](#upgrade-recovery-contract) and [migration checkpoints](#migration-checkpoints) define the actions available for each operation.
+
+`resume` checks the saved plan digest, durable journal, and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in. Each mutation command reacquires the plan's required Leases in deterministic order, records fresh fencing epochs, and uses journal `resourceVersion` compare-and-swap before continuing.
 
 ## Work with a saved plan
 
@@ -388,7 +390,7 @@ The approved digest authorizes the exact saved actions. The plan determines the 
 
 If a conflicting operation holds a Lease, report `OPERATION_IN_PROGRESS` without starting another write. Identify the scope, active operation, holder, run ID, and expiry when available, and tell the administrator which `rhai status` command to run. Holders renew Leases while a stage runs. Lease-renewal failure, a changed fencing epoch, or a conflicting journal `resourceVersion` stops the core before its next Kubernetes mutation. A replacement process may take an expired Lease only after reconciling live state with the last durable journal step.
 
-An interrupted or partial apply reports completed and pending actions. Reapplying an install or upgrade plan rechecks recorded progress against live state and retries unfinished actions if the plan still applies. If unrelated drift invalidates the remaining work, require a new plan. When migration execution creates or finds a run, include its run ID in the result (`runId` in JSON). Once a migration run exists for the plan, reapplying the plan reports the existing run and its next action. Use `migrate resume` to continue it. A repeated successful apply reports completion without changing the cluster.
+An interrupted or partial apply reports completed and pending actions. Reapplying an install or upgrade plan rechecks recorded progress against live state and retries unfinished actions if the plan still applies. If unrelated drift invalidates the remaining work, require a new plan. When migration execution creates or finds a run, include its run ID in the result (`runId` in JSON). Once a migration run exists for the plan, reapplying the plan reports the existing run and its next action. Use `rhai resume` to continue it. A repeated successful apply reports completion without changing the cluster.
 
 See [review and apply from CI](cli-walkthrough.md#review-and-apply-from-ci) for an end-to-end example.
 

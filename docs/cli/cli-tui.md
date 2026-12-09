@@ -99,7 +99,7 @@ From Home, choose **Diagnose or recover a run** and select the target. From inst
 
 <img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 
-The screen includes the context, installation, run ID, plan digest, recovery class and boundary, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods used by `rhai upgrade` or `rhai migrate` recovery commands; it never reconstructs behavior from the displayed command. [Upgrade recovery contract](cli-interface.md#upgrade-recovery-contract) · [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
+The screen includes the context, installation, run ID, plan digest, recovery class and boundary, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods used by `rhai resume`, `rhai commit`, and `rhai rollback`; it never reconstructs behavior from the displayed command. [Upgrade recovery contract](cli-interface.md#upgrade-recovery-contract) · [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
 
 ## Disconnected and support workflows
 

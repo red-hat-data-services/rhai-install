@@ -279,8 +279,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
 - `rhai apply PLAN` revalidates and executes an approved direct plan.
 - `rhai render PLAN --output DIR` renders an approved GitOps plan.
-- `rhai upgrade resume`, `commit`, and `rollback` act on an upgrade run whose recovery contract provides those actions.
-- `rhai migrate resume`, `commit`, and `rollback` act on a recorded migration run.
+- `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
 - `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
 - `rhai version` reports the build and supported artifact schemas.
