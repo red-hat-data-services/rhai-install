@@ -1,15 +1,15 @@
 ---
 title: CLI Walkthrough
 status: draft
-date: 2026-12-08
+date: 2026-12-09
 role: illustrative, non-normative walkthrough
 ---
 
 # CLI walkthrough
 
-Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. The CLI and TUI send equivalent requests to the shared installer core, so a plan created in either interface has the same canonical digest, checks, mutation scopes, and recovery behavior. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and output, use the [CLI interface](cli-interface.md). For plan execution and recovery rules, use the [automation and recovery contract](cli-automation-and-recovery.md).
 
-> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture or CLI interface, those documents control.
+> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture, CLI interface, or automation and recovery contract, those documents control.
 
 ## How to review this document
 
@@ -468,6 +468,8 @@ Run `rhai doctor --context demo-olm-rollback --run mig-demo-03` when the cause o
 rhai status --context demo-olm-rollback --run mig-demo-03 --format json
 ```
 
+The following excerpt highlights the failure and recovery fields. The complete status result also includes the release identities, component details, and recovery contract described in the [status reference](cli-interface.md#rhai-status).
+
 ```json
 {
   "schemaVersion": 1,
@@ -661,7 +663,7 @@ rhai render ./gitops-plan.json \
   --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
 ```
 
-Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance stages, including commit or rollback, only with a reviewed Git change after the previous journal result passes.
+Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 

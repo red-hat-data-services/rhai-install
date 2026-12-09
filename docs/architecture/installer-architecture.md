@@ -266,7 +266,7 @@ The core emits stable event types for:
 - Health condition changed.
 - Commit point approaching or crossed.
 
-The CLI can render these as text, JSON, or JSON Lines. The TUI can update panels and progress views without parsing human-readable CLI output.
+The CLI reports progress as text and provides a single JSON result when requested. The TUI can update panels and progress views without parsing human-readable CLI output.
 
 ## 9. User interfaces
 
@@ -521,7 +521,7 @@ Guided execution reviews a plan and confirms it in one session. Automated or sep
 
 `rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. Git contains the desired run identifier, plan digest, and currently approved stage. A GitOps system applies that stage. Its stage Job becomes the finite checkpoint writer, holds the required Leases while mutating, verifies postconditions, and exits.
 
-Promotion is a new reviewed Git change that advances the desired stage only after the previous journal result is successful. Commit and rollback are explicit stage changes bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
+Advancing or committing is a reviewed Git change that requires passing prerequisite journal results. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites. Both actions are bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
 
 Leases, fencing epochs, and observed run-journal fields are operational state, not Git desired state. The rendered GitOps application must exclude them from pruning and drift overwrite while still allowing the stage Job to create and update them through the Kubernetes API.
 
