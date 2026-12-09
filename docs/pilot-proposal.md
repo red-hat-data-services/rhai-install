@@ -1,6 +1,15 @@
+---
+title: OpenShift AI Helm Transition Pilot Proposal
+status: draft
+date: 2026-12-08
+role: proposed validation plan
+---
+
 # OpenShift AI Helm transition pilot proposal
 
 Phase 1 will test fresh installation, Helm-to-Helm upgrade, and migration from Operator Lifecycle Manager (OLM) on an existing OpenShift cluster. Deliver the shared installer core, CLI and TUI adapters, parent releases, variant manifests, promotion records, and deployable artifacts in isolated repositories or branches. Each demo uses a canonical, digest-bound plan, pinned artifacts, and a workload check with an observable result. Product integration and release qualification follow in Phase 2. [Forge practices for the Helm transition](forge-practices-for-helm-transition.md)
+
+Terminology follows the [shared glossary](glossary.md). Fixture names and example values are illustrative; this document proposes validation scope and acceptance evidence rather than a normative product interface.
 
 ## First proof of concept for an end-to-end KServe installation
 

@@ -6,16 +6,42 @@ Red Hat AI Install is the home for work on installation, upgrade, and migration 
 
 This project is in its early architecture and prototyping stages. The current proposal uses a shared Go installer core with CLI and TUI adapters; implementation details remain subject to validation through the pilot.
 
-Start with these design documents:
+All documents in this repository are **drafts appearing in this pull request for broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
 
-- [Installer architecture](docs/architecture/installer-architecture.md)
-- [CLI interface](docs/cli/cli-interface.md)
-- [TUI proposal](docs/cli/cli-tui.md)
-- [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md)
-- [RHOAI 3.7 hybrid management decision](docs/architecture/rhoai-3.7-hybrid-management-decision.md)
-- [Independent variant promotion decision](docs/architecture/independent-variant-promotion-decision.md)
-- [CLI implementation language decision](docs/architecture/cli-implementation-language-decision.md)
-- [Helm transition pilot](docs/pilot-proposal.md)
+## Recommended review path
+
+### Core design
+
+1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
+2. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — proposed first transition release and OLM boundary.
+3. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
+4. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
+
+### User-visible behavior
+
+5. [CLI interface](docs/cli/cli-interface.md) — proposed command and automation contract.
+6. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+7. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+
+### Delivery and validation
+
+8. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
+9. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+
+### Implementation decision
+
+10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+
+## Document roles
+
+- The installer architecture is the integration point for the overall proposal.
+- Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.
+- The CLI and TUI documents define proposed user-visible contracts.
+- The migration design expands the component and customer-handoff model.
+- The walkthrough is illustrative and non-normative. Its commands, values, and output do not override the architecture or interface proposals.
+- The pilot proposes validation scope and evidence; Forge material is supporting analysis.
+
+Because every document is a draft, reviewers should report conflicts rather than infer final precedence. Until a conflict is resolved, illustrative walkthroughs and fixtures never override an explicit architecture or interface statement.
 
 ## Current scope
 

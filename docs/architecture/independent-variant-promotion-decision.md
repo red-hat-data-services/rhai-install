@@ -1,12 +1,15 @@
 ---
 title: Independent Architecture and Accelerator Variant Promotion
-status: accepted
+status: draft
 date: 2026-12-08
+role: proposed decision record
 ---
 
 # Independent Architecture and Accelerator Variant Promotion
 
-## Decision
+Terminology follows the [shared glossary](../glossary.md).
+
+## Proposed decision
 
 Represent one product version with three immutable, signed artifact types:
 

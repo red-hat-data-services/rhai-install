@@ -1,8 +1,17 @@
+---
+title: Forge Practices for the OpenShift AI Installer Transition
+status: draft
+date: 2026-12-08
+role: supporting analysis
+---
+
 # Forge practices for the OpenShift AI installer transition
 
 Forge provides useful precedents for release inventory, chart boundaries, mirror checks, applied-state records, and qualification on an existing cluster. OpenShift AI should reuse those patterns where their assumptions match.
 
 The target is broader than converting one OLM bundle into one Helm release. The shared installer core assembles a product from independently owned components, controllers, CRD lifecycle artifacts, shared services, and finite migration Jobs. It must also transfer a live installation from the modular operator with one reviewed plan, one durable run, and one installation-level commit point. The [installer architecture](architecture/installer-architecture.md), [component migration design](architecture/modular-operator-component-migration.md), and [pilot proposal](pilot-proposal.md) define those additional requirements.
+
+Terminology follows the [shared glossary](glossary.md). This analysis provides precedents and does not override the architecture or proposed interface contracts.
 
 ## Practices to reuse
 

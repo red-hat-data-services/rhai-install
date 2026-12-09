@@ -2,9 +2,14 @@
 title: OpenShift AI Installer Architecture
 status: draft
 date: 2026-12-08
+role: integrated architecture proposal
 ---
 
 # OpenShift AI Installer Architecture
+
+## How to review this document
+
+Use the [shared glossary](../glossary.md) for project terminology. Review sections 1–6 for the problem, scope, goals, and proposed decisions; sections 7–11 for the logical design, execution model, subsystems, and authoritative artifacts; sections 12–22 for packaging and operational behavior; and sections 23–26 for verification, delivery, risks, and important open questions. The proposed decision records linked under [Related documents and source material](#27-related-documents-and-source-material) provide deeper rationale for selected topics.
 
 ## 1. Executive summary
 
@@ -741,9 +746,9 @@ RHOAI 3.7 uses this transition architecture for both fresh installations and upg
 8. Which DSC and DSCI APIs remain as compatibility surfaces.
 9. Accessibility and minimum terminal requirements for the TUI.
 
-## 27. Source documents
+## 27. Related documents and source material
 
-This architecture consolidates and resolves findings from:
+This architecture relates to the repository documents below and consolidates findings from the listed source material:
 
 - [OpenShift AI CLI interface](../cli/cli-interface.md)
 - [RHAI terminal UI proposal](../cli/cli-tui.md)
@@ -751,6 +756,7 @@ This architecture consolidates and resolves findings from:
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
+- [Shared Glossary](../glossary.md)
 - *OpenShift AI Installation, Upgrade & Migration Reboot*
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*
 - *OLM and Helm Upgrade and Migration Experience*

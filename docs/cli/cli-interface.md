@@ -1,6 +1,17 @@
+---
+title: OpenShift AI CLI Interface
+status: draft
+date: 2026-12-08
+role: proposed user-visible interface contract
+---
+
 # OpenShift AI CLI interface
 
 Use this specification to implement or integrate with `rhai`. It defines the Go CLI’s command syntax, inputs, state changes, and output guarantees. The CLI is a thin Cobra adapter over the [shared installer core](../architecture/installer-architecture.md); the TUI invokes the same typed requests, plans, events, and executors. For end-to-end rehearsals, use the [CLI walkthrough](cli-walkthrough.md).
+
+## How to review this document
+
+Use the [shared glossary](../glossary.md) for project terminology. Start with the command overview and execution contract, then review the status, install, upgrade, and migration commands as one lifecycle. The saved-plan sections define the automation and integrity contract. Image inventory, support bundles, shared options, output schemas, and implementation guidance follow. The linked walkthrough is illustrative and does not override this proposed interface contract.
 
 ## Command overview
 

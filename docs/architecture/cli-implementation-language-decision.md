@@ -1,12 +1,15 @@
 ---
 title: CLI Implementation Language Decision
-status: accepted
+status: draft
 date: 2026-12-08
+role: proposed decision record
 ---
 
 # CLI Implementation Language Decision
 
-## Decision
+Terminology follows the [shared glossary](../glossary.md).
+
+## Proposed decision
 
 Implement the `rhai` command-line interface, terminal user interface, and shared installer core in **Go**.
 

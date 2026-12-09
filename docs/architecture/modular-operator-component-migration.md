@@ -2,9 +2,14 @@
 title: Migrating RHOAI Modular Operator Components to the New Installer
 status: draft
 date: 2026-12-08
+role: migration design proposal
 ---
 
 # Migrating RHOAI Modular Operator Components to the New Installer
+
+## How to review this document
+
+Use the [shared glossary](../glossary.md) for project terminology. Sections 1–3 establish the outcome and migration principles; sections 4–10 define what must be inventoried, classified, contracted, and relinquished; sections 11–17 describe component engineering, live customer handoff, ownership, and rollback; and sections 18–23 define verification, exit criteria, evidence, risks, and open decisions. Read the [RHOAI 3.7 hybrid management proposal](rhoai-3.7-hybrid-management-decision.md) alongside this document for the first proposed supported mixed-management release.
 
 ## 1. Purpose
 
@@ -664,11 +669,13 @@ This evidence is versioned with the migration contract so a later release can re
 7. Retention periods for source compatibility APIs and migration journals.
 8. Approval authority for lossy configuration mappings or post-commit-only recovery.
 
-## 24. Sources
+## 24. Related documents and source material
 
-This migration design derives from:
+This migration design relates to the repository architecture and derives from the listed source material:
 
-- *OpenShift AI Installer Architecture*
+- [OpenShift AI Installer Architecture](installer-architecture.md)
+- [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
+- [Shared Glossary](../glossary.md)
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*
 - *OLM and Helm Upgrade and Migration Experience*
 - *Kubernetes Upgrade Resilience and Cross Distribution Portability*

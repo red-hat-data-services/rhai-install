@@ -1,8 +1,17 @@
+---
+title: RHAI Terminal UI Proposal
+status: draft
+date: 2026-12-08
+role: proposed user-visible interface contract
+---
+
 # RHAI terminal UI proposal
 
 `rhai tui [--context NAME]` opens a keyboard-driven interface for the complete installer lifecycle: installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
 The preview below uses pilot fixtures to show product, cluster, and component selection followed by plan review. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
+
+Terminology follows the [shared glossary](../glossary.md). The screenshots and animation are illustrative; the written shared-core and interaction contracts define the proposal.
 
 <img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
 

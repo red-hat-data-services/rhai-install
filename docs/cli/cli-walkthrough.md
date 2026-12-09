@@ -1,6 +1,19 @@
+---
+title: CLI Walkthrough
+status: draft
+date: 2026-12-08
+role: illustrative, non-normative walkthrough
+---
+
 # CLI walkthrough
 
 Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. The CLI and TUI send equivalent requests to the shared installer core, so a plan created in either interface has the same canonical digest, checks, mutation scopes, and recovery behavior. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+
+> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture or CLI interface, those documents control.
+
+## How to review this document
+
+Use the [shared glossary](../glossary.md) for project terminology. Begin with the fixture assumptions and read-only status and doctor flows. The lifecycle rehearsal then covers fresh installation, upgrade, component compatibility, configuration, migration, and rollback. The CI section exercises the same saved-plan contract non-interactively, and the remaining coverage section collects GitOps, disconnected, and external-administrator rehearsals. Review examples for completeness and usability rather than as normative syntax.
 
 **Jump to a rehearsal** · [Try the terminal UI](cli-tui.md#start-at-home) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 

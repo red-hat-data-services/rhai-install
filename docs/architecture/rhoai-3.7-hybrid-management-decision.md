@@ -1,12 +1,15 @@
 ---
 title: RHOAI 3.7 Hybrid Management Decision
-status: accepted
+status: draft
 date: 2026-12-08
+role: proposed decision record
 ---
 
 # RHOAI 3.7 Hybrid Management Decision
 
-## Decision
+Project-wide terminology follows the [shared glossary](../glossary.md); this document's [Terminology](#terminology) section adds transition-specific terms.
+
+## Proposed decision
 
 Fresh RHOAI 3.7 installations and installations upgraded to 3.7 use the same supported hybrid component graph:
 
