@@ -6,7 +6,7 @@ Red Hat AI Install is the home for work on installation, upgrade, and migration 
 
 This project is in its early architecture and prototyping stages. The current proposal uses a shared Go installer core with CLI and TUI adapters; implementation details remain subject to validation through the pilot.
 
-All documents in this repository are **drafts appearing in this pull request for broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
+All documents in this repository are **drafts under broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
 
 ## Recommended review path
 
@@ -31,6 +31,10 @@ All documents in this repository are **drafts appearing in this pull request for
 ### Implementation decision
 
 10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+
+### Supporting research
+
+- [Lifecycle patterns in complex Helm-installed Kubernetes products](docs/research/complex-helm-platform-lifecycle-patterns.md): comparison of GitLab, DataHub, Istio, and JFrog Platform with the proposed `rhai` lifecycle design.
 
 ## Document roles
 
