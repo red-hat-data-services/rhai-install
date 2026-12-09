@@ -19,7 +19,7 @@ All documents in this repository are **drafts appearing in this pull request for
 
 ### User-visible behavior
 
-5. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-quickstart.md) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
+5. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
 6. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
 7. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
@@ -35,10 +35,11 @@ All documents in this repository are **drafts appearing in this pull request for
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.
+- The automation contract covers GitOps ownership, stage progression, and recovery through Argo CD.
 - Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.
 - The CLI interface, automation contract, and TUI proposal define proposed user-visible behavior.
 - The migration design expands the component and customer-handoff model.
-- The quickstart and walkthrough are illustrative and non-normative. Their commands, values, and output do not override the architecture or interface proposals.
+- The walkthrough, including its quickstart, is illustrative and non-normative. Its commands, values, and output do not override the architecture or interface proposals.
 - The pilot proposes validation scope and evidence; Forge material is supporting analysis.
 
 Because every document is a draft, reviewers should report conflicts rather than infer final precedence. Until a conflict is resolved, illustrative walkthroughs and fixtures never override an explicit architecture or interface statement.

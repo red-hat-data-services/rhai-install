@@ -13,7 +13,7 @@ This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI
 
 ## How to use this document
 
-Start with the [command overview](#command-overview). Each [command entry](#command-reference) includes syntax and an example. The [shared rules](#shared-rules) cover options and output. For an initial workflow, see the [CLI quickstart](cli-quickstart.md). The [automation and recovery contract](cli-automation-and-recovery.md) defines plans and execution. The [walkthrough](cli-walkthrough.md) provides illustrative rehearsals, and the [TUI proposal](cli-tui.md) covers screens. Terminology follows the [shared glossary](../glossary.md).
+Start with the [command overview](#command-overview). Each [command entry](#command-reference) includes syntax and an example. The [shared rules](#shared-rules) cover options and output. The [walkthrough](cli-walkthrough.md) provides a [quickstart](cli-walkthrough.md#quickstart) and illustrative rehearsals. The [automation and recovery contract](cli-automation-and-recovery.md) defines plans and execution; the [TUI proposal](cli-tui.md) covers screens. Terminology follows the [shared glossary](../glossary.md).
 
 ## Command overview
 
@@ -99,6 +99,17 @@ Resource         Deployment/kserve-controller-manager · redhat-ods-applications
 Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
+This illustrative run has committed its first hop, but background work must finish before the next one:
+
+```text
+$ rhai status --context demo-direct --run upg-demo-01
+Run              upg-demo-01 · committed
+Path             3.6.0 → 3.7.0 → 3.8.0 · hop 1 committed
+Background       data migration running
+Next upgrade     STAGE_BLOCKED · data migration must complete
+Next             rhai status --context demo-direct --run upg-demo-01
+```
+
 **Cluster and installation fields**
 
 - Cluster discovery defaults to the current kubeconfig context. Filter by product with `--product` or select an installation with `--installation`. If the installation is unknown or the product and installation do not match, report the lookup failure instead of suggesting a fresh install. A run outside either filter fails lookup.
@@ -109,6 +120,7 @@ Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 
 - Include the last recorded activity and checkpoint. Select an active or completed run with `--run`. Select one matching active run automatically; when several match, list their IDs and installations.
 - For an upgrade or migration run, show the source, target, last committed release, resolved variants, component versions and digests, qualification status, recovery class and boundary, plan digest, checkpoint, and eligible actions. While a run is active, show its required lock scopes and the holder and expiry of any acquired Lease.
+- For a transition path, show the requested final target, current hop, remaining hops, and whether the next upgrade is eligible. Show each migration stage's type and state, any known Job reference, blocking reason, and next action. When a revisioned rollout is used, show the component revisions and their routing or workload assignment when known.
 - The source stays the last committed release through verification and rollback. At commit, report the target as committed even if source cleanup is pending.
 - For a failed or blocked run, show the recorded reason, a plain-language description, the affected resource's kind, namespace, and name when known, the last checkpoint, and the eligible next action. Print the exact recovery command with context and run ID when eligibility is known.
 - When more diagnosis is needed or recovery eligibility is unverified, say so and suggest `rhai doctor` with the context and run ID. For a GitOps-owned run, identify the owning application and the Git action needed. Status reports available evidence without running additional diagnostic checks. A recovery command rechecks eligibility before making changes.
@@ -120,6 +132,7 @@ For an upgrade or migration run, include:
 - **Release identities:** `sourceRelease`, `targetRelease`, `committedRelease`, and the source, target, and committed parent, variant, and promotion digests. Use `null` for unavailable or inapplicable identities, such as parent, variant, or promotion digests for a legacy OLM source.
 - **Components:** `resolvedComponents`, including each component's qualification status and manager.
 - **Recovery and plan:** `recoveryClass`, `rollbackBoundary`, `planDigest`, and the full `targetInventoryDigest` from the reviewed plan. CI can use the digests to match the run to the reviewed proposal and target inventory.
+- **Transition progress:** When applicable, include `requestedTargetRelease`, the one-based `currentHop`, and a `transitionPath` array with `sourceRelease`, `targetRelease`, `recoveryClass`, and `rollbackBoundary` for each hop. Include `stages` with each stage's `type` (`blocking`, `cutover`, `background`, or `cleanup`), `state` (`pending`, `running`, `succeeded`, `failed`, or `unknown`), and `jobRef` (`namespace` and `name`) when available. Set `nextUpgradeEligible` to `true`, `false`, or `null` when eligibility is unknown, and include the reason code in `nextUpgradeBlocker` when known.
 
 For a fault, use `reason` and `message`. Include `affectedResource` with `kind`, `name`, and `namespace` when known. Omit `namespace` for cluster-scoped resources and `affectedResource` when the resource is unknown. Use `nextAction` and `nextCommand` for the available action. When eligibility cannot be determined, set `nextAction` to `diagnose` and point `nextCommand` to `rhai doctor`.
 
@@ -183,9 +196,17 @@ Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
 Next             Run the install again without --dry-run to review and confirm.
 ```
 
-Guided install asks for the product, the target kubeconfig context, and then the capabilities. For each available context, show its name and API server. Enter accepts the current context when it is available. If there is no current context, ask for an explicit choice. If none are configured, explain how to configure kubeconfig and stop. The selected context applies to this invocation and its saved plan. Show the context name, API server, and canonical plan digest again in the preview before confirmation. OpenShift AI starts with the minimal core. Guided execution records confirmation of the displayed digest. Cancelling leaves the cluster untouched.
+**Guided install**
 
-The selected parent release and promoted variant declare the capability catalog. Use them for picker choices and for validating `--enable` and saved configurations, including with a disconnected release source. The catalog contains installer-managed capabilities at Technology Preview or later; Developer Preview capabilities are not accepted even if they use a similar name. Revalidate the effective selection against the target on upgrade. If a capability is unavailable, name it and the target release and variant, block writes, and offer to revise the selection or choose a compatible release.
+- Choose the product, kubeconfig context, and capabilities. OpenShift AI starts with the minimal core.
+- Show each context's name and API server. Enter accepts the current context when available; otherwise require an explicit choice. If none are configured, explain how to configure kubeconfig and stop.
+- Apply the chosen context to the invocation and saved plan. Show the context, API server, and canonical plan digest in the preview. Record confirmation of the digest before execution. Cancellation leaves the cluster untouched.
+
+**Capability validation**
+
+- The selected parent release and promoted variant declare the catalog used for picker choices, `--enable`, and saved configurations, including disconnected sources.
+- The catalog contains installer-managed capabilities at Technology Preview or later. Developer Preview capabilities are excluded, even when similarly named.
+- Revalidate the selection against the upgrade target. If a capability is unavailable, identify it and the target release and variant, block writes, and offer a revised selection or compatible release.
 
 | Install option | Behavior |
 | --- | --- |
@@ -195,9 +216,12 @@ The selected parent release and promoted variant declare the capability catalog.
 | `--save-config FILE` | Export the selection for reuse, including secret references. Omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
-For non-interactive install planning (including JSON output), supply the context with `--context NAME`, the product, and a pinned release. Omitted capabilities and an explicit empty list both select the minimal core. For example, `rhai install --context demo-direct --product openshift-ai --version 0.1.0-demo.1 --output core.json` saves a core-only plan.
+**Automation and results**
 
-A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, run the check for the selected capability as a regular user. For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#when-a-preview-is-blocked). For scripts, see [release and preview options](#options-and-input-resolution).
+- Non-interactive planning, including JSON output, requires `--context NAME`, the product, and a pinned release. Omitted capabilities and an explicit empty list both select the minimal core. For example, `rhai install --context demo-direct --product openshift-ai --version 0.1.0-demo.1 --output core.json` saves a core-only plan.
+- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, check the selected capability as a regular user.
+
+For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#when-a-preview-is-blocked). For scripts, see [release and preview options](#options-and-input-resolution).
 
 ### rhai upgrade
 
@@ -237,17 +261,41 @@ After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d
 | `rhai upgrade --channel early-access` | Choose a qualified, installer-managed product release from that channel. This channel may contain Technology Preview components but never Developer Preview software. The target remains an immutable product release, not an arbitrary component build. |
 | `rhai upgrade --advisory ID` | Resolve the newest qualified z-stream release for the current installation that remediates the named security advisory. Show the advisory and affected components before confirmation. |
 
-Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Upgrade follows the current owner and directs GitOps-managed changes to the owning application. To select a target, use `--installation ID` from status when several installations match. Interactive use offers a choice. Non-interactive planning requires an explicit context and an unambiguous installation. Specify the target release for a version change or migration.
+**Selection and preview**
 
-For an incremental release, show its unique product version, normalized variant, channel, release reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and retained components. The planner computes the smallest qualified closure from the signed parent and promoted child. It must not apply, restart, migrate, or create a Helm revision for a retained component unless the plan classifies a contract-required action as transitive and explains it. There is intentionally no option to install an arbitrary component version outside a qualified product release.
+- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Follow the current owner and direct GitOps-managed changes to the owning application.
+- When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
+- Specify the target release for a version change or migration.
 
-After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command. For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](cli-automation-and-recovery.md#stale-plan-example).
+**Multi-hop targets**
+
+When the requested target requires intermediate releases, show the full supported path, required stops, and each hop's recovery class and boundary. The preview and saved plan describe execution of the first hop only; approval authorizes that hop. After it commits and its next-upgrade prerequisites pass, resolve and review a new plan for the next hop. If no supported path is available, explain the blocker before writes. See [transition paths](cli-automation-and-recovery.md#supported-transition-paths).
+
+For example, the versions and migration below are illustrative; they do not assert a supported OpenShift AI upgrade path.
+
+```text
+$ rhai upgrade --context demo-direct --version 3.8.0 --dry-run
+Requested target  3.8.0
+Path              3.6.0 → 3.7.0 → 3.8.0
+This plan         3.6.0 → 3.7.0 · in_place
+Next hop          3.7.0 → 3.8.0 · restore · review after 3.7.0 commits
+Prerequisite      finish the 3.7.0 background migration before the next hop
+Next              Run the upgrade without --dry-run to review the first hop.
+```
+
+**Incremental changes and results**
+
+- For an incremental release, show its unique product version, normalized variant, channel, reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and retained components.
+- Compute the smallest qualified closure from the signed parent and promoted child. A retained component receives no apply, restart, migration, or Helm revision unless a required action is classified and explained as transitive. Arbitrary component versions outside a qualified product release are unavailable.
+- After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command.
+
+For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](cli-automation-and-recovery.md#stale-plan-example).
 
 The [component compatibility envelope](cli-automation-and-recovery.md#component-compatibility-envelope) and [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) define supported versions and recovery.
 
 ### rhai migrate
 
-Discover the OLM source, resolve a supported target, and identify settings that need mapping. When several installations match, choose one in the picker or supply its ID. When supplied together, `--version` and `--release` must identify the same release.
+Discover the OLM source, resolve a supported target, and identify settings that need mapping.
 
 **Usage**
 
@@ -257,6 +305,11 @@ rhai migrate [--context NAME] [--installation ID] [--version VERSION] [--release
 ```
 
 [Release selection and shared options](#options-and-input-resolution)
+
+**Target selection**
+
+- When several installations match, choose one in the picker or supply its ID.
+- When supplied together, `--version` and `--release` must identify the same release.
 
 **Terminal.** Confirm the plan to start one ownership handoff covering the complete target manager map. Component progress is journaled inside that run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest. Verification stops for one installation-level commit or rollback decision.
 
@@ -275,6 +328,8 @@ Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 **CI.** Preview with an explicit context, an unambiguous installation, and a resolved target. Apply the resulting saved plan to start the handoff. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
+
+If the target requires further hops after the OLM handoff, show the complete supported path and review only the handoff in this plan. Once it commits and its prerequisites pass, use `rhai upgrade` to plan the next hop.
 
 For checkpoints and recovery conditions, see the [migration contract](cli-automation-and-recovery.md#migration-checkpoints).
 
@@ -302,6 +357,8 @@ Exit `0` here means verification passed. The operator still decides whether to c
 
 ### rhai apply and rhai render
 
+`rhai apply` executes a direct plan against the cluster. `rhai render` writes GitOps configuration locally for review and a later Argo CD sync.
+
 Inspect the saved JSON with `cat`, `jq`, or an editor. Interactive execution displays the verified digest for confirmation. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest. See the [saved-plan execution contract](cli-automation-and-recovery.md#contents-and-execution) for validation and recovery rules.
 
 | Usage | Behavior |
@@ -321,6 +378,8 @@ $ rhai render gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711
 Output           ./gitops/
 Next             Review the configuration in Git, then sync through Argo CD.
 ```
+
+See the [GitOps execution contract](cli-automation-and-recovery.md#gitops-execution) for stage progression and recovery.
 
 <a id="recover-a-run"></a>
 
@@ -359,6 +418,8 @@ Registry         mirror.demo.invalid
 ```
 
 For disconnected migration, pass a local source inventory with `--from-olm FILE`. It identifies the exact OLM source build and the pinned artifacts required to restore it. Generate the combined inventory offline from the two local records and selected configuration. Label each entry as target, rollback, or both. Inventory generation requires no cluster or registry connection.
+
+For a multi-hop path, prepare the mirror for each hop, including its required migration, source, and recovery artifacts. Generate inventories from the pinned release records and verify each hop's artifacts before executing it.
 
 Use `rhai migrate --dry-run --from-olm FILE --release FILE --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
 
@@ -467,6 +528,10 @@ Reason codes describe the reported condition.
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
 | `TARGET_APPLY_FAILED` | Applying the target release failed during migration. | Inspect the run and follow its reported recovery action. |
+| `STAGE_BLOCKED` | A required stage has not passed or cannot be verified, blocking an operation or the next upgrade. | Inspect the stage; wait if it is running or follow its reported recovery action. |
+| `TRANSITION_PATH_UNAVAILABLE` | No qualified path or required transition metadata is available for the requested target. | Choose a supported target or provide the required release metadata, then replan. |
+
+A blocked operation exits `1`. A successful `status` read can report `STAGE_BLOCKED` and still exit `0`.
 
 ## References
 

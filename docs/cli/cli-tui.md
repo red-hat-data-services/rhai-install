@@ -67,11 +67,13 @@ The review shows the exact plan identifier, target cluster and installation, sou
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it opens a final confirmation that repeats the cluster, operation, and full digest. Confirmation binds approval to that exact digest. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
-For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps.
+For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
 ## Track progress
 
 After confirmation, the progress screen renders typed events emitted by the shared core. It shows the active stage, completed and pending actions, acquired Lease scopes, and any waiting, retry, or verification state. Platform readiness and independent workload verification remain separate outcomes.
+
+Show migration stage type and progress, including background work that blocks the next upgrade. For revisioned rollouts, show the component revisions and workload assignment or routing when known. [Stage and rollout contracts](cli-automation-and-recovery.md#migration-stages)
 
 Closing the TUI does not cancel the cluster operation and does not invent a paused state. An in-cluster stage Job continues independently; a direct operation can be recovered or retried from its last durable journal step. On reopening, **View installation status** reconciles live resources with the journal and shows the safe next action. If another process holds a required Lease, the view identifies the scope, operation, holder, run ID, and expiry when available. A lost Lease, changed fencing epoch, or journal conflict stops further mutations and sends the user to recovery.
 
@@ -80,6 +82,8 @@ For a failed or blocked run, the status view shows the recorded fault, affected 
 ## Upgrade and migrate
 
 Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it shows the product version, channel, reason or advisory, and **Direct changes**, **Transitive changes**, and **Retained** groups. The retained group shows versions and qualification; transitive changes explain the constraint requiring them. GitOps-owned changes are rendered for the owning application.
+
+When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
 
 The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. At `verified`, an `in_place` upgrade offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
@@ -99,7 +103,7 @@ The screen includes the context, installation, run ID, plan digest, recovery cla
 
 **Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
 
-Status, diagnosis, image inventory, and support-bundle views remain scoped to installer-managed inventory. They do not discover or classify Developer Preview software. Adding Developer Preview software therefore does not alter the TUI's support verdict for the managed base installation.
+Status, diagnosis, inventory, and support views cover installer-managed resources. Developer Preview software is not discovered or classified and does not alter the managed installation's support verdict.
 
 ## Shared-core contract
 
