@@ -1,7 +1,7 @@
 ---
 title: OpenShift AI Installer Architecture
 status: draft
-date: 2026-12-08
+date: 2026-12-10
 role: integrated architecture proposal
 ---
 
@@ -379,6 +379,7 @@ The parent product release is the source of truth for the common meaning of a pr
 It contains:
 
 - Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
+- Named product profiles, customer-facing features, and exact qualified feature-package mappings. Profiles constrain required, default, and optional features; they do not admit artifacts outside the component compatibility envelope.
 - For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including installer-managed Technology Preview refreshes and security fixes where applicable.
@@ -491,6 +492,8 @@ The product uses independent Helm charts assembled by the parent release and pro
 - Adapter charts integrate provider- or distribution-specific capabilities without forking portable components.
 
 The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. A generated convenience chart may exist but must not create a second version or dependency model.
+
+Customers select product profiles and features rather than raw component charts. A qualified feature package maps that intent to exact component releases, lifecycle artifacts, and capability requirements. A feature package may coordinate several charts or Helm releases and is not itself necessarily a chart. The complete proposal, chart-boundary criteria, illustrative product profiles, and dependency-inventory relationship are defined in [Feature Packaging and Product Profiles](feature-packaging-and-product-profiles.md).
 
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
@@ -754,6 +757,7 @@ This architecture relates to the repository documents below and consolidates fin
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
+- [Feature Packaging and Product Profiles](feature-packaging-and-product-profiles.md)
 - [Shared Glossary](../glossary.md)
 - *OpenShift AI Installation, Upgrade & Migration Reboot*
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*
