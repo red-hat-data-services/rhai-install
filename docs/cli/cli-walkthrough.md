@@ -1,21 +1,72 @@
 ---
 title: CLI Walkthrough
 status: draft
-date: 2026-12-08
+date: 2026-12-09
 role: illustrative, non-normative walkthrough
 ---
 
 # CLI walkthrough
 
-Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. The CLI and TUI send equivalent requests to the shared installer core, so a plan created in either interface has the same canonical digest, checks, mutation scopes, and recovery behavior. For flags, defaults, and behavior that scripts can rely on, use the [CLI interface](cli-interface.md).
+Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and output, use the [CLI interface](cli-interface.md). For plan execution and recovery rules, use the [automation and recovery contract](cli-automation-and-recovery.md).
 
-> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture or CLI interface, those documents control.
+> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture, CLI interface, or automation and recovery contract, those documents control.
 
 ## How to review this document
 
-Use the [shared glossary](../glossary.md) for project terminology. Begin with the fixture assumptions and read-only status and doctor flows. The lifecycle rehearsal then covers fresh installation, upgrade, component compatibility, configuration, migration, and rollback. The CI section exercises the same saved-plan contract non-interactively, and the remaining coverage section collects GitOps, disconnected, and external-administrator rehearsals. Review examples for completeness and usability rather than as normative syntax.
+Use the [shared glossary](../glossary.md) for project terminology. Start with the quickstart, then use the fixture setup for the detailed status, installation, upgrade, migration, and recovery rehearsals. The CI and remaining coverage sections exercise automation, GitOps, disconnected use, and an external-administrator rehearsal. Review examples for completeness and usability rather than as normative syntax.
 
-**Jump to a rehearsal** · [Try the terminal UI](cli-tui.md#start-at-home) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+**Jump to a workflow** · [Quickstart](#quickstart) · [Try the terminal UI](cli-tui.md#start-at-home) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
+
+## Quickstart
+
+Use a pilot CLI build and a configured kubeconfig context. Substitute the actual cluster contexts, release versions, and run IDs in these examples.
+
+### Check the CLI and cluster
+
+```bash
+rhai version
+rhai status
+```
+
+`status` uses the current kubeconfig context. If discovery confirms that OpenShift AI is absent, it suggests `rhai install`. Check the context and API server before making changes.
+
+### Install interactively
+
+Run `rhai` in a terminal to open the TUI home, or start the install workflow directly:
+
+```bash
+rhai install
+```
+
+Choose **OpenShift AI**, confirm the cluster context and API server, and select optional capabilities such as **Model serving**. Core is required. Review the resolved changes and full plan digest, then confirm. Once the platform is ready and elevated installer access has ended, verify the selected workload as a regular user.
+
+### Preview or save a plan
+
+```bash
+rhai install --context demo-direct --product openshift-ai \
+  --version 0.1.0-demo.1 --enable model-serving --dry-run
+```
+
+To save a plan for later review, use `--output FILE` as shown in the [CI example](#review-and-apply-from-ci). The [preview modes](cli-automation-and-recovery.md#choose-how-to-run-an-operation) describe text and JSON output and blocked results.
+
+### Upgrade or migrate
+
+Use `rhai status` to identify the installation and its owner. For a Helm-managed installation, run:
+
+```bash
+rhai upgrade --context demo-direct --version 0.1.0-demo.2
+```
+
+For an OLM-managed installation, run `rhai migrate` and choose a supported target.
+
+An `in_place` upgrade and a supported migration pause at `verified`. Review the workload evidence and choose the eligible action shown by status. For example:
+
+```bash
+rhai status --context demo-olm --run mig-demo-01
+rhai commit --context demo-olm --run mig-demo-01
+```
+
+While rollback is available, `rhai status` can instead suggest `rhai rollback --context demo-olm --run mig-demo-01`. An interrupted run may offer `rhai resume` with its context and run ID. Recovery depends on the run's [checkpoint and contract](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
 ## Pilot test setup
 
@@ -62,7 +113,7 @@ Fault            TARGET_APPLY_FAILED · target chart apply failed
 Checkpoint       adopted · ownership handoff recorded
 Commit           blocked
 Rollback         available
-Next             rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
 For the support rehearsal, use the fixture’s diagnostic identity. Preview and collect a redacted bundle, then analyze it locally.
@@ -147,8 +198,8 @@ Run              upg-demo-01 · verified
 Last committed   0.1.0-demo.1
 Platform         ready
 Workload         independent inference check passed
-Commit           rhai upgrade commit --context demo-direct --run upg-demo-01
-Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
+Commit           rhai commit --context demo-direct --run upg-demo-01
+Rollback         rhai rollback --context demo-direct --run upg-demo-01
 ```
 
 </details>
@@ -156,7 +207,7 @@ Rollback         rhai upgrade rollback --context demo-direct --run upg-demo-01
 Run the independent workload check before, during, and after the upgrade. Compare the deployed artifact digests with the target release record. Record the Helm revisions, workload templates, pod UIDs and cluster events, managed fields, and digests of the components classified as retained; the installer must not change them or cause a restart. Confirm that the base release remains the last committed release and its pinned artifacts remain available. After the observation window passes, commit the verified run:
 
 ```bash
-rhai upgrade commit --context demo-direct --run upg-demo-01
+rhai commit --context demo-direct --run upg-demo-01
 ```
 
 ```text
@@ -165,12 +216,69 @@ Last committed   0.1.0-demo.2
 Recovery         in_place window closed · use the release contract for post-commit recovery
 ```
 
+#### Rehearse a multi-hop upgrade
+
+<details>
+<summary>Two hops with a background migration gate</summary>
+
+Use a resettable Helm fixture whose pinned release metadata declares `0.1.0-demo.1 → 0.1.0-demo.2 → 0.1.0-demo.3`, with `in_place` recovery for both hops. The fixture must allow the first hop's background migration to run after commit and require its completion before the second hop. Start the independent workload probe and maintain it through both hops. These versions and the path are illustrative; they do not establish a supported release path. Substitute the run IDs returned by the CLI.
+
+Create and review the first hop's plan:
+
+```bash
+rhai upgrade --context demo-direct --installation serving-a \
+  --version 0.1.0-demo.3 --output ./hop-1.json
+jq . ./hop-1.json
+```
+
+Verify that the plan shows the full path, executes only `0.1.0-demo.1 → 0.1.0-demo.2`, and records the background gate. After independently approving its digest, apply the first plan:
+
+```bash
+rhai apply ./hop-1.json --approved-digest "$APPROVED_HOP_1_DIGEST"
+rhai status --context demo-direct --run upg-demo-11
+```
+
+The apply result must reach `verified` and report `upg-demo-11`. Review the passing workload evidence, then commit:
+
+```bash
+rhai commit --context demo-direct --run upg-demo-11
+rhai status --context demo-direct --run upg-demo-11
+```
+
+While the background migration is running, status reports the committed hop and the gate:
+
+```text
+Run              upg-demo-11 · committed
+Background       data migration running
+Next upgrade     STAGE_BLOCKED · data migration must complete
+```
+
+Status exits `0` because the read succeeded. A preview of the next hop exits `1` with `STAGE_BLOCKED` and makes no cluster writes:
+
+```bash
+rhai upgrade --context demo-direct --installation serving-a \
+  --version 0.1.0-demo.3 --dry-run
+```
+
+Allow the fixture's background migration to finish and use `rhai status --context demo-direct --run upg-demo-11` to confirm the next upgrade is eligible. Generate a new plan against live state, review its `0.1.0-demo.2 → 0.1.0-demo.3` changes, and obtain a separate approval for its digest:
+
+```bash
+rhai upgrade --context demo-direct --installation serving-a \
+  --version 0.1.0-demo.3 --output ./hop-2.json
+jq . ./hop-2.json
+rhai apply ./hop-2.json --approved-digest "$APPROVED_HOP_2_DIGEST"
+```
+
+Confirm the second run reaches `verified`, repeat the workload check, and commit using its reported run ID. Verify that rollback is governed by the second hop's contract and cannot undo the first committed hop.
+
+</details>
+
 #### Rehearse upgrade rollback
 
 On a reset copy of the same fixture, repeat the upgrade as `upg-demo-02`, stop at `verified`, and roll back before commit:
 
 ```bash
-rhai upgrade rollback --context demo-direct --run upg-demo-02
+rhai rollback --context demo-direct --run upg-demo-02
 rhai status --context demo-direct --run upg-demo-02
 ```
 
@@ -342,8 +450,8 @@ Verification     all selected managers and shared services verified
 Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
 Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
 Checkpoint       verified · ready for commit or rollback
-Commit           rhai migrate commit --context demo-olm --run mig-demo-01
-Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+Commit           rhai commit --context demo-olm --run mig-demo-01
+Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 </details>
@@ -357,14 +465,14 @@ Target           release 0.1.0-demo.2 · declared target managers
 Last committed   OLM · 3.6.0
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       verified · commit pending
-Commit           rhai migrate commit --context demo-olm --run mig-demo-01
-Rollback         rhai migrate rollback --context demo-olm --run mig-demo-01
+Commit           rhai commit --context demo-olm --run mig-demo-01
+Rollback         rhai rollback --context demo-olm --run mig-demo-01
 ```
 
 With the probe still running, use the commit command from the result.
 
 ```bash
-rhai migrate commit --context demo-olm --run mig-demo-01
+rhai commit --context demo-olm --run mig-demo-01
 rhai status --context demo-olm --run mig-demo-01
 ```
 
@@ -379,7 +487,7 @@ Rollback window  closed
 
 Check the probe's final window to confirm continuity through commit.
 
-In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai migrate resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
+In a separate run, stop the probe after verification and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting an explicit commit or rollback.
 
 ### Resume an interrupted run or roll back before commit
 
@@ -415,14 +523,14 @@ Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Checkpoint       adopted
 Platform         cutover incomplete
 Workload         unverified · migration verification pending
-Resume           rhai migrate resume --context demo-olm-rollback --run mig-demo-02
-Rollback         rhai migrate rollback --context demo-olm-rollback --run mig-demo-02
+Resume           rhai resume --context demo-olm-rollback --run mig-demo-02
+Rollback         rhai rollback --context demo-olm-rollback --run mig-demo-02
 ```
 
 For this interactive rehearsal, omit the run ID. Confirm that the CLI shows `mig-demo-02` and asks before resuming. In CI, use the full command printed by status.
 
 ```bash
-rhai migrate resume --context demo-olm-rollback
+rhai resume --context demo-olm-rollback
 ```
 
 ```text
@@ -437,7 +545,7 @@ Continuing       apply unfinished actions from the pinned target release
 Checkpoint       verified · awaiting explicit commit or rollback
 ```
 
-Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure.
+Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure for `Deployment/kserve-controller-manager` in `redhat-ods-applications`.
 
 ```bash
 rhai migrate --context demo-olm-rollback --version 0.1.0-demo.2 \
@@ -451,11 +559,15 @@ cat ./partial-apply-plan.json
 rhai apply ./partial-apply-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
-Save the failed checkpoint and probe results, then roll back.
+Inspect the failed run with `rhai status --context demo-olm-rollback --run mig-demo-03`. Compare its recorded fault, affected resource, and eligible next command with the [status example](cli-interface.md#rhai-status). Status does not run additional diagnostics.
+
+Run `rhai doctor --context demo-olm-rollback --run mig-demo-03` when the cause or recovery action needs further investigation. Save the failed checkpoint and probe results, then roll back.
 
 ```bash
 rhai status --context demo-olm-rollback --run mig-demo-03 --format json
 ```
+
+The following excerpt highlights the failure and recovery fields. The complete status result also includes the release identities, component details, and recovery contract described in the [status reference](cli-interface.md#rhai-status).
 
 ```json
 {
@@ -475,17 +587,23 @@ rhai status --context demo-olm-rollback --run mig-demo-03 --format json
   "workloadVerification": "unverified",
   "checkpoint": "adopted",
   "reason": "TARGET_APPLY_FAILED",
+  "message": "target chart apply failed",
+  "affectedResource": {
+    "kind": "Deployment",
+    "namespace": "redhat-ods-applications",
+    "name": "kserve-controller-manager"
+  },
   "commitEligible": false,
   "rollbackAvailable": true,
   "nextAction": "rollback",
-  "nextCommand": "rhai migrate rollback --context demo-olm-rollback --run mig-demo-03"
+  "nextCommand": "rhai rollback --context demo-olm-rollback --run mig-demo-03"
 }
 ```
 
 This result comes from a successful status read. The run itself failed, and `nextAction` is `rollback`. See the [exit and output contract](cli-interface.md#output-and-exit-status) for automation.
 
 ```bash
-rhai migrate rollback --context demo-olm-rollback --run mig-demo-03
+rhai rollback --context demo-olm-rollback --run mig-demo-03
 rhai status --context demo-olm-rollback --run mig-demo-03
 ```
 
@@ -505,7 +623,17 @@ Reset once more for the concurrency and stale-writer case. Let the first runner 
 
 ## Review and apply from CI
 
-The earlier rehearsal used `rhai install` to review and confirm in one session. On a reset fixture, add `--output FILE` to save the same installation plan for separate review and application. See [how to choose an execution path](cli-interface.md#choose-how-to-run-an-operation).
+On a reset fixture, preview an install without saving a plan. This Bash example pipes the versioned JSON result to `jq`. `pipefail` makes a blocked preview fail the pipeline.
+
+```bash
+set -o pipefail
+rhai install --context demo-direct --product openshift-ai \
+  --enable model-serving --version 0.1.0-demo.1 --dry-run --format json | jq .
+```
+
+A successful preview exits `0`. Missing required non-interactive inputs exit `2`, and a blocked preflight exits `1`. The preview makes no cluster changes and does not save an executable plan.
+
+For separate review and application, generate a plan with explicit inputs and stop the job if planning fails:
 
 ```bash
 set -e
@@ -514,12 +642,26 @@ rhai install --context demo-direct --product openshift-ai \
 jq . ./install-plan.json
 ```
 
-Once the review passes, the approval system records the displayed `planDigest` and provides it to the execution job as a protected input. Passing the plan artifact alone is not approval. Do not recalculate the approval value from the artifact in the execution job.
+After review, the approval system supplies the recorded digest as an independent protected input. The execution job applies the original plan with that digest:
 
 ```bash
-rhai apply ./install-plan.json \
-  --approved-digest "$APPROVED_PLAN_DIGEST" --format json
+rhai apply ./install-plan.json --approved-digest "$APPROVED_PLAN_DIGEST" --format json
 ```
+
+Record the saved plan, independently approved digest, and execution result with the CI artifacts. Verify the deployed selection and workload against the reviewed plan. For Argo CD, select `--deployer argocd` and render the approved plan for review in Git. See the [GitOps rehearsal](#gitops-ownership-test) for commands and the [saved-plan contract](cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval rules.
+
+### Check plan portability between contexts
+
+On a reset fixture, save and approve a new install plan with context `demo-direct`. Configure `ci-direct` as another context for the same cluster, `ci-other` for a different cluster, and `ci-no-id` for the target with an identity that cannot read `ClusterVersion`.
+
+First try the plan with `--context ci-other`, then with `--context ci-no-id`. Both attempts must fail before cluster writes, including Lease acquisition. The first reports `CLUSTER_ID_MISMATCH`; the second reports the missing access. Then apply the unchanged plan and approval with the matching context:
+
+```bash
+rhai apply ./install-plan.json --context ci-direct \
+  --approved-digest "$APPROVED_PLAN_DIGEST"
+```
+
+Verify that the CLI reports `ci-direct` and the matching cluster ID, and that the saved plan and its approved digest are unchanged.
 
 ### Check the plan artifact when a preview is blocked
 
@@ -551,7 +693,7 @@ After reviewing aggregate evidence for every selected manager, shared service, p
 ```bash
 set -e
 run_id=$(jq -er '.runId' migration-result.json)
-rhai migrate commit --context demo-olm --run "$run_id"
+rhai commit --context demo-olm --run "$run_id"
 ```
 
 ## Remaining Phase 1 coverage
@@ -634,7 +776,7 @@ rhai render ./gitops-plan.json \
   --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
 ```
 
-Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance stages, including commit or rollback, only with a reviewed Git change after the previous journal result passes.
+Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 
@@ -642,6 +784,8 @@ After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 rhai apply ./pre-sync-direct-plan.json \
   --approved-digest "$DIRECT_APPROVED_PLAN_DIGEST"
 ```
+
+On a separate reset fixture, interrupt or repeat a stage. Verify that journal, fencing, and prerequisite checks prevent duplicate or stale writes.
 
 ### Disconnected mirror preparation and verification
 
@@ -694,6 +838,8 @@ Observed         missing
 Next             restore the pinned image from migration-images.json and rerun this preview
 Writes           0
 ```
+
+For headless preflight, pass the same inputs with `--dry-run --format json`. The missing rollback artifact is reported in JSON and the command exits `1` without changing the cluster.
 
 Repeat with a mirror entry pointing to a different digest and verify that the blocker prints the observed digest. Restore the pinned artifact and rerun the preview before starting the migration.
 

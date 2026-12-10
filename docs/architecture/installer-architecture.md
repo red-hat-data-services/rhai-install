@@ -266,7 +266,7 @@ The core emits stable event types for:
 - Health condition changed.
 - Commit point approaching or crossed.
 
-The CLI can render these as text, JSON, or JSON Lines. The TUI can update panels and progress views without parsing human-readable CLI output.
+The CLI reports progress as text and provides a single JSON result when requested. The TUI can update panels and progress views without parsing human-readable CLI output.
 
 ## 9. User interfaces
 
@@ -279,14 +279,13 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
 - `rhai apply PLAN` revalidates and executes an approved direct plan.
 - `rhai render PLAN --output DIR` renders an approved GitOps plan.
-- `rhai upgrade resume`, `commit`, and `rollback` act on an upgrade run whose recovery contract provides those actions.
-- `rhai migrate resume`, `commit`, and `rollback` act on a recorded migration run.
+- `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
 - `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
 - `rhai version` reports the build and supported artifact schemas.
 - Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
-`install`, `upgrade`, and `migrate` accept `--dry-run` for a terminal preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
@@ -522,7 +521,7 @@ Guided execution reviews a plan and confirms it in one session. Automated or sep
 
 `rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. Git contains the desired run identifier, plan digest, and currently approved stage. A GitOps system applies that stage. Its stage Job becomes the finite checkpoint writer, holds the required Leases while mutating, verifies postconditions, and exits.
 
-Promotion is a new reviewed Git change that advances the desired stage only after the previous journal result is successful. Commit and rollback are explicit stage changes bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
+Advancing or committing is a reviewed Git change that requires passing prerequisite journal results. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites. Both actions are bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
 
 Leases, fencing epochs, and observed run-journal fields are operational state, not Git desired state. The rendered GitOps application must exclude them from pruning and drift overwrite while still allowing the stage Job to create and update them through the Kubernetes API.
 

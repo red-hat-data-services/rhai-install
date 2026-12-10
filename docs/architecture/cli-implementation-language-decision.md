@@ -89,6 +89,8 @@ Go has an established OpenShift and Red Hat precedent, including FIPS-compatible
 
 Both languages can produce fast, portable executables with no language runtime installation on the administrator's system. Network and cluster reconciliation latency will dominate local CPU performance. Runtime speed and small differences in binary size are not decision drivers.
 
+For the initial pilot, publish tagged CLI archives for the required client platforms through GitHub Releases in the CLI repository. Attach `SHA256SUMS` so administrators and CI can verify the downloaded archive and use a pinned release. Pilot users and CI need download access if the repository is private. This is an initial distribution approach that can evolve as product channels, packaging, and update requirements mature.
+
 ### Maintainability and staffing
 
 Go is common in Kubernetes and OpenShift projects and keeps the installer closer to the libraries, examples, debugging practices, and engineering skills used by the surrounding platform. Rust may prevent some implementation errors earlier, but it also has a steeper ownership and lifetime model and would require project-specific expertise for Kubernetes and cryptographic integration.
@@ -151,5 +153,6 @@ If evidence is needed before implementation begins, compare one thin vertical sl
 - Kubernetes identifies `client-go` as an officially maintained client and Rust clients as community maintained: [Kubernetes client libraries](https://kubernetes.io/docs/reference/using-api/client-libraries/)
 - Helm exposes chart and release operations through the same Go action packages used by its CLI: [Helm Go SDK](https://helm.sh/docs/v3/sdk/gosdk/)
 - kube-rs provides a Rust Kubernetes client and controller runtime: [kube-rs](https://github.com/kube-rs/kube)
+- Bubble Tea v2 provides Go primitives for keyboard input, asynchronous commands, and terminal rendering. [Bubble Tea v2](https://pkg.go.dev/charm.land/bubbletea/v2)
 - Ratatui provides Rust terminal-interface primitives and widgets: [Ratatui](https://ratatui.rs/)
 - OpenShift documents its FIPS-compatible Go compiler and approved cryptographic-module model: [OpenShift FIPS support](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/pdf/installation_overview/installing-fips#page=45)
