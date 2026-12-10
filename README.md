@@ -32,6 +32,10 @@ All documents in this repository are **drafts appearing in this pull request for
 
 10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
+### Component dependencies
+
+11. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
+
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.

@@ -1,0 +1,330 @@
+platform:
+  dependencies:
+  - name: cert-manager
+    refs:
+      olm:
+        id: openshift-cert-manager-operator
+        version: stable-v1
+      helm:
+        id: cert-manager-operator
+        version: 1.1.0
+    provides:
+    - certificaterequests.cert-manager.io
+    - certificates.cert-manager.io
+    - clusterissuers.cert-manager.io
+    - issuers.cert-manager.io
+  - name: cluster-observability-operator
+    refs:
+      olm:
+        id: cluster-observability-operator
+        version: stable
+    provides:
+    - monitoringstacks.monitoring.rhobs
+    - perses.perses.dev
+    - persesdashboards.perses.dev
+    - persesdatasources.perses.dev
+    - thanosqueriers.monitoring.rhobs
+  - name: gateway-api
+    refs:
+      helm:
+        id: gateway-api
+        version: 1.4.0
+    provides:
+    - gatewayclasses.gateway.networking.k8s.io
+    - gateways.gateway.networking.k8s.io
+    - httproutes.gateway.networking.k8s.io
+    - referencegrants.gateway.networking.k8s.io
+  - name: job-set
+    refs:
+      olm:
+        id: job-set
+        version: stable-v1.0
+    provides:
+    - jobsetoperators.operator.openshift.io
+    - jobsets.jobset.x-k8s.io
+  - name: lws
+    refs:
+      olm:
+        id: leader-worker-set
+        version: stable-v1.0
+    provides:
+    - leaderworkersetoperators.operator.openshift.io
+    - leaderworkersets.leaderworkerset.x-k8s.io
+  - name: opentelemetry-product
+    refs:
+      olm:
+        id: opentelemetry-product
+        version: stable
+    provides:
+    - instrumentations.opentelemetry.io
+    - opentelemetrycollectors.opentelemetry.io
+  - name: rhcl
+    refs:
+      olm:
+        id: rhcl-operator
+        version: stable
+    provides:
+    - authorinos.operator.authorino.kuadrant.io
+    - authpolicies.kuadrant.io
+    - kuadrants.kuadrant.io
+    - telemetrypolicies.extensions.kuadrant.io
+accelerators:
+  dependencies:
+  - name: nvidia-gpu-operator
+    refs:
+      olm:
+        id: gpu-operator-certified
+        version: v25.10
+    requirement: conditional
+    when: any NVIDIA GPU-enabled workload (GPU model serving, training, distributed inference, notebooks,
+      pipelines)
+    provides:
+    - clusterpolicies.nvidia.com
+  - name: nfd
+    refs:
+      olm:
+        id: nfd
+        version: stable
+    requirement: conditional
+    when: NVIDIA GPU hardware; required by the NVIDIA GPU operator
+    provides:
+    - nodefeaturediscoveries.nfd.openshift.io
+components:
+  aigateway:
+    dependencies:
+    - name: rhcl
+      requirement: conditional
+      when: MaaS/batch gateway AuthPolicy enforcement
+    - name: lws
+      requirement: conditional
+      when: MaaS profile activates the LeaderWorkerSet dependency; LWS backs multi-node MaaS workloads
+    - name: cert-manager
+      requirement: conditional
+      when: MaaS/batch gateway PKI on non-OpenShift Kubernetes (XKS), or the chart-declared dependency
+        path of the RHCL/LWS installs
+    - name: gateway-api
+      requirement: conditional
+      when: Gateway API CRDs on non-OpenShift Kubernetes, installed by the XKS cloud manager
+    - name: cluster-observability-operator
+      requirement: conditional
+      when: observability stack present (ServiceMonitor/Perses dashboards)
+    - name: opentelemetry-product
+      requirement: conditional
+      when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+    consumes:
+    - gatewayclasses.gateway.networking.k8s.io
+    - gateways.gateway.networking.k8s.io
+  aihub:
+    dependencies: []
+    consumes:
+    - imagestreams.image.openshift.io
+  aipipelines:
+    dependencies: []
+    consumes: []
+  dashboard:
+    dependencies:
+    - name: cluster-observability-operator
+      requirement: conditional
+      when: observability dashboards enabled (the dashboard lists/deletes PersesDashboards and reports
+        ObservabilityAvailable=False without the CRD)
+    - name: opentelemetry-product
+      requirement: conditional
+      when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+    consumes:
+    - persesdashboards.perses.dev
+    - routes.route.openshift.io
+    - subscriptions.operators.coreos.com
+  data:
+    dependencies: []
+    consumes: []
+  databaseservice:
+    dependencies:
+    - name: cert-manager
+      requirement: required
+      when: internal PostgreSQL provider TLS; the operator creates Issuer/Certificate resources
+    consumes:
+    - certificates.cert-manager.io
+    - issuers.cert-manager.io
+  kserve:
+    dependencies:
+    - name: rhcl
+      requirement: conditional
+      when: 'components.kserve.dependencies.rhcl: MaaS/gateway AuthPolicy and OCSF audit enforcement'
+    - name: lws
+      requirement: conditional
+      when: WideEP multi-node LLMInferenceService deployments (leaderWorkerSet dependency)
+    - name: job-set
+      requirement: conditional
+      when: 'chart profile enables the JobSet dependency (default profile: enabled)'
+    - name: cert-manager
+      requirement: conditional
+      when: non-OpenShift Kubernetes (XKS) certificate path, or the chart-declared dependency path for
+        LWS/JobSet/RHCL installs
+    - name: sail-operator
+      refs:
+        helm:
+          id: sail-operator
+          version: 1.0.0
+      provides:
+      - destinationrules.networking.istio.io
+      - envoyfilters.networking.istio.io
+      - gateways.networking.istio.io
+      - telemetries.telemetry.istio.io
+      - virtualservices.networking.istio.io
+      requirement: conditional
+      when: XKS inference gateway through Istio; the cloud manager installs the Sail operator
+    - name: gateway-api
+      requirement: conditional
+      when: XKS Gateway API CRDs, installed by the cloud manager
+    - name: cluster-observability-operator
+      requirement: conditional
+      when: Perses observability dashboards for KServe
+    - name: opentelemetry-product
+      requirement: conditional
+      when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+    consumes:
+    - certificates.cert-manager.io
+    - gateways.gateway.networking.k8s.io
+    - httproutes.gateway.networking.k8s.io
+    - issuers.cert-manager.io
+    - leaderworkersets.leaderworkerset.x-k8s.io
+    - persesdashboards.perses.dev
+  kueue:
+    dependencies:
+    - name: kueue-operator
+      refs:
+        olm:
+          id: kueue-operator
+          version: stable-v1.5
+      provides:
+      - clusterqueues.kueue.x-k8s.io
+      - kueues.kueue.openshift.io
+      - localqueues.kueue.x-k8s.io
+      - resourceflavors.kueue.x-k8s.io
+      requirement: required
+      when: Kueue integration enabled (Managed/Unmanaged)
+    - name: cert-manager
+      requirement: conditional
+      when: chart-declared dependency when the chart installs the Kueue operator
+    consumes:
+    - clusterqueues.kueue.x-k8s.io
+    - kueues.kueue.openshift.io
+    - localqueues.kueue.x-k8s.io
+    - resourceflavors.kueue.x-k8s.io
+  mcplifecycleoperator:
+    dependencies:
+    - name: cert-manager
+      requirement: required
+      when: MCP operand webhook/serving PKI (the operand ships Certificate/Issuer resources)
+    - name: rhcl
+      requirement: conditional
+      when: Kuadrant/Authorino-protected MCPServer exposure
+    consumes:
+    - certificates.cert-manager.io
+    - httproutes.gateway.networking.k8s.io
+    - issuers.cert-manager.io
+  mlflowoperator:
+    dependencies: []
+    consumes:
+    - httproutes.gateway.networking.k8s.io
+  monitoring:
+    dependencies:
+    - name: cert-manager
+      requirement: required
+      when: webhook serving certificate and TargetAllocator mTLS (chart always creates cert-manager resources)
+    - name: cluster-observability-operator
+      requirement: conditional
+      when: metrics storage enabled (MonitoringStack/ThanosQuerier)
+    - name: opentelemetry-product
+      requirement: conditional
+      when: metrics or traces configured (collector pipeline); also required by COO and Tempo paths
+    - name: tempo
+      refs:
+        olm:
+          id: tempo-product
+          version: stable
+      provides:
+      - tempomonolithics.tempo.grafana.com
+      - tempostacks.tempo.grafana.com
+      requirement: conditional
+      when: traces storage enabled
+    - name: loki
+      refs:
+        olm:
+          id: loki-operator
+          version: stable-6.5
+      provides:
+      - lokistacks.loki.grafana.com
+      requirement: conditional
+      when: logs or usage-logs storage enabled
+    consumes:
+    - certificates.cert-manager.io
+    - clusterlogforwarders.observability.openshift.io
+    - instrumentations.opentelemetry.io
+    - issuers.cert-manager.io
+    - lokistacks.loki.grafana.com
+    - monitoringstacks.monitoring.rhobs
+    - opentelemetrycollectors.opentelemetry.io
+    - perses.perses.dev
+    - persesdashboards.perses.dev
+    - persesdatasources.perses.dev
+    - prometheusrules.monitoring.coreos.com
+    - routes.route.openshift.io
+    - servicemonitors.monitoring.coreos.com
+    - tempomonolithics.tempo.grafana.com
+    - tempostacks.tempo.grafana.com
+    - thanosqueriers.monitoring.rhobs
+  ogx:
+    dependencies: []
+    consumes: []
+  ray:
+    dependencies:
+    - name: cert-manager
+      requirement: conditional
+      when: module renders cert-manager Issuer/Certificate resources (the RHOAI OpenShift overlay does
+        by default)
+    consumes:
+    - certificates.cert-manager.io
+    - issuers.cert-manager.io
+  sparkoperator:
+    dependencies:
+    - name: cert-manager
+      requirement: optional
+      when: opt-in --enable-cert-manager webhook PKI
+    consumes: []
+  trainer:
+    dependencies:
+    - name: job-set
+      requirement: required
+      when: TrainJob scheduling uses the JobSet API
+    - name: cert-manager
+      requirement: conditional
+      when: chart-declared dependency path of the JobSet installation (trainer source relies on service
+        CA/OLM certificate wiring)
+    consumes:
+    - jobsets.jobset.x-k8s.io
+  trustyai:
+    dependencies:
+    - name: mariadb-operator
+      refs:
+        olm:
+          id: mariadb-operator
+          version: alpha
+      provides:
+      - mariadbs.k8s.mariadb.com
+      requirement: optional
+      when: TrustyAI Service database storage mode
+    consumes:
+    - destinationrules.networking.istio.io
+    - inferenceservices.serving.kserve.io
+    - virtualservices.networking.istio.io
+  workbenches:
+    dependencies:
+    - name: cert-manager
+      requirement: conditional
+      when: webhook serving certificates where the OpenShift service CA is unavailable (TLS auto-detect
+        falls back to cert-manager)
+    consumes:
+    - apiservers.config.openshift.io
+    - hardwareprofiles.infrastructure.opendatahub.io
+    - imagestreams.image.openshift.io
