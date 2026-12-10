@@ -650,6 +650,19 @@ rhai apply ./install-plan.json --approved-digest "$APPROVED_PLAN_DIGEST" --forma
 
 Record the saved plan, independently approved digest, and execution result with the CI artifacts. Verify the deployed selection and workload against the reviewed plan. For Argo CD, select `--deployer argocd` and render the approved plan for review in Git. See the [GitOps rehearsal](#gitops-ownership-test) for commands and the [saved-plan contract](cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval rules.
 
+### Check plan portability between contexts
+
+On a reset fixture, save and approve a new install plan with context `demo-direct`. Configure `ci-direct` as another context for the same cluster, `ci-other` for a different cluster, and `ci-no-id` for the target with an identity that cannot read `ClusterVersion`.
+
+First try the plan with `--context ci-other`, then with `--context ci-no-id`. Both attempts must fail before cluster writes, including Lease acquisition. The first reports `CLUSTER_ID_MISMATCH`; the second reports the missing access. Then apply the unchanged plan and approval with the matching context:
+
+```bash
+rhai apply ./install-plan.json --context ci-direct \
+  --approved-digest "$APPROVED_PLAN_DIGEST"
+```
+
+Verify that the CLI reports `ci-direct` and the matching cluster ID, and that the saved plan and its approved digest are unchanged.
+
 ### Check the plan artifact when a preview is blocked
 
 On the reset fixture, first save and approve a valid plan at `./install-plan.json`. Introduce an incompatible dependency and repeat the same preview with the same output path. Check that it exits `1`, names the dependency, and that `rhai apply ./install-plan.json --approved-digest "$PREVIOUSLY_APPROVED_PLAN_DIGEST"` cannot execute either a blocked result or the previous plan. Separately, start with an existing plan file and preview a same-release upgrade with settings that already match, using the same output path. Check that the preview exits `0`, replaces the file, changes the digest, invalidates the old approval, and that applying the newly approved plan reports zero changes.

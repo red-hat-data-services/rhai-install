@@ -35,6 +35,8 @@ In a guided session, keep the current choices. After a correction, **Retry check
 
 Guided commands, automation, and the TUI use the same planner and executors. Planning discovers live state and records the proposed changes. The core canonically encodes the executable payload and computes its digest without including the digest or approval envelope themselves. Any change to executable inputs or actions changes the digest. Plan files include references to secrets and omit their values.
 
+For an OpenShift target, the digest-bound plan records the planning kubeconfig context as a display hint and the cluster ID from `ClusterVersion/version` at `spec.clusterID`. Planning must read that ID; if it is unavailable, report the cause and do not produce an executable plan.
+
 Before applying or rendering a saved plan, validate its envelope, recompute the payload digest, and compare it with the embedded digest and approval. A mismatch blocks cluster changes and GitOps output.
 
 After saving a plan, print its actual path, full digest, and the applicable apply or render command. Guided execution shows the plan and digest inline before confirmation. If execution stops partway, the result and subsequent status read identify the existing run or saved plan needed for recovery.
@@ -52,11 +54,12 @@ Show the effective selection and a summary of planned resource changes. Identify
 
 #### Execute an approved plan
 
-The approved digest authorizes the exact saved actions. The plan determines the operation, product, release, configuration, deployer, and required mutation scopes. `apply` accepts runtime controls such as `--timeout` and `--format`. Before changes, the executor:
+The approved digest authorizes the exact saved actions. The plan determines the operation, product, release, configuration, deployer, and required mutation scopes. `apply` uses the context selected by `--context`, or the current kubeconfig context if omitted. If neither is available, report the missing context and stop with guidance to supply `--context`. The execution context may have a different name from the planning context; it does not change the plan or its digest. `apply` also accepts runtime controls such as `--timeout` and `--format`. Before changes, the executor:
 
 1. Verifies the approval binding.
-2. Acquires every installation and shared-dependency Lease in deterministic name order and records each fencing epoch. If any scope is unavailable, it releases all acquired Leases.
-3. Rechecks context resolution, cluster identity, current owner, permissions, artifacts, and relevant state.
+2. Reads the selected cluster's `ClusterVersion.spec.clusterID` and compares it with the plan. Show the selected context and cluster ID. If the ID differs, report `CLUSTER_ID_MISMATCH` with the expected and observed IDs. If it cannot be read, report the cause, such as missing access. Stop in either case before any cluster writes, including Lease acquisition.
+3. Acquires every installation and shared-dependency Lease in deterministic name order and records each fencing epoch. If any scope is unavailable, it releases all acquired Leases.
+4. Rechecks cluster identity, current owner, permissions, artifacts, and relevant state. If the identity differs or cannot be verified, release the acquired Leases and stop before further mutations; report `CLUSTER_ID_MISMATCH` when it differs.
 
 Block a tampered or stale plan before workload or ownership writes and print the exact recovery or replan action. When Argo CD owns resources targeted by a direct plan, report `DEPLOYER_CONFLICT` and identify the owning application.
 
@@ -64,7 +67,7 @@ If a conflicting operation holds a Lease, report `OPERATION_IN_PROGRESS` without
 
 #### Retry or resume
 
-Before continuing, `resume`, `commit`, and `rollback` reacquire the plan's required Leases in deterministic order, record fresh fencing epochs, and use journal `resourceVersion` compare-and-swap.
+Each run records the cluster ID from its approved plan. Before continuing, `resume`, `commit`, and `rollback` compare the selected cluster's ID with the ID recorded in that run. Report `CLUSTER_ID_MISMATCH` with the expected and observed IDs when they differ, or the cause when the ID cannot be read. Both conditions block recovery before any cluster writes, including Lease acquisition. A run absent from the selected cluster is reported as not found; the CLI does not search other clusters. Recovery then reacquires the plan's required Leases in deterministic order, records fresh fencing epochs, rechecks identity, and uses journal `resourceVersion` compare-and-swap. Non-interactive recovery requires an explicit context and run ID; the run-local ID check verifies consistency with that selected run.
 
 An interrupted or partial apply reports completed and pending actions. Reapplying an install or upgrade plan rechecks recorded progress against live state and retries unfinished actions if the plan still applies. If unrelated drift invalidates the remaining work, require a new plan. A repeated successful apply reports completion without changing the cluster.
 
@@ -116,7 +119,7 @@ An approved GitOps plan is executed through Argo CD for installation, upgrade, a
 
 ### GitOps stages and recovery
 
-Each mutating or verifying stage uses a finite, digest-pinned Job with stage-scoped permissions. Before acting, it checks the run, plan digest, stage, and prerequisites; acquires the required Leases and fencing epochs; and rechecks live state and ownership. It performs its declared work, verifies postconditions, writes a durable journal result using `resourceVersion` compare-and-swap, and exits. Imperative work uses explicit, signed, idempotent Jobs or component migration commands, not opaque Helm hooks. Remove each stage's RBAC when it advances. A background Job continuing after commit retains its own stage-scoped RBAC until its stage advances. No elevated installer permissions remain after the operation and its permitted background work finish.
+Each mutating or verifying stage uses a finite, digest-pinned Job with stage-scoped permissions. Before it acquires Leases or writes the journal or managed resources, the Job compares the live cluster ID with the approved plan. If it differs or is unavailable, the Job stops and reports the cause in its logs, using `CLUSTER_ID_MISMATCH` for a mismatch. It checks the run, plan digest, stage, and prerequisites; acquires the required Leases and fencing epochs; and rechecks live state and ownership. It performs its declared work, verifies postconditions, writes a durable journal result using `resourceVersion` compare-and-swap, and exits. Imperative work uses explicit, signed, idempotent Jobs or component migration commands, not opaque Helm hooks. Remove each stage's RBAC when it advances. A background Job continuing after commit retains its own stage-scoped RBAC until its stage advances. No elevated installer permissions remain after the operation and its permitted background work finish.
 
 Advancement and commit require passing prerequisite journal results and a reviewed Git change. Commit also checks the required fresh workload evidence and closes the rollback window. Rollback uses a reviewed Git change and may start from an eligible failed or interrupted checkpoint after checking recovery prerequisites. Before commit, it restores the source management and configuration required by the transition contract; the Git configuration and cluster must agree on the restored state. After commit, use the declared recovery procedure for that boundary.
 

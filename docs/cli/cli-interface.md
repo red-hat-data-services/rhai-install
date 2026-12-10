@@ -359,15 +359,21 @@ Exit `0` here means verification passed. The operator still decides whether to c
 
 `rhai apply` executes a direct plan against the cluster. `rhai render` writes GitOps configuration locally for review and a later Argo CD sync.
 
+For `apply`, `--context` selects the connection; otherwise it uses the current kubeconfig context. The planning context recorded in the plan is a display hint. A different context name is allowed when it reaches the same recorded OpenShift cluster ID. Apply reports the selected context and cluster ID and verifies the ID before cluster writes, including Lease acquisition. See [plan execution](cli-automation-and-recovery.md#execute-an-approved-plan).
+
 Inspect the saved JSON with `cat`, `jq`, or an editor. Interactive execution displays the verified digest for confirmation. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest. See the [saved-plan execution contract](cli-automation-and-recovery.md#contents-and-execution) for validation and recovery rules.
 
 | Usage | Behavior |
 | --- | --- |
-| `rhai apply PLAN [--approved-digest DIGEST]` | Verify approval, recheck live state, and execute the recorded direct operation. |
+| `rhai apply PLAN [--context NAME] [--approved-digest DIGEST]` | Verify approval, recheck live state, and execute the recorded direct operation. |
 | `rhai render PLAN [--approved-digest DIGEST] --output DIR` | Verify approval and write a GitOps plan’s pinned stages for review in Git. |
 
+The example applies a plan created with `demo-direct` using another context for the same cluster:
+
 ```text
-$ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+$ rhai apply upgrade.json --context ci-direct --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+Context          ci-direct
+Cluster ID       11111111-2222-4333-8444-555555555555 · matches plan
 Release          serving · 0.1.0-demo.2 · revision 2
 Platform         ready
 Workload         independent inference check passed
@@ -399,7 +405,7 @@ Source           pinned Operator active and verified managing the fixture
 Checkpoint       rolled_back
 ```
 
-The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) and [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints) define the actions available for each operation.
+The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. It verifies that the selected cluster ID matches the run's recorded ID before recovery writes. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) and [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints) define the actions available for each operation.
 
 `resume` checks the saved plan digest, durable journal, and live ownership before continuing. With no run ID in an interactive terminal, it uses the current or explicitly selected context. If exactly one run can resume, show its target, run ID, and next action and ask for confirmation. If several match, list their IDs and require a choice via `--run`. Non-interactive resume requires `--context` and `--run`. Commit and rollback always require a run ID and require `--context` in non-interactive use. Status prints commands with both values filled in. See the [recovery execution rules](cli-automation-and-recovery.md#retry-or-resume).
 
@@ -469,7 +475,7 @@ Shared options apply where relevant to each command. `--version` and `--release`
 
 | Group | Option | Behavior |
 | --- | --- | --- |
-| Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations and cluster reads default to the current context. CI planning requires an explicit context. Saved plans carry their context. |
+| Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
@@ -523,6 +529,7 @@ Reason codes describe the reported condition.
 | --- | --- | --- |
 | `PLAN_APPROVAL_REQUIRED` | Non-interactive execution has no acceptable approval binding. | Obtain approval for the reviewed plan digest. |
 | `PLAN_DIGEST_MISMATCH` | The supplied approval or saved envelope does not match the recomputed digest. | Use the reviewed plan and matching approval. Review and approve a new plan if it changed. |
+| `CLUSTER_ID_MISMATCH` | The selected cluster ID differs from the ID recorded in the plan or run. | Select a context for the recorded cluster, or create and approve a new plan for the intended cluster. |
 | `PLAN_STALE` | Live state invalidates the reviewed plan. | Create and review a new plan. |
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
