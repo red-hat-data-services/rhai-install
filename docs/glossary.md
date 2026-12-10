@@ -1,7 +1,7 @@
 ---
 title: Shared Glossary
 status: draft
-date: 2026-12-08
+date: 2026-12-10
 role: shared terminology
 ---
 
@@ -83,6 +83,10 @@ The mechanism responsible for applying an approved plan. The proposed deployers 
 
 Execution in which the approved `rhai` plan directly calls the Kubernetes API and Helm while holding the required Leases and fencing epochs.
 
+### Envelope
+
+The packaging and installation vehicle rather than the reconciling implementation inside it: charts, manifests, RBAC, bootstrap, and installation ordering. Helm is the proposed envelope for Red Hat AI components. Changing the envelope does not by itself change what a component's controllers do.
+
 ### Field manager
 
 The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
@@ -117,7 +121,11 @@ Versioned cluster state containing the last committed product and variant identi
 
 ### Manager
 
-The controller or lifecycle mechanism responsible for the desired state of a component or resource. Examples include the RHOAI modular operator, a component-owned controller, or installer-managed chart lifecycle. Manager assignment is distinct from the deployer applying a plan.
+The controller or lifecycle mechanism responsible for the desired state of a component or resource. Examples include the RHAI Operator, a component-owned controller, or installer-managed chart lifecycle. Manager assignment is distinct from the deployer applying a plan.
+
+### Module operator
+
+A component-owned operator that reconciles exactly one module, per the approved module onboarding direction, whether or not it is currently installable standalone. It is designed to run without the platform operator, owns its module custom resource, and reports status through its component contract. It may also serve as the integration shell for an upstream component, owning distribution-specific wiring the component itself cannot absorb.
 
 ### OLM
 
@@ -125,7 +133,7 @@ Operator Lifecycle Manager, the cluster subsystem that installs and upgrades ope
 
 ### OLM-managed component
 
-A component whose lifecycle remains under the RHOAI modular operator installed and upgraded through OLM.
+A component whose lifecycle remains under the RHAI Operator, installed and upgraded through OLM.
 
 ### Parent product release
 
@@ -138,6 +146,14 @@ A versioned, reviewable proposal produced from normalized configuration, a pinne
 ### Plan digest
 
 The canonical digest of the executable content of a plan. Interactive confirmation or an independent approval attestation binds authorization to this exact digest. Any executable change requires review of a new digest.
+
+### Platform payload
+
+The signed release metadata — the parent product release, variant manifest, and promotion record, with their activation and compatibility rules — resolved and pinned as one artifact before planning. Umbrella synonyms in other documents include *release record*; the installer consumes it as the platform payload.
+
+### Platform operator
+
+The operator that assembles the product on a cluster by installing and supervising module operators and other product components. Today this role belongs to the RHAI Operator installed through Operator Lifecycle Manager; the proposed installer architecture moves assembly into the shared installer core and release records, leaving no platform operator.
 
 ### Product
 
@@ -167,9 +183,9 @@ The declared guarantee for one source-to-target transition:
 
 An umbrella phrase for signed release metadata. Use the precise terms **parent product release**, **variant manifest**, and **promotion record** whenever identity or mutability matters.
 
-### RHOAI modular operator
+### RHAI Operator
 
-The existing OpenShift AI product operator that assembles and reconciles multiple components. During the proposed transition it remains installed for components still assigned to it and relinquishes migrated component groups without deleting retained customer state.
+The Red Hat AI operator installed through Operator Lifecycle Manager today, which installs and supervises module operators and other product components, including the component reconcilers still embedded in its process. During the proposed hybrid transition it remains installed for components still assigned to it and relinquishes migrated component groups without deleting retained customer state. Some earlier drafts call this operator the *RHOAI modular operator*; new documents use **RHAI Operator**.
 
 ### Rollback
 

@@ -14,23 +14,24 @@ All documents in this repository are **drafts appearing in this pull request for
 
 1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
 2. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — proposed first transition release and OLM boundary.
-3. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
-4. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
+3. [Operator migration options](docs/architecture/operator-migration-options.md) — proposed removal of the OLM installation path, the platform operator, DSC, and DSCI, comparing two transition strategies.
+4. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
+5. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
 
 ### User-visible behavior
 
-5. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
-6. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-7. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+6. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
+7. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+8. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
 ### Delivery and validation
 
-8. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-9. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+9. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
+10. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
 
-10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+11. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
 ## Document roles
 
