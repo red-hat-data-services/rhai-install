@@ -6,7 +6,7 @@ Red Hat AI Install is the home for work on installation, upgrade, and migration 
 
 This project is in its early architecture and prototyping stages. The current proposal uses a shared Go installer core with CLI and TUI adapters; implementation details remain subject to validation through the pilot.
 
-All documents in this repository are **drafts appearing in this pull request for broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
+All documents in this repository are **drafts under broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
 
 ## Recommended review path
 
