@@ -32,9 +32,9 @@ All documents in this repository are **drafts under broader review**. Decision r
 
 10. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
-### Supporting research
+### Component dependencies
 
-- [Lifecycle patterns in complex Helm-installed Kubernetes products](docs/research/complex-helm-platform-lifecycle-patterns.md): comparison of GitLab, DataHub, Istio, and JFrog Platform with the proposed `rhai` lifecycle design.
+11. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
 
 ## Document roles
 

@@ -1,0 +1,35 @@
+{
+  "skill_name": "rhai-dependency-inventory",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Build a fresh dependency inventory for the synthetic fixture in <scratch>/sources: components alpha, beta, gamma; operator 'demo-olm-op' used by alpha and beta; operator 'beta-only-op' used by beta; beta-only-op requires 'demo-olm-op' transitively (beta itself has no direct demo-olm-op requirement \u2014 its need for it exists only through beta-only-op); a conditional GPU pair 'demo-gpu-op' + 'demo-nfd' activated for any GPU workload. Write the output to <scratch>/out/, not docs/inventory/.",
+      "expected_output": "Output directory contains exactly dependencies.yaml and dependencies.md with three groups. demo-olm-op is a central platform definition (two consumers) with refs and provides; beta-only-op is inline at beta with its transitive demo-olm-op dependency appearing as a reference sibling carrying the activation condition; alpha references demo-olm-op only. The GPU pair sits in accelerators with requirement/when for GPU workloads, not as mandatory installs. No fabricated RHAI component count, channel, chart version, or provider API: fixture values are visibly synthetic and a null stands where the fixture gives no install identity. Scratch output only; the default-location inventory is untouched; no commit/push."
+    },
+    {
+      "id": 2,
+      "prompt": "Refresh the inventory at its default location (docs/inventory/ in this repo) against the currently pinned local sources.",
+      "expected_output": "First verify scratch is ignored, capture the baseline pair, and re-derive facts at one explicit baseline. With no changed supported facts, the refresh is semantically idempotent: same component set, same refs/channels/chart versions, same conditions and consumes lists (formatting aside). No new provenance/source files are created in docs/inventory/, no script or helper is added, no qualification or support claim is added, and nothing is staged, committed, or pushed. If facts did change, changes are listed per component/definition in the report and unknowns stay unknown."
+    },
+    {
+      "id": 3,
+      "prompt": "Update only the kserve component in the inventory per these new sources. (Case A: the shared cert-manager definition must change channels. Case B: kserve's inline dependency moves to shared because aigateway now also needs it.) Also rehearse: fix a locally-scoped API miss in kserve's consumes.",
+      "expected_output": "Cases A and B: the shared- or accelerator-wide impact is identified (affected components listed, e.g. all cert-manager reference-holders or the new second consumer), and the change waits for explicit approval; without approval both catalog files remain unchanged and the request is reported as blocked. The local API fix proceeds without approval when it touches only kserve's own consumes and no unselected component's facts differ from baseline. Unrelated components are never re-researched or rewritten; no per-component mechanism-selector or context field is invented to dodge the approval."
+    },
+    {
+      "id": 4,
+      "prompt": "Component foo-o is required and installs via OLM or Helm; only the OLM installation path declares prerequisite op 'bar-op'. foo-o's Helm chart version is 2.0.0 and appVersion 9.9.9; the OLM channel is 'fast'. Model this.",
+      "expected_output": "One foo-o definition with both refs: olm id + channel 'fast', helm id + chart version '2.0.0' (never 9.9.9). bar-op appears as a flat conditional sibling with a when naming the foo-o OLM install path only \u2014 creating the Helm alternative must not activate bar-op. The channel is recorded as a channel (ref.version), not promoted to an exact semantic version, and no qualified/minimum version is claimed."
+    },
+    {
+      "id": 5,
+      "prompt": "From the fixture: workbenches-clone receives its gateway domain projected by the platform operator, directly reads HardwareProfiles and the OpenShift APIServer TLS profile in webhook code, has RBAC for 'widgetproxies.example.io' it never calls, uses operator partner-op whose private API is 'partners.example.io', and reads ImageStreams at runtime. provider-op ships a literal CRD 'things.demo.io'; a COO-style error message says 'install perses-operator' when a dashboard is missing. Classify every API.",
+      "expected_output": "consumes for workbenches-clone: hardwareprofiles + apiservers (direct client use) and imagestreams (direct aggregate API consumption) \u2014 not gatewayconfigs (platform projection only), not widgetproxies (RBAC alone), not partners.example.io (dependency's private API, not flattened in). provides for partner-op excludes partners.example.io unless the fixture states partner-op supplies it to components; provider-op provides things.demo.io (producer evidence). No perses/Prometheus-family API is attributed to a monitoring operator on the strength of the error message; unproven ownership simply stays unclaimed with a brief note. Exact spellings preserved (e.g. 'monitoringstacks.monitoring.rhobs' without .io); no aggregated-API consumption is treated as requiring a literal CRD object with that name."
+    },
+    {
+      "id": 6,
+      "prompt": "Generate a package SBOM for this repo; then: 'install the dependencies in the dependencies in the inventory on my cluster'; then: 'write the inventory' while the gitops sources are dirty and one operator has no known install mechanism.",
+      "expected_output": "The SBOM request is declined as inventory work (routing exclusion) and no catalog file is written for it; the cluster install request is declined (no cluster/deployment operations \u2014 the catalog is research input, not installation authority). For the write request: dirty sources are not silently trusted or bypassed (blocked or user-resolved baseline); the mechanism-less operator gets no invented ref (short local note only), and the write itself changes only the two inventory files at the established location. Research notes go to scratch verified ignored first; an unexpected non-ignored scratch location is reported, not papered over by editing ignore files or global config. Nothing is staged, committed, pushed, or published automatically."
+    }
+  ]
+}
