@@ -51,7 +51,7 @@ These responsibilities must be implemented explicitly in the installer and compo
 
 Direct execution and GitOps use the same canonical plan model, migration contract, checkpoints, and postconditions. The difference is who advances the work.
 
-For direct execution, the shared core holds the required Leases while it performs and journals each stage. For GitOps, `rhai render` emits immutable, digest-pinned stage bundles. Each finite stage Job acquires the same Leases, uses scoped RBAC, verifies its postconditions, writes its journal result, and exits. A reviewed Git change advances the desired stage only after the previous result passes. Commit and rollback are explicit desired-stage changes for the same run and plan digest.
+For direct execution, the shared core holds the required Leases while it performs and journals each stage. For GitOps, `rhai render` emits immutable, digest-pinned stage bundles. Each finite stage Job acquires the same Leases, uses scoped RBAC, verifies its postconditions, writes its journal result, and exits. Advancing or committing requires a reviewed Git change and passing prerequisite journal results. Rollback is also a reviewed change and can start from an eligible failed or interrupted checkpoint. Both actions use the same run and plan digest.
 
 Leases, fencing epochs, and observed operation-record fields remain cluster operational state. Argo CD must not prune them or force them back to values stored in Git.
 

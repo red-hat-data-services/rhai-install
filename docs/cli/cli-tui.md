@@ -1,7 +1,7 @@
 ---
 title: RHAI Terminal UI Proposal
 status: draft
-date: 2026-12-08
+date: 2026-12-09
 role: proposed user-visible interface contract
 ---
 
@@ -67,31 +67,27 @@ The review shows the exact plan identifier, target cluster and installation, sou
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it opens a final confirmation that repeats the cluster, operation, and full digest. Confirmation binds approval to that exact digest. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
-For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps.
+For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
 ## Track progress
 
 After confirmation, the progress screen renders typed events emitted by the shared core. It shows the active stage, completed and pending actions, acquired Lease scopes, and any waiting, retry, or verification state. Platform readiness and independent workload verification remain separate outcomes.
 
+Show migration stage type and progress, including background work that blocks the next upgrade. For revisioned rollouts, show the component revisions and workload assignment or routing when known. [Stage and rollout contracts](cli-automation-and-recovery.md#migration-stages)
+
 Closing the TUI does not cancel the cluster operation and does not invent a paused state. An in-cluster stage Job continues independently; a direct operation can be recovered or retried from its last durable journal step. On reopening, **View installation status** reconciles live resources with the journal and shows the safe next action. If another process holds a required Lease, the view identifies the scope, operation, holder, run ID, and expiry when available. A lost Lease, changed fencing epoch, or journal conflict stops further mutations and sends the user to recovery.
+
+For a failed or blocked run, the status view shows the recorded fault, affected resource when known, and available recovery action. It offers **Diagnose** when more information is needed or recovery eligibility is unverified. [CLI status](cli-interface.md#rhai-status)
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified product releases by channel or security advisory. Security fixes resolve to z-stream releases. An early-access channel may contain installer-managed Technology Preview components but excludes Developer Preview software. The review shows `current → target` even for a same-version configuration change and follows the installation's current owner. For an incremental release it shows the product version, channel, release reason or advisory, and separate **Direct changes**, **Transitive changes**, and **Retained** groups. The TUI does not offer arbitrary component versions outside a signed product release.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it shows the product version, channel, reason or advisory, and **Direct changes**, **Transitive changes**, and **Retained** groups. The retained group shows versions and qualification; transitive changes explain the constraint requiring them. GitOps-owned changes are rendered for the owning application.
 
-The retained group shows each observed component version and whether it is the release default or another exact qualified artifact. The review also shows the version-pair recovery class (`in_place`, `restore`, or `forward_only`), rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. A retained component must have no apply, restart, migration, or Helm revision in the plan. If a dependency, security floor, denied version, or shared contract requires a change, the TUI places it under **Transitive changes** and explains the constraint. GitOps-owned changes are rendered for the owning application.
+When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
 
-An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. At `verified`, the run view offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. Rollback resumes and verifies the pinned source release; it does not merely invoke Helm history. A `restore` or `forward_only` upgrade shows the tested recovery procedure instead of offering an in-place rollback action, and requires explicit confirmation at its declared boundary.
+The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. At `verified`, an `in_place` upgrade offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
-Migration is one installation-wide run. Component and dependency-group actions appear as internal progress, while the durable lifecycle uses these checkpoints:
-
-- `prepared`: the plan and rollback prerequisites are recorded.
-- `adopted`: ownership transfer has begun and installation-level rollback remains open.
-- `verified`: all required managers, shared services, preservation checks, webhooks, and workload probes passed.
-- `committed`: one global commit point finalized target ownership and closed rollback.
-- `rolled_back`: source management and workloads were restored and verified.
-
-At `verified`, the run view offers **Commit installation**, **Roll back installation**, and **Refresh verification**. It displays aggregate probe evidence and the plan digest before confirmation. Commit and rollback reacquire the run's required Leases and recheck fencing, the journal, live ownership, and evidence. There is no per-component commit.
+Migration displays component and dependency-group progress within one installation-wide run, alongside its current checkpoint. At `verified`, the run view offers **Commit installation**, **Roll back installation**, and **Refresh verification**. It displays aggregate probe evidence and the plan digest before confirmation. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
 
 ## Diagnose and recover
 
@@ -99,7 +95,7 @@ From Home, choose **Diagnose or recover a run** and select the target. From inst
 
 <img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 
-The screen includes the context, installation, run ID, plan digest, recovery class and boundary, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods used by `rhai upgrade` or `rhai migrate` recovery commands; it never reconstructs behavior from the displayed command. [Upgrade recovery contract](cli-interface.md#upgrade-recovery-contract) · [Migration checkpoints and recovery rules](cli-interface.md#migration-checkpoints)
+The screen includes the context, installation, run ID, plan digest, recovery class and boundary, last durable checkpoint, failure reason, and available recovery actions. It may also show the equivalent CLI command for use in automation or a different terminal. Recovery calls the same core methods used by `rhai resume`, `rhai commit`, and `rhai rollback`; it never reconstructs behavior from the displayed command. [Upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) · [Migration checkpoints and recovery rules](cli-automation-and-recovery.md#migration-checkpoints)
 
 ## Disconnected and support workflows
 
@@ -107,29 +103,22 @@ The screen includes the context, installation, run ID, plan digest, recovery cla
 
 **Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
 
-Status, diagnosis, image inventory, and support-bundle views remain scoped to installer-managed inventory. They do not discover or classify Developer Preview software. Adding Developer Preview software therefore does not alter the TUI's support verdict for the managed base installation.
+Status, diagnosis, inventory, and support views cover installer-managed resources. Developer Preview software is not discovered or classified and does not alter the managed installation's support verdict.
 
 ## Shared-core contract
 
-The CLI and TUI differ only in interaction and presentation:
-
-- Both create the same typed install, upgrade, migration, recovery, image, and support requests.
-- Both receive the same typed plans, diagnostics, progress events, checkpoints, and results.
-- The core alone owns discovery, validation, canonical encoding, `planDigest`, approval checks, Lease coordination, execution, journaling, and recovery rules.
-- The TUI never shells out to the CLI, parses terminal text, or maintains separate lifecycle logic.
-- Equivalent requests must yield the same plan digest, blockers and reason codes, mutation scopes, and final state in contract tests.
+The [shared installer core](../architecture/installer-architecture.md) owns planning, execution, and recovery for both interfaces. Contract tests verify that equivalent CLI and TUI requests produce the same plan digest, blockers, reason codes, mutation scopes, and final state.
 
 ## Go implementation
 
-Use **Go with Bubble Tea v2** for screen state, keyboard focus, navigation, and rendering. **Cobra** parses the command and flags, then routes interactive requests to Home or the selected Bubble Tea workflow. Keep shared-core packages independent of Cobra, Bubble Tea, terminal capabilities, and rendered text.
+For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../architecture/cli-implementation-language-decision.md).
 
-Keep navigation responsive during discovery and cluster operations. Bubble Tea commands call core APIs asynchronously and convert typed core events into Bubble Tea messages. Returning **Back** changes the request and obtains a new plan. Confirming a plan passes its displayed digest through the core approval API. Progress subscribes to the same event stream used by CLI progress rendering.
-
-Check both stdin and stdout before launching a screen. Bare `rhai` prints root help to stdout and exits zero if either is redirected. Explicit commands keep their own output and approval rules. [Command behavior](cli-interface.md#choose-how-to-run-an-operation) Support terminals without color, do not rely on color alone for state, keep the focused control visible, expose all actions by keyboard, and preserve full identifiers in a details view even when a narrow layout abbreviates them.
+- **Terminal detection.** Open a screen only when both stdin and stdout are terminals. If either is redirected, bare `rhai` prints root help to stdout and exits `0`. [Command behavior](cli-automation-and-recovery.md#choose-how-to-run-an-operation)
+- **Keyboard and color.** Honor `NO_COLOR`. Use distinct focus and selection markers in monochrome, such as `>` for focus and `[x]` for selection. Keep all actions keyboard-accessible and full identifiers available in the details view on narrow terminals.
+- **Async cancellation.** When **Esc** or **Back** leaves discovery, preflight, or planning, cancel the pending request and ignore late results from that screen.
 
 ## Design references
 
-- Bubble Tea documents the Go model, update, and view functions and the commands that return messages for asynchronous work. [Bubble Tea v2](https://pkg.go.dev/charm.land/bubbletea/v2)
 - Cobra provides the command tree, flag parsing, and help used to expose the TUI alongside the other Go CLI commands. [Cobra](https://github.com/spf13/cobra)
 - OpenCode lets users discover actions available in the current view and backs out of shell mode with Esc. RHAI applies those ideas with a short footer that names the available keys and where Back leads. [OpenCode TUI](https://opencode.ai/docs/cli/tui/)
 - Codex shows the active working directory near the top and presents named choices for review. RHAI uses that space for the cluster and API server and puts the target name in the installation action. [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
