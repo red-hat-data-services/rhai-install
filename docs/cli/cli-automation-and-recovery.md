@@ -13,21 +13,27 @@ This draft defines the shared plan, execution, and recovery behavior for the CLI
 
 ## Choose how to run an operation
 
-Every install, upgrade, and migration resolves a plan. In a terminal, Home and the corresponding lifecycle command open the same guided workflow. Supplied inputs skip their pickers, but execution still requires review and confirmation of the displayed canonical digest. Any executable change requires a fresh review.
+Every install, upgrade, and migration resolves a plan. In a terminal, Home and the corresponding lifecycle command open the same guided workflow. Supplied inputs skip their pickers; one confirmation on the review screen authorizes the displayed plan and digest. Any executable change requires a fresh review.
 
-Both preview modes print the result and exit. In a terminal they open only pickers for missing choices. JSON output and invocations with redirected stdin or stdout never prompt or open screens; missing non-interactive inputs exit `2`. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
+For a direct `install`, `upgrade`, or `migrate`, `--yes` authorizes the exact plan resolved by that invocation without prompting, including in CI. Supply all required inputs, including an explicit context and an unambiguous installation or product and target; a single product may be inferred from the selected release source. Missing choices fail instead of prompting. Without `--yes`, a non-interactive direct invocation cannot start a mutation. This does not provide independent review of a saved plan. Use the saved-plan workflow when a separate approval is required. `--yes` does not bypass preflight, drift, ownership, or recovery checks and cannot be combined with `--dry-run`, `--output`, or GitOps deployment.
 
-- `--dry-run` previews in text or JSON without saving a plan or changing the cluster.
-- `--output FILE` previews and, on success, saves a human-readable, secret-redacted JSON plan without executing it.
-- Combining `--dry-run` with `--output FILE` is invalid usage (exit `2`).
+When a run starts, record the approved `planDigest` and `approvalMode` together in its durable journal before workload or ownership changes. Use `interactive` for CLI or TUI confirmation, `cli-yes` for `--yes`, and `external` for a supplied digest or attestation. The mode identifies the approval path; it does not itself prove independent review or authenticate the approver. An independent approval policy still requires the separately supplied digest or trusted attestation. Resume uses the run's recorded approval and does not silently change its mode. A preview or a failure before a run starts does not create an approval record.
 
-Both modes use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
+By default, a direct `in_place` upgrade or migration commits after all required verification and fresh evidence pass. Its preview states that commit closes the rollback window. Use `--pause-before-commit` to leave the run at `verified` for a separate commit or rollback; record this choice in the plan and its digest. An approved saved plan follows its recorded choice. A failed or blocked verification does not commit and reports the available recovery actions. After interruption, `resume` follows the same recorded choice; a plan set to pause never commits on resume. Other recovery classes retain their declared boundary and approval requirements; if an additional decision is required, unattended execution stops before crossing that boundary.
+
+A dry run prints the preview and exits. In a terminal it opens only pickers for missing choices. JSON output and invocations with redirected stdin or stdout never prompt or open screens; missing non-interactive inputs exit `2`. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
+
+- `--dry-run` previews in text or JSON without changing the cluster or saving a plan.
+- `--dry-run --output FILE` also saves the human-readable, secret-redacted JSON plan on success.
+- `--output FILE` without `--dry-run` is invalid usage (exit `2`). It stops before touching the cluster or destination file; an older file may remain.
+
+Both forms use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
 
 ### When a preview is blocked
 
 A blocked preview names the target, explains the problem, confirms the cluster was untouched, and gives a specific correction. For invalid configuration, identify the file, key, and line when known, including in JSON. For missing permissions or customer inputs, identify the affected resource or check and the required action. For an incompatible dependency, identify the resource, its observed and supported versions, owner when known, and resolution.
 
-In a guided session, keep the current choices. After a correction, **Retry checks** reloads any edited config and rebuilds the preview. Offer **Edit selection** for picker choices, **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and `--output FILE` saves the plan. In CI or JSON mode, report the correction and exit without prompting.
+In a guided session, keep the current choices. After a correction, **Retry checks** reloads any edited config and rebuilds the preview. Offer **Edit selection** for picker choices, **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
 
 ## Saved plans and CI workflow
 
@@ -46,7 +52,7 @@ A plan is a versioned `rhai` artifact. It records:
 - **Target and release.** The operation, deployer, product, installation, kubeconfig context, cluster identity, source and target product versions, normalized variants, release channel and reason, and advisory identifiers. For a transition path, record `requestedTargetRelease`, the one-based `currentHop`, and `transitionPath` with each hop's source, target, recovery class, and boundary.
 - **Artifacts and components.** Parent-release, variant-manifest, and promotion-record digests. Resolved component versions, digests, and qualification status. Directly changed, transitively changed, and retained component sets.
 - **Changes and preconditions.** Normalized inputs, proposed resource actions, dependency installs and reuse, customer inputs, current owner and relevant state, and required installation and shared-dependency lock scopes.
-- **Verification and recovery.** Declared stages, their dependencies, gates, and verification criteria; `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. A migration plan also records the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
+- **Verification and recovery.** Declared stages, their dependencies, gates, verification criteria, automatic commit or pause choice, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. A migration plan also records the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 Automation executes the original saved plan with an independent approval binding. Plans with blocked checks are ineligible for execution.
 
@@ -77,7 +83,7 @@ See [review and apply from CI](cli-walkthrough.md#review-and-apply-from-ci) for 
 
 #### GitOps and disconnected execution
 
-For GitOps, select `--deployer argocd` while planning, review the plan, approve its digest, and pass both to `rhai render`. The [GitOps execution contract](#gitops-execution) defines stage progression, ownership, and recovery.
+For GitOps installation, select `--deployer argocd`. Upgrade infers the existing owner, and migration infers it or accepts an explicit target deployer when a supported handoff needs one. Unknown or conflicting ownership blocks planning. Preserve an existing owning application in the plan; for a new GitOps target, identify the target application in the reviewed Git configuration before sync. Review the resulting GitOps plan, approve its digest, and pass both to `rhai render`. The [GitOps execution contract](#gitops-execution) defines stage progression, ownership, and recovery.
 
 For a disconnected operation, use pinned parent, variant, and promotion artifacts with the prepared registry. Preflight checks dependency and Job artifacts by digest, including source and rollback artifacts for migration.
 
@@ -85,9 +91,9 @@ For a disconnected operation, use pinned parent, variant, and promotion artifact
 
 Supply inputs explicitly and stop the job if planning fails. Pass the saved plan and its independently recorded approval digest to the execution job as a protected input; do not derive the approval again from the plan there. A trusted signed attestation can carry the same binding. See the [CI example](cli-walkthrough.md#review-and-apply-from-ci).
 
-A successful preview exits `0`, including when the change set is empty. With `--output`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
+A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
 
-Treat the `--output FILE` destination as belonging to the current planning attempt:
+Treat the `--dry-run --output FILE` destination as belonging to the current planning attempt:
 
 1. Before preflight, invalidate any previous executable plan at that path. Reject an unrelated existing file without modifying it.
 2. If the destination cannot be invalidated, stop immediately with a file error. The old file may still exist and the caller must discard it.
@@ -103,7 +109,7 @@ A stale plan instead produces a blocked result and exit `1`:
 $ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
-Next             rhai upgrade --context demo-direct --installation serving-a --version 0.1.0-demo.2 --output upgrade.json
+Next             rhai upgrade --context demo-direct --installation serving-a --release 0.1.0-demo.2 --dry-run --output upgrade.json
 ```
 
 ## GitOps execution
@@ -112,14 +118,14 @@ An approved GitOps plan is executed through Argo CD for installation, upgrade, a
 
 ### GitOps workflow
 
-1. **Plan.** Select Argo CD as the deployer, resolve the target and changes, and save the plan. Review its actions, prerequisites, recovery boundary, and digest.
-2. **Render.** Approve that exact digest and use `rhai render` to generate immutable, digest-pinned stages. Rendering writes local configuration without changing the cluster.
+1. **Plan.** Select or infer Argo CD as the deployer, resolve the target and changes, and save the plan. Review its owner, actions, prerequisites, recovery boundary, and digest.
+2. **Render.** Approve that exact digest and use `rhai render` to generate immutable, digest-pinned stages, preserving the approval binding and its mode for the run journal. Rendering writes local configuration without changing the cluster.
 3. **Review and sync.** Publish the stage bundles through Git or OCI, review the configuration in Git, and sync the approved stage through Argo CD. Git records the desired run ID, plan digest, and stage.
 4. **Advance or recover.** Inspect the durable result and workload evidence. Advance, commit, or roll back through a reviewed Git change when the corresponding prerequisites pass.
 
 ### GitOps stages and recovery
 
-Each mutating or verifying stage uses a finite, digest-pinned Job with stage-scoped permissions. Before it acquires Leases or writes the journal or managed resources, the Job compares the live cluster ID with the approved plan. If it differs or is unavailable, the Job stops and reports the cause in its logs, using `CLUSTER_ID_MISMATCH` for a mismatch. It checks the run, plan digest, stage, and prerequisites; acquires the required Leases and fencing epochs; and rechecks live state and ownership. It performs its declared work, verifies postconditions, writes a durable journal result using `resourceVersion` compare-and-swap, and exits. Imperative work uses explicit, signed, idempotent Jobs or component migration commands, not opaque Helm hooks. Remove each stage's RBAC when it advances. A background Job continuing after commit retains its own stage-scoped RBAC until its stage advances. No elevated installer permissions remain after the operation and its permitted background work finish.
+Each mutating or verifying stage uses a finite, digest-pinned Job with stage-scoped permissions. Before it acquires Leases or writes the journal or managed resources, the Job compares the live cluster ID with the approved plan. If it differs or is unavailable, the Job stops and reports the cause in its logs, using `CLUSTER_ID_MISMATCH` for a mismatch. It checks the run, plan digest, stage, and prerequisites; acquires the required Leases and fencing epochs; and rechecks live state and ownership. When the run starts, it records the plan digest and original approval mode before workload or ownership changes. It performs its declared work, verifies postconditions, writes a durable journal result using `resourceVersion` compare-and-swap, and exits. Imperative work uses explicit, signed, idempotent Jobs or component migration commands, not opaque Helm hooks. Remove each stage's RBAC when it advances. A background Job continuing after commit retains its own stage-scoped RBAC until its stage advances. No elevated installer permissions remain after the operation and its permitted background work finish.
 
 Advancement and commit require passing prerequisite journal results and a reviewed Git change. Commit also checks the required fresh workload evidence and closes the rollback window. Rollback uses a reviewed Git change and may start from an eligible failed or interrupted checkpoint after checking recovery prerequisites. Before commit, it restores the source management and configuration required by the transition contract; the Git configuration and cluster must agree on the restored state. After commit, use the declared recovery procedure for that boundary.
 
@@ -129,7 +135,7 @@ Migration Jobs, background work, next-upgrade gates, and optional revisioned rol
 
 ### GitOps ownership and operational state
 
-The plan identifies the owning application, resource ownership, and handoff steps. Argo CD and lifecycle Jobs must not compete to manage the same fields. For an OLM source already managed through GitOps, the reviewed sequence must suspend or transfer the source reconciliation without deleting resources that must survive. Rollback restores the source ownership and corresponding Git configuration while it remains available.
+The plan identifies the owning application, resource ownership, and handoff steps. Argo CD and lifecycle Jobs must not compete to manage the same fields. For an OLM source already managed through GitOps, the reviewed sequence must suspend or transfer the source reconciliation without deleting resources that must survive. Rollback restores the source ownership and corresponding Git configuration while it remains available. GitOps stage advancement and commit remain reviewed Git changes; the direct-operation automatic commit default does not advance GitOps stages.
 
 Leases, fencing epochs, and observed journal fields are live operational state, not desired state in Git. Configure the GitOps application so it cannot prune or overwrite them, while allowing stage Jobs to create and update them through the Kubernetes API. Stages follow the [shared Lease and fencing rules](#execute-an-approved-plan), including the rules for [background work](#migration-stages).
 
@@ -187,7 +193,7 @@ Semantic-version ranges may express compatibility constraints, but they never ad
 
 An individually qualified component is not sufficient when the complete combination violates a cross-component constraint or lacks required qualification evidence. In that case, report the conflicting versions and the tested combinations or corrective target; do not imply that all combinations in the per-component lists are supported.
 
-If the customer independently upgraded an installer-managed component to an exact qualified artifact, `rhai upgrade` may produce no action for that component. This retention rule does not adopt Developer Preview software. The installation is recorded as the target product release only after the entire managed component graph, required security floors, health checks, and workload verification satisfy the target and the administrator commits the run. Expanding the qualified list requires a new immutable product version and release record.
+If the customer independently upgraded an installer-managed component to an exact qualified artifact, `rhai upgrade` may produce no action for that component. This retention rule does not adopt Developer Preview software. The installation is recorded as the target product release only after the entire managed component graph, required security floors, health checks, and workload verification satisfy the target and the run commits. Expanding the qualified list requires a new immutable product version and release record.
 
 ### Upgrade recovery contract
 
@@ -197,13 +203,13 @@ Every supported source-to-target pair declares one recovery class in its release
 - `restore`: recovery requires a tested backup restore. The preview states the recovery point objective, recovery time objective, and data that may be lost.
 - `forward_only`: rollback is unsafe after the displayed irreversible boundary. The preview states the tested forward-recovery action.
 
-An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. Source controllers and artifacts remain available, and irreversible cleanup is prohibited. At `verified`, the command stops and prints `rhai commit` and `rhai rollback` with the context and run ID. Commit rechecks fresh target and workload evidence, records the target as the committed release, and permits cleanup. Rollback stops target writers, resumes the pinned source release against compatible APIs and data, verifies the source control plane and workload, and records `rolled_back`.
+An `in_place` upgrade records `prepared`, `applied`, and `verified` while the source remains the last committed release. Source controllers and artifacts remain available, and irreversible cleanup is prohibited. The default commits after verification; a plan with `--pause-before-commit` stops at `verified` and prints `rhai commit` and `rhai rollback` with the context and run ID. Either commit rechecks fresh target and workload evidence, records the target as the committed release, and permits cleanup. Rollback stops target writers, resumes the pinned source release against compatible APIs and data, verifies the source control plane and workload, and records `rolled_back`.
 
 `resume`, `commit`, and `rollback` follow the [run-selection and execution rules](cli-interface.md#rhai-resume-rhai-commit-and-rhai-rollback). A `restore` or `forward_only` plan does not present an in-place rollback command; it requires explicit approval immediately before crossing its declared boundary and reports the tested restore or forward-recovery procedure instead.
 
 ### Migration checkpoints
 
-Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. One run covers every component and shared service in the target manager map; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Components assigned to the RHOAI operator remain under it. Before cutover, verify that the source reconcilers being transferred can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `migrate` and `apply` run preparation and cutover internally, record checkpoints on the cluster, and stop after installation-level verification.
+Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. One run covers every component and shared service in the target manager map; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Components assigned to the RHOAI operator remain under it. Before cutover, verify that the source reconcilers being transferred can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `migrate` and `apply` record checkpoints and, by default, commit after installation-level verification. A plan with `--pause-before-commit` stops at `verified`.
 
 | What `status` shows | What it means | Available action |
 | --- | --- | --- |
@@ -216,7 +222,7 @@ Migration starts with the approved Operator Lifecycle Manager (OLM) source and p
 
 See the [failed-run status example](cli-interface.md#rhai-status) for a recovery command.
 
-At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover or committing. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
+At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover. It commits only if the plan authorized automatic commit; a paused plan remains paused. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
 
 `commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring only the source resources for transferred components. For a hybrid target, the RHOAI operator and its OLM resources remain for components still assigned to it. Cluster OLM and unrelated operators are always retained. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
 
