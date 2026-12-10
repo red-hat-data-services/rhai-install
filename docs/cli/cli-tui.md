@@ -63,7 +63,9 @@ Upgrade and configuration flows start with the installed selection and show addi
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
-The review shows the exact plan identifier, target cluster and installation, source and target product versions, normalized architecture and accelerator variants, parent, variant, and promotion digests, resource and ownership changes, privileges, dependencies to install or reuse, blockers, required lock scopes, and the full canonical plan digest. A details view shows dependency health and topology. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
+The review summarizes the target, material changes, ownership, dependencies, blockers, recovery boundary, and commit behavior, and shows the full canonical plan digest. Press **d** for details of the same plan, including artifact digests, resource changes, dependency topology, and lock scopes. The [CLI output rules](cli-interface.md#output-and-exit-status) identify what must remain visible before approval. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
+
+When preflight is blocked, offer the applicable **Edit selection**, **Edit config**, and **Retry checks** actions described in the [blocked-preview contract](cli-automation-and-recovery.md#when-a-preview-is-blocked). Managed dependencies to be installed remain part of the reviewed plan.
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it confirms the reviewed plan and its displayed digest; no second confirmation screen is needed. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
@@ -81,7 +83,7 @@ For a failed or blocked run, the status view shows the recorded fault, affected 
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it shows the product version, channel, reason or advisory, and **Direct changes**, **Transitive changes**, and **Retained** groups. The retained group shows versions and qualification; transitive changes explain the constraint requiring them. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
 
 When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
 

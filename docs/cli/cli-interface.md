@@ -36,6 +36,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | Example command | Task | What happens |
 | --- | --- | --- |
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
+| `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and capabilities. Review dependencies and confirm before installation. |
@@ -61,6 +62,7 @@ Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable pla
 | `rhai support-bundle collect --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a redacted archive. Use `--dry-run` to inspect its proposed contents first. |
 | `rhai support-bundle analyze run.tar.gz` | [Analyze a bundle](#rhai-support-bundle) | Reads the saved diagnostic evidence locally. |
 | `rhai version` | [Check the CLI build](#rhai-version) | Reports the CLI build and supported artifact versions. |
+| `rhai completion zsh` | [Enable shell completion](#rhai-completion) | Prints a completion script for the selected shell. |
 | `rhai status --context demo-olm --format json` | [Read status in CI](#output-and-exit-status) | Writes one versioned JSON result. Exit zero means discovery succeeded, even when the reported run failed. |
 
 In the terminal transcripts below, lines beginning with `$` are commands. The following lines show example output.
@@ -74,7 +76,7 @@ In the terminal transcripts below, lines beginning with `$` are commands. The fo
 **Usage**
 
 ```text
-rhai status [--context NAME] [--product ID] [--installation ID] [--run ID] [--format text|json]
+rhai status [--context NAME] [--product ID] [--installation ID] [--run ID] [--watch] [--timeout DURATION] [--format text|json]
 rhai status --evidence FILE [--format text|json]
 ```
 
@@ -83,9 +85,22 @@ rhai status --evidence FILE [--format text|json]
 | Current cluster | `rhai status` | Installations, owners, readiness, workload verification, and available actions. |
 | One installation | `rhai status --context demo-direct --installation serving-a` | Status and available actions for that installation. |
 | One upgrade or migration | `rhai status --context demo-direct --run upg-demo-01` | Source, target, committed release, recovery class and boundary, checkpoint, and eligible recovery commands. |
+| Watch one run | `rhai status --context demo-direct --run upg-demo-01 --watch --timeout 10m` | Follow the run and any background stage required before the next upgrade. |
 | Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
 
 **For automation.** Exit `0` means the read succeeded, including when a run failed, several installations matched, or nothing is installed. Inspect the reported state and next action before proceeding. An incomplete discovery, unknown run, or unmatched installation selector exits `1`. Combining `--evidence` with cluster selectors exits `2`.
+
+**Watch.** `--watch` requires `--run ID`, follows that run without prompting, and cannot be combined with `--evidence`. It reports changes until the run fails, rolls back, pauses for a decision, or commits and all stages required before the next upgrade have succeeded. A failed required stage also ends the watch; unknown or incomplete required stages keep it waiting. Other background work may continue after the watch ends. By default, wait for one of those outcomes; `--timeout` bounds the wait. A timeout exits `1` and reports the last observed state. A completed watch exits `0` when the read succeeds, even if it reports a failed run or stage; CI must inspect the final result. With `--format json`, progress goes to stderr and stdout contains one final result object. Stopping the watch does not cancel the run.
+
+For example, CI can wait for a committed hop and check eligibility for the next one:
+
+```bash
+set -o pipefail
+rhai status --context demo-direct --run upg-demo-01 --watch --timeout 30m --format json |
+  jq -e '(.checkpoint == "committed") and (.state != "failed") and (.nextUpgradeEligible == true)'
+```
+
+This check does not approve the next hop.
 
 ```text
 $ rhai status --context demo-direct
@@ -119,7 +134,7 @@ Run              upg-demo-01 · committed
 Path             3.6.0 → 3.7.0 → 3.8.0 · hop 1 committed
 Background       data migration running
 Next upgrade     STAGE_BLOCKED · data migration must complete
-Next             rhai status --context demo-direct --run upg-demo-01
+Next             rhai status --context demo-direct --run upg-demo-01 --watch
 ```
 
 **Cluster and installation fields**
@@ -201,11 +216,12 @@ See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and
 
 ```text
 $ rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving --dry-run
-Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1
+Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
+Cluster ID       11111111-2222-4333-8444-555555555555
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
-Next             Run the install again without --dry-run to review and confirm.
+Next             rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving
 ```
 
 **Guided install**
@@ -239,7 +255,7 @@ Next             Run the install again without --dry-run to review and confirm.
   ```
 
 - This example assumes the release source identifies only OpenShift AI. The preview still shows the selected product.
-- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, check the selected capability as a regular user.
+- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, give the actual regular-user verification command when it is known and usable, or link to the capability's verification instructions. Do not present a readiness check as proof that the workload works.
 
 For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#when-a-preview-is-blocked). For scripts, see [release and preview options](#options-and-input-resolution).
 
@@ -260,18 +276,18 @@ rhai upgrade [--context NAME] [--installation ID] [--release REF]
 ```text
 $ rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
-Reason           Technology Preview component refresh
-Direct change    KServe
-Transitive       none
-Retained         MLflow 2.15.0 (qualified) · platform core · shared gateway · all other selected components
-Recovery         in_place · source artifacts retained until commit
-Boundary         automatic commit after target verification
-Blockers         none
+Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
+Cluster ID       11111111-2222-4333-8444-555555555555
+Changes          update KServe · retain other selected components
+Recovery         in_place · automatic commit after verification closes rollback window
+Blockers         none · Technology Preview component refresh
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Saved            upgrade.json
-Review           cat upgrade.json
-After review     rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+Next             cat upgrade.json
+After review     rhai apply upgrade.json --context demo-direct
 ```
+
+Add `--verbose` to the preview command to include the component and resource details. The suggested apply command confirms the reviewed digest interactively; CI supplies its independently approved digest instead.
 
 | Invocation | Target selection and result |
 | --- | --- |
@@ -309,17 +325,23 @@ For example, the versions and migration below are illustrative; they do not asse
 
 ```text
 $ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
+Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · serving-a · amd64/cpu
+Cluster ID        11111111-2222-4333-8444-555555555555
 Requested target  3.8.0
 Path              3.6.0 → 3.7.0 → 3.8.0
 This plan         3.6.0 → 3.7.0 · in_place
-Next hop          3.7.0 → 3.8.0 · restore · review after 3.7.0 commits
+Changes           update selected components for 3.7.0
+Commit            automatic after verification · rollback window then closes
+Next hop          3.7.0 → 3.8.0 · restore · backup required, potential data loss
 Prerequisite      finish the 3.7.0 background migration before the next hop
-Next              Run the upgrade without --dry-run to review the first hop.
+Blockers          none for this hop
+Plan digest       sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+Next              rhai upgrade --context demo-direct --installation serving-a --release 3.8.0
 ```
 
 **Incremental changes and results**
 
-- For an incremental release, show its unique product version, normalized variant, channel, reason or advisory, and three disjoint sets: directly changed components, transitively required changes, and retained components.
+- For an incremental release, show its product version, normalized variant, channel, reason or advisory, and a summary of directly changed, transitively changed, and retained components. The detailed view lists each set.
 - Compute the smallest qualified closure from the signed parent and promoted child. A retained component receives no apply, restart, migration, or Helm revision unless a required action is classified and explained as transitive. Arbitrary component versions outside a qualified product release are unavailable.
 - After execution, report the run ID, checkpoint, committed release, recovery class, readiness, workload check, and next recovery command.
 
@@ -353,7 +375,9 @@ For example, request a GitOps target for a direct OLM source with `rhai migrate 
 
 ```text
 $ rhai migrate --context demo-olm --release 0.1.0-demo.2
-Target           demo-olm · pinned OLM source → 0.1.0-demo.2
+Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
+Cluster ID       11111111-2222-4333-8444-555555555555
+Release          pinned OLM source → 0.1.0-demo.2
 Changes          hand off the selected installation to approved target managers
 Commit           automatic after verification · rollback window then closes
 Blockers         none
@@ -541,6 +565,16 @@ Artifact versions  plan v1
 
 The version output identifies the CLI build and supported artifact versions. Use it to check the binary supplied to an administrator or CI runner.
 
+### rhai completion
+
+**Usage** `rhai completion bash|zsh|fish`. Print a shell completion script without contacting a cluster. For example, enable it in the current zsh session with:
+
+```bash
+source <(rhai completion zsh)
+```
+
+Complete command and option names and kubeconfig contexts. Suggest installation IDs, run IDs, and release versions when available from local metadata or bounded, read-only discovery in the selected context. Completion never prompts or changes cluster state; unavailable data yields no suggestions.
+
 ## Shared rules
 
 [Options](#options-and-input-resolution) · [Configuration](#image-overrides-and-hardware-profiles) · [Automation and recovery](#automation-and-recovery) · [Output and exit status](#output-and-exit-status)
@@ -556,6 +590,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | --- | --- | --- |
 | Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
+| Global | `--verbose`, `-v` | Expand applicable preview details, including component changes, dependencies, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
 | Release selection | `--release REF` | Select a product version from the configured catalog, or supply an explicit local path to a release bundle or descriptor. A guided connected install starts with its default release. |
@@ -595,7 +630,11 @@ When a capability reaches Technology Preview and becomes installer-managed, its 
 
 ### Output and exit status
 
-Human-readable plans use **Target**, **Changes**, **Recovery**, **Boundary**, **Blockers**, **Plan digest**, and **Next** when those fields apply. Incremental upgrades also use **Reason**, **Direct change**, **Transitive**, and **Retained**, with each retained component's resolved version and qualification status available in details. Display the full digest at every approval boundary, even when other views abbreviate it. The result shows platform readiness separately from workload verification. Successful installation can therefore report a ready platform while a regular user still needs to verify the selected workload.
+Keep the default preview concise: identify the context, API server, cluster ID, product, installation, release and variant; summarize material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
+
+When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest inspecting it and then applying or rendering it interactively. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
+
+Install, upgrade, migration, apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 

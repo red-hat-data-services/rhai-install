@@ -33,7 +33,7 @@ Both forms use the same planner and redact secrets in terminals and CI. JSON pre
 
 A blocked preview names the target, explains the problem, confirms the cluster was untouched, and gives a specific correction. For invalid configuration, identify the file, key, and line when known, including in JSON. For missing permissions or customer inputs, identify the affected resource or check and the required action. For an incompatible dependency, identify the resource, its observed and supported versions, owner when known, and resolution.
 
-In a guided session, keep the current choices. After a correction, **Retry checks** reloads any edited config and rebuilds the preview. Offer **Edit selection** for picker choices, **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
+In a guided session, keep the current choices. Offer **Edit selection** for picker choices and, when a config file caused the blocker, **Edit config** to open that file in the configured editor; if no editor is available, show its path and correction. **Retry checks** reloads the config and rebuilds the preview. Also offer **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A missing installer-managed dependency is included in the plan, not installed during preflight. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
 
 ## Saved plans and CI workflow
 
@@ -56,7 +56,7 @@ A plan is a versioned `rhai` artifact. It records:
 
 Automation executes the original saved plan with an independent approval binding. Plans with blocked checks are ineligible for execution.
 
-Show the effective selection and a summary of planned resource changes. Identify affected resources by kind, namespace when applicable, and name. For updates, show the relevant before and after values with secrets redacted. Mark a plan with no changes explicitly so operators and CI can distinguish it from a blocked plan.
+Summarize the effective selection and material changes before approval. Make affected resources, identified by kind, namespace when applicable, and name, and redacted before and after values available in preview details. Mark a plan with no changes explicitly so operators and CI can distinguish it from a blocked plan. See the [preview and progress output rules](cli-interface.md#output-and-exit-status).
 
 #### Execute an approved plan
 
