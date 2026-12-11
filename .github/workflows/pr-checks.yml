@@ -23,7 +23,7 @@ jobs:
       - name: Check local links and anchors
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --offline --include-fragments --no-progress 'README.md' 'docs/**/*.md'
+          args: --offline --include-fragments --no-progress --hidden 'README.md' 'docs/**/*.md' '.agents/skills/**/*.md'
           fail: true
 
       - name: Lint Markdown
@@ -44,6 +44,9 @@ jobs:
 
       - name: Check JSON syntax
         run: git ls-files -z -- '*.json' | xargs -0 -r -n 1 python3 -m json.tool > /dev/null
+
+      - name: Validate dependency inventory and skill metadata
+        run: '"$RUNNER_TEMP/yamllint/bin/python" .github/scripts/validate-repo-data.py'
 
       - name: Lint GitHub Actions workflows
         run: |
