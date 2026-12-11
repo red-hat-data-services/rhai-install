@@ -82,11 +82,11 @@ List the features allowed by a product profile in a release. This is read-only a
 $ rhai features --product openshift-ai --release 0.1.0-demo.1
 Product          OpenShift AI · 0.1.0-demo.1
 Profile          openshift-ai
-Feature          Selection
-model-serving    optional
+Feature          Required   Included by default
+model-serving    No         No
 ```
 
-The example is illustrative. The command uses the connected default release unless `--release` selects a version or local bundle. It reads the release's product profile, identifies required and default features, and lists allowed optional features at Technology Preview or later. If a product or profile is ambiguous, report the choices and require `--product` or `--profile`; do not prompt. A local bundle with the required verified metadata works without network access. Unavailable or incomplete metadata, including unknown support levels, is an error, not an empty catalog. A listed feature is allowed by that product profile; platform, variant, provider, entitlement, and cluster compatibility are checked during planning, not inferred from this list. JSON uses the versioned result format with `product`, `productProfile`, `productVersion`, and a `features` array. Each feature has a stable `id`, `required`, `selectedByDefault`, and `supportLevel` from the release.
+The example is illustrative. The command uses the connected default release unless `--release` selects a version or local bundle. It reads the release's product profile, identifies required and default features, and lists allowed optional features at Technology Preview or later. Required features are included by default. The columns describe the profile, not an installation; use `rhai status` to see installed features. If a product or profile is ambiguous, report the choices and require `--product` or `--profile`; do not prompt. A local bundle with the required verified metadata works without network access. Unavailable or incomplete metadata, including unknown support levels, is an error, not an empty catalog. A listed feature is allowed by that product profile; platform, variant, provider, entitlement, and cluster compatibility are checked during planning, not inferred from this list. JSON uses the versioned result format with `product`, `productProfile`, `productVersion`, and a `features` array. Each feature has a stable `id`, `required`, `selectedByDefault`, and `supportLevel` from the release; `required` and `selectedByDefault` correspond to the two columns.
 
 ### rhai status
 
