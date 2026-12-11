@@ -1,15 +1,15 @@
 ---
-title: Feature Packaging Implementation Guide and Background
+title: Feature Bundle Implementation Guide and Background
 status: draft
-date: 2026-12-10
+date: 2026-12-11
 role: implementation companion and source map
 ---
 
-# Feature Packaging Implementation Guide and Background
+# Feature Bundle Implementation Guide and Background
 
 ## How to use this document
 
-This is the implementation companion to [Feature Packaging and Product Profiles](architecture/feature-packaging-and-product-profiles.md). It is supporting guidance, not an authoritative interface or release schema. It gives maintainers in another timezone a source map, proposed work breakdown, reuse guidance, and concrete questions to resolve.
+This is the implementation companion to [Feature Bundles, Feature Packages, and Product Profiles](architecture/feature-bundles-and-product-profiles.md). It is supporting guidance, not an authoritative interface or release schema. It gives maintainers in another timezone a source map, proposed work breakdown, reuse guidance, and concrete questions to resolve.
 
 Start with sections 1–3 for the handoff summary and source map. Sections 4–9 cover schema, resolver, chart, and provider implementation. Sections 10–14 cover migration, testing, staged delivery, and suggested issues. Section 15 records background tradeoffs and section 16 links source material.
 
@@ -18,14 +18,14 @@ Start with sections 1–3 for the handoff summary and source map. Sections 4–9
 The proposed direction is to keep independently owned component charts and add declarative composition above them:
 
 ```text
-profile -> feature -> feature package -> component -> capability -> provider
+profile -> feature bundle -> feature package -> component -> capability -> provider
 ```
 
 The main engineering implication is that `rhai` should not contain product-specific installation sequences. It should load signed release metadata, resolve a qualified graph, produce an explainable plan, and execute generic lifecycle stages.
 
 Decisions requested from maintainers:
 
-1. Is **feature** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
+1. Is **feature bundle** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
 2. Is **feature package** acceptable for the qualified lifecycle grouping, even when it contains several Helm releases?
 3. Should the first pilot use generic model serving or the tighter optimized-inference grouping?
 4. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
@@ -80,7 +80,7 @@ Do not carry forward unchanged:
 - One values file as both public product configuration and internal dependency graph.
 - Nullable booleans whose meaning depends on a selected profile.
 - Template-time cluster discovery as a substitute for installer preflight.
-- Current component names as guaranteed public feature names.
+- Current component names as guaranteed public feature bundle names.
 - OLM-versus-Helm choice hidden inside chart rendering.
 
 ### 3.2 `rhods-operator`
@@ -101,7 +101,7 @@ Use this source to answer:
 - What currently owns each field and resource?
 - Which defaults and validations are customer-visible contracts?
 - Which actions are install-time versus continuous reconciliation?
-- Which DSC or DSCI fields map to features, supported configuration, internal providers, or compatibility-only surfaces?
+- Which DSC or DSCI fields map to feature bundles, supported configuration, internal providers, or compatibility-only surfaces?
 - Which groups can be migrated independently without producing two writers?
 
 ### 3.3 `k8s-manifest-kit`
@@ -148,14 +148,15 @@ Avoid one large schema that mixes product policy, component implementation, and 
 
 | Artifact | Owner | Contains | Must not contain |
 | --- | --- | --- | --- |
-| Parent product release | Product release assembly | Profiles, features, package versions, compatibility, support, transition policy | Mutable cluster state or credentials |
+| Parent product release | Product release assembly | Profiles, feature bundle definitions, feature package definitions, provider policy, compatibility, support, and transition policy | Mutable cluster state or credentials |
 | Promoted variant manifest | Platform/variant release pipeline | Exact chart, image, CRD, workflow, collector digests | Future or unqualified artifacts |
-| Feature-package contract | Package integration owner | Component membership, cross-component constraints, capability requirements, lifecycle grouping | Unbounded customer values |
-| Component contract | Component owner | Artifacts, owned APIs/resources, configuration, health, component lifecycle | Product-wide feature policy |
-| Provider contract | Provider or integration owner | Capability API, install/adopt modes, conformance, ownership, health | Implicit adoption of arbitrary existing resources |
+| Component contract | Component owner | Artifacts, owned APIs/resources, configuration, health, component lifecycle | Product-wide feature bundle policy |
+| Optional provider contract | Provider or integration owner | Independently reused capability API, install/adopt modes, conformance, ownership, and health | Product-specific feature bundle or package policy |
 | Dependency inventory | Research maintainers | Source-derived prerequisites, install refs, provides/consumes evidence | Qualified release or support claims |
-| Installation record | Shared installer core | Selected profile/features, resolved packages/components/providers, committed state | Desired policy not present in the resolved release |
+| Installation record | Shared installer core | Selected profile/feature bundles, resolved packages/components/providers, committed state | Desired policy not present in the resolved release |
 | Run journal | Shared installer core/executor | Plan stages, checkpoints, postconditions, fencing and recovery state | Unbounded logs or Git-desired state |
+
+Product profiles, feature bundle definitions, feature package definitions, and ordinary provider definitions are logical sections of the parent product release, not separately published artifacts. Split out a provider contract only when it has an independent owner, signing authority, release cadence, or reuse boundary. Component contracts remain separate because independently built components need to publish their own versioned ownership and lifecycle metadata.
 
 ## 5. Schema design guidance
 
@@ -174,9 +175,9 @@ Renaming a user-visible label must not change installation identity. Avoid repos
 
 Represent these relationships separately:
 
-- `feature requires feature`
-- `feature conflicts with feature`
-- `feature resolves to package`
+- `feature bundle requires feature bundle`
+- `feature bundle conflicts with feature bundle`
+- `feature bundle resolves to package`
 - `package includes component release`
 - `package requires capability`
 - `component requires capability`
@@ -189,7 +190,7 @@ Do not flatten the published release metadata so early that the planner loses it
 
 Conditions should be typed and machine-evaluable rather than prose-only. Candidate inputs include:
 
-- Selected feature or subfeature.
+- Selected feature bundle or configurable sub-capability.
 - Platform API availability.
 - Architecture or accelerator variant.
 - Installation mode or provider policy.
@@ -228,7 +229,7 @@ The product profile can constrain allowed modes. Cluster policy can choose only 
 ### 6.1 Recommended inputs
 
 - Verified parent release and promoted variant.
-- Selected product profile and requested feature changes.
+- Selected product profile and requested feature bundle changes.
 - Normalized supported configuration.
 - Observed cluster capabilities and existing providers.
 - Current committed installation record.
@@ -238,7 +239,7 @@ The product profile can constrain allowed modes. Cluster policy can choose only 
 
 A resolved graph containing:
 
-- Product, profile, feature, package, component, and provider identities.
+- Product, profile, feature bundle, package, component, and provider identities.
 - Exact artifacts and managers.
 - Dependency edges with explanation paths.
 - Selected and rejected provider candidates with reason codes.
@@ -250,8 +251,8 @@ A resolved graph containing:
 
 ```text
 verify release and variant
-normalize feature request against profile
-expand required features
+normalize feature bundle request against profile
+expand required feature bundles
 reject conflicts and unsupported selections
 select exact feature packages
 expand exact component releases
@@ -269,15 +270,15 @@ Use a graph library only if it improves diagnostics and deterministic ordering. 
 
 Prefer stable reason codes with structured context, for example:
 
-- `FEATURE_NOT_ALLOWED_BY_PROFILE`
-- `FEATURE_CONFLICT`
+- `FEATURE_BUNDLE_NOT_ALLOWED_BY_PROFILE`
+- `FEATURE_BUNDLE_CONFLICT`
 - `PACKAGE_NOT_AVAILABLE_FOR_VARIANT`
 - `NO_QUALIFIED_CAPABILITY_PROVIDER`
 - `PROVIDER_OWNERSHIP_CONFLICT`
 - `COMPONENT_GRAPH_NOT_QUALIFIED`
-- `UNSUPPORTED_FEATURE_TRANSITION`
+- `UNSUPPORTED_FEATURE_BUNDLE_TRANSITION`
 
-Human output should name the feature and remediation. Machine output should identify the exact failed node, constraint, and evidence source.
+Human output should name the feature bundle and remediation. Machine output should identify the exact failed node, constraint, and evidence source.
 
 ## 7. Chart authoring guidance
 
@@ -341,7 +342,7 @@ Reference counting is a derived planning concept, not merely an integer in clust
 Example:
 
 ```text
-selected features:
+selected feature bundles:
   optimized-inference -> KServe -> leader-worker-set
   distributed-training -> Trainer -> job-set -> cert-manager (Helm path)
   ai-observability -> Monitoring -> COO -> OpenTelemetry (Helm path)
@@ -354,7 +355,7 @@ resolved providers:
   OpenTelemetry: installer-managed OLM provider
 ```
 
-The plan should show both the feature reason and the provider ownership choice.
+The plan should show both the feature bundle reason and the provider ownership choice.
 
 ## 9. Product-profile implementation notes
 
@@ -364,16 +365,16 @@ Profiles belong in immutable release metadata. A profile in a chart values file 
 
 ### 9.2 Avoid inheritance chains
 
-Prefer explicit resolved profile content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published parent release should make the effective feature set and constraints reviewable without executing template logic.
+Prefer explicit resolved profile content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published parent release should make the effective feature bundle set and constraints reviewable without executing template logic.
 
 ### 9.3 Cross-product reuse
 
-Reuse feature and component identities where the customer outcome and contract genuinely match. Use executor- or platform-specific feature packages where the artifacts or lifecycle differ.
+Reuse feature bundle and component identities where the customer outcome and contract genuinely match. Use executor- or platform-specific feature packages where the artifacts or lifecycle differ.
 
 For example:
 
 ```text
-feature: model-optimization
+featureBundle: model-optimization
   package on OpenShift: model-optimization.openshift.v1
   package on RHEL:      model-optimization.rhel.v1
 ```
@@ -382,7 +383,7 @@ Do not force a Helm abstraction onto RHEL AI to obtain vocabulary reuse.
 
 ### 9.4 Entitlement boundary
 
-The resolver should receive an already verified entitlement or release-source policy and then resolve only permitted profiles and artifacts. Feature metadata should not contain registry credentials or duplicate subscription-service logic.
+The resolver should receive an already verified entitlement or release-source policy and then resolve only permitted profiles and artifacts. Feature bundle metadata should not contain registry credentials or duplicate subscription-service logic.
 
 ## 10. Migration from current configuration
 
@@ -392,7 +393,7 @@ For every DSC, DSCI, and `odh-gitops` value:
 
 1. Identify the current user intent.
 2. Identify the current writer and affected resources.
-3. Classify it as profile selection, feature selection, supported feature configuration, provider policy, internal default, or deprecated compatibility input.
+3. Classify it as profile selection, feature bundle selection, supported feature bundle configuration, provider policy, internal default, or deprecated compatibility input.
 4. Define the target field and validation.
 5. Define conflicts and precedence during coexistence.
 6. Define retained state and rollback behavior.
@@ -402,12 +403,12 @@ Example classifications:
 
 | Current concept | Likely target |
 | --- | --- |
-| `components.kserve.managementState` | Model-serving feature selection plus migration compatibility mapping |
+| `components.kserve.managementState` | Model-serving feature bundle selection plus migration compatibility mapping |
 | KServe LWS dependency toggle | Typed optimized-inference subpath or configuration, not a raw provider toggle |
 | OLM versus Helm dependency tag | Provider-management policy constrained by product profile |
 | Dashboard standard management state | Internal foundation behavior or product-profile requirement |
 | Trusted CA bundle | Shared platform configuration consumed by several packages |
-| Monitoring metrics/traces/logs configuration | AI-observability feature configuration and provider requirements |
+| Monitoring metrics/traces/logs configuration | AI-observability feature bundle configuration and provider requirements |
 
 ## 11. Verification strategy
 
@@ -416,8 +417,8 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 ### 11.1 Resolver tests
 
 - Profile defaults resolve deterministically.
-- Optional feature selection adds only its required closure.
-- Feature conflicts fail before artifact download or mutation.
+- Optional feature bundle selection adds only its required closure.
+- Feature bundle conflicts fail before artifact download or mutation.
 - Conditional requirements activate only for the selected path.
 - Alternative providers resolve according to qualified policy and observed state.
 - Shared providers deduplicate across consumers.
@@ -434,9 +435,9 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 
 ### 11.3 Lifecycle tests
 
-- Installing one feature does not install unrelated component images or permissions.
+- Installing one feature bundle does not install unrelated component images or permissions.
 - Updating one package leaves unrelated Helm revisions, workload templates, field ownership, and pods unchanged.
-- Provider removal is blocked while another feature consumes it.
+- Provider removal is blocked while another feature bundle consumes it.
 - Disablement follows retention policy.
 - Interruption resumes from every durable stage.
 - Recovery restores the pinned source state through the advertised boundary.
@@ -446,7 +447,7 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 
 - Every published profile resolves on every advertised platform/accelerator slot.
 - The exact default graph and permitted alternatives link to qualification evidence.
-- Disconnected inventory includes only the selected profile and feature closure plus recovery artifacts.
+- Disconnected inventory includes only the selected profile and feature bundle closure plus recovery artifacts.
 - Unsupported cross-product or cross-variant combinations fail with stable reason codes.
 
 ## 12. Recommended pilot
@@ -458,16 +459,16 @@ Use two related feature packages in the pilot:
 1. `model-serving.openshift.v1`, containing the minimum supported KServe path.
 2. `optimized-inference.openshift.v1`, depending on model serving and adding the distributed/optimized path with LWS, JobSet or other qualified providers.
 
-This split tests whether the feature abstraction prevents a narrow inference installation from pulling the full OpenShift AI stack. It also tests whether a dependent package can change without restarting unrelated workspaces or pipelines.
+This split tests whether the feature bundle abstraction prevents a narrow inference installation from pulling the full OpenShift AI stack. It also tests whether a dependent package can change without restarting unrelated workspaces or pipelines.
 
 Pilot evidence should include:
 
-- A profile and feature request resolving to exact packages and artifacts.
-- Explanation paths from feature to every provider.
+- A profile and feature bundle request resolving to exact packages and artifacts.
+- Explanation paths from feature bundle to every provider.
 - One existing provider adopted and one provider installed.
 - Direct and GitOps plans with equivalent graph identity.
 - A no-op second run.
-- A feature-scoped update with unrelated revision and pod stability evidence.
+- A feature-bundle-scoped update with unrelated revision and pod stability evidence.
 - Disablement or rollback that preserves retained model resources.
 - Migration from the current KServe manager without dual ownership.
 
@@ -476,7 +477,7 @@ Pilot evidence should include:
 ### Phase A: terminology and schema spike
 
 - Approve or revise the glossary terms.
-- Create JSON Schema or Go types for profiles, features, packages, capabilities, and providers.
+- Create JSON Schema or Go types for profiles, feature bundles, packages, capabilities, and providers.
 - Represent reason-preserving dependency edges and typed conditions.
 - Build small hand-written fixtures for OpenShift AI and AI Inference.
 
@@ -496,7 +497,7 @@ Exit: KServe requirements resolve without embedding provider names in installer 
 - Load exact charts through the selected Helm renderer.
 - Normalize objects, annotate sources, and calculate content hashes.
 - Compare target objects with observed state and manager ownership.
-- Emit a saved plan with feature, component, and provider explanation paths.
+- Emit a saved plan with feature bundle, component, and provider explanation paths.
 
 Exit: the same input produces the same plan digest; no mutation is necessary to inspect it.
 
@@ -504,8 +505,8 @@ Exit: the same input produces the same plan digest; no mutation is necessary to 
 
 - Add provider, CRD, component, migration, and verification stages.
 - Execute through direct mode with Leases, fencing, and journal updates.
-- Record profile/features/packages/providers in the installation record.
-- Implement status and doctor projections at feature and component levels.
+- Record the profile, feature bundles, packages, and providers in the installation record.
+- Implement status and doctor projections at feature bundle and component levels.
 
 Exit: clean install, no-op reapply, interruption resume, and recovery pass.
 
@@ -518,10 +519,10 @@ Exit: clean install, no-op reapply, interruption resume, and recovery pass.
 
 Exit: direct and GitOps committed records match; unrelated resources remain unchanged.
 
-### Phase F: second weakly coupled feature
+### Phase F: second weakly coupled feature bundle
 
 - Add workspaces or pipelines.
-- Exercise a shared provider with multiple feature consumers.
+- Exercise a shared provider with multiple feature bundle consumers.
 - Prove separate upgrade and disablement behavior.
 
 Exit: the design demonstrates both tightly coordinated and weakly coupled packages.
@@ -530,7 +531,7 @@ Exit: the design demonstrates both tightly coordinated and weakly coupled packag
 
 The work can be reviewed in small, mostly independent changes:
 
-1. **Terminology decision:** feature, feature package, product profile, capability, provider.
+1. **Terminology decision:** feature bundle, feature package, product profile, capability, provider.
 2. **Schema proposal:** parent-release and installation-record additions.
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Provider policy:** existing, external, OLM, and Helm ownership modes.
@@ -538,12 +539,12 @@ The work can be reviewed in small, mostly independent changes:
 6. **KServe package fixture:** minimum model-serving package.
 7. **Optimized-inference fixture:** dependent feature package and conditional provider paths.
 8. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
-9. **Plan projection:** feature/package/component/provider changes and reason codes.
+9. **Plan projection:** feature bundle/package/component/provider changes and reason codes.
 10. **Installation-record projection:** committed selections and resolved graph.
-11. **Feature-scoped lifecycle test:** update isolation and provider retention.
+11. **Feature-bundle-scoped lifecycle test:** update isolation and provider retention.
 12. **GitOps stage projection:** equivalent package graph and health gates.
 13. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
-14. **Second-feature pilot:** workspaces or pipelines.
+14. **Second-feature-bundle pilot:** workspaces or pipelines.
 15. **Portfolio-profile review:** OpenShift AI, AI Inference, RHEL AI, AI Enterprise, and AI Factory with NVIDIA.
 
 ## 15. Background tradeoffs
@@ -552,17 +553,17 @@ The work can be reviewed in small, mostly independent changes:
 
 One chart is attractive because it compresses installation into a familiar command. It does not make the application graph atomic. Database migration, CRD conversion, external providers, ownership transfer, and workload verification still require product logic. A product-wide chart also turns every dependency update into a chart update and encourages consumers to assume every values combination is supported.
 
-### 15.2 Why not one chart per feature?
+### 15.2 Why not one chart per feature bundle?
 
-Feature identity should survive implementation changes. A feature may use several independently owned components or share one component with another feature. Forcing one chart per feature either duplicates deployments or creates charts with unclear ownership.
+Feature bundle identity should survive implementation changes. A feature bundle may use several independently owned components or share one component with another feature bundle. Forcing one chart per feature bundle either duplicates deployments or creates charts with unclear ownership.
 
 ### 15.3 Why retain component charts?
 
 Component charts align well with engineering ownership, independent build pipelines, security scanning, and targeted rendering. They are reusable implementation units. The feature package supplies the qualification and lifecycle boundary that charts alone lack.
 
-### 15.4 Why retain product releases if features upgrade separately?
+### 15.4 Why retain product releases if feature bundles upgrade separately?
 
-Independent delivery increases the number of possible combinations. The immutable product release constrains that space to exact qualified graphs and transition edges. Feature-scoped upgrades reduce mutation and rebuild scope; they do not transfer integration responsibility to the customer.
+Independent delivery increases the number of possible combinations. The immutable product release constrains that space to exact qualified graphs and transition edges. Feature-bundle-scoped upgrades reduce mutation and rebuild scope; they do not transfer integration responsibility to the customer.
 
 ### 15.5 Why is the dependency inventory not enough?
 
@@ -572,7 +573,7 @@ The inventory answers evidence questions about external operators and APIs. It i
 
 Repository-local sources:
 
-- [Feature Packaging and Product Profiles](architecture/feature-packaging-and-product-profiles.md)
+- [Feature Bundles, Feature Packages, and Product Profiles](architecture/feature-bundles-and-product-profiles.md)
 - [Installer Architecture](architecture/installer-architecture.md)
 - [Shared Glossary](glossary.md)
 - [Component Dependencies and APIs](inventory/dependencies.md)

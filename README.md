@@ -13,7 +13,7 @@ All documents in this repository are **drafts under broader review**. Decision r
 ### Core design
 
 1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
-2. [Feature packaging and product profiles](docs/architecture/feature-packaging-and-product-profiles.md) — proposed customer features, qualified lifecycle groupings, chart boundaries, and cross-product composition.
+2. [Feature bundles and product profiles](docs/architecture/feature-bundles-and-product-profiles.md) — proposed customer feature bundles, qualified lifecycle groupings, chart boundaries, and cross-product composition.
 3. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — proposed first transition release and OLM boundary.
 4. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
 5. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
@@ -27,7 +27,7 @@ All documents in this repository are **drafts under broader review**. Decision r
 ### Delivery and validation
 
 9. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-10. [Feature packaging implementation guide](docs/feature-packaging-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
+10. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
 11. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
@@ -41,8 +41,8 @@ All documents in this repository are **drafts under broader review**. Decision r
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.
-- The feature packaging proposal defines the public composition model and the qualified lifecycle layer above component charts; its product groupings remain illustrative until product review.
-- The feature packaging implementation guide is supporting background and an engineering handoff, not a normative schema or interface.
+- The feature bundle and package proposal defines the public composition model and the qualified lifecycle layer above component charts; its product groupings remain illustrative until product review.
+- The feature bundle implementation guide is supporting background and an engineering handoff, not a normative schema or interface.
 - The automation contract covers GitOps ownership, stage progression, and recovery through Argo CD.
 - Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.
 - The CLI interface, automation contract, and TUI proposal define proposed user-visible behavior.

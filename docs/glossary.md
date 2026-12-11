@@ -1,7 +1,7 @@
 ---
 title: Shared Glossary
 status: draft
-date: 2026-12-10
+date: 2026-12-11
 role: shared terminology
 ---
 
@@ -33,7 +33,7 @@ The immutable digest of the parent product release. All promoted variants of one
 
 ### Capability
 
-An implementation or environmental function supplied by a component, shared service, platform, or external provider, such as certificate issuance, Gateway API, object storage, or workload queueing. A feature or component may require one or more capabilities. A capability is not necessarily customer-selectable and is not a one-to-one alias for a chart, controller, or provider.
+An implementation or environmental function supplied by a component, shared service, platform, or external provider, such as certificate issuance, Gateway API, object storage, or workload queueing. A feature bundle or component may require one or more capabilities. A capability is not necessarily customer-selectable and is not a one-to-one alias for a chart, controller, or provider.
 
 ### Capability provider
 
@@ -91,13 +91,13 @@ Execution in which the approved `rhai` plan directly calls the Kubernetes API an
 
 The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
 
-### Feature
+### Feature bundle
 
-A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. A feature can require one or more feature packages, components, shared services, and capabilities. Its public identity should remain stable when implementation changes.
+A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. A feature bundle can require one or more feature packages, components, shared services, and capabilities. Its public identity should remain stable when implementation changes.
 
 ### Feature package
 
-A versioned, qualified lifecycle grouping that implements all or part of a feature for a product release and platform family. It selects exact component releases, capability requirements, lifecycle artifacts, compatibility constraints, and recovery behavior. A feature package may coordinate several charts or Helm releases and is not itself necessarily a chart.
+A versioned, qualified lifecycle grouping that implements all or part of a feature bundle for a product release and platform family. It selects exact component releases, capability requirements, lifecycle artifacts, compatibility constraints, and recovery behavior. A feature package may coordinate several charts or Helm releases and is not itself necessarily a chart.
 
 ### Forward recovery
 
@@ -157,7 +157,7 @@ The supported Red Hat AI assembly presented to customers, rather than an individ
 
 ### Product profile
 
-A named, supported composition for a Red Hat AI product or deployment outcome. Within one immutable parent product release it declares required and default features, permitted optional features, product-specific constraints, and supported executor families. It is release policy, not a mutable Helm values preset.
+A named, supported composition for a Red Hat AI product or deployment outcome. Within one immutable parent product release it declares required and default feature bundles, permitted optional feature bundles, product-specific constraints, and supported executor families. It is release policy, not a mutable Helm values preset.
 
 ### Product version
 
