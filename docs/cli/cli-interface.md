@@ -68,7 +68,7 @@ Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable pla
 | `rhai completion zsh` | [Enable shell completion](#rhai-completion) | Prints a completion script for the selected shell. |
 | `rhai status --context demo-olm --format json` | [Read status in CI](#output-and-exit-status) | Writes one versioned JSON result. Exit zero means discovery succeeded, even when the reported run failed. |
 
-In the terminal transcripts below, lines beginning with `$` are commands. The following lines show example output.
+Commands appear in Bash blocks; the following text blocks show example output.
 
 ## Command reference
 
@@ -78,8 +78,11 @@ List the features allowed by a product profile in a release. This is read-only a
 
 **Usage** `rhai features [--product ID] [--profile ID] [--release REF] [--format text|json]`
 
+```bash
+rhai features --product openshift-ai --release 0.1.0-demo.1
+```
+
 ```text
-$ rhai features --product openshift-ai --release 0.1.0-demo.1
 Product          OpenShift AI · 0.1.0-demo.1
 Profile          openshift-ai
 Available        model-serving
@@ -120,8 +123,11 @@ rhai status --context demo-direct --run upg-demo-01 --watch --timeout 30m --form
 
 This check does not approve the next hop.
 
+```bash
+rhai status --context demo-direct
+```
+
 ```text
-$ rhai status --context demo-direct
 Target           demo-direct · OpenShift AI · serving-a
 Product profile  openshift-ai
 Release          serving · namespace redhat-ods-applications · revision 1 · 0.1.0-demo.1
@@ -137,8 +143,11 @@ Next             rhai upgrade --context demo-direct --installation serving-a
 
 This excerpt shows the recovery fields after a partial chart apply. Copy the command for the run you inspected. [Recovery walkthrough](cli-walkthrough.md#resume-an-interrupted-run-or-roll-back-before-commit)
 
+```bash
+rhai status --context demo-olm-rollback --run mig-demo-03
+```
+
 ```text
-$ rhai status --context demo-olm-rollback --run mig-demo-03
 Run              mig-demo-03 · failed
 Checkpoint       adopted
 Fault            TARGET_APPLY_FAILED · target chart apply failed
@@ -148,8 +157,11 @@ Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 
 This illustrative run has committed its first hop, but background work must finish before the next one:
 
+```bash
+rhai status --context demo-direct --run upg-demo-01
+```
+
 ```text
-$ rhai status --context demo-direct --run upg-demo-01
 Run              upg-demo-01 · committed
 Path             3.6.0 → 3.7.0 → 3.8.0 · hop 1 committed
 Background       data migration running
@@ -199,8 +211,11 @@ For a fault, use `reason` and `message`. Include `affectedResource` with `kind`,
 
 **Local evidence.** `rhai status --evidence FILE` reports component digests, rebuild and test results, and publication by architecture. A valid file exits `0` even if it records a failed or pending check. An unreadable or invalid file exits `1`. Cluster selectors are `--context`, `--product`, `--installation`, and `--run`.
 
+```bash
+rhai status --evidence zstream-evidence.json
+```
+
 ```text
-$ rhai status --evidence zstream-evidence.json
 Publication      amd64 published · arm64 pending
 ```
 
@@ -208,8 +223,11 @@ Publication      amd64 published · arm64 pending
 
 **Usage** `rhai doctor [--context NAME] [--installation ID] [--run ID]`. Run read-only diagnostic checks on a cluster, installation, or run. `--installation` scopes installation checks. If both selectors are supplied, the run must belong to that installation. An unknown installation or mismatched run exits `1`.
 
+```bash
+rhai doctor --context demo-olm-rollback --run mig-demo-03
+```
+
 ```text
-$ rhai doctor --context demo-olm-rollback --run mig-demo-03
 Target           demo-olm-rollback · mig-demo-03
 Fault            TARGET_APPLY_FAILED · target chart apply failed
 Checkpoint       adopted
@@ -238,8 +256,11 @@ rhai install [--context NAME] [--product ID] [--profile ID] [--release REF]
 
 See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution).
 
+```bash
+rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving --dry-run
+```
+
 ```text
-$ rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving --dry-run
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
 Product profile  openshift-ai
@@ -301,8 +322,11 @@ rhai upgrade [--context NAME] [--installation ID] [--release REF]
 
 [Release selection and shared options](#options-and-input-resolution)
 
+```bash
+rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output upgrade.json
+```
+
 ```text
-$ rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output upgrade.json
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
@@ -356,8 +380,11 @@ When the requested target requires intermediate releases, show the full supporte
 
 For example, the versions and migration below are illustrative; they do not assert a supported OpenShift AI upgrade path.
 
+```bash
+rhai upgrade --context demo-direct --release 3.8.0 --dry-run
+```
+
 ```text
-$ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
 Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · serving-a · amd64/cpu
 Cluster ID        11111111-2222-4333-8444-555555555555
 Product profile   openshift-ai
@@ -409,8 +436,11 @@ For example, request a GitOps target for a direct OLM source with `rhai migrate 
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
 
+```bash
+rhai migrate --context demo-olm --release 0.1.0-demo.2
+```
+
 ```text
-$ rhai migrate --context demo-olm --release 0.1.0-demo.2
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
 Product profile  openshift-ai
@@ -433,8 +463,11 @@ Rollback window  closed
 
 For a direct unattended migration without a separate saved-plan review:
 
+```bash
+rhai migrate --context demo-olm --release 0.1.0-demo.2 --yes
+```
+
 ```text
-$ rhai migrate --context demo-olm --release 0.1.0-demo.2 --yes
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Approval         cli-yes
 Run              mig-demo-02 · committed
@@ -505,8 +538,11 @@ For GitOps, `apply` validates the saved plan and approval without contacting the
 
 For the saved upgrade plan above, interactive review shows the recorded changes again:
 
+```bash
+rhai apply upgrade.json --context demo-direct
+```
+
 ```text
-$ rhai apply upgrade.json --context demo-direct
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555 · planned
@@ -521,8 +557,11 @@ Review           [ Back ]    Apply on demo-direct
 
 The example applies a plan created with `demo-direct` using another context for the same cluster:
 
+```bash
+rhai apply upgrade.json --context ci-direct --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+```
+
 ```text
-$ rhai apply upgrade.json --context ci-direct --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Context          ci-direct
 Cluster ID       11111111-2222-4333-8444-555555555555 · matches plan
 Release          serving · 0.1.0-demo.2 · revision 2
@@ -530,8 +569,11 @@ Platform         ready
 Workload         independent inference check passed
 ```
 
+```bash
+rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --output ./gitops/
+```
+
 ```text
-$ rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --output ./gitops/
 Output           ./gitops/
 Next             Review the configuration in Git, then sync through Argo CD.
 ```
@@ -550,8 +592,11 @@ rhai commit [--context NAME] [--run ID]
 rhai rollback [--context NAME] [--run ID]
 ```
 
+```bash
+rhai rollback --context demo-olm-rollback
+```
+
 ```text
-$ rhai rollback --context demo-olm-rollback
 Target           demo-olm-rollback · serving-a
 Run              mig-demo-03 · eligible for rollback
 Confirm          restore source management? [y/N]
@@ -592,18 +637,36 @@ Use `rhai migrate --dry-run --from-olm FILE --release REF --registry HOST` again
 
 Collection is limited to the base installation, its installer-managed components and dependencies, and the selected run. It does not discover, identify, or intentionally collect Developer Preview resources or namespaces. This example uses a separate paused run.
 
+```bash
+rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run
+```
+
 ```text
-$ rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run
 Contents         plan, release IDs, checkpoints, events, probe summary
 Redaction        credentials and workload data omitted
+```
 
-$ rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run --output bundle-preview.json
+```bash
+rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run --output bundle-preview.json
+```
+
+```text
 Preview          bundle-preview.json · redacted JSON
+```
 
-$ rhai support-bundle collect --context demo-olm --run mig-demo-04 --output run.tar.gz
+```bash
+rhai support-bundle collect --context demo-olm --run mig-demo-04 --output run.tar.gz
+```
+
+```text
 Archive          run.tar.gz
+```
 
-$ rhai support-bundle analyze run.tar.gz
+```bash
+rhai support-bundle analyze run.tar.gz
+```
+
+```text
 Checkpoint       verified
 Finding          run was awaiting commit or rollback when the bundle was collected
 ```
@@ -612,8 +675,11 @@ Finding          run was awaiting commit or rollback when the bundle was collect
 
 **Usage** `rhai version`
 
+```bash
+rhai version
+```
+
 ```text
-$ rhai version
 CLI build        0.1.0-demo.2
 Artifact versions  plan v1
 ```

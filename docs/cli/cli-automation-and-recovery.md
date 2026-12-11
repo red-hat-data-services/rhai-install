@@ -108,8 +108,11 @@ For a bare `--output PATH`, resolve the deployer first. If that fails before the
 
 A stale plan instead produces a blocked result and exit `1`:
 
+```bash
+rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+```
+
 ```text
-$ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
 Next             rhai upgrade --context demo-direct --installation serving-a --release 0.1.0-demo.2 --dry-run --output upgrade.json

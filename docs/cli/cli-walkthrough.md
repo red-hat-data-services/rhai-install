@@ -337,8 +337,11 @@ Apply the z-stream on a reset fixture, verify the remediated digest, exercise th
 
 Prepare a fixture whose complete observed state satisfies release `3.8.0`, except that MLflow was independently upgraded before the product transition. The `3.8.0` release record uses MLflow `2.15.1` by default and also lists exact version `2.15.0` and its digest as qualified.
 
+```bash
+rhai upgrade --context demo-direct --release 3.8.0 --dry-run
+```
+
 ```text
-$ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
 Target           OpenShift AI · 3.7.2 → 3.8.0
 Direct change    none
 Transitive       none
@@ -399,8 +402,11 @@ The preview shows affected workloads and retained data and providers. A shared o
 
 On a separate fixture, select AI pipelines from the illustrative base catalog. Preview an upgrade to a candidate whose catalog omits AI pipelines.
 
+```bash
+rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run
+```
+
 ```text
-$ rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run
 Target           OpenShift AI · demo-direct · 0.1.0-demo.1 → 0.1.0-demo.2
 Changes          current selection includes AI pipelines
 Blockers         AI pipelines is unavailable in the target release
@@ -880,8 +886,11 @@ rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-t
 
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
 
+```bash
+rhai migrate --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+```
+
 ```text
-$ rhai migrate --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
 Target           OpenShift AI · demo-olm-disconnected · OLM 3.6.0 → Helm 0.1.0-demo.2
 Blockers         source operator image unavailable · required for rollback
 Expected         mirror.demo.invalid/rhods-operator@sha256:9e41…
