@@ -1,7 +1,7 @@
 ---
 title: Shared Glossary
 status: draft
-date: 2026-12-08
+date: 2026-12-11
 role: shared terminology
 ---
 
@@ -33,7 +33,7 @@ The immutable digest of the parent product release. All promoted variants of one
 
 ### Capability
 
-A customer-selectable product function, such as model serving. A capability can require one or more components and shared services. It is part of the public selection model; it is not necessarily a one-to-one alias for a chart or controller.
+An implementation or environmental function supplied by a component, shared service, platform, or external provider, such as certificate issuance, Gateway API, object storage, or workload queueing. A feature bundle or component may require one or more capabilities. A capability is not necessarily customer-selectable and is not a one-to-one alias for a chart, controller, or provider.
 
 ### Channel
 
@@ -61,7 +61,7 @@ An independently owned product building block with a versioned component contrac
 
 ### Component contract
 
-Versioned machine-readable metadata describing a component's artifacts, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior.
+Versioned machine-readable metadata describing a component's artifacts, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact.
 
 ### Configuration
 
@@ -79,6 +79,10 @@ Experimental software delivered outside `rhai`. It is absent from installer rele
 
 The mechanism responsible for applying an approved plan. The proposed deployers are direct execution by `rhai` and staged reconciliation through a GitOps system such as Argo CD.
 
+### Dependency
+
+A named component or feature-bundle requirement, such as certificate issuance, Gateway API, object storage, or workload queueing. Release metadata can define qualified provider choices for a dependency, including platform-provided, installer-managed Helm or OLM, adopted, and external modes. Discovering a compatible API does not by itself authorize adoption or lifecycle management.
+
 ### Direct mode
 
 Execution in which the approved `rhai` plan directly calls the Kubernetes API and Helm while holding the required Leases and fencing epochs.
@@ -86,6 +90,10 @@ Execution in which the approved `rhai` plan directly calls the Kubernetes API an
 ### Field manager
 
 The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
+
+### Feature bundle
+
+A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes.
 
 ### Forward recovery
 
@@ -141,7 +149,11 @@ The canonical digest of the executable content of a plan. Interactive confirmati
 
 ### Product
 
-The supported OpenShift AI assembly presented to customers, rather than an individual component, chart, controller, or operator.
+The supported Red Hat AI assembly presented to customers, rather than an individual component, chart, controller, operator, or feature bundle.
+
+### Product profile
+
+An optional named composition used only when one immutable parent product release offers multiple supported deployment shapes. A profile supplies a fully expanded required, default, and optional feature-bundle selection map plus product-specific constraints. It is release policy, not a mutable Helm values preset or an inheritance layer.
 
 ### Product version
 
