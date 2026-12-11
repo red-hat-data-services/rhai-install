@@ -379,7 +379,7 @@ The parent product release is the source of truth for the common meaning of a pr
 It contains:
 
 - Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
-- Named product profiles, customer-facing feature bundles, and exact qualified feature-package mappings. Profiles constrain required, default, and optional feature bundles; they do not admit artifacts outside the component compatibility envelope.
+- Customer-facing feature bundles with required, default, or optional selection, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
 - For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including installer-managed Technology Preview refreshes and security fixes where applicable.
@@ -428,7 +428,7 @@ Promotion records for different slots may be published independently. A mutable 
 
 ### 11.4 Component contract
 
-Every component publishes a versioned machine-readable contract declaring:
+Every component release includes versioned machine-readable contract metadata declaring:
 
 - Identity, version, artifact digests, and support level.
 - Whether it is chart-only or includes a runtime controller.
@@ -493,7 +493,7 @@ The product uses independent Helm charts assembled by the parent release and pro
 
 The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. A generated convenience chart may exist but must not create a second version or dependency model.
 
-Customers select product profiles and feature bundles rather than raw component charts. A qualified feature package maps that intent to exact component releases, lifecycle artifacts, and capability requirements. A feature package may coordinate several charts or Helm releases and is not itself necessarily a chart. The complete proposal, chart-boundary criteria, illustrative product profiles, and dependency-inventory relationship are defined in [Feature Bundles, Feature Packages, and Product Profiles](feature-bundles-and-product-profiles.md).
+Customers select a product and feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases and dependencies, and the resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal, chart-boundary criteria, illustrative product compositions, and dependency-inventory relationship are defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
 
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
@@ -757,7 +757,7 @@ This architecture relates to the repository documents below and consolidates fin
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
-- [Feature Bundles, Feature Packages, and Product Profiles](feature-bundles-and-product-profiles.md)
+- [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)
 - [Shared Glossary](../glossary.md)
 - *OpenShift AI Installation, Upgrade & Migration Reboot*
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*
