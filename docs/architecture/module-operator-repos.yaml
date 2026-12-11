@@ -1,0 +1,674 @@
+# Tracks every RHAI module and component to the repositories that implement it.
+# Companion data file to module-operator-inventory.md; it exists so the
+# component → repository mapping is machine-readable and maintainable while
+# the inventory report carries the analysis.
+#
+# Derived from opendatahub-operator analyzedRef below, using:
+#   manifests-config.yaml                       (repo + ref pins)
+#   internal/controller/modules/builtin/handlers.go (registered module set)
+#   api/datasciencecluster/v2/types.go           (DSC component stanzas)
+#   pkg/cluster/gvk/gvk.go                       (module CR GVKs)
+#
+# Sourcing convention (single shipped variant):
+#   This file tracks ONLY the variant Red Hat ships — the rhoai-3.6 pins the
+#   platform operator consumes. The odh/rhoai per-platform split in
+#   manifests-config.yaml is being collapsed by Boring Builds and is
+#   deliberately not tracked here; when the single-source build lands, update
+#   these pins to whatever ref the release record names. `operatorRepo` keeps
+#   the development home where the code is written and reviewed (the
+#   opendatahub-io org today, including local clones used for the analysis);
+#   `shippedManifests` names the exact "<repo> <branch>@<sha abbrev>
+#   <sourcePath>" the shipped product renders.
+#
+# Packaging:
+#   kustomize-bundle - platform operator renders the repo's config/ kustomize
+#                      overlays (operator bundle style) and applies them.
+#   helm-chart       - platform operator renders the repo's Helm chart.
+#   in-tree          - platform operator reconciles directly; no module repo.
+#
+# operandImageGroups convention:
+#   Maps a single-token group name to the exact RELATED_IMAGE_* environment
+#   variables the platform handler injects into the module operator, as a list.
+#   Entries consumed by the module but NOT declared by a platform handler
+#   (chart-values- or config-fed images, spec-supplied images, fixed
+#   params.env images) are annotated under a `notInjected` key, because they
+#   are precisely the images a release-record digest-binding scheme would miss.
+
+platformOperator:
+  repo: opendatahub-io/opendatahub-operator            # development home
+  shippedVariant: red-hat-data-services/opendatahub-operator (rhoai-3.x build)
+  analyzedRef: main@1dd94383b
+  localClone: /Users/lburgazz/work/dev/rhai/opendatahub-operator
+
+# ---------------------------------------------------------------------------
+# Shipped modules (out-of-tree module operators)
+# ---------------------------------------------------------------------------
+
+modules:
+
+  - module: kserve
+    replaceability: controller-stays # live GPU topology reaction (Node allocatable watch + DRA slices), preset self-heal, odh-model-controller runtime integration
+    dscField: spec.components.kserve
+    moduleCR: components.platform.opendatahub.io/v1alpha1 Kserve default-kserve
+    handler: internal/controller/modules/kserve
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/kserve   # kserve-module subtree; fork of kserve/kserve
+    shippedManifests: red-hat-data-services/kserve rhoai-3.6@71b7da36 kserve-module/config
+    siblingOperands:
+      - repo: opendatahub-io/odh-model-controller  # deployed by the kserve module operator
+      - repo: opendatahub-io/model-serving-api     # quay.io/opendatahub/odh-model-serving-api
+    localClone: /Users/lburgazz/work/dev/rhai/kserve @ RHAI-136813-kube-linter
+    operandImageGroups:
+      serving-operators:
+        - RELATED_IMAGE_ODH_KSERVE_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_SERVING_API_IMAGE
+        - RELATED_IMAGE_ODH_MODELEXPRESS_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_MODELEXPRESS_IMAGE
+      kserve-control-plane:
+        - RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_LLMISVC_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_LOCALMODEL_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_LOCALMODELNODE_AGENT_IMAGE
+      inference-runtimes:
+        - RELATED_IMAGE_ODH_KSERVE_AGENT_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_ROUTER_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_STORAGE_INITIALIZER_IMAGE
+        - RELATED_IMAGE_OSC_STORAGE_HELPER_IMAGE
+        - RELATED_IMAGE_ODH_MLSERVER_IMAGE
+        - RELATED_IMAGE_ODH_MLSERVER_CUDA_IMAGE
+        - RELATED_IMAGE_ODH_OPENVINO_MODEL_SERVER_IMAGE
+        - RELATED_IMAGE_ODH_KSERVE_AUTOGLUON_SERVER_IMAGE
+        - RELATED_IMAGE_ODH_GUARDRAILS_DETECTOR_HUGGINGFACE_RUNTIME_IMAGE
+      vllm-cpu:
+        - RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-cpu-pz:
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-cuda:
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-gaudi:
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-rocm:
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-spyre:
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE_UPSTREAM_VERSION
+      vllm-omni-cuda:
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_1_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_1_IMAGE_UPSTREAM_VERSION
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_2_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_2_IMAGE_UPSTREAM_VERSION
+      llm-d-sidecars:
+        - RELATED_IMAGE_ODH_LLM_D_ROUTER_ENDPOINT_PICKER_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_ROUTER_DISAGG_SIDECAR_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_KV_PVC_EVICTOR_IMAGE
+      infra:
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+        - RELATED_IMAGE_ODH_UBI_MICRO_IMAGE
+
+  - module: aipipelines
+    replaceability: controller-stays # user-CR-driven DSPA rendering with operator-run DB/S3 health gating
+    dscField: spec.components.aipipelines
+    moduleCR: components.platform.opendatahub.io/v1alpha1 AIPipelines default-aipipelines
+    handler: internal/controller/modules/aipipelines
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/data-science-pipelines-operator
+    shippedManifests: red-hat-data-services/data-science-pipelines-operator rhoai-3.6@efa8b42 config
+    localClone: /Users/lburgazz/work/dev/rhai/data-science-pipelines-operator @ main@028ea04
+    operandImageGroups:
+      kfp-v2-stack:
+        - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_OPERATOR_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_API_SERVER_V2_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_DRIVER_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_LAUNCHER_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_PERSISTENCEAGENT_V2_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_SCHEDULEDWORKFLOW_V2_IMAGE
+        - RELATED_IMAGE_ODH_MLMD_GRPC_SERVER_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINES_COMPONENTS_IMAGE
+        - RELATED_IMAGE_ODH_ML_PIPELINES_RUNTIME_GENERIC_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      argo:
+        - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_WORKFLOWCONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_ARGOEXEC_IMAGE
+        - RELATED_IMAGE_DSP_PROXYV2_IMAGE
+      storage-db:
+        - RELATED_IMAGE_DSP_MARIADB_IMAGE
+        - RELATED_IMAGE_DSP_TOOLBOX_IMAGE
+      genai-pipelines:
+        - RELATED_IMAGE_ODH_AUTOML_IMAGE
+        - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+        - RELATED_IMAGE_DSP_INSTRUCTLAB_NVIDIA_IMAGE
+      notInjected:
+        - minio operand image # no default, must be supplied in the DSPA spec
+        - sample-pipeline base image # hardcoded ubi9 python-311
+
+  - module: dashboard
+    replaceability: chart-with-rehoming # federation demand snapshot and namespaced-RBAC consent need new homes; operand runtime stays
+    dscField: spec.components.dashboard
+    moduleCR: components.platform.opendatahub.io/v1alpha1 Dashboard default-dashboard
+    handler: internal/controller/modules/dashboard
+    packaging: helm-chart
+    operatorRepo: opendatahub-io/odh-dashboard   # dashboard-operator subtree + operand in one repo
+    shippedManifests: red-hat-data-services/odh-dashboard rhoai-3.6@e8a0de53 dashboard-operator/charts/dashboard
+    localClone: /Users/lburgazz/work/dev/rhai/odh-dashboard @ RHAI-60105-kube-linter
+    operandImageGroups:
+      dashboard-core:
+        - RELATED_IMAGE_ODH_DASHBOARD_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_DASHBOARD_IMAGE
+        - RELATED_IMAGE_ODH_CORE_BFF_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+        - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+      module-uis:
+        - RELATED_IMAGE_ODH_MOD_ARCH_GEN_AI_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_AUTOML_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_AUTORAG_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_EVAL_HUB_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_MAAS_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_MLFLOW_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_MODEL_REGISTRY_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_NOTEBOOKS_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_DATA_CONNECT_HUB_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_DATA_REGISTRY_IMAGE
+        - RELATED_IMAGE_ODH_MOD_ARCH_AGENT_OPS_IMAGE
+        - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+        - RELATED_IMAGE_ODH_AUTOML_IMAGE
+        - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+      notInjected:
+        - nginx-126 image # resolved by module code for the legacy-redirect Deployment
+
+  - module: workbenches
+    replaceability: controller-stays # per-Notebook admission webhooks with live user authority
+    dscField: spec.components.workbenches
+    moduleCR: components.platform.opendatahub.io/v1alpha1 Workbenches default-workbenches
+    handler: internal/controller/modules/workbenches
+    packaging: helm-chart
+    operatorRepo: opendatahub-io/workbenches-operator
+    shippedManifests: red-hat-data-services/workbenches-operator rhoai-3.6@ccf94655 charts/operator
+    localClone: /Users/lburgazz/work/dev/rhai/workbenches-operator @ main@2a03966
+    operandImageGroups:
+      notebook-controllers:
+        - RELATED_IMAGE_ODH_WORKBENCHES_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCHES_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_NOTEBOOK_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KF_NOTEBOOK_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      jupyter-workbenches:
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_C9S_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_BASELINE_CPU_PY312_C9S_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_ROCM_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_DATASCIENCE_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_CUDA_PY312_IMAGE
+      codeserver-workbenches:
+        - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_BASELINE_CPU_PY312_C9S_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_MINIMAL_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_DATASCIENCE_CPU_PY312_IMAGE
+      pipeline-runtimes:
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_BASELINE_CPU_PY312_C9S_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_MINIMAL_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_DATASCIENCE_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_CUDA_PY312_IMAGE
+      notInjected: # resolved from the module operator's own digest-pinned params.env fallback
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_C9S_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_ROCM_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_ROCM_PY312_IMAGE
+        - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TRUSTYAI_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_ROCM_PY312_IMAGE
+        - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_ROCM_PY312_IMAGE
+
+  - module: modelregistry (aihub)
+    replaceability: chart-with-rehoming # thin wrapper; per-instance ModelRegistry CRs stay with the child controller
+    dscField: spec.components.modelregistry (v2) / spec.components.aiHub (v3)
+    moduleCR: components.platform.opendatahub.io/v1alpha1 AIHub default-aihub
+    handler: internal/controller/modules/aihub
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/model-registry-operator   # the "aihub" module; the platform's in-tree registry component was deleted (commit 0c0c99132)
+    shippedManifests: red-hat-data-services/model-registry-operator rhoai-3.6@7c39c4e config
+    localClone: /Users/lburgazz/work/dev/rhai/model-registry-operator @ main@094a58c
+    note: >
+      The DSC v2 field is modelregistry; the module CR kind is AIHub. The kserve
+      module operator receives this module's managementState in its own CR
+      (spec.modelRegistry.managementState) and forwards it to
+      odh-model-controller params.env.
+    operandImageGroups:
+      registry-stack:
+        - RELATED_IMAGE_ODH_MODEL_REGISTRY_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_REGISTRY_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      catalog-stack:
+        - RELATED_IMAGE_ODH_MODEL_METADATA_COLLECTION_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_PERFORMANCE_DATA_IMAGE
+        - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+        - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+      notInjected:
+        - RELATED_IMAGE_RHAI_AI_HUB_CATALOG_IMAGE # combined RHAI catalog image, resolved inside the module operator
+
+  - module: trainer
+    replaceability: chart-direct # wrapper renders the wrapped kubeflow trainer controller, which provides the continuous duty
+    dscField: spec.components.trainer
+    moduleCR: components.platform.opendatahub.io/v1alpha1 Trainer default-trainer
+    handler: internal/controller/modules/trainer
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/trainer-operator   # Kubeflow Trainer v2 stack
+    shippedManifests: red-hat-data-services/trainer-operator rhoai-3.6@5b6a9d9 config
+    note: >
+      trainer-operator is ARCHIVED on GitHub as of 2026-12; the module operator
+      code has moved to opendatahub-io/trainer (rhoai/operator subtree). The
+      rhoai-3.6 pin still resolves trainer-operator.
+    localClone: /Users/lburgazz/work/dev/rhai/trainer-operator @ main@4de61ee
+    operandImageGroups:
+      trainer-stack:
+        - RELATED_IMAGE_ODH_TRAINER_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_TRAINER_IMAGE
+      training-runtimes:
+        - RELATED_IMAGE_ODH_TH_TORCH_CPU_PY312_IMAGE
+        - RELATED_IMAGE_ODH_TH_TORCH_CUDA_PY312_IMAGE
+        - RELATED_IMAGE_ODH_TH_TORCH_ROCM_PY312_IMAGE
+      model-ops:
+        - RELATED_IMAGE_RHAII_MODEL_OPT_CUDA_IMAGE
+        - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+
+  - module: ray
+    replaceability: chart-direct # wrapper renders kuberay, which provides the continuous duty
+    dscField: spec.components.ray
+    moduleCR: components.platform.opendatahub.io/v1alpha1 Ray default-ray
+    handler: internal/controller/modules/ray
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/ray-module-operator    # wraps kuberay operator
+    shippedManifests: red-hat-data-services/ray-module-operator rhoai-3.6@7d1699e config
+    localClone: /Users/lburgazz/work/dev/rhai/ray-module-operator @ main@35ad65b
+    externalControlPlane: ray-project/kuberay (kuberay-operator image is the deployment's controller image)
+    operandImageGroups:
+      kuberay-stack:
+        - RELATED_IMAGE_ODH_RAY_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_KUBERAY_OPERATOR_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      notInjected:
+        - ray cluster pod images # user-specified, none pinned by the module
+
+  - module: sparkoperator
+    replaceability: chart-direct # hand-rolled render+apply wrapper, no module-level continuous duty
+    dscField: spec.components.sparkoperator
+    moduleCR: components.platform.opendatahub.io/v1alpha1 SparkOperator default-sparkoperator
+    handler: internal/controller/modules/sparkoperator
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/spark-operator   # fork of kubeflow spark-operator
+    shippedManifests: red-hat-data-services/spark-operator rhoai-3.6@bc1d7e5 spark-operator-module/config
+    localClone: /Users/lburgazz/work/dev/rhai/spark-operator @ main@1ca80c0
+    operandImageGroups:
+      spark-operator:
+        - RELATED_IMAGE_ODH_SPARK_OPERATOR_MODULE_IMAGE
+        - RELATED_IMAGE_ODH_SPARK_OPERATOR_IMAGE
+      notInjected:
+        - spark driver-executor base image # repo build of apache/spark
+
+  - module: trustyai
+    replaceability: controller-stays # TAS re-patches sibling ModelMesh/serving deployments every 30s
+    dscField: spec.components.trustyai
+    moduleCR: components.platform.opendatahub.io/v1alpha1 TrustyAI default-trustyai
+    handler: internal/controller/modules/trustyai
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/trustyai-service-operator   # trustyai-operator-module subtree
+    shippedManifests: red-hat-data-services/trustyai-service-operator rhoai-3.6@5ceb4e7 trustyai-operator-module/config
+    localClone: /Users/lburgazz/work/dev/rhai/trustyai-service-operator @ l1-kube-linter
+    operandImageGroups:
+      operators:
+        - RELATED_IMAGE_ODH_TRUSTYAI_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_PY_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+        - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+      runtime-services:
+        - RELATED_IMAGE_ODH_TRUSTYAI_NEMO_GUARDRAILS_SERVER_IMAGE
+        - RELATED_IMAGE_ODH_TRUSTYAI_VLLM_ORCHESTRATOR_GATEWAY_IMAGE
+        - RELATED_IMAGE_ODH_TA_LMES_DRIVER_IMAGE
+        - RELATED_IMAGE_ODH_TA_LMES_JOB_IMAGE
+        - RELATED_IMAGE_ODH_FMS_GUARDRAILS_ORCHESTRATOR_IMAGE
+        - RELATED_IMAGE_ODH_BUILT_IN_DETECTOR_IMAGE
+        - RELATED_IMAGE_ODH_TRUSTYAI_GARAK_LLS_PROVIDER_DSP_IMAGE
+      evaluation:
+        - RELATED_IMAGE_ODH_EVAL_HUB_IMAGE
+        - RELATED_IMAGE_ODH_EVAL_HUB_INSPECTAI_IMAGE
+        - RELATED_IMAGE_ODH_EVAL_HUB_LIGHTEVAL_IMAGE
+      notInjected: # fixed in params.env, no override var
+        - evalhub-provider-guidellm-image # quay.io/evalhub/community-guidellm
+        - evalhub-provider-ibm-clear-image # quay.io/evalhub/community-ibm-clear
+        - evalhub-provider-ragas-image # quay.io/evalhub/community-ragas
+        - evalhub-provider-deepeval-image # quay.io/evalhub/community-deepeval
+        - evalhub-provider-ruler-image # quay.io/evalhub/community-ruler
+        - evalhub-provider-ifbench-image # quay.io/evalhub/community-ifbench
+        - evalhub-provider-followbench-image # quay.io/evalhub/community-followbench
+        - evalhub-provider-tooleval-image # quay.io/evalhub/community-tooleval
+        - evalhub-provider-databench-image # quay.io/evalhub/community-databench
+        - evalhub-provider-mteb-image # quay.io/evalhub/community-mteb
+        - evalhub-provider-atif-image # quay.io/evalhub/community-atif
+        - ragas-provider-image # quay.io/opendatahub/llama-stack-provider-ragas
+
+  - module: mlflowoperator
+    replaceability: chart-with-rehoming # status-URL contract consumed by DSP, feast-operator, EvalHub; workspace RBAC; migration windows
+    dscField: spec.components.mlflowoperator
+    moduleCR: components.platform.opendatahub.io/v1alpha1 MLflowOperator default-mlflowoperator
+    handler: internal/controller/modules/mlflowoperator
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/mlflow-operator
+    shippedManifests: red-hat-data-services/mlflow-operator rhoai-3.6@5c18267 config
+    localClone: /Users/lburgazz/work/dev/rhai/mlflow-operator @ RHAI-136829-kube-linter
+    operandImageGroups:
+      mlflow-stack:
+        - RELATED_IMAGE_ODH_MLFLOW_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_MLFLOW_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      # single mlflow image family serves every workload: tracking server,
+      # artifacts server, CA init/sidecar, cron jobs, and the migration Job
+
+  - module: feastoperator (data)
+    replaceability: chart-direct # pure installer of the upstream feast-operator; uninstall protocol becomes a bounded migration job
+    dscField: spec.components.feastoperator
+    moduleCR: components.platform.opendatahub.io/v1alpha1 FeastOperator default-feastoperator
+    handler: internal/controller/modules/data
+    packaging: helm-chart
+    operatorRepo: opendatahub-io/feast-module-operator   # module wrapper around upstream feast operator
+    shippedManifests: red-hat-data-services/feast-module-operator rhoai-3.6@0ad687e config/chart
+    localClone: /Users/lburgazz/work/dev/rhai/feast-module-operator @ RHAI-136821-kube-linter
+    externalControlPlane: feast-dev/feast (feast-operator image; per-namespace Feast CRs create feature stores)
+    operandImageGroups:
+      feast-stack:
+        - RELATED_IMAGE_ODH_FEAST_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_FEAST_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_FEATURE_SERVER_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      notInjected:
+        - feast CLI CronJob image # kubectl upstream / ose-cli downstream, fixed per overlay
+
+  - module: databaseservice
+    replaceability: controller-stays # platform service by nature: engine lifecycle, credential rotation, claim-adaptive tenant firewall
+    dscField: spec.components.databaseservice
+    moduleCR: services.platform.opendatahub.io/v1alpha1 DatabaseService default-db-operator
+    handler: internal/controller/modules/databaseservice
+    packaging: helm-chart
+    operatorRepo: opendatahub-io/opendatahub-db-operator
+    shippedManifests: red-hat-data-services/rhai-db-operator rhoai-3.6@34e7cde config/chart   # note: distinct downstream repo name
+    localClone: /Users/lburgazz/work/dev/rhai/opendatahub-db-operator @ main@32fcc17
+    operandImageGroups:
+      db-operator:
+        - RELATED_IMAGE_ODH_DB_OPERATOR_IMAGE
+      notInjected:
+        - RELATED_IMAGE_POSTGRESQL_16_IMAGE # expected from the platform per db-operator docs, but the platform handler declares RelatedImages empty and manifests-config has no entry — platform installs fall back to the compiled registry.redhat.io/rhel9/postgresql-16
+    note: handler reads the Platform CR (infrastructure) only on the delete path; the module CR spec is empty by design.
+
+  - module: aigateway
+    replaceability: chart-direct # wrapper orchestrates vendored domain controllers; MaaS teardown handshake becomes a bounded migration job
+    dscField: spec.components.aigateway
+    moduleCR: components.platform.opendatahub.io/v1alpha1 AIGateway default-aigateway
+    handler: internal/controller/modules/aigateway
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/ai-gateway-operator   # second-level orchestrator; deploys vendored domain operators
+    shippedManifests: red-hat-data-services/ai-gateway-operator rhoai-3.6@0e164ee config
+    localClone: /Users/lburgazz/work/dev/rhai/ai-gateway-operator @ main@6ade648
+    note: absorbs the retired modelsasservice (MaaS) subsystem as an AIGateway submodule.
+    operandImageGroups:
+      gateway-operators:
+        - RELATED_IMAGE_ODH_AI_GATEWAY_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_AI_GATEWAY_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_PRAXIS_EXTPROC_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_AUTH_PROXY_IMAGE
+        - RELATED_IMAGE_ODH_PRAXIS_AI_GRID_OPERATOR_IMAGE
+      batch-gateway:
+        - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_APISERVER_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_PROCESSOR_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_GC_IMAGE
+        - RELATED_IMAGE_ODH_LLM_D_ASYNC_IMAGE
+      maas:
+        - RELATED_IMAGE_ODH_MAAS_CONTROLLER_IMAGE
+        - RELATED_IMAGE_ODH_MAAS_API_IMAGE
+        - RELATED_IMAGE_ODH_MAAS_DISCOVERY_IMAGE
+        - RELATED_IMAGE_ODH_AI_GATEWAY_PAYLOAD_PROCESSING_IMAGE
+      utility-bases:
+        - RELATED_IMAGE_UBI_MINIMAL_IMAGE
+        - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+
+  - module: mcplifecycleoperator
+    replaceability: chart-direct # provisioning plus window-bounded loops (conversion health, storage migration)
+    dscField: spec.components.mcplifecycleoperator
+    moduleCR: components.platform.opendatahub.io/v1alpha1 MCPLifecycleOperator default
+    handler: internal/controller/modules/mcplifecycleoperator
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/mcp-lifecycle-module-operator   # deploys the vendored kubernetes-sigs mcp-lifecycle-operator
+    shippedManifests: red-hat-data-services/mcp-lifecycle-module-operator rhoai-3.6@a3c62d5 config
+    localClone: /Users/lburgazz/work/dev/rhai/mcp-lifecycle-module-operator @ main@b83dee0
+    operandImageGroups:
+      mcp-operators:
+        - RELATED_IMAGE_ODH_MCP_LIFECYCLE_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_MCP_LIFECYCLE_OPERATOR_IMAGE
+      notInjected:
+        - embedded SHA-pinned odh-mcp image # fallback when the env var is absent
+        - MCPServer workload images # user-supplied ContainerImages
+
+  - module: ogx
+    replaceability: chart-direct # wrapper deploys the root operator; per-OGXServer instances stay with the root operator
+    dscField: spec.components.ogx
+    moduleCR: components.platform.opendatahub.io/v1alpha1 OGX default-ogx
+    handler: internal/controller/modules/ogx
+    packaging: kustomize-bundle
+    operatorRepo: opendatahub-io/ogx-k8s-operator   # ogx-module subtree + root OGXServer operator
+    shippedManifests: red-hat-data-services/ogx-k8s-operator rhoai-3.6@1711bd4 ogx-module/config
+    localClone: /Users/lburgazz/work/dev/rhai/ogx-k8s-operator @ odh@8c4ee3b
+    note: replaces the retired llamastackoperator module (llama-stack-distribution upstream; LlamaStackDistribution CRD retained read-only for adoption).
+    operandImageGroups:
+      ogx-stack:
+        - RELATED_IMAGE_ODH_OGX_MODULE_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_OGX_K8S_OPERATOR_IMAGE
+        - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+      notInjected:
+        - ogx distribution images # embedded distributions.json bases overridden by the core image: starter, remote-vllm, meta-reference-gpu, postgres-demo
+
+  - module: monitoring
+    replaceability: controller-stays # platform service by nature: scrape-label admission webhook, subsystem detection, rules (chart already wraps the controller)
+    dscField: none (driven by DSCInitialization; ConfigFromDSCI)
+    moduleCR: services.platform.opendatahub.io/v1alpha1 Monitoring default-monitoring
+    handler: internal/controller/modules/monitoring
+    packaging: helm-chart
+    operatorRepo: opendatahub-io/odh-observability
+    shippedManifests: red-hat-data-services/odh-observability rhoai-3.6@69bae7c charts/odh-observability
+    localClone: /Users/lburgazz/work/dev/rhai/odh-observability @ main@0979eb5
+    operatorDeployedSubsystems: [Cluster Observability Operator (MonitoringStack/Thanos), Tempo (traces), OpenTelemetry Collector, Loki (logs), Perses (dashboards), korrel8r]
+    operandImageGroups:
+      observability-stack:
+        - RELATED_IMAGE_ODH_OBSERVABILITY_IMAGE
+        - RELATED_IMAGE_KORREL8R_IMAGE
+        - RELATED_IMAGE_PERSES_IMAGE
+        - RELATED_IMAGE_OSE_PROM_LABEL_PROXY_IMAGE
+        - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      notInjected:
+        - COO / Tempo / OTel / Loki / Perses subsystem operator images # runtime-detected, not pinned on this module
+
+# ---------------------------------------------------------------------------
+# In-tree components (reconciled by the platform operator, no module repo)
+# ---------------------------------------------------------------------------
+
+inTreeComponents:
+
+  - component: kueue
+    replaceability: chart-direct # config projection only — the platform operator deploys no Kueue images; chart renders the projected config and default queues from the installer's plan-time aggregation, admin binding moves to the auth service projections (settled in the migration proposal)
+    dscField: spec.components.kueue
+    componentCR: components.platform.opendatahub.io/v1alpha1 Kueue default-kueue
+    handler: internal/controller/components/kueue
+    packaging: in-tree (config projection only; no manifests rendered)
+    upstreamProject: kubernetes-sigs/kueue via external Red Hat kueue-operator (OLM/ClusterExtension, namespace openshift-kueue-operator)
+    note: >
+      NOT an embedded operand — the platform operator never deploys Kueue images.
+      Only Unmanaged is supported (Managed rejected by precondition); the component
+      translates the kueue-manager-config ConfigMap into the external operator's
+      Kueue CR (cluster), optionally creates default ResourceFlavors/ClusterQueue/
+      LocalQueues, and binds the Auth service adminGroups to a kueue admin
+      ClusterRoleBinding. Default state in the shipped sample is Removed.
+    localClone: logic in opendatahub-operator; operand externally installed
+
+  - component: modelregistry (legacy in-tree component) — REMOVED
+    dscField: spec.components.modelregistry (v2) → v3 spec.components.aiHub
+    note: >
+      The in-tree ModelRegistry component controller was deleted from the platform
+      operator (commit 0c0c99132, "migrate to out-of-tree AIHub module"). What
+      remains are DSC v2 API types plus a v2→v3 conversion shim
+      (api/datasciencecluster/v2/datasciencecluster_conversion.go) mapping
+      RegistriesNamespace → InstancesNamespace. The shipped component is the
+      aihub module (model-registry-operator).
+
+# ---------------------------------------------------------------------------
+# Cluster-wide dependency charts (ccmCharts, from the odh-gitops repo)
+# ---------------------------------------------------------------------------
+
+dependencyCharts:
+
+  # Rendered only by the Cloud Controller Manager (CCM) binary on xKS installs,
+  # driven by provider KubernetesEngine CRs (infrastructure.opendatahub.io,
+  # created by the odh-gitops xKS install chart) — not by the DSC controller on
+  # OpenShift. Two-phase lifecycle states (chartManaged/chartCleaning/
+  # chartExcluded), per-dependency readiness conditions, deferred operator-CR
+  # deletion with finalizer ordering (Istio CR first).
+  # Shipped pins: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c, sourcePath
+  # charts/dependencies/<name> for all four.
+
+  - chart: lws-operator
+    operatorRepo: opendatahub-io/odh-gitops
+    shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/lws-operator
+    localClone: /Users/lburgazz/work/dev/rhai/odh-gitops @ main@b25ec63
+    upstreamProject: kubernetes-sigs/lws (LeaderWorkerSet), Red Hat lws-operator bundle 1.1.0
+    operatorCR: LeaderWorkerSetOperator/cluster (operator.openshift.io)
+
+  - chart: sail-operator
+    operatorRepo: opendatahub-io/odh-gitops
+    shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/sail-operator
+    upstreamProject: istio-ecosystem/sail-operator — Istio service mesh (OSSM 3.x), NOT Kubeflow
+    operatorCR: Istio/default (sailoperator.io), version v1.30-latest
+    note: deploys servicemesh-operator3 with per-Istio-version image pins.
+
+  - chart: gateway-api
+    operatorRepo: opendatahub-io/odh-gitops
+    shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/gateway-api
+    upstreamProject: kubernetes-sigs/gateway-api (v1.4.0 CRDs; Gateways, GatewayClasses, HTTPRoutes, GRPCRoutes, BackendTLSPolicies, ReferenceGrants)
+    note: pure CRDs, no operator, no deployments; health is management-policy-only.
+
+  - chart: rhcl-operator
+    operatorRepo: opendatahub-io/odh-gitops
+    shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/rhcl-operator
+    upstreamProject: Red Hat Connectivity Link (Kuadrant) — kuadrant/authorino/limitador/dns operators (bundle 1.3.0)
+    operatorCR: Kuadrant/kuadrant (kuadrant.io/v1beta1)
+    note: CCM dependency defaults to Unmanaged (opt-in); ~30 CRDs, four operator Deployments.
+
+# ---------------------------------------------------------------------------
+# Platform services (in-tree service handlers of the platform operator)
+# Controller required by nature (gate-9 class: capabilities with no component-
+# level fallback, DSCI-bound). None is replaceable by a plain Helm chart; the
+# envelope move is the odh-observability precedent: the chart wraps the
+# controller. The databaseservice module is a member of this class in practice.
+# ---------------------------------------------------------------------------
+
+platformServices:
+
+  - service: auth
+    cr: services.platform.opendatahub.io/v1alpha1 Auth auth
+    handler: internal/controller/services/auth
+    provides: RoleBindings/ClusterRoleBindings for DSCI-specified admin/allowed groups, default user group management, optional MaAS/Kuadrant admin roles.
+
+  - service: gateway
+    cr: services.platform.opendatahub.io/v1alpha1 GatewayConfig default-gateway
+    handler: internal/controller/services/gateway
+    provides: >
+      Shared HTTPS entrypoint: GatewayClass + Gateway (OcpRoute or LoadBalancer
+      ingress), TLS via service CA / cert-manager, kube-auth-proxy (OAuth or
+      OIDC) per target, HTTPRoutes, OCP Routes, readiness conditions per
+      additional ingress. Module CRs receive its status.domain
+      (aihub, dashboard, mlflow, workbenches).
+
+  - service: certconfigmapgenerator
+    cr: none (driven by DSCI)
+    handler: internal/controller/services/certconfigmapgenerator
+    provides: odh-trusted-ca-bundle ConfigMap in target namespaces (custom CA from DSCI spec.trustedCABundle + OpenShift CNO cluster CA injection via config.openshift.io/inject-trusted-cabundle label).
+
+  - service: setupcontroller
+    cr: none (driven by DSCI)
+    handler: internal/controller/services/setup
+    provides: cluster precondition/setup checks at DSCI reconcile time.
+
+# ---------------------------------------------------------------------------
+# Retired / deprecated components (DSC fields now gated by webhook)
+# ---------------------------------------------------------------------------
+
+retired:
+
+  - component: trainingoperator
+    dscField: spec.components.trainingoperator (still present, deprecated)
+    replacedBy: trainer module
+    note: retirement enforced by the DSC v2 validating webhook.
+    formerRepo: opendatahub-io/training-operator (Kubeflow v1 training operator)
+
+  - component: llamastackoperator
+    dscField: spec.components.llamastackoperator (still present, deprecated)
+    replacedBy: ogx module
+    note: retirement enforced by the DSC v2 validating webhook.
+    formerUpstream: llamastack/llama-stack-distribution
+
+  - component: modelmeshserving
+    dscField: none (types retained for conversion)
+    replacedBy: kserve module (raw deployment) + odh-model-controller
+    formerRepos: [opendatahub-io/odh-model-controller, opendatahub-io/modelmesh]
+
+  - component: codeflare / modelsasservice (legacy kinds)
+    dscField: none (types retained for conversion)
+    note: >
+      codeflare was replaced by the kueue + trainer stack;
+      modelsasservice (MaaS) survives as an AIGateway submodule
+      (maas-api, maas-controller, maas-discovery images).
+
+# ---------------------------------------------------------------------------
+# Shared module-operator library
+# ---------------------------------------------------------------------------
+
+sharedLibrary:
+  - repo: opendatahub-io/odh-platform-utilities
+    localClone: /Users/lburgazz/work/dev/rhai/odh-platform-utilities @ main@69e52f8
+    provides: shared rendering/deploy primitives (ReconciliationRequest, Helm/Kustomize/Template actions, SSA helpers) used by module operator handlers.
+
+  - repo: opendatahub-io/opendatahub-module-operator (Reference/boilerplate module operator)
+    localClone: /Users/lburgazz/work/dev/rhai/opendatahub-module-operator @ main@825f327
+    provides: template repo for new module operators (fork of lburgazzoli/opendatahub-module-operator upstream remote in local clone).

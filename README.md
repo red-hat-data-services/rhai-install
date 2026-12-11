@@ -15,23 +15,24 @@ All documents in this repository are **drafts appearing in this pull request for
 1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
 2. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — proposed first transition release and OLM boundary.
 3. [Operator migration options](docs/architecture/operator-migration-options.md) — proposed removal of the OLM installation path, the platform operator, DSC, and DSCI, comparing two transition strategies.
-4. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
-5. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
+4. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
+5. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
+6. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
 
 ### User-visible behavior
 
-6. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
-7. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-8. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+7. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
+8. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+9. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
 ### Delivery and validation
 
-9. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-10. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+10. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
+11. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
 
-11. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+12. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
 ## Document roles
 
