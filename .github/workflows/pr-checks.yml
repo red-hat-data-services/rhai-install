@@ -25,3 +25,31 @@ jobs:
         with:
           args: --offline --include-fragments --no-progress 'README.md' 'docs/**/*.md'
           fail: true
+
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
+        with:
+          globs: |
+            README.md
+            docs/**/*.md
+            .agents/**/*.md
+
+      - name: Install YAML linter
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yamllint"
+          "$RUNNER_TEMP/yamllint/bin/python" -m pip install yamllint==1.37.1
+
+      - name: Lint YAML
+        run: git ls-files -z -- '*.yaml' '*.yml' | xargs -0 -r "$RUNNER_TEMP/yamllint/bin/yamllint" --strict
+
+      - name: Check JSON syntax
+        run: git ls-files -z -- '*.json' | xargs -0 -r -n 1 python3 -m json.tool > /dev/null
+
+      - name: Lint GitHub Actions workflows
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/actionlint.tar.gz"
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  '"$RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
