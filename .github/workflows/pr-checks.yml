@@ -20,6 +20,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: git diff --check "$BASE_SHA" HEAD
 
+      - name: Summarize CLI command changes
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          merge_base="$(git merge-base "$BASE_SHA" "$PR_HEAD_SHA")"
+          python3 .github/scripts/cli-command-diff.py "$merge_base" "$PR_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check local links and anchors
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
