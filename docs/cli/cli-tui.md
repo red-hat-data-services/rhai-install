@@ -7,7 +7,7 @@ role: proposed user-visible interface contract
 
 # RHAI terminal UI proposal
 
-Run `rhai [--context NAME]` in a terminal to open Home. Its workflows cover installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
+Run `rhai [--context NAME]` in a terminal to open Home. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
 The preview below uses pilot fixtures to show product, cluster, and feature selection followed by plan review. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
 
@@ -15,7 +15,7 @@ Terminology follows the [shared glossary](../glossary.md). The screenshots and a
 
 <img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
 
-[Why a TUI?](#why-a-tui) · [Start at Home](#start-at-home) · [Choose a cluster](#choose-a-cluster) · [Choose features](#choose-features) · [Review and approve a plan](#review-and-approve-a-plan) · [Track progress](#track-progress) · [Upgrade and migrate](#upgrade-and-migrate) · [Diagnose and recover](#diagnose-and-recover) · [Disconnected and support workflows](#disconnected-and-support-workflows) · [Shared-core contract](#shared-core-contract) · [Go implementation](#go-implementation)
+[Why a TUI?](#why-a-tui) · [Start at Home](#start-at-home) · [Choose a cluster](#choose-a-cluster) · [Choose features](#choose-features) · [Review and approve a plan](#review-and-approve-a-plan) · [Track progress](#track-progress) · [Upgrade and OLM handoff](#upgrade-and-olm-handoff) · [Diagnose and recover](#diagnose-and-recover) · [Disconnected and support workflows](#disconnected-and-support-workflows) · [Shared-core contract](#shared-core-contract) · [Go implementation](#go-implementation)
 
 ## Why a TUI?
 
@@ -31,11 +31,10 @@ rhai
 
 <img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
 
-Run `rhai install`, `rhai upgrade`, or `rhai migrate` to start directly in the corresponding workflow. Supplied choices skip their pickers; install also skips the product picker when its release source identifies only one product. Both entry points use the same review screen. The pilot image shows three actions. The complete Home screen provides:
+Run `rhai install` or `rhai upgrade` to start directly in the corresponding workflow. Supplied choices skip their pickers; install also skips the product picker when its release source identifies only one product. Both entry points use the same review screen. The pilot image shows three actions. The complete Home screen provides:
 
 - Install a product
 - Upgrade or configure an installation
-- Migrate an OLM-managed installation
 - View installation status
 - Diagnose or recover a run
 - Prepare an image inventory
@@ -81,7 +80,7 @@ Closing the TUI does not cancel the cluster operation and does not invent a paus
 
 For a failed or blocked run, the status view shows the recorded fault, affected resource when known, and available recovery action. It offers **Diagnose** when more information is needed or recovery eligibility is unverified. [CLI status](cli-interface.md#rhai-status)
 
-## Upgrade and migrate
+## Upgrade and OLM handoff
 
 Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
 
@@ -89,7 +88,7 @@ When a target needs intermediate releases, show the full path, required stops, a
 
 The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. For a direct `in_place` upgrade, show that successful verification automatically commits and closes the rollback window. Offer a choice to pause before commit; a paused run offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
-Migration infers the current owner and offers a target deployment choice when needed for a supported ownership handoff. It displays component and dependency-group progress within one installation-wide run. A direct run commits automatically after verification unless the reviewed plan chose to pause; GitOps stages advance through reviewed Git changes. A paused run offers **Commit installation**, **Roll back installation**, and **Refresh verification**, with aggregate probe evidence. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
+For an OLM-managed or hybrid source, upgrade discovers whether a qualified handoff is needed and shows the source and target managers, preserved resources, and recovery boundary before confirmation. It offers a target deployment choice when needed and displays component and dependency-group progress within one installation-wide run. A direct run commits automatically after verification unless the reviewed plan chose to pause; GitOps stages advance through reviewed Git changes. A paused run offers **Commit installation**, **Roll back installation**, and **Refresh verification**, with aggregate probe evidence. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
 
 ## Diagnose and recover
 

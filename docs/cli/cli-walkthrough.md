@@ -66,15 +66,15 @@ rhai install --context demo-gitops --release 0.1.0-demo.2 \
 
 Review and sync the generated stages in Git. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
 
-### Upgrade or migrate
+### Upgrade an installation
 
-Use `rhai status` to identify the installation and its owner. For a Helm-managed installation, run:
+Use `rhai status` to identify the installation and its owner. For either a Helm-managed or OLM-managed installation, run:
 
 ```bash
 rhai upgrade --context demo-direct --release 0.1.0-demo.2
 ```
 
-For an OLM-managed installation, run `rhai migrate` and choose a supported target.
+For an OLM-managed source, the preview identifies the ownership handoff and the target managers. Review the preserved resources and recovery boundary before confirmation.
 
 To add an optional feature without changing the installed product version, use `rhai upgrade --enable FEATURE`. The feature and its resulting graph must be qualified by the installed release and variant.
 
@@ -477,8 +477,10 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 Complete the [handoff experiment and probe setup](../pilot-proposal.md#demo-sequence). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
+If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
+
 ```bash
-rhai migrate --context demo-olm --release 0.1.0-demo.2
+rhai upgrade --context demo-olm --release 0.1.0-demo.2
 ```
 
 <details>
@@ -552,7 +554,7 @@ In separate runs, interrupt the client and inject a partial apply failure. Use t
 Use the rollback fixture and a reviewed saved plan. Arrange the interruption and fault injection in the fixture.
 
 ```bash
-rhai migrate --context demo-olm-rollback --release 0.1.0-demo.2 \
+rhai upgrade --context demo-olm-rollback --release 0.1.0-demo.2 \
   --pause-before-commit --dry-run --output ./resume-plan.json
 ```
 
@@ -602,7 +604,7 @@ Checkpoint       verified · awaiting explicit commit or rollback
 Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure for `Deployment/kserve-controller-manager` in `redhat-ods-applications`. The failed run does not auto-commit; if resumed, it can commit only after its required checks pass and its plan permits automatic commit.
 
 ```bash
-rhai migrate --context demo-olm-rollback --release 0.1.0-demo.2 \
+rhai upgrade --context demo-olm-rollback --release 0.1.0-demo.2 \
   --dry-run --output ./partial-apply-plan.json
 ```
 
@@ -728,7 +730,7 @@ Use a reset OLM fixture and keep the independent probe running. This Bash exampl
 
 ```bash
 set -e
-rhai migrate --context demo-olm --release 0.1.0-demo.2 \
+rhai upgrade --context demo-olm --release 0.1.0-demo.2 \
   --pause-before-commit --dry-run --output ./migration-plan.json
 cat ./migration-plan.json
 ```
@@ -887,7 +889,7 @@ rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-t
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
 
 ```bash
-rhai migrate --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+rhai upgrade --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
 ```
 
 ```text

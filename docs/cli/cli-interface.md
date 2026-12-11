@@ -17,7 +17,7 @@ Start with the [execution modes](#execution-modes) and [command overview](#comma
 
 ## Execution modes
 
-Choose how to run an installation, upgrade, or migration:
+Choose how to install or upgrade, including an OLM handoff:
 
 | Goal | Example command | Result |
 | --- | --- | --- |
@@ -43,8 +43,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai features --release 0.1.0-demo.1` | [List features](#rhai-features) | Lists the selected product profile's features from release metadata without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and features. Review dependencies and confirm before installation. |
-| `rhai upgrade --release 0.1.0-demo.2` | [Upgrade an installation](#rhai-upgrade) | Reviews the changes and recovery contract, then commits after verification passes. |
-| `rhai migrate --release 0.1.0-demo.2` | [Migrate from OLM](#rhai-migrate) | Reviews the ownership handoff, then commits after verification passes. |
+| `rhai upgrade --release 0.1.0-demo.2` | [Upgrade an installation](#rhai-upgrade) | Reviews changes, including any OLM handoff, then commits after verification passes. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
 | `rhai rollback --context demo-olm --run mig-demo-01` | [Roll back](#rhai-resume-rhai-commit-and-rhai-rollback) | Restores and verifies the source while the rollback window is open. |
@@ -206,7 +205,7 @@ For a fault, use `reason` and `message`. Include `affectedResource` with `kind`,
 | Qualified hybrid | Report each component manager, keep the RHOAI operator for its assigned components, state that cluster OLM and unrelated operators are retained, and suggest the next qualified product transition. |
 | Install incomplete | Identify unfinished work and give the retry or replan command. |
 | Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
-| OLM managed | Suggest a supported migration or report the blocker. |
+| OLM managed | Suggest `rhai upgrade` for a supported handoff or report the blocker. |
 | Migration in progress, interrupted, or verified | Show the checkpoint and the actions available in the [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints). |
 
 **Local evidence.** `rhai status --evidence FILE` reports component digests, rebuild and test results, and publication by architecture. A valid file exits `0` even if it records a failed or pending check. An unreadable or invalid file exits `1`. Cluster selectors are `--context`, `--product`, `--installation`, and `--run`.
@@ -309,14 +308,14 @@ For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#wh
 
 ### rhai upgrade
 
-Upgrade a Helm release or update its configuration. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade)
+Upgrade an existing installation or update its configuration. The CLI discovers its managers and resolves the appropriate transition, including an OLM handoff when required. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade) · [OLM handoff](#olm-handoff)
 
 **Usage**
 
 ```text
-rhai upgrade [--context NAME] [--installation ID] [--release REF]
+rhai upgrade [--context NAME] [--installation ID] [--profile ID] [--release REF]
   [--enable FEATURE]... [--disable FEATURE]... [--channel CHANNEL] [--advisory ID]
-  [--registry HOST] [--config FILE]
+  [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
   [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
@@ -345,7 +344,7 @@ Add `--verbose` to the preview command to include the component and resource det
 | Invocation | Target selection and result |
 | --- | --- |
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
-| `rhai upgrade --config FILE` | Change settings on the installed release. Add a target version or release record to upgrade and change settings together. |
+| `rhai upgrade --config FILE` | Change settings on an installer-managed release, or supply mappings for an OLM handoff. Add a target release to upgrade and change settings together. |
 | `rhai upgrade --enable FEATURE` | Add an allowed feature to the installed selection on the current release, or on the selected target release if one is supplied. |
 | `rhai upgrade --disable FEATURE` | Remove an installed optional feature. Repeat the flag to remove multiple features; combine it with `--release` to remove them during an upgrade. |
 | `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed features unless the administrator changes them. |
@@ -355,11 +354,11 @@ Add `--verbose` to the preview command to include the component and resource det
 **Selection and preview**
 
 - By default, an `in_place` upgrade commits after verification passes. Use `--pause-before-commit` to review the verified run and choose commit or rollback separately.
-- Retain the installed product profile; a `productProfile` in the config must match it. If the target does not support that profile or a retained feature, stop before writes and identify a supported target or transition. An explicit feature removal can be combined with the upgrade, including when the target no longer offers that feature. Resolve removals against the installed selection and validate the resulting selection against the target release and variant. `--enable` does not select an arbitrary package version.
+- Retain a recorded product profile; a `--profile` or `productProfile` in the config must match it. For an OLM source without a recorded profile, select or infer a compatible target profile as described in the [handoff](#olm-handoff). If the target does not support the profile or a retained feature, stop before writes and identify a supported target or transition. An explicit feature removal can be combined with the upgrade, including when the target no longer offers that feature. Resolve removals against the installed selection and validate the resulting selection against the target release and variant. `--enable` does not select an arbitrary package version.
 - Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature, a feature required by another selected feature, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature is disabled.
-- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Infer the deployment method from the current owner: `rhai apply` executes direct plans and generates stages for Argo CD plans. Block if ownership is unknown or conflicting.
+- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
-- Specify the target release for a version change or migration.
+- Resolve a pinned target release for a version change or handoff. In non-interactive use, supply the target or an applicable release-discovery filter.
 
 For a GitOps-managed installation, save an upgrade plan:
 
@@ -411,33 +410,26 @@ For same-release configuration updates, see [image override rules](#image-overri
 
 The [component compatibility envelope](cli-automation-and-recovery.md#component-compatibility-envelope) and [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) define supported versions and recovery.
 
-### rhai migrate
+#### OLM handoff
 
-Discover the OLM source, resolve a supported target, and identify settings that need mapping.
-
-**Usage**
-
-```text
-rhai migrate [--context NAME] [--installation ID] [--profile ID] [--release REF]
-  [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
-```
-
-[Release selection and shared options](#options-and-input-resolution)
+For an OLM-managed source, `rhai upgrade` discovers the source, resolves a supported target, and identifies settings that need mapping. It uses the same workflow for a qualified hybrid transition that transfers additional OLM-managed components. The handoff remains part of the reviewed plan, not a separate command.
 
 **Target selection**
 
 - When several installations match, choose one in the picker or supply its ID.
-- Map the discovered source settings and resources to the target profile, features, and providers. Use a profile selected by `--profile` or config; otherwise infer a unique compatible profile or use a compatible default or sole profile. When the choice remains ambiguous, prompt interactively or require `--profile` in automation. Show preserved state and block unresolved or conflicting mappings before ownership changes.
+- Map the discovered source settings and resources to the target profile, features, and providers. If the source has no recorded profile, use one selected by `--profile` or config; if neither is supplied, infer a unique compatible profile or use a compatible default or sole profile. When the choice remains ambiguous, prompt interactively or require `--profile` in automation. Show preserved state and block unresolved or conflicting mappings before ownership changes.
 - Infer Argo CD when the source has one verified owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
-- Use `--deployer direct|argocd` to select the target when migration needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case.
+- Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
+- For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
-For example, request a GitOps target for a direct OLM source with `rhai migrate --context demo-olm --release 0.1.0-demo.2 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
+For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 0.1.0-demo.2 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
 
+Show the handoff and its source and target managers in the plan even when the product version is unchanged. With `--yes`, print that summary before writes; the flag authorizes the entire resolved plan, including the handoff.
+
 ```bash
-rhai migrate --context demo-olm --release 0.1.0-demo.2
+rhai upgrade --context demo-olm --release 0.1.0-demo.2
 ```
 
 ```text
@@ -464,10 +456,13 @@ Rollback window  closed
 For a direct unattended migration without a separate saved-plan review:
 
 ```bash
-rhai migrate --context demo-olm --release 0.1.0-demo.2 --yes
+rhai upgrade --context demo-olm --release 0.1.0-demo.2 --yes
 ```
 
 ```text
+Source           pinned OLM-managed installation
+Target           0.1.0-demo.2 · declared target managers
+Changes          hand off approved resources to target managers
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Approval         cli-yes
 Run              mig-demo-02 · committed
@@ -478,7 +473,7 @@ It commits after successful verification. Add `--pause-before-commit` when a sep
 Combine both flags to run unattended through verification, then pause:
 
 ```bash
-rhai migrate --context demo-olm --release 0.1.0-demo.2 --yes --pause-before-commit
+rhai upgrade --context demo-olm --release 0.1.0-demo.2 --yes --pause-before-commit
 ```
 
 Once all required checks pass, inspect the reported run and use `rhai commit` or `rhai rollback` as appropriate.
@@ -627,7 +622,7 @@ For disconnected migration, pass a local source inventory with `--from-olm FILE`
 
 For a multi-hop path, prepare the mirror for each hop, including its required migration, source, and recovery artifacts. Generate inventories from the pinned release records and verify each hop's artifacts before executing it.
 
-Use `rhai migrate --dry-run --from-olm FILE --release REF --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
+Use `rhai upgrade --dry-run --from-olm FILE --release REF --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
 
 <a id="support-bundles"></a>
 
@@ -705,7 +700,7 @@ Complete command and option names and kubeconfig contexts. Suggest product profi
 <a id="select-a-release-and-preview-changes"></a>
 <a id="shared-options"></a>
 
-Shared options apply where relevant to each command. `--release` selects a product release for install, upgrade, migration, and image inventory. `--channel` and `--advisory` filter upgrade discovery.
+Shared options apply where relevant to each command. `--release` selects a product release for install, upgrade, and image inventory. `--channel` and `--advisory` filter upgrade discovery.
 
 | Group | Option | Behavior |
 | --- | --- | --- |
@@ -714,7 +709,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including feature packages, providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
-| Selection | `--profile ID` | Select a supported product profile for feature discovery, install, or migration. Discovery and install use the default or sole profile when omitted; migration may infer a compatible profile from the source. |
+| Selection | `--profile ID` | Select a product profile for feature discovery, install, or an OLM handoff. For an installation with a recorded profile, an upgrade must retain it. |
 | Release selection | `--release REF` | Select a product version from the configured catalog, or supply an explicit local path to a release bundle or descriptor. A guided connected install starts with its default release. |
 | Release selection | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | Release selection | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. `--channel` can restrict that discovery. |
@@ -729,7 +724,7 @@ Resolve a product version such as `0.1.0-demo.2` through the configured catalog.
 
 For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan; `--output DIR` generates GitOps stages after confirmation when the target deployer is Argo CD. `--dry-run --output FILE` saves a plan for either deployer. Show the resolved deployer, destination, and artifact type before writing; do not infer the type from the path. Other commands use `--output` for their own artifacts. `--format` controls the result printed to stdout. `--save-config` exports an install selection for reuse.
 
-For install, the profile supplies required and default features. `--enable` adds features to those defaults. An explicit `features` list in config replaces the optional selection; `features: []` requests only required features. For upgrade, start with the installed selection unless config supplies a complete `features` list; `--enable` adds features and `--disable` removes installed optional features. Reject unknown feature IDs and conflicting flags: the same feature cannot be both enabled and disabled. If flags and config both specify product or product profile, they must agree; when config contains `features`, each enabled feature must be in the list or required, and each disabled feature must be absent. Resolve required features and transitive dependencies in all cases and show the effective selection in the plan. Export the selected optional features, including selected defaults, but do not record automatically included dependencies as independent user choices.
+For install, the profile supplies required and default features. `--enable` adds features to those defaults. An explicit `features` list in config replaces the optional selection; `features: []` requests only required features. For upgrade, start with the installed selection unless config supplies a complete `features` list; for an OLM source, map its settings to the target features first and block unresolved mappings. `--enable` adds features and `--disable` removes installed optional features. Reject unknown feature IDs and conflicting flags: the same feature cannot be both enabled and disabled. If flags and config both specify product or product profile, they must agree; when config contains `features`, each enabled feature must be in the list or required, and each disabled feature must be absent. Resolve required features and transitive dependencies in all cases and show the effective selection in the plan. Export the selected optional features, including selected defaults, but do not record automatically included dependencies as independent user choices.
 
 Resolve each capability requirement to a qualified provider and a declared owner. Preview whether it will be installed, reused, or supplied by the customer and why it is needed. Reusing an existing provider does not transfer ownership. Check remaining consumers and retention rules before changing a shared provider; unknown ownership or incompatible providers block writes with an actionable correction.
 
@@ -760,7 +755,7 @@ Keep the default preview concise: identify the context, API server, cluster ID, 
 
 When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 
-Install, upgrade, migration, apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
+Install, upgrade (including an OLM handoff), apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 

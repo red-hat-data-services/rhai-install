@@ -277,7 +277,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai status` discovers installations, ownership, health, and available actions.
 - `rhai doctor` diagnoses lifecycle failures without changing the cluster.
 - `rhai features` lists a product profile's features from release metadata.
-- `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
+- `rhai install` and `rhai upgrade` construct and optionally execute lifecycle plans, including OLM handoffs.
 - `rhai apply PLAN` executes an approved direct plan; with `--output DIR`, it generates stages for an approved GitOps plan.
 - `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
@@ -285,7 +285,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai version` reports the build and supported artifact schemas.
 - Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
-`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Without `--dry-run`, `--output` saves a direct plan or, after interactive confirmation, generates GitOps stages. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install` and `upgrade` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Without `--dry-run`, `--output` saves a direct plan or, after interactive confirmation, generates GitOps stages. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
