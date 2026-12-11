@@ -7,7 +7,7 @@ role: proposed user-visible interface contract
 
 # OpenShift AI CLI interface
 
-This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI and TUI use the same [installer core](../architecture/installer-architecture.md).
+This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI and TUI use the same [installer core](../architecture/installer-architecture.md). Feature and product-profile terminology follows the proposed [feature packaging design](https://github.com/red-hat-data-services/rhai-install/pull/9), which is under review.
 
 <a id="how-to-review-this-document"></a>
 
@@ -17,13 +17,15 @@ Start with the [execution modes](#execution-modes) and [command overview](#comma
 
 ## Execution modes
 
-Choose how to run a direct installation, upgrade, or migration:
+Choose how to run an installation, upgrade, or migration:
 
 | Goal | Example command | Result |
 | --- | --- | --- |
 | Guided run | `rhai install` | Review and confirm in the terminal. |
 | Unattended run | `rhai upgrade --context demo-direct --release 0.1.0-demo.2 --yes` | Execute without prompting after preflight passes. |
 | Preview | `rhai upgrade --release 0.1.0-demo.2 --dry-run` | Show the plan without changing the cluster. Add `--output upgrade.json` to save it for review and later execution. |
+| Save a direct plan | `rhai upgrade --release 0.1.0-demo.2 --output upgrade.json` | Preview and save a direct plan without changing the cluster. |
+| Generate GitOps stages | `rhai install --deployer argocd --output ./gitops/` | Review and confirm the plan, then write staged configuration locally. |
 
 Apply a separately reviewed plan with `rhai apply upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST"`. By default, a direct `in_place` upgrade or migration commits after verification succeeds; `--pause-before-commit` keeps the rollback window open for a separate decision. [Execution and recovery rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) · [GitOps](cli-automation-and-recovery.md#gitops-execution)
 
@@ -38,8 +40,9 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
+| `rhai features --release 0.1.0-demo.1` | [List features](#rhai-features) | Lists the selected product profile's features from release metadata without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
-| `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and capabilities. Review dependencies and confirm before installation. |
+| `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and features. Review dependencies and confirm before installation. |
 | `rhai upgrade --release 0.1.0-demo.2` | [Upgrade an installation](#rhai-upgrade) | Reviews the changes and recovery contract, then commits after verification passes. |
 | `rhai migrate --release 0.1.0-demo.2` | [Migrate from OLM](#rhai-migrate) | Reviews the ownership handoff, then commits after verification passes. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
@@ -50,14 +53,14 @@ Copy the context and run ID printed by `rhai status`. The recovery commands work
 
 **Plans, offline work, and diagnostics**
 
-Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable plan. Both exit before cluster writes.
+Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable plan. For a direct operation, `--output FILE` alone also saves a plan. These modes do not change the cluster.
 
 | Example command | Task | What happens |
 | --- | --- | --- |
 | `rhai install --dry-run --output install.json` | [Save a plan for review](cli-automation-and-recovery.md#choose-how-to-run-an-operation) | Collects the installation choices and saves the resolved plan after preflight passes. |
-| `cat install.json` | [Inspect it](#rhai-apply-and-rhai-render) | Displays the recorded plan and changes locally. |
-| `rhai apply install.json --approved-digest sha256:...` | [Apply it](#rhai-apply-and-rhai-render) | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
-| `rhai render gitops-plan.json --approved-digest sha256:... --output ./gitops/` | [Render for Argo CD](#rhai-apply-and-rhai-render) | Verifies approval and writes staged, pinned GitOps configuration. |
+| `cat install.json` | [Inspect raw JSON](#rhai-apply) | Displays the recorded plan and changes locally. |
+| `rhai apply install.json --approved-digest sha256:...` | [Apply it](#rhai-apply) | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
+| `rhai apply gitops-plan.json --approved-digest sha256:... --output ./gitops/` | [Generate for Argo CD](#rhai-apply) | Verifies approval and writes staged, pinned GitOps configuration. |
 | `rhai images --help` | [Find mirror inventory options](#rhai-images) | Shows the inputs for generating a pinned mirror inventory. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
 | `rhai support-bundle collect --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a redacted archive. Use `--dry-run` to inspect its proposed contents first. |
 | `rhai support-bundle analyze run.tar.gz` | [Analyze a bundle](#rhai-support-bundle) | Reads the saved diagnostic evidence locally. |
@@ -68,6 +71,22 @@ Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable pla
 In the terminal transcripts below, lines beginning with `$` are commands. The following lines show example output.
 
 ## Command reference
+
+### rhai features
+
+List the features allowed by a product profile in a release. This is read-only and does not contact a cluster.
+
+**Usage** `rhai features [--product ID] [--profile ID] [--release REF] [--format text|json]`
+
+```text
+$ rhai features --product openshift-ai --release 0.1.0-demo.1
+Product          OpenShift AI · 0.1.0-demo.1
+Profile          openshift-ai
+Feature          Selection
+model-serving    optional
+```
+
+The example is illustrative. The command uses the connected default release unless `--release` selects a version or local bundle. It reads the release's product profile, identifies required and default features, and lists allowed optional features at Technology Preview or later. If a product or profile is ambiguous, report the choices and require `--product` or `--profile`; do not prompt. A local bundle with the required verified metadata works without network access. Unavailable or incomplete metadata, including unknown support levels, is an error, not an empty catalog. A listed feature is allowed by that product profile; platform, variant, provider, entitlement, and cluster compatibility are checked during planning, not inferred from this list. JSON uses the versioned result format with `product`, `productProfile`, `productVersion`, and a `features` array. Each feature has a stable `id`, `required`, `selectedByDefault`, and `supportLevel` from the release.
 
 ### rhai status
 
@@ -105,9 +124,11 @@ This check does not approve the next hop.
 ```text
 $ rhai status --context demo-direct
 Target           demo-direct · OpenShift AI · serving-a
+Product profile  openshift-ai
 Release          serving · namespace redhat-ods-applications · revision 1 · 0.1.0-demo.1
 Channel          early-access
 Components       KServe 1.4.2 · MLflow 2.15.0 · platform core 0.1.0
+Features         Model serving · ready
 Support          supported · all observed component digests qualified for 0.1.0-demo.1
 Management       Helm · direct
 Platform         ready
@@ -141,6 +162,7 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 
 - Cluster discovery defaults to the current kubeconfig context. Filter by product with `--product` or select an installation with `--installation`. If the installation is unknown or the product and installation do not match, report the lookup failure instead of suggesting a fresh install. A run outside either filter fails lookup.
 - For Helm installations, include the release name, namespace, revision, product version, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, resolved component versions, and support verdict when known.
+- Show the product profile and selected features with readiness when known. Show resolved feature packages and capability providers, their ownership and health in details; unavailable evidence is unverified. Feature readiness does not by itself verify a user's workload.
 - For multiple installations, list each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID.
 
 **Run and fault fields**
@@ -153,6 +175,8 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 - When more diagnosis is needed or recovery eligibility is unverified, say so and suggest `rhai doctor` with the context and run ID. For a GitOps-owned run, identify the owning application and the Git action needed. Status reports available evidence without running additional diagnostic checks. A recovery command rechecks eligibility before making changes.
 
 **JSON fields**
+
+For each installation, include `productProfile`, `selectedFeatures`, `featurePackages`, and `resolvedProviders`. Selected feature entries identify the feature and its readiness; package entries identify the package and digest; provider entries identify the required capability, selected provider, and its management mode and owner. Report unknown values as unverified or `null` rather than assuming health or ownership. For a legacy OLM source without a recorded profile, report that state as unknown; do not present the planned target selection as the committed source.
 
 For a selected run, include `planDigest` and `approvalMode`. For an upgrade or migration run, also include:
 
@@ -194,7 +218,7 @@ Recovery         source management can be restored
 Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
-`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
+`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. Where known, identify the affected features and shared provider. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
 
 A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [support bundle collection](#rhai-support-bundle).
 
@@ -207,9 +231,10 @@ Install a product on a selected cluster. In a terminal, cluster changes begin af
 **Usage**
 
 ```text
-rhai install [--context NAME] [--product ID] [--release REF]
-  [--enable CAPABILITY]... [--config FILE] [--save-config FILE]
-  [--deployer direct|argocd] [--registry HOST] [--yes | --dry-run [--output FILE]]
+rhai install [--context NAME] [--product ID] [--profile ID] [--release REF]
+  [--enable FEATURE]... [--config FILE] [--save-config FILE]
+  [--deployer direct|argocd] [--registry HOST]
+  [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
 See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution).
@@ -218,6 +243,8 @@ See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and
 $ rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving --dry-run
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
+Product profile  openshift-ai
+Features         model-serving
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
@@ -226,27 +253,28 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 
 **Guided install**
 
-- Choose the kubeconfig context and capabilities. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If the source identifies exactly one product, select it automatically; if it identifies several, choose a product. If it is unavailable or identifies none, report the issue and stop. OpenShift AI starts with the minimal core.
+- Choose the kubeconfig context and features. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If no product profile is supplied, select its designated default or sole profile; otherwise ask for a choice. The initial OpenShift AI pilot profile defaults to the minimal core.
 - Show each context's name and API server. Enter accepts the current context when available; otherwise require an explicit choice. If none are configured, explain how to configure kubeconfig and stop.
 - Apply the chosen context to the invocation and saved plan. Show the context, API server, and canonical plan digest in the preview. Record confirmation of the digest before execution. Cancellation leaves the cluster untouched.
 
-**Capability validation**
+**Feature validation**
 
-- The selected parent release and promoted variant declare the catalog used for picker choices, `--enable`, and saved configurations, including disconnected sources.
-- The catalog contains installer-managed capabilities at Technology Preview or later. Developer Preview capabilities are excluded, even when similarly named.
-- Revalidate the selection against the upgrade target. If a capability is unavailable, identify it and the target release and variant, block writes, and offer a revised selection or compatible release.
+- The selected parent release, product profile, and promoted variant declare the catalog used for picker choices, `--enable`, and saved configurations, including disconnected sources. A feature resolves to qualified packages, components, and required capability providers; it is not necessarily one chart.
+- The catalog contains installer-managed features at Technology Preview or later. Developer Preview features are excluded, even when similarly named.
+- Revalidate the selection against the target. If a feature is unavailable, identify it and the target release, profile, and variant, block writes, and offer a revised selection or compatible release.
 
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
-| `--enable CAPABILITY` | Select an optional capability. Repeat the flag for multiple capabilities. An explicit capability list skips the capability picker. |
-| `--config FILE` | Read the product, capabilities, named image overrides, and hardware profile inputs from YAML. If product or capabilities appear both in flags and in the file, the selections must agree. Unknown products, capabilities, or override names block execution. |
-| `--save-config FILE` | Export the selection for reuse, including secret references. Omit secret values. |
+| `--profile ID` | Select a product profile when another supported profile is wanted or no default is available. This is distinct from a hardware profile. |
+| `--enable FEATURE` | Add a feature to the profile's default selection. Repeat the flag for multiple features. An explicit selection skips the feature picker. |
+| `--config FILE` | Read the product, `productProfile`, `features`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
+| `--save-config FILE` | Export the product, product profile, and selected optional features for reuse, including secret references. Omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
 **Automation and results**
 
-- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, and a pinned release. If the release source identifies exactly one product, use it; otherwise supply `--product` or a config that selects the product. If the source cannot be read or identifies no product, report the issue and stop. Omitted capabilities and an explicit empty list both select the minimal core.
+- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product and product profile, and a pinned release. Infer a single product and a default or sole profile; otherwise supply the missing selector or config. If the source cannot be read or identifies no product, report the issue and stop. With no feature selection, use the profile's required and default features; an explicit empty `features` list requests only required features.
 - To run a direct install without prompting, supply the required inputs and `--yes`:
 
   ```bash
@@ -255,7 +283,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
   ```
 
 - This example assumes the release source identifies only OpenShift AI. The preview still shows the selected product.
-- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, give the actual regular-user verification command when it is known and usable, or link to the capability's verification instructions. Do not present a readiness check as proof that the workload works.
+- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, give the actual regular-user verification command when it is known and usable, or link to the feature's verification instructions. Do not present a readiness check as proof that the workload works.
 
 For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#when-a-preview-is-blocked). For scripts, see [release and preview options](#options-and-input-resolution).
 
@@ -267,8 +295,9 @@ Upgrade a Helm release or update its configuration. Guided execution requires co
 
 ```text
 rhai upgrade [--context NAME] [--installation ID] [--release REF]
-  [--channel CHANNEL] [--advisory ID] [--registry HOST] [--config FILE]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE]]
+  [--enable FEATURE]... [--disable FEATURE]... [--channel CHANNEL] [--advisory ID]
+  [--registry HOST] [--config FILE]
+  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
 [Release selection and shared options](#options-and-input-resolution)
@@ -278,13 +307,14 @@ $ rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output u
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
+Product profile  openshift-ai
+Features         model-serving · retained
 Changes          update KServe · retain other selected components
 Recovery         in_place · automatic commit after verification closes rollback window
 Blockers         none · Technology Preview component refresh
 Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Saved            upgrade.json
-Next             cat upgrade.json
-After review     rhai apply upgrade.json --context demo-direct
+Next             rhai apply upgrade.json --context demo-direct
 ```
 
 Add `--verbose` to the preview command to include the component and resource details. The suggested apply command confirms the reviewed digest interactively; CI supplies its independently approved digest instead.
@@ -293,14 +323,18 @@ Add `--verbose` to the preview command to include the component and resource det
 | --- | --- |
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
 | `rhai upgrade --config FILE` | Change settings on the installed release. Add a target version or release record to upgrade and change settings together. |
-| `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed capabilities unless the administrator changes them. |
+| `rhai upgrade --enable FEATURE` | Add an allowed feature to the installed selection on the current release, or on the selected target release if one is supplied. |
+| `rhai upgrade --disable FEATURE` | Remove an installed optional feature. Repeat the flag to remove multiple features; combine it with `--release` to remove them during an upgrade. |
+| `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed features unless the administrator changes them. |
 | `rhai upgrade --channel early-access` | Choose a qualified, installer-managed product release from that channel. This channel may contain Technology Preview components but never Developer Preview software. The target remains an immutable product release, not an arbitrary component build. |
 | `rhai upgrade --advisory ID` | Resolve the newest qualified z-stream release for the current installation that remediates the named security advisory. Show the advisory and affected components before confirmation. |
 
 **Selection and preview**
 
 - By default, an `in_place` upgrade commits after verification passes. Use `--pause-before-commit` to review the verified run and choose commit or rollback separately.
-- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Infer the deployment method from the current owner: direct plans use `rhai apply`; Argo CD plans use `rhai render` for the owning application. Block if ownership is unknown or conflicting.
+- Retain the installed product profile; a `productProfile` in the config must match it. If the target does not support that profile or a retained feature, stop before writes and identify a supported target or transition. An explicit feature removal can be combined with the upgrade, including when the target no longer offers that feature. Resolve removals against the installed selection and validate the resulting selection against the target release and variant. `--enable` does not select an arbitrary package version.
+- Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature, a feature required by another selected feature, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature is disabled.
+- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Infer the deployment method from the current owner: `rhai apply` executes direct plans and generates stages for Argo CD plans. Block if ownership is unknown or conflicting.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
 - Specify the target release for a version change or migration.
 
@@ -314,7 +348,7 @@ rhai upgrade --context demo-gitops --release 0.1.0-demo.2 \
 After independent review and approval, render it:
 
 ```bash
-rhai render gitops-upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST" --output ./gitops/
+rhai apply gitops-upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST" --output ./gitops/
 ```
 
 **Multi-hop targets**
@@ -327,6 +361,8 @@ For example, the versions and migration below are illustrative; they do not asse
 $ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
 Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · serving-a · amd64/cpu
 Cluster ID        11111111-2222-4333-8444-555555555555
+Product profile   openshift-ai
+Features          model-serving · retained
 Requested target  3.8.0
 Path              3.6.0 → 3.7.0 → 3.8.0
 This plan         3.6.0 → 3.7.0 · in_place
@@ -356,9 +392,9 @@ Discover the OLM source, resolve a supported target, and identify settings that 
 **Usage**
 
 ```text
-rhai migrate [--context NAME] [--installation ID] [--release REF]
+rhai migrate [--context NAME] [--installation ID] [--profile ID] [--release REF]
   [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE]]
+  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
 [Release selection and shared options](#options-and-input-resolution)
@@ -366,10 +402,11 @@ rhai migrate [--context NAME] [--installation ID] [--release REF]
 **Target selection**
 
 - When several installations match, choose one in the picker or supply its ID.
+- Map the discovered source settings and resources to the target profile, features, and providers. Use a profile selected by `--profile` or config; otherwise infer a unique compatible profile or use a compatible default or sole profile. When the choice remains ambiguous, prompt interactively or require `--profile` in automation. Show preserved state and block unresolved or conflicting mappings before ownership changes.
 - Infer Argo CD when the source has one verified owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
 - Use `--deployer direct|argocd` to select the target when migration needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case.
 
-For example, request a GitOps target for a direct OLM source with `rhai migrate --context demo-olm --release 0.1.0-demo.2 --deployer argocd --dry-run --output migration-gitops.json`. Review and approve the resulting plan before using `rhai render`; review and sync the rendered stages through Git.
+For example, request a GitOps target for a direct OLM source with `rhai migrate --context demo-olm --release 0.1.0-demo.2 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
 
@@ -377,7 +414,9 @@ For example, request a GitOps target for a direct OLM source with `rhai migrate 
 $ rhai migrate --context demo-olm --release 0.1.0-demo.2
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
+Product profile  openshift-ai
 Release          pinned OLM source → 0.1.0-demo.2
+Features         model-serving · mapped from source
 Changes          hand off the selected installation to approved target managers
 Commit           automatic after verification · rollback window then closes
 Blockers         none
@@ -391,7 +430,7 @@ Workload         independent verification passed
 Rollback window  closed
 ```
 
-**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply the resulting saved plan to start the handoff. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
+**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff; for a GitOps plan, apply with `--output DIR`, then review and sync the stages. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
 
 For a direct unattended migration without a separate saved-plan review:
 
@@ -451,18 +490,35 @@ Exit `0` here means verification passed. The operator still decides whether to c
 
 <a id="work-with-a-saved-plan"></a>
 
-### rhai apply and rhai render
+### rhai apply
 
-`rhai apply` executes a direct plan against the cluster. `rhai render` writes GitOps configuration locally for review and a later Argo CD sync.
+`rhai apply` executes a direct plan against the cluster or writes a GitOps plan's stages locally for review and a later Argo CD sync. The plan determines the deployer.
 
-For `apply`, `--context` selects the connection; otherwise it uses the current kubeconfig context. The planning context recorded in the plan is a display hint. A different context name is allowed when it reaches the same recorded OpenShift cluster ID. Apply reports the selected context and cluster ID and verifies the ID before cluster writes, including Lease acquisition. See [plan execution](cli-automation-and-recovery.md#execute-an-approved-plan).
+For a direct plan, `apply --context` selects the connection; otherwise it uses the current kubeconfig context. The planning context recorded in the plan is a display hint. A different context name is allowed when it reaches the same recorded OpenShift cluster ID. Apply reports the selected context and cluster ID and verifies the ID before cluster writes, including Lease acquisition. See [plan execution](cli-automation-and-recovery.md#execute-an-approved-plan).
 
-Inspect the saved JSON with `cat`, `jq`, or an editor. Interactive execution displays the verified digest for confirmation. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest. See the [saved-plan execution contract](cli-automation-and-recovery.md#contents-and-execution) for validation and recovery rules.
+Before confirmation, interactive `apply` validates the saved plan and displays its human-readable target, changes, recovery behavior, and full digest. Use `--verbose` for the same plan's redacted details. Confirmation authorizes that exact plan; `apply` does not generate a new one and rechecks live state before direct writes. Inspecting the JSON with `cat`, `jq`, or an editor is optional. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest. See the [saved-plan execution contract](cli-automation-and-recovery.md#contents-and-execution) for validation and recovery rules.
 
 | Usage | Behavior |
 | --- | --- |
-| `rhai apply PLAN [--context NAME] [--approved-digest DIGEST]` | Verify approval, recheck live state, and execute the recorded direct operation. |
-| `rhai render PLAN [--approved-digest DIGEST] --output DIR` | Verify approval and write a GitOps plan’s pinned stages for review in Git. |
+| `rhai apply PLAN [--context NAME] [--approved-digest DIGEST] [--output DIR]` | Verify approval. Execute a direct plan without `--output`, or generate a GitOps plan's pinned stages with `--output DIR`. |
+
+For GitOps, `apply` validates the saved plan and approval without contacting the cluster. A direct plan with `--output` or a GitOps plan without `--output` exits `2` before contacting the cluster or writing the destination. GitOps stage Jobs recheck the cluster identity, ownership, and live preconditions before mutation.
+
+For the saved upgrade plan above, interactive review shows the recorded changes again:
+
+```text
+$ rhai apply upgrade.json --context demo-direct
+Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
+Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
+Cluster ID       11111111-2222-4333-8444-555555555555 · planned
+Product profile  openshift-ai
+Features         model-serving · retained
+Changes          update KServe · retain other selected components
+Recovery         in_place · automatic commit after verification closes rollback window
+Blockers         none · Technology Preview component refresh
+Plan digest      sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+Review           [ Back ]    Apply on demo-direct
+```
 
 The example applies a plan created with `demo-direct` using another context for the same cluster:
 
@@ -476,7 +532,7 @@ Workload         independent inference check passed
 ```
 
 ```text
-$ rhai render gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --output ./gitops/
+$ rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --output ./gitops/
 Output           ./gitops/
 Next             Review the configuration in Git, then sync through Argo CD.
 ```
@@ -511,7 +567,7 @@ The run journal identifies the operation. The CLI checks the recorded plan, chec
 
 ### rhai images
 
-**Usage** `rhai images --release REF [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected capabilities. Use it to prepare the mirror before disconnected preflight. [Mirror preparation walkthrough](cli-walkthrough.md#disconnected-mirror-preparation-and-verification)
+**Usage** `rhai images --release REF [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected features and their providers. Use it to prepare the mirror before disconnected preflight. [Mirror preparation walkthrough](cli-walkthrough.md#disconnected-mirror-preparation-and-verification)
 
 ```bash
 rhai images --release ./release.yaml --config serving.yaml \
@@ -573,7 +629,7 @@ The version output identifies the CLI build and supported artifact versions. Use
 source <(rhai completion zsh)
 ```
 
-Complete command and option names and kubeconfig contexts. Suggest installation IDs, run IDs, and release versions when available from local metadata or bounded, read-only discovery in the selected context. Completion never prompts or changes cluster state; unavailable data yields no suggestions.
+Complete command and option names and kubeconfig contexts. Suggest product profiles, features, installation IDs, run IDs, and release versions when available from local metadata or bounded, read-only discovery. Completion never prompts or changes cluster state; unavailable data yields no suggestions.
 
 ## Shared rules
 
@@ -590,22 +646,27 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | --- | --- | --- |
 | Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
-| Global | `--verbose`, `-v` | Expand applicable preview details, including component changes, dependencies, resource differences, and lock scopes. |
+| Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including feature packages, providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
+| Selection | `--profile ID` | Select a supported product profile for feature discovery, install, or migration. Discovery and install use the default or sole profile when omitted; migration may infer a compatible profile from the source. |
 | Release selection | `--release REF` | Select a product version from the configured catalog, or supply an explicit local path to a release bundle or descriptor. A guided connected install starts with its default release. |
 | Release selection | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | Release selection | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. `--channel` can restrict that discovery. |
 | Release selection | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
 | Preview and approval | `--dry-run` | Preview a lifecycle change or support-bundle contents without applying changes or collecting the archive. Add `--output FILE` to save the corresponding preview. |
-| Preview and approval | `--output FILE` | For install, upgrade, and migration, save the plan with `--dry-run`. Without it, exit `2` before touching the cluster or file. |
+| Preview and approval | `--output PATH` | For lifecycle commands, save a direct plan, or confirm and generate a GitOps directory. With `--dry-run`, save a plan for either deployer. |
 | Preview and approval | `--yes` | Authorize the resolved direct-operation plan without a prompt. Supply all required inputs; checks and recovery boundaries still apply. |
 | Preview and approval | `--pause-before-commit` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
-| Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` or `render` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
+| Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
 
 Resolve a product version such as `0.1.0-demo.2` through the configured catalog. A local release path must be absolute or begin with `./` or `../` (or the platform's equivalent); report a missing path without falling back to the catalog. Reject other references before catalog lookup and suggest `./` for a bare local filename. Reject ambiguous or unresolved references before writes. Resolve either form to the pinned parent release, promoted variant, and promotion record. Combining `--release` with `--channel` or `--advisory` exits `2` before writes; use those filters to discover a target instead.
 
-`--output` names the artifact produced by the command: a saved plan for a lifecycle dry run, a directory for `render`, an inventory for `images`, or an archive or dry-run preview for `support-bundle collect`. `--format` instead controls the result printed to stdout. `--save-config` exports an install selection for reuse.
+For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan; `--output DIR` generates GitOps stages after confirmation when the target deployer is Argo CD. `--dry-run --output FILE` saves a plan for either deployer. Show the resolved deployer, destination, and artifact type before writing; do not infer the type from the path. Other commands use `--output` for their own artifacts. `--format` controls the result printed to stdout. `--save-config` exports an install selection for reuse.
+
+For install, the profile supplies required and default features. `--enable` adds features to those defaults. An explicit `features` list in config replaces the optional selection; `features: []` requests only required features. For upgrade, start with the installed selection unless config supplies a complete `features` list; `--enable` adds features and `--disable` removes installed optional features. Reject unknown feature IDs and conflicting flags: the same feature cannot be both enabled and disabled. If flags and config both specify product or product profile, they must agree; when config contains `features`, each enabled feature must be in the list or required, and each disabled feature must be absent. Resolve required features and transitive dependencies in all cases and show the effective selection in the plan. Export the selected optional features, including selected defaults, but do not record automatically included dependencies as independent user choices.
+
+Resolve each capability requirement to a qualified provider and a declared owner. Preview whether it will be installed, reused, or supplied by the customer and why it is needed. Reusing an existing provider does not transfer ownership. Check remaining consumers and retention rules before changing a shared provider; unknown ownership or incompatible providers block writes with an actionable correction.
 
 #### Image overrides and hardware profiles
 
@@ -617,9 +678,9 @@ Plan hardware profile imports by name, keep identical profiles in place, preview
 
 #### Developer Preview boundary
 
-Developer Preview (Experimental) software is delivered outside `rhai`. It is excluded from the capability picker, signed release and installation records, resolved component graph, support verdict, status, doctor, upgrade plans, image inventory, and support bundles. Its presence does not by itself make the managed base installation unsupported. Its delivery mechanism and documentation own installation, removal, and diagnostics.
+Developer Preview (Experimental) software is delivered outside `rhai`. It is excluded from the feature picker, signed release and installation records, resolved component graph, support verdict, status, doctor, upgrade plans, image inventory, and support bundles. Its presence does not by itself make the managed base installation unsupported. Its delivery mechanism and documentation own installation, removal, and diagnostics.
 
-When a capability reaches Technology Preview and becomes installer-managed, its product release defines the supported entry path. The path may require removing the Developer Preview installation, installing into a new namespace, or an explicitly qualified migration. `rhai` must not infer or silently adopt the existing instance. A name, namespace, API, or ownership conflict may block the plan. The diagnostic identifies the conflicting resource and corrective action without claiming that `rhai` manages or has classified the Developer Preview software.
+When a feature reaches Technology Preview and becomes installer-managed, its product release defines the supported entry path. The path may require removing the Developer Preview installation, installing into a new namespace, or an explicitly qualified migration. `rhai` must not infer or silently adopt the existing instance. A name, namespace, API, or ownership conflict may block the plan. The diagnostic identifies the conflicting resource and corrective action without claiming that `rhai` manages or has classified the Developer Preview software.
 
 ### Automation and recovery
 
@@ -630,9 +691,9 @@ When a capability reaches Technology Preview and becomes installer-managed, its 
 
 ### Output and exit status
 
-Keep the default preview concise: identify the context, API server, cluster ID, product, installation, release and variant; summarize material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
+Keep the default preview concise: identify the context, API server, cluster ID, product, product profile, installation, release and variant; summarize selected features, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
 
-When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest inspecting it and then applying or rendering it interactively. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
+When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 
 Install, upgrade, migration, apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
 
@@ -659,6 +720,8 @@ Reason codes describe the reported condition.
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
+| `FEATURE_UNAVAILABLE` | A requested or retained feature is not supported by the target profile or variant. | Choose a supported selection or target and preview again. |
+| `PROVIDER_CONFLICT` | A required capability has no permitted compatible provider or its ownership cannot be resolved. | Supply a qualified provider or resolve ownership, then preview again. |
 | `TARGET_APPLY_FAILED` | Applying the target release failed during migration. | Inspect the run and follow its reported recovery action. |
 | `STAGE_BLOCKED` | A required stage has not passed or cannot be verified, blocking an operation or the next upgrade. | Inspect the stage; wait if it is running or follow its reported recovery action. |
 | `TRANSITION_PATH_UNAVAILABLE` | No qualified path or required transition metadata is available for the requested target. | Choose a supported target or provide the required release metadata, then replan. |
