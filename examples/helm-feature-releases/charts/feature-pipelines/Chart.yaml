@@ -1,0 +1,12 @@
+apiVersion: v2
+name: feature-pipelines
+version: 0.1.0
+description: Coordination chart for pipelines
+dependencies:
+  - name: shared-base
+    version: 0.1.0
+    repository: oci://127.0.0.1:5000/helm-feature-releases
+    condition: shared-base.enabled
+  - name: pipelines-controller
+    version: 0.1.0
+    repository: oci://127.0.0.1:5000/helm-feature-releases

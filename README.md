@@ -48,6 +48,10 @@ All documents in this repository are **drafts under broader review**. Decision r
 
 Because every document is a draft, reviewers should report conflicts rather than infer final precedence. Until a conflict is resolved, illustrative walkthroughs and fixtures never override an explicit architecture or interface statement.
 
+## Runnable examples
+
+- Run `make helm-feature-releases` for the full Helm packaging experiment or `make run/feature-same-base` to test two releases that share a base chart. Subsequent runs reuse the local Kind cluster and OCI registry. Use `make helm-feature-releases-once` for an isolated run with automatic cleanup. [Helm feature packaging experiment](examples/helm-feature-releases/README.md)
+
 ## Current scope
 
 Use this repository to:

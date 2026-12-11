@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- if .Values.releaseScoped }}
+  name: {{ .Release.Name }}-shared-base
+  {{- else }}
+  name: shared-base
+  {{- end }}
+data:
+  component: shared-base

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: feature-serving
+version: 0.1.0
+description: Coordination chart for model serving
+dependencies:
+  - name: shared-base
+    version: 0.1.0
+    repository: oci://127.0.0.1:5000/helm-feature-releases
+    condition: shared-base.enabled
+  - name: serving-controller
+    version: 0.1.0
+    repository: oci://127.0.0.1:5000/helm-feature-releases
+  - name: serving-gateway
+    version: 0.1.0
+    repository: oci://127.0.0.1:5000/helm-feature-releases
