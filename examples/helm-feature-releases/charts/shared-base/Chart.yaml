@@ -1,0 +1,4 @@
+apiVersion: v2
+name: shared-base
+version: 0.1.0
+description: Shared component used by both features in the release experiment
