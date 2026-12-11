@@ -354,7 +354,7 @@ The following ratings describe design coverage, not completed implementation.
 | Health-gated cutover | Component health, dependency health, data integrity, stable endpoints, workload evidence, ownership, and support state gate the `verified` checkpoint and explicit commit. |
 | Delayed irreversible work | The source remains the last committed state through verification. Irreversible work is deferred to the commit boundary or declared as restore-based or forward-only before execution. |
 | Recovery classification | Every supported transition declares `in_place`, `restore`, or `forward_only` behavior rather than treating Helm history as sufficient rollback. |
-| Avoiding customer-authored runbooks | `rhai install`, `upgrade`, `migrate`, `apply`, status, doctor, recovery commands, and GitOps stage bundles are intended to execute the supported workflow. |
+| Avoiding customer-authored runbooks | `rhai install`, `upgrade`, `apply`, status, doctor, recovery commands, and GitOps stage bundles are intended to execute the supported workflow, including OLM handoffs. |
 
 Relevant design sections include:
 

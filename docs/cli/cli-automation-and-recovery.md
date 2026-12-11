@@ -13,9 +13,9 @@ This draft defines the shared plan, execution, and recovery behavior for the CLI
 
 ## Choose how to run an operation
 
-Every install, upgrade, and migration resolves a plan. In a terminal, Home and the corresponding lifecycle command open the same guided workflow. Supplied inputs skip their pickers; one confirmation on the review screen authorizes the displayed plan and digest. Any executable change requires a fresh review.
+Every install or upgrade resolves a plan, including an upgrade that transfers OLM management. In a terminal, Home and the corresponding lifecycle command open the same guided workflow. Supplied inputs skip their pickers; one confirmation on the review screen authorizes the displayed plan and digest for execution or GitOps rendering. Saving a plan does not authorize it. Any executable change requires a fresh review.
 
-For a direct `install`, `upgrade`, or `migrate`, `--yes` authorizes the exact plan resolved by that invocation without prompting, including in CI. Supply all required inputs, including an explicit context and an unambiguous installation or product and target; a single product may be inferred from the selected release source. Missing choices fail instead of prompting. Without `--yes`, a non-interactive direct invocation cannot start a mutation. This does not provide independent review of a saved plan. Use the saved-plan workflow when a separate approval is required. `--yes` does not bypass preflight, drift, ownership, or recovery checks and cannot be combined with `--dry-run`, `--output`, or GitOps deployment.
+For a direct `install` or `upgrade`, `--yes` authorizes the exact plan resolved by that invocation without prompting, including in CI and when an upgrade includes an OLM handoff. Supply all required inputs, including an explicit context and an unambiguous installation or product and target; a single product may be inferred from the selected release source. Missing choices fail instead of prompting. Without `--yes`, a non-interactive direct invocation cannot start a mutation. This does not provide independent review of a saved plan. Use the saved-plan workflow when a separate approval is required. `--yes` does not bypass preflight, drift, ownership, or recovery checks and cannot be combined with `--dry-run`, `--output`, or GitOps deployment.
 
 When a run starts, record the approved `planDigest` and `approvalMode` together in its durable journal before workload or ownership changes. Use `interactive` for CLI or TUI confirmation, `cli-yes` for `--yes`, and `external` for a supplied digest or attestation. The mode identifies the approval path; it does not itself prove independent review or authenticate the approver. An independent approval policy still requires the separately supplied digest or trusted attestation. Resume uses the run's recorded approval and does not silently change its mode. A preview or a failure before a run starts does not create an approval record.
 
@@ -25,9 +25,12 @@ A dry run prints the preview and exits. In a terminal it opens only pickers for 
 
 - `--dry-run` previews in text or JSON without changing the cluster or saving a plan.
 - `--dry-run --output FILE` also saves the human-readable, secret-redacted JSON plan on success.
-- `--output FILE` without `--dry-run` is invalid usage (exit `2`). It stops before touching the cluster or destination file; an older file may remain.
+- Without `--dry-run`, `--output FILE` on a direct operation is equivalent to `--dry-run --output FILE`.
+- Without `--dry-run`, `--output DIR` on an Argo CD operation shows the plan and digest and, after interactive confirmation, writes GitOps stages. It does not mutate the cluster. In non-interactive or JSON mode, stop with `PLAN_APPROVAL_REQUIRED` and no destination writes; use a saved plan and independently approved digest with `rhai apply` instead.
 
-Both forms use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
+Resolve or infer the deployer before choosing the output mode; unknown or conflicting ownership blocks it. Show the deployer, destination, and whether the result is a plan file or stage directory. Do not infer the artifact type from the path. Reject an incompatible or unrelated existing destination without overwriting it. If the deployer cannot be resolved, leave the destination untouched and warn that an old artifact may remain.
+
+All forms use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
 
 ### When a preview is blocked
 
@@ -43,15 +46,15 @@ Guided commands, automation, and the TUI use the same planner and executors. Pla
 
 For an OpenShift target, the digest-bound plan records the planning kubeconfig context as a display hint and the cluster ID from `ClusterVersion/version` at `spec.clusterID`. Planning must read that ID; if it is unavailable, report the cause and do not produce an executable plan.
 
-Before applying or rendering a saved plan, validate its envelope, recompute the payload digest, and compare it with the embedded digest and approval. A mismatch blocks cluster changes and GitOps output.
+Before applying a saved plan, validate its envelope, recompute the payload digest, and compare it with the embedded digest and approval. A mismatch blocks cluster changes and GitOps output.
 
-After saving a plan, print its actual path, full digest, and the applicable apply or render command. Guided execution shows the plan and digest inline before confirmation. If execution stops partway, the result and subsequent status read identify the existing run or saved plan needed for recovery.
+After saving a plan, print its actual path, full digest, and the applicable `rhai apply` command. Interactive `apply` presents the validated saved plan and digest before confirmation, without replanning; see the [apply example](cli-interface.md#rhai-apply). If execution stops partway, the result and subsequent status read identify the existing run or saved plan needed for recovery.
 
 A plan is a versioned `rhai` artifact. It records:
 
-- **Target and release.** The operation, deployer, product, installation, kubeconfig context, cluster identity, source and target product versions, normalized variants, release channel and reason, and advisory identifiers. For a transition path, record `requestedTargetRelease`, the one-based `currentHop`, and `transitionPath` with each hop's source, target, recovery class, and boundary.
-- **Artifacts and components.** Parent-release, variant-manifest, and promotion-record digests. Resolved component versions, digests, and qualification status. Directly changed, transitively changed, and retained component sets.
-- **Changes and preconditions.** Normalized inputs, proposed resource actions, dependency installs and reuse, customer inputs, current owner and relevant state, and required installation and shared-dependency lock scopes.
+- **Target and release.** The operation, deployer, product, product profile, installation, kubeconfig context, cluster identity, source and target product versions, normalized variants, release channel and reason, and advisory identifiers. For a transition path, record `requestedTargetRelease`, the one-based `currentHop`, and `transitionPath` with each hop's source, target, recovery class, and boundary.
+- **Artifacts and components.** Parent-release, variant-manifest, and promotion-record digests; selected features and qualified feature packages; resolved component versions, digests, and qualification status; and directly changed, transitively changed, and retained component sets.
+- **Changes and preconditions.** Normalized inputs, proposed resource actions, capability requirements and resolved providers with their ownership, dependency reasons, installs and reuse, customer inputs, current owner and relevant state, and required installation and shared-dependency lock scopes.
 - **Verification and recovery.** Declared stages, their dependencies, gates, verification criteria, automatic commit or pause choice, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. A migration plan also records the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 Automation executes the original saved plan with an independent approval binding. Plans with blocked checks are ineligible for execution.
@@ -60,7 +63,7 @@ Summarize the effective selection and material changes before approval. Make aff
 
 #### Execute an approved plan
 
-The approved digest authorizes the exact saved actions. The plan determines the operation, product, release, configuration, deployer, and required mutation scopes. `apply` uses the context selected by `--context`, or the current kubeconfig context if omitted. If neither is available, report the missing context and stop with guidance to supply `--context`. The execution context may have a different name from the planning context; it does not change the plan or its digest. `apply` also accepts runtime controls such as `--timeout` and `--format`. Before changes, the executor:
+The approved digest authorizes the exact saved actions. The plan determines the operation, product, release, configuration, deployer, and required mutation scopes. For a direct plan, `apply` uses the context selected by `--context`, or the current kubeconfig context if omitted. If neither is available, report the missing context and stop with guidance to supply `--context`. The execution context may have a different name from the planning context; it does not change the plan or its digest. `apply` also accepts runtime controls such as `--timeout` and `--format`. Before direct changes, the executor:
 
 1. Verifies the approval binding.
 2. Reads the selected cluster's `ClusterVersion.spec.clusterID` and compares it with the plan. Show the selected context and cluster ID. If the ID differs, report `CLUSTER_ID_MISMATCH` with the expected and observed IDs. If it cannot be read, report the cause, such as missing access. Stop in either case before any cluster writes, including Lease acquisition.
@@ -75,38 +78,41 @@ If a conflicting operation holds a Lease, report `OPERATION_IN_PROGRESS` without
 
 Each run records the cluster ID from its approved plan. Before continuing, `resume`, `commit`, and `rollback` compare the selected cluster's ID with the ID recorded in that run. Report `CLUSTER_ID_MISMATCH` with the expected and observed IDs when they differ, or the cause when the ID cannot be read. Both conditions block recovery before any cluster writes, including Lease acquisition. A run absent from the selected cluster is reported as not found; the CLI does not search other clusters. Recovery then reacquires the plan's required Leases in deterministic order, records fresh fencing epochs, rechecks identity, and uses journal `resourceVersion` compare-and-swap. Non-interactive recovery requires an explicit context and run ID; the run-local ID check verifies consistency with that selected run.
 
-An interrupted or partial apply reports completed and pending actions. Reapplying an install or upgrade plan rechecks recorded progress against live state and retries unfinished actions if the plan still applies. If unrelated drift invalidates the remaining work, require a new plan. A repeated successful apply reports completion without changing the cluster.
+An interrupted or partial apply reports completed and pending actions. Reapplying an install or an upgrade plan without an OLM handoff rechecks recorded progress against live state and retries unfinished actions if the plan still applies. If unrelated drift invalidates the remaining work, require a new plan. A repeated successful apply reports completion without changing the cluster.
 
-When migration execution creates or finds a run, include its run ID in the result (`runId` in JSON). Once a migration run exists for the plan, reapplying the plan reports the existing run and its next action. Use `rhai resume` to continue it.
+When an upgrade with an OLM handoff creates or finds a migration run, include its run ID in the result (`runId` in JSON). Once that run exists for the plan, reapplying the plan reports the existing run and its next action. Use `rhai resume` to continue it.
 
 See [review and apply from CI](cli-walkthrough.md#review-and-apply-from-ci) for an end-to-end example.
 
 #### GitOps and disconnected execution
 
-For GitOps installation, select `--deployer argocd`. Upgrade infers the existing owner, and migration infers it or accepts an explicit target deployer when a supported handoff needs one. Unknown or conflicting ownership blocks planning. Preserve an existing owning application in the plan; for a new GitOps target, identify the target application in the reviewed Git configuration before sync. Review the resulting GitOps plan, approve its digest, and pass both to `rhai render`. The [GitOps execution contract](#gitops-execution) defines stage progression, ownership, and recovery.
+For GitOps installation, select `--deployer argocd`. Upgrade infers the existing owner or accepts an explicit target deployer when a supported handoff needs one. Unknown or conflicting ownership blocks planning. Preserve an existing owning application in the plan; for a new GitOps target, identify the target application in the reviewed Git configuration before sync. Confirm the resolved plan to generate stages interactively, or save and independently approve it before `rhai apply`. The [GitOps execution contract](#gitops-execution) defines stage progression, ownership, and recovery.
 
-For a disconnected operation, use pinned parent, variant, and promotion artifacts with the prepared registry. Preflight checks dependency and Job artifacts by digest, including source and rollback artifacts for migration.
+For a disconnected operation, resolve the selected features and their providers from pinned parent, variant, and promotion artifacts. The mirror inventory includes their required artifacts and Jobs, plus source and rollback artifacts for migration. Preflight checks the prepared registry by digest. For equivalent inputs and source state, direct and GitOps plans resolve the same qualified features, provider choices, and product artifacts; their plan digests may differ because the deployer and target are plan inputs.
 
 ### Writing a plan for CI
 
 Supply inputs explicitly and stop the job if planning fails. Pass the saved plan and its independently recorded approval digest to the execution job as a protected input; do not derive the approval again from the plan there. A trusted signed attestation can carry the same binding. See the [CI example](cli-walkthrough.md#review-and-apply-from-ci).
 
-A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
+A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker. The same rules apply to `--output FILE` for a direct operation.
 
-Treat the `--dry-run --output FILE` destination as belonging to the current planning attempt:
+Treat a plan-file destination as belonging to the current planning attempt:
 
 1. Before preflight, invalidate any previous executable plan at that path. Reject an unrelated existing file without modifying it.
 2. If the destination cannot be invalidated, stop immediately with a file error. The old file may still exist and the caller must discard it.
 3. Publish the complete new plan atomically only on success. On a blocked preview, the path must be absent or contain a non-executable blocked result that `apply` rejects.
 
-CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
+For a bare `--output PATH`, resolve the deployer first. If that fails before the destination can be classified, leave the path untouched and report that a previous artifact may remain. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
 
 ### Stale plan example
 
 A stale plan instead produces a blocked result and exit `1`:
 
+```bash
+rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
+```
+
 ```text
-$ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
 Next             rhai upgrade --context demo-direct --installation serving-a --release 0.1.0-demo.2 --dry-run --output upgrade.json
@@ -114,12 +120,12 @@ Next             rhai upgrade --context demo-direct --installation serving-a --r
 
 ## GitOps execution
 
-An approved GitOps plan is executed through Argo CD for installation, upgrade, and OLM migration. Direct and GitOps plans use the same release resolution, compatibility checks, and lifecycle contract. `rhai apply` executes direct plans; `rhai render` prepares GitOps plans.
+An approved GitOps plan is executed through Argo CD for installation, upgrade, and OLM migration. Direct and GitOps plans use the same release resolution, compatibility checks, and lifecycle contract. `rhai apply` executes direct plans and generates stages for GitOps plans.
 
 ### GitOps workflow
 
-1. **Plan.** Select or infer Argo CD as the deployer, resolve the target and changes, and save the plan. Review its owner, actions, prerequisites, recovery boundary, and digest.
-2. **Render.** Approve that exact digest and use `rhai render` to generate immutable, digest-pinned stages, preserving the approval binding and its mode for the run journal. Rendering writes local configuration without changing the cluster.
+1. **Plan and approve.** Select or infer Argo CD as the deployer, then review its owner, actions, prerequisites, recovery boundary, and digest. Confirm the plan interactively or save it for independent approval.
+2. **Generate stages.** An interactive lifecycle command with `--output DIR` generates stages from the confirmed plan. For a saved plan, use `rhai apply PLAN --output DIR` with the approved digest. It validates the envelope and approval without contacting the cluster, writes immutable, digest-pinned stages, and preserves the approval binding and its mode for the run journal.
 3. **Review and sync.** Publish the stage bundles through Git or OCI, review the configuration in Git, and sync the approved stage through Argo CD. Git records the desired run ID, plan digest, and stage.
 4. **Advance or recover.** Inspect the durable result and workload evidence. Advance, commit, or roll back through a reviewed Git change when the corresponding prerequisites pass.
 
@@ -209,7 +215,7 @@ An `in_place` upgrade records `prepared`, `applied`, and `verified` while the so
 
 ### Migration checkpoints
 
-Migration starts with the approved Operator Lifecycle Manager (OLM) source and pinned target. One run covers every component and shared service in the target manager map; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Components assigned to the RHOAI operator remain under it. Before cutover, verify that the source reconcilers being transferred can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `migrate` and `apply` record checkpoints and, by default, commit after installation-level verification. A plan with `--pause-before-commit` stops at `verified`.
+An upgrade that transfers Operator Lifecycle Manager (OLM) ownership starts with the approved source and pinned target. Map existing settings and resources to the target product profile, features, and providers; block unresolved mappings before ownership changes. One run covers every component and shared service in the target manager map; component and dependency-group progress is recorded as internal journal steps and does not close rollback independently. Components assigned to the RHOAI operator remain under it. Before cutover, verify that the source reconcilers being transferred can be stopped and restored while workloads continue operating and their required resources and applicable webhooks remain available. Establish independent probe baselines before handoff. Guided `upgrade` and `apply` record checkpoints and, by default, commit after installation-level verification. A plan with `--pause-before-commit` stops at `verified`.
 
 | What `status` shows | What it means | Available action |
 | --- | --- | --- |

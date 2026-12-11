@@ -110,7 +110,7 @@ The initial design does not:
 - Replace component-specific domain logic with generic installer logic.
 - Make a collection of uncoordinated independent charts the supported product model.
 - Put product lifecycle logic separately into the CLI and TUI.
-- Install, inventory, upgrade, diagnose, or report Developer Preview (Experimental) software. Developer Preview delivery remains outside `rhai` until the capability reaches Technology Preview and is deliberately integrated.
+- Install, inventory, upgrade, diagnose, or report Developer Preview (Experimental) software. Developer Preview delivery remains outside `rhai` until the feature reaches Technology Preview and is deliberately integrated.
 
 ## 6. Architectural decisions
 
@@ -276,24 +276,24 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 
 - `rhai status` discovers installations, ownership, health, and available actions.
 - `rhai doctor` diagnoses lifecycle failures without changing the cluster.
-- `rhai install`, `rhai upgrade`, and `rhai migrate` construct and optionally execute lifecycle plans.
-- `rhai apply PLAN` revalidates and executes an approved direct plan.
-- `rhai render PLAN --output DIR` renders an approved GitOps plan.
+- `rhai features` lists a product profile's features from release metadata.
+- `rhai install` and `rhai upgrade` construct and optionally execute lifecycle plans, including OLM handoffs.
+- `rhai apply PLAN` executes an approved direct plan; with `--output DIR`, it generates stages for an approved GitOps plan.
 - `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
 - `rhai images` produces the selected artifact inventory for disconnected mirroring.
 - `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
 - `rhai version` reports the build and supported artifact schemas.
 - Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
-`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install` and `upgrade` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Without `--dry-run`, `--output` saves a direct plan or, after interactive confirmation, generates GitOps stages. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
 The TUI provides guided access to the same operations. Its primary views are:
 
 - Cluster and installation overview.
-- Target release and component selection.
-- Configuration and capability validation.
+- Target release and feature selection.
+- Configuration, feature, and capability-provider validation.
 - Change-plan review with affected resources and privileges.
 - Live execution, checkpoint, warning, and retry status.
 - Health and dependency topology.
@@ -313,9 +313,9 @@ The TUI must:
 
 ### 9.3 Configuration parity
 
-CLI flags and TUI forms produce the same versioned configuration document. Product, capability, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use parent and variant defaults. The schema exposes only contract-declared configuration points; explicit defaults do not imply that every internal chart or controller setting is a public override.
+CLI flags and TUI forms produce the same versioned configuration document. Product, product-profile, feature, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use parent and variant defaults. The schema exposes only contract-declared configuration points; explicit defaults do not imply that every internal chart or controller setting is a public override.
 
-The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `apply` or `render`. Both use the recorded actions.
+The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `apply`, which uses its recorded actions.
 
 ## 10. Core subsystems
 
@@ -449,7 +449,7 @@ For migration it also records resources to preserve, ownership handoff, checkpoi
 
 Execution is bound to the canonical plan digest. A guided confirmation or a direct invocation with `--yes` authorizes the plan resolved for that invocation. In a separated saved-plan workflow, the approval record supplies the expected digest or a trusted signature or attestation over it. The plan's embedded digest detects accidental corruption; the independent approval binding prevents a replaced or edited plan from inheriting an earlier review.
 
-Review the saved, redacted JSON locally. Before acting, both executors validate the plan envelope and recompute its canonical digest. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
+Review the saved, redacted JSON locally. `rhai apply` validates the plan envelope, canonical digest, and approval binding. For a direct plan, it acquires the required Leases and fencing epochs, rechecks live preconditions, and executes the plan. For GitOps, it generates stages without connecting to the cluster. A tampered plan produces no stages or cluster writes; stage Jobs reject stale or conflicting plans before mutation.
 
 ### 11.6 Installation record and migration journal
 
@@ -519,7 +519,7 @@ Guided execution reviews and confirms a plan in one session. Automation can auth
 
 ### 14.2 GitOps mode
 
-`rhai render` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. Git contains the desired run identifier, plan digest, and currently approved stage. A GitOps system applies that stage. Its stage Job becomes the finite checkpoint writer, holds the required Leases while mutating, verifies postconditions, and exits.
+`rhai apply` turns an approved GitOps plan into immutable, digest-pinned stage bundles for Git or OCI. Git contains the desired run identifier, plan digest, and currently approved stage. A GitOps system applies that stage. Its stage Job becomes the finite checkpoint writer, holds the required Leases while mutating, verifies postconditions, and exits.
 
 Advancing or committing is a reviewed Git change that requires passing prerequisite journal results. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites. Both actions are bound to the same run and plan digest. The CLI, TUI, CI, or an agent may prepare and review those changes, but none must remain running while the GitOps controller and stage Job converge.
 
