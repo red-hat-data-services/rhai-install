@@ -1,0 +1,56 @@
+# Report template
+
+Return one GitHub-flavored Markdown body. Use the same body in chat, as a PR comment, or in an Actions job summary. In automation, pass the body as data to the calling workflow. The calling workflow handles publication.
+
+## Finding severity
+
+- **Required** when pinned evidence shows a supported customer or delivery path fails, or a claim in scope cannot be assessed.
+- **Advisory** when the finding improves the change without blocking the reviewed scope. Advisory findings never change the verdict.
+
+## Verdict
+
+- **Changes required** when pinned evidence establishes at least one Required finding. Report material coverage gaps even when an established finding already requires changes.
+- **Provisional** when missing baseline or artifact evidence, a selected expert that could not run independently, or a material unresolved disagreement prevents a confident verdict and no established finding requires changes. A role dropped by the panel cap does not by itself make the verdict Provisional, because the cap never drops the role that owns the main risk.
+- **Ready** when the reviewed scope has adequate coverage and no Required findings. Use this verdict for the scope stated in the report.
+
+## Template
+
+```markdown
+## RHAI Spec Panel · <Ready | Changes required | Provisional>
+
+- **Reviewed** <PR and base/head SHAs, or document and revision>
+- **Baseline** <initiative brief link at the revision used>
+
+<One or two sentences explaining the verdict and its most important consequence.>
+
+### Findings
+
+1. **F1 · <Required | Advisory> · <specific problem>** · <contributing expert roles>
+   - **Evidence** <commit permalink and line, or document section>
+   - **Impact** <who is affected and what fails>
+   - **Resolve** <smallest correction or evidence needed>
+
+### Expert assessments
+
+| Expert | Assessment |
+|---|---|
+| <Role> | <One sentence on what they checked and concluded. Cite F1 or another finding ID when applicable.> |
+
+### Open decisions
+
+- <Material unresolved tradeoff or dissent, and what would settle it.>
+
+### Coverage gaps
+
+- <Missing evidence, unavailable roles, or checks still needed.>
+```
+
+## Writing rules
+
+- Order Required findings before Advisory ones. Assign one ID per deduplicated finding and credit its contributing roles.
+- Write "No material findings" under Findings when no finding survives synthesis.
+- For each expert that completed the review, give one sentence stating what they checked and the result, including when there was no finding. Use finding IDs for shared concerns.
+- Put an unavailable review and each triggered role dropped by the panel cap in coverage gaps, and material dissent in open decisions. Omit expert assessments, open decisions, and coverage gaps when their sections would be empty.
+- Use commit-pinned links or repository-relative locations. State when the target is unpublished or when a requested check could only be assessed from partial evidence.
+- In comments that may be shared, cite evidence that the audience can access and summarize restricted sources using the repository brief.
+- Prefer links to lengthy excerpts and keep only findings that affect a customer, supported path, or delivery decision.
