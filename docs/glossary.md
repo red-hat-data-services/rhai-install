@@ -149,7 +149,7 @@ A versioned, reviewable proposal produced from normalized configuration, a pinne
 
 ### Plan digest
 
-The canonical digest of the executable content of a plan. Interactive confirmation or an independent approval attestation binds authorization to this exact digest. Any executable change requires review of a new digest.
+The canonical digest of the executable content of a plan. Interactive confirmation, a direct `--yes` invocation, or an independent approval attestation binds authorization to this exact digest. An executable change produces a new digest and requires new authorization.
 
 ### Product
 

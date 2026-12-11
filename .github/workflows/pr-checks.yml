@@ -1,0 +1,58 @@
+name: PR checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git diff --check "$BASE_SHA" HEAD
+
+      - name: Check local links and anchors
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --include-fragments --no-progress --hidden 'README.md' 'docs/**/*.md' '.agents/skills/**/*.md'
+          fail: true
+
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
+        with:
+          globs: |
+            README.md
+            docs/**/*.md
+            .agents/**/*.md
+
+      - name: Install YAML linter
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yamllint"
+          "$RUNNER_TEMP/yamllint/bin/python" -m pip install yamllint==1.37.1
+
+      - name: Lint YAML
+        run: git ls-files -z -- '*.yaml' '*.yml' | xargs -0 -r "$RUNNER_TEMP/yamllint/bin/yamllint" --strict
+
+      - name: Check JSON syntax
+        run: git ls-files -z -- '*.json' | xargs -0 -r -n 1 python3 -m json.tool > /dev/null
+
+      - name: Validate dependency inventory and skill metadata
+        run: '"$RUNNER_TEMP/yamllint/bin/python" .github/scripts/validate-repo-data.py'
+
+      - name: Lint GitHub Actions workflows
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/actionlint.tar.gz"
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  '"$RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
