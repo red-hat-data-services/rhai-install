@@ -4,7 +4,7 @@ On-demand reference for [SKILL.md](../SKILL.md). Load it before source
 analysis and before writing either catalog file. The catalog lives at
 `docs/inventory/` by default; follow an explicit request or an existing
 catalog's established location when they differ, and substitute that
-destination wherever this guide says "the inventory".
+destination wherever this guide says "the catalog".
 
 ## Source research
 
@@ -13,7 +13,7 @@ study when unspecified. Never mix version lines or substitute a component
 branch HEAD for an integrated pin. Record in scratch which commit produced
 each fact; the published files carry no provenance.
 
-Four source categories, none of them privileged — conflicts are recorded, not
+Five source categories, none of them privileged — conflicts are recorded, not
 silently resolved:
 
 1. **odh-gitops charts** (`charts/rhai-on-openshift-chart`,
@@ -25,226 +25,477 @@ silently resolved:
    The OpenShift and XKS charts are different installation paths — evidence in
    one is not blanket proof of equivalent support in the other.
 2. **architecture-decision-records**: policy and design with their real status,
-   scope, and date. A Draft ADR is not accepted support policy. ADR-0007 gives
-   administrators day-2 ownership of external operators; overlay 0008 (in
-   architecture-context) forbids auto-managing them. The installer proposals in
-   this repository are drafts that differ from that policy — the catalog
-   records requirements, not installation authority.
+   scope, and date. A Draft ADR is not accepted support policy; ADR-0007 gives
+   administrators day-2 ownership of external operators. The catalog records
+   requirements, not installation authority.
 3. **architecture-context**: versioned component indexes, maps, generated
-   summaries, and active overlays. A repository/image/index entry is a lead, not
-   proof of product integration or support. Release-applicable active overlays
-   correct generated summaries; observed code outranks both.
+   summaries, and active overlays. A repository/image/index entry is a lead,
+   not proof of product integration or support; observed code outranks both.
 4. **Component and operator sources**: the deploying operator's
    `manifests-config.yaml` (`components`, `componentCharts`, `ccmCharts`; pick
-   the intended `rhoai`/`odh` block explicitly — never infer a repository from
-   a component key) with its `branch@SHA` pins and `sourcePath`. Discover the
-   roster from module registrations and the DSC/Platform APIs, not from today's
-   catalog. Nothing in the current catalog is an allowlist: a newly integrated
-   prerequisite of the represented kinds belongs in the inventory once verified.
+   the intended `rhoai`/`odh` block explicitly) with its `branch@SHA` pins and
+   `sourcePath`. **Composition evidence** lives in each module repository's
+   reconciler — the resources it renders per submodule/management-state gate
+   (`initialize`, `components.go` registry tables, manifest-info structures) —
+   not in image lists or directory names alone. **API definitions** live in
+   CRD packages (`config/crd`, `api/`, `crds/`, chart `crds/`) — the module's
+   own wrapper CRD plus each functional child's installed definitions.
+   Webhook evidence lives in code (admission registration, handler packages,
+   CEL in ValidatingAdmissionPolicies) as much as in YAML. Image-consumption
+   evidence lives in module handler config (`ControllerImage`,
+   `RelatedImages`, dynamic `os.Getenv`), chart/Kustomize templates,
+   image-parameter maps and operand manifests. Discover the roster from
+   module registrations, never from today's catalog — nothing in it is an
+   allowlist.
+5. **Release/build configuration**: `manifests-config.yaml` `imageOverrides`
+   and the pinned Build-Config (CSV deployment env/relatedImages, Helm
+   payload values) resolve `RELATED_IMAGE_*` values. A list entry is a lead,
+   not consumption proof, and an absent entry is not non-consumption.
+   `component-params-env.yaml`-style files distinguish known-missing
+   mappings, platform-only variables and metadata variables.
 
 ## Frozen-source discipline
 
 Read clean, verified checkouts or committed blobs at the recorded commit.
-When a source is not available locally, acquire it read-only at its exact
-immutable ref in whatever isolated, disposable location your environment's
-checkout conventions call for — the point is never to modify, refresh, or fork
-a reference source, and never to let research state leak into another
-checkout. Verify repository identity and the exact commit before trusting
-working-tree reads. An image digest is never a Git revision.
+Acquire missing sources read-only at their exact immutable ref per your
+environment's checkout conventions; never modify, refresh or fork a reference
+source, and never substitute a digest for a Git revision. Composition,
+webhooks and images must be evidenced from the **selected install path at the
+same baseline**: an unselected overlay, a registered-but-unrouted handler, a
+test/sample fixture, or a variable forwarded only on an unselected platform is
+not active on the studied path. A dormant entry in a components registry is
+not integration — follow its `enabled` gate and cleanup code; a leftover
+prefetched directory is not a live child.
 
 ## What counts as a dependency
 
 External **operator prerequisites and installable API packages** of the kinds
 the catalog represents — not language libraries, Go imports, databases, PVCs,
-identity services, sidecars, or internal Kustomize deployment machinery.
-Services consumed at runtime (PostgreSQL, object storage) are not operator
-dependencies; if no installable operator supplies them, they stay out with a
-short note.
+identity services, or internal deployment machinery. Runtime services with no
+installable operator supplier stay out with a short note.
 
-**Flat transitive closure.** If Foo needs Bar, both appear in the effective
-list as siblings. Conditions propagate: a child of a conditional parent is
-active only when the parent path is selected — keep the parent's condition on
-the child (or its `when`), never promote it to unconditional. Prerequisites
-specific to one install mechanism keep that mechanism named in their `when`.
-Handle cycles by not revisiting a node already active on the current route.
-Chart-declared dependency paths (e.g. `dependencies.<x>.dependencies.<y>: true`)
-are real transitive edges, but chart defaults are not runtime requirements —
-when code disagrees with the chart, record the disagreement instead of picking
-a winner silently.
+**Flat transitive closure.** Prerequisites of prerequisites appear as
+siblings. Conditions propagate: a child of a conditional parent is active only
+on the selected parent path — keep the parent's condition on the child, never
+promote it to unconditional. One-mechanism prerequisites keep that mechanism
+named in their `when`. Cycles: do not revisit a node already active on the
+current route. Chart-declared dependency paths are real edges, but chart
+defaults are not runtime requirements — record code/chart disagreements
+instead of picking a winner.
 
 **Install refs.** One logical name per operator. `refs.olm.id` = Subscription
-name, `refs.olm.version` = OLM channel; `refs.helm.id` = chart name,
-`refs.helm.version` = chart version (`Chart.yaml` `version`, never `appVersion`
-and never an image tag). Unknown ids/versions are `null`. An operator with no
-established install mechanism gets no ref entry — a short note in the Markdown
-explains it; never guess a type or ref to complete a row. A central definition
-lists the union of its verified mechanisms; component references may select
-any mechanism the definition offers (do not add per-component mechanism
-selectors).
+name, `refs.olm.version` = channel; `refs.helm.id` = chart name,
+`refs.helm.version` = chart `version` (never `appVersion`, never an image
+tag). Unknown values are `null`; no ref entry without an established
+mechanism. Shared definitions list the union of their mechanisms; references
+select any offered mechanism without per-module selectors.
 
-## Provided APIs (supplier evidence)
+## Module composition
 
-Both API lists use exact resource identifiers: `plural.group` (CRD
-`metadata.name`), no versions, no verbs, sorted and unique. Distinct
-disciplines apply to the two lists.
+Each catalog entry is a **module**; its `components` key lists the functional
+components that implement it. A functional component is a controller,
+operator or service family the module renders and activates — grouped by
+function, not by pod: one child per functional unit; tightly coupled helper
+deployments of one unit (init containers, sidecars, metrics proxies) fold
+into that unit and are never separate children. Runtimes and standalone
+images are not children; they are already recorded as image inputs.
 
-`provides` (on a dependency definition): APIs **supplied** by that operator.
-Verify against the provider's CRD bundle, package, or an explicit producer
-statement. A consumer's RBAC, an error message ("install COO"), or a bundled
-but unused CRD is not ownership evidence. Don't infer a whole API family from
-one used Kind (cert-manager ships more than Issuer/Certificate); don't assign
-all monitoring APIs to COO — Perses and Prometheus-family APIs have distinct
-suppliers. Watch for groups without `.io` (`monitoringstacks.monitoring.rhobs`)
-and groups that differ from the operator's name
-(`telemetrypolicies.extensions.kuadrant.io`).
+- A module's own control-plane wrapper is **not** a compulsory artificial
+  child. Wrapper management APIs go in module `provides` directly. An in-tree
+  integration (no functional operand of its own) may have `components: []`
+  honestly, with a caveat — do not invent a wrapper child to avoid an empty
+  list.
+- External prerequisite operators never become owned children, no matter
+  which chart installs them or which module applies their CRs. Retired,
+  Developer-Preview and non-integrated paths stay out.
+- Each child carries `name` (stable kebab-case, unique and sorted within the
+  module — global uniqueness and platform-promotion rules do not apply to
+  child names), a concise `purpose`, its `provides`, its `coverage.provides`,
+  and `when` if conditional. Report the actual gate (management state, grace
+  window, default-off state) with its default; a child providing no API of
+  its own is still a valid composition entry with `provides: []`.
+- Component enablement does not equal API lifetime: CRDs retained after a
+  controller is `Removed` (or through a teardown grace window) are noted so
+  the aggregate is not read as "always installable" by default.
 
-## Consumed APIs (direct use)
+## Provided APIs (supplier evidence, two levels)
 
-`consumes` (on a component): APIs **directly** used by the component or its
-  folded operands — controller client calls and watches, applied/rendered
-  resources, webhook and TLS/PKI code, explicit runtime prerequisite probes.
-  Exclude: APIs the component itself supplies, core Kubernetes built-ins, APIs
-  used only by its dependencies (flattening an operator does not import its
-  private consumption), and platform-operator reads projected into the
-  component's configuration (e.g. Workbenches' `gatewayDomain` is copied from
-  GatewayConfig by the platform handler — that is not Workbenches consuming
-  GatewayConfig).
+All API lists use exact resource identifiers — `plural.group`, versionless,
+sorted, unique — whether provided or consumed. `provides` on a **child**
+lists the Kubernetes APIs that child actually defines/owns on an integrated
+supply path; `provides` on the **module** is the sorted union of all
+established child provides **plus the module's own evidenced management
+APIs** (its wrapper CRD). An aggregate entry with no child and no independent
+management-API evidence does not belong.
 
-**Resource APIs are not always literal CRDs.** OpenShift aggregated-API
-resources such as `imagestreams.image.openshift.io` and `routes.route.openshift.io`
-are external resource APIs served by the platform cluster; consuming one does
-not imply that a CustomResourceDefinition object with that name is installed or
-that any single operator supplies it. Record such consumption under `consumes`
-as-is (the catalog tracks resource identifiers, not CRD objects), but never
-claim a provider for them in `provides` without producer evidence. Conversely,
-a component that owns a kind (KServe owns `inferenceservices.serving.kserve.io`)
-never lists it in its own `consumes`.
+Ownership discipline (same as ever, now applied per child):
 
-Owner boundary: fold child operators and operands into their main component;
-retired components (legacy Training Operator, removed WVA), standalone runtime
-images, explicit Developer Preview, and non-integrated candidates stay out of
-the catalog.
+- Producer evidence: the child's own CRD definitions (or an explicit producer
+  statement), installed from a selected path. Applying someone else's CRs —
+  external operator CRs, upstream APIs consumed by rendering — is **not**
+  supply. Vendored copies of partner/upstream CRDs count only when the module
+  itself installs and operates them as its own operand's interface on the
+  selected path; a bundled-but-unreachable CRD is not an integrated API.
+- Include the full owned set across conditional paths (a default-`Removed`
+  child's APIs still appear in the aggregate, qualified by the child's
+  `when`), not just APIs already visible in some other list.
+- Exclude core built-ins, and APIs owned by prerequisite operators (they
+  appear in that dependency's `provides`).
+- Exact `metadata.name` plurals: never assign a whole group from one Kind;
+  watch for group spellings (`monitoring.rhobs`, `trainer.kubeflow.org`).
+- An API the module merely **consumes** (records in `consumes`), or that its
+  webhooks merely **intercept** or are **targeted** by, never lands in
+  `provides` on that strength, and a parent-child pair is one supplier.
+
+`consumes` (module level) keeps its prior meaning: external APIs directly
+used by the module or its folded operands — controller client calls, applied
+resources, webhook/TLS code, explicit probes — excluding self-owned APIs,
+built-ins, APIs used only by dependencies, and platform-projected values.
+
+## Compact webhooks
+
+Webhook records are the module's interception surface, in the same resource
+notation as the API lists. Scope, routing and ownership disciplines are
+unchanged (active routing required; component-specific functions hosted in
+the product operator are attributed to their module; moved handlers follow
+the active owner; API-server ValidatingAdmissionPolicies are not webhooks;
+names/endpoints/TLS/failure policy are never catalog facts). Distinct
+behaviors sharing an identical type+intercepts+targets triple merge into one
+record; records whose triples differ stay separate.
+
+Record shape (exact keys):
+
+```yaml
+webhooks:
+  - type: mutating            # mutating | validating | conversion
+    intercepts:
+    - notebooks.demo.io
+    targets:
+    - notebooks.demo.io
+    description: Apply the selected profile's resource settings to the request.
+```
+
+- `intercepts` and `targets` are sorted, unique lists of `resource.group`
+  identifiers, or the record-level `null` (unavailable/unresolved) or `[]`
+  (inspected, none — rare). Core resources are unqualified plurals: `pods`,
+  `secrets`, `namespaces`, `configmaps`.
+- **`intercepts` names the routed admission resource, projected per-rule then
+  unioned.** Preserve literal subresources (`captures/status.serving.kserve.io`,
+  `pods/status`) and wildcards (`"*/scale.*"`, quoted in YAML). Never
+  cross-multiply groups of one rule with resources of another.
+
+- **`targets` names the delivered/handler-side object resources** — what the
+  admission server hands to the webhook, resolved from producer
+  definitions/scheme evidence, never by singularizing or pluralizing a rule
+  resource. An `apps` `deployments/scale` rule intercepts
+  `deployments/scale.apps` and targets `scales.autoscaling`; a pod mutator
+  lists `pods` in both fields. Conversion records carry the CRD's resource in
+  both lists.
+- `description` is one short source-derived sentence about what the webhook
+  is/does ("Patch predictor pods of an InferenceService from the serving
+  configuration."), with no verb/version enumeration, selector reproduction
+  or condition lists in the sentence. Supporting reads, gates, selectors,
+  narrower-than-obvious exceptions (grandfathered updates, retry-only paths)
+  and detailed effects stay in scratch evidence. `description` may be `null`
+  when the handler source is unavailable.
+- Records with an identical type+intercepts+targets triple merge into one
+  with a merged one-sentence description; proven-equivalent API-version
+  variants collapse into the same identifiers. Do not merge records whose
+  type, intercepts or targets differ, and do not merge variants of unproven
+  equivalence into an invented single record — keep both triples.
+
+- The result is a compact interception surface, **intentionally not a
+  deployable admission specification**: versions, operations, matching
+  policy, GVK detail, behavior prose, reads and conditions are deliberately
+  omitted from publication. When migrating legacy records, keep the old→new
+  record correspondence and the raw evidence in scratch to verify nothing
+  was dropped or invented.
+- Interceptions and targets never silently change `consumes`, dependency
+  ownership or install requirements.
+
+## Related images (`RELATED_IMAGE_*` inputs)
+
+Each module's `images` is a flat, sorted, unique list of `RELATED_IMAGE_*`
+environment variable **names** — plain strings, block-style sequences, no
+image references and no per-entry conditions. Scope = variables the module's
+controller, operands or runtimes actually consume on the selected path
+(module `ControllerImage`/`RelatedImages`/env forwarding, image-parameter
+maps, chart defaults, dynamic `os.Getenv`, runtime-image templates); a
+central list entry alone is a lead, not consumption proof. Exclude
+`*_UPSTREAM_VERSION` metadata, test-only, retired, Developer-Preview and
+platform-only variables; shared variables repeat under every consuming
+module. Resolved references, per-variable conditions and conflict analysis
+are research evidence kept in scratch — values are never published, so no
+`null`/unset distinction exists in the catalog, and `coverage.images`
+qualifies only consumer-list discovery, not value completeness. Legacy
+migration projects each old image entry to its env name (value and `when`
+dropped) and carries `coverage.images` over; every recorded env name must
+survive the projection.
+
+## Research coverage
+
+Every module carries four coverage fields; every child carries
+`coverage.provides`. Values: `complete` (all applicable discovery paths and
+required sources examined), `partial` (known records exist but a required
+source/path remains unchecked), `unknown` (no adequate source coverage).
+
+Discipline (unchanged mechanics, new fields):
+
+- Collections are list-valued, never whole-field nulls. Established records
+  survive partial/known coverage; `[]` with complete means examined absence;
+  `[]` with partial/unknown claims nothing.
+- `components` covers functional-child discovery; `provides` covers the
+  child-ownership and management-API research behind the aggregate. Module
+  `provides` coverage is **complete** only when membership, child-API and
+  management-API research are all complete — a mechanically consistent union
+  of incomplete parts never upgrades it. A child with verified "supplies no
+  API" can be `provides: []` / complete.
+- API-definition coverage is distinct from webhook-handler coverage: complete
+  producer CRD evidence coexists with partial webhook research, and removing
+  published detail never upgrades coverage. Non-enumerable wildcard
+  intercepts are not coverage gaps when the routed rules are established.
+
+## Input compatibility and legacy migration
+
+Before any write, classify the live pair:
+
+- **Legacy schema** (top-level `components`): an ordinary selected update or
+  refresh stops with both files unchanged and requests explicit
+  whole-catalog migration authorization. Answering read-only questions from
+  it is allowed, labeled legacy; its missing fields are unavailable, not
+  pending population. Migration is one explicit, atomic operation:
+  rename `components` → `modules` and enrich every entry in the same pass —
+  never partially migrate, never leave both aliases.
+- **Mixed/partial input** (both aliases; YAML and Markdown disagreeing on
+  schema; new-schema entries without required fields, or old-schema fields
+  inside `modules`): stop before writing, report the mismatch, and ask for
+  an authoritative baseline or a repair decision. Do not guess which
+  representation is authoritative and do not silently enrich.
+- **Fresh build** (no existing catalog): write the current schema directly.
+
+A transition state in the repository's history (skill ahead of catalog) does
+not weaken these gates: the skill stopping with both files unchanged is the
+correct outcome for an unauthorized write request during that window.
+
+## Read-only dependency and API questions
+
+Read-only questions never authorize edits, migration, publication or
+installs. Answer from the readable current pair; consult same-baseline
+pinned sources only for missing detail, and state when an answer is
+catalog-recorded versus source-confirmed. Bound negative answers to the
+searched catalog/source scope; coverage fields cover their named areas only
+(there is no coverage for "exhaustive consumer audit" — never imply one).
+
+- **Forward requirements** ("what does module X require?"): X's effective
+  dependency list with each entry's required/conditional/optional
+  classification and every applicable `when` — including alternatives and
+  accelerator-level workload/hardware conditions, which are never universal
+  mandatory installs. Without a caller-supplied scenario, report the
+  conditions rather than silently selecting a profile/platform/hardware
+  configuration.
+- **Reverse requirements** ("who requires operator O?"): match O against
+  dependency entries (module lists and platform definitions, inline
+  included). Report each recorded consumer with its own classification and
+  conditions; a shared platform definition is not itself consumed by all
+  modules. Accelerator entries are cross-cutting and conditional.
+- **Providers** ("who provides API A?"): resolve `resource.group` against
+  child provides and module provides (child = the real ownership; parent
+  entry = the aggregate — one supplier, not two), then dependency/platform
+  definitions. Report the supplying level; module-management-only APIs can
+  name the module itself.
+- **Consumers** ("who consumes A?"): recorded `consumes` is direct external
+  use; webhook interception records are a separate fact when relevant — their
+  supporting reads are scratch evidence and not a published consumption
+  relationship. Composition membership (A child of B) is not
+  consumption and not a prerequisite edge.
+- **Directness/paths**: dependency lists are flattened effective closure —
+  no direct-edge flags, no stored paths, no per-child attribution. Never
+  call every listed operator a direct prerequisite, never reconstruct chains
+  from sibling order, never assign a module's prerequisite to each of its
+  children, and never turn "beta consumes an API alpha supplies" into an
+  unconditional install requirement. Stronger claims need same-baseline
+  source evidence; if that is unavailable, say so.
 
 ## Output schema
 
 ```yaml
 platform:
   dependencies:
-    - name: <operator>            # multiply-used: 2+ distinct components
-      refs:                       # alternative mechanisms — install exactly one
+    - name: <operator>            # multiply-used: 2+ distinct modules
+      refs:
         olm: {id: <subscription>, version: <channel>}
         helm: {id: <chart>, version: <chart-version>}
-      provides: [<plural.group>, ...]
+      provides:
+      - <plural.group>
 accelerators:
   dependencies:
-    - name: <operator>            # e.g. nvidia-gpu-operator, nfd
+    - name: <operator>
       refs: {...}
-      provides: [...]
+      provides:
+      - <plural.group>
       requirement: conditional
       when: <gpu-workload condition>
-components:
-  <component>:
+modules:
+  <module>:
     dependencies:
       - name: <platform-op>       # reference: no refs/provides here
         requirement: required|conditional|optional
-        when: <condition>         # required for conditional entries
-      - name: <single-user-op>    # inline: defined where it is used
-        refs: {...}
-        provides: [...]
-        requirement: ...
-        when: ...
-    consumes: [<plural.group>, ...]
+        when: <condition>
+      - name: <single-module-op>  # inline: refs + provides + requirement/when
+    consumes:
+    - <plural.group>
+    components:
+      - name: <functional-component>
+        purpose: <what it does>
+        provides:
+        - <plural.group>
+        coverage:
+          provides: complete
+        when: <activation gate>
+    provides:
+    - <management API>
+    - <child API union>
+    webhooks:
+      - type: mutating|validating|conversion
+        intercepts:
+        - <resource.group>
+        targets:
+        - <resource.group>
+        description: <one short sentence>
+    images:
+    - RELATED_IMAGE_<...>
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
 ```
 
-(Illustrative entry; actual channels/versions come from the studied baseline.)
+(Illustrative; actual values come from the studied baseline.)
 
 Rules:
 
-- `platform.dependencies` holds definitions used by **multiple** components;
-  single-consumer operators are defined **inline** at their one consumer. A
-  platform definition is not mandatory for anyone — the requirement lives on
-  each reference.
-- `accelerators.dependencies` holds cross-cutting hardware enablement
-  (NVIDIA GPU operator + NFD) with workload/hardware conditions applying to
-  every component; their own prerequisites stay flat siblings here. Never
-  present accelerator stacks as universally required or as covering non-NVIDIA
-  hardware without established mechanisms.
-- Component blocks have exactly `dependencies` and `consumes`. References
-  (platform names) resolve uniquely; inline names never collide with platform
-  names, and no operator name is ever inlined under more than one component —
-  a repeat means a missed promotion to platform (shared-impact approval
-  applies), never a tolerated duplicate.
-- Requirements: `required` = needed whenever the component is enabled;
-  `conditional` = load-bearing for a selected path — the path fails or is
-  unsupported without it; `optional` = the component integrates with the
-  operator when present, but its paths still function without it. If absence
-  only removes a capability no selected path needs, the entry is `optional`,
-  not `conditional`, and the label should be consistent across components for
-  the same kind of need. Conditional entries carry a `when`; multiple
-  activation paths for the same operator within one component merge into one
-  entry whose `when` names each path as a disjunction — never duplicate a
-  name within one component's list.
-- Three top-level groups only — no `shared`, no schemaVersion, no context
-  matrices, no evidence IDs, no per-component mechanism selectors.
-- `dependencies.md` mirrors the YAML: Platform / Accelerators / Components
-  sections, a short legend (alternatives, channel-vs-chart-version, platform
-  definitions not mandatory, accelerator conditions), per-component tables and
-  consumes lines, and brief local caveats for real-but-unrepresentable
-  prerequisites. No provenance sections, no verification reports, no long gap
-  lists — those live in scratch.
+- Exactly three top-level groups; `modules` is a mapping of module IDs; every
+  module block has exactly `dependencies`, `consumes`, `components`,
+  `provides`, `webhooks`, `images`, `coverage`. Child names are unique and
+  sorted within their module; all API/identifier lists sorted and unique.
+- Every collection is lexically ordered: dependency lists by name
+  (platform, accelerators, modules), child names, provides/consumes/images
+  and webhook intercepts/targets; webhook records by
+  `(type, intercepts, targets)`. Lexical order is a published contract —
+  authors never re-order by importance.
+- Dependency rules unchanged: platform references carry no refs/provides;
+  inline entries carry both; no name inlined under two modules (promotion
+  gate counts distinct modules — children never count); conditional entries
+  carry `when`; requirement labels consistent across modules for the same
+  shape of need; multiple activation paths merge into one disjunctive `when`.
+- Webhook records: exact keys `type`, `intercepts`, `targets`,
+  `description`; `intercepts`/`targets` are block-style resource lists per
+  the notation rules above, `description` one short sentence (or null). The
+  forbidden legacy fields — `rules`, `matching`, any behavior prose/reads/
+  when fields, versions, operations, names, endpoints, TLS or failure policy —
+  must not survive under their own or renamed keys.
+- Images are flat sorted env-name lists, block-style; no values, no
+  per-entry conditions.
+- `dependencies.md` mirrors the YAML: Platform / Accelerators / Modules
+  sections; per module a dependency table, a Components table
+  (name, purpose, provides, condition, coverage), the aggregate Provides,
+  consumes line, compact webhook records, the images table, coverage
+  statuses with gap notes, and brief local caveats. No provenance sections
+  or verification reports — those live in scratch.
 
 ## Regression list
 
-Source-fact spot checks worth re-running on every pass (established instances
-of the pitfalls above):
+Spot checks worth re-running on every pass (established instances):
 
-- Trainer → job-set (required) and the chart-declared cert-manager on the JobSet
-  install path (conditional), while trainer source relies on service CA —
-  disagreement preserved, not silently resolved.
-- Ray's cert-manager requirement activates only when the rendered manifest set
-  contains cert-manager resources — not unconditional on every platform.
-- KServe's removed WVA/KEDA path must not resurrect as an active dependency.
-- Platform-path bleed: sail-operator (Istio) gates KServe's inference gateway
-  on the XKS path; the OpenShift gateway path never requires it. A `when`
-  conditioned on one platform's path must not bleed onto the other — and a
-  cert-manager requirement conditioned on XKS PKI does not silently become an
-  OpenShift requirement just because an OpenShift chart-installed dependency
-  path exists (those keep their own path-specific `when`).
-- Monitoring → COO → OpenTelemetry chain: the chart declares
-  `clusterObservability.dependencies.opentelemetry: true`, so OpenTelemetry
-  appears wherever the COO chart-installation path is a condition.
-- `gatewayconfigs.services.platform.opendatahub.io` is a product API read by
-  the platform operator; it must not appear in any component's `consumes` on
-  the strength of the domain projection alone.
-- AIHub's catalog consumes ImageStreams via OpenShift's aggregated API —
-  `imagestreams.image.openshift.io` belongs in `consumes`, but no operator
-  definition `provides` it without producer evidence.
-- ClusterLogForwarder is `observability.openshift.io`, not `logging.*`;
-  MonitoringStack/ThanosQuerier are `monitoring.rhobs` without `.io`.
+- Trainer → job-set (required) and the chart-declared cert-manager on the
+  JobSet install path (conditional), while trainer source relies on service
+  CA — disagreement preserved.
+- Ray's cert-manager requirement activates only when the rendered manifest
+  set contains cert-manager resources.
+- KServe's removed WVA path must not resurrect — neither as a dependency nor
+  as a component nor as a child API (`variantautoscalings.llmd.ai` stays out;
+  a dormant registry entry with cleanup-only code is not a live child).
+- Platform-path bleed: sail-operator gates KServe's inference gateway on XKS
+  only; a `when` conditioned on one platform never bleeds to the other.
+- Monitoring → COO → OpenTelemetry chain via the chart-declared dependency
+  path.
+- AI Gateway composition: maas and the ai-gateway-controller share the
+  `modelsAsAService` gate (the controller has no independent knob), batch
+  gateway and AI Grid have their own states; AI Grid `Removed` keeps its
+  CRDs — registered APIs are not "deleted"; `aiguardrails.aigateway.opendatahub.io`
+  belongs to the gateway-controller child and RHCL `authpolicies.kuadrant.io`
+  remains a dependency API.
+- Workbenches: two distinct behaviors both intercept `notebooks.kubeflow.org`
+  — profile mutation and connection injection — distinct in scratch evidence,
+  and merging into one published record with a sentence naming both effects;
+  the profile path's supporting reads (`hardwareprofiles.infrastructure.opendatahub.io`,
+  DRA's `resourceclaimtemplates.resource.k8s.io`) and the connection path's
+  `secrets` are scratch evidence. Serving profile admission on
+  `inferenceservices`/`llminferenceservices` belongs to KServe's
+  model-controller, not Workbenches.
+- KServe kernel-cache pod hook: intercepts `pods`, targets `pods` (scratch:
+  reads configmaps and the kernelcache family in `serving.kserve.io`); the
+  status validator intercepts `kernelcachecaptures/status.serving.kserve.io`
+  and targets `kernelcachecaptures.serving.kserve.io` (subresource must
+  persist in intercepts).
+- Monitoring injectors intercept `podmonitors`/`servicemonitors` in both
+  `monitoring.coreos.com` and `monitoring.rhobs` groups; the namespace
+  opt-in label and not-already-labeled exclusion are scratch evidence.
+- Spark's job-namespace selectors are rewritten at deploy time from module
+  `jobNamespaces` — the static manifest default is not universal coverage
+  (scratch evidence; not published).
+- Trainer validation: DRA fields rejected on create and on
+  introduction-by-update unless the feature gate is enabled; TrainJobs
+  already carrying DRA fields stay updatable (scratch evidence for the
+  description sentence).
+- Conversions only from real `strategy: Webhook` CRDs (kserve LLMISVC and
+  LLMInferenceServiceConfig pairs, MCP `mcpservers.mcp.x-k8s.io`, spark's
+  single-version patches stated as such); a "conversion"-named patch that
+  only injects a CA annotation creates no record.
+- Scale/wildcard projection: scale rule intercepts `deployments/scale.apps`
+  with `scales.autoscaling` as its delivered targets; `"*/scale.*"` stays a
+  literal quoted intercept; per-rule projection never cross-multiplies groups.
 
 ## Checks before reporting
 
-One-off Python (PyYAML) with a duplicate-key-rejecting loader:
+One-off Python (PyYAML, duplicate-key-rejecting loader):
 
-- document parses; exactly `platform`, `accelerators`, `components`
-- platform references resolve uniquely and carry no refs/provides; inline
-  entries carry refs+provides; no inline name collides with a platform name
-- no operator name is inlined under more than one component — if it is, that
-  is a missed promotion to platform: promote it (shared-impact approval
-  applies per the SKILL.md gate), never leave it duplicated inline
-- every `provides`/`consumes` list is sorted, unique, matches
-  `^[a-z][a-z0-9-]*\.[a-z0-9.-]+$`
-- conditional entries all carry `when`; requirement values in the allowed set;
-  requirement labels consistent across components for the same kind of need
-  (a same-shape need labeled `optional` in one place and `conditional` in
-  another is a finding to resolve, not a variant to keep)
-- YAML/Markdown parity per definition and per component (refs, provides,
-  requirement, when, consumes), verified item-by-item against the Markdown
-  tables, not by substring search
-- selected updates: git-diff unselected components against the baseline — only
-  approved shared/accelerator changes appear
+- document parses; exactly `platform`, `accelerators`, `modules`
+- lexical order everywhere: dependency names (all three groups), child names,
+  provides/consumes/images and webhook intercepts/targets; webhook records by
+  `(type, intercepts, targets)`
+- dependency rules: platform references/inline definitions, requirement
+  enums, `when` presence, no duplicate inline names across modules
+  (module-count rule), dependency lists identical to baseline after
+  composition/provides updates
+- every provides list (child, module, dependency) and `consumes`: sorted,
+  unique, `^[a-z][a-z0-9-]*(/[a-z0-9-]+)?\.[a-z0-9.-]+$`-shaped or an
+  unqualified core plural; module provides = sorted union of established
+  child provides + independently evidenced management entries (no extra
+  entries, no orphan child APIs)
+- children: names unique+sorted within module, purpose present,
+  `coverage.provides` in the allowed set, conditional children carry `when`
+- webhook records: exact key set (`type`, `intercepts`, `targets`,
+  `description`); type enum; `intercepts`/`targets` are sorted unique
+  block-style identifier lists, `[]` or null; `description` a single
+  sentence or null; no forbidden/renamed raw fields; at least one
+  scale/subresource/wildcard case spot-checked against source to confirm
+  per-rule projection and delivered-target resolution
+- images: flat sorted unique env-name lists matching
+  `^RELATED_IMAGE_[A-Z0-9_]+$`; no values or per-entry conditions; every
+  legacy env name survives migration
+- coverage: module has all four fields, children have provides; no coverage
+  upgraded without the underlying research; `[]`+partial means tested absent
+  claims never implied
+- YAML/Markdown parity per module, child, aggregate, and webhook record —
+  item-by-item, not substring search
+- selected updates: parsed diff of unselected modules (all fields) equals
+  baseline; only authorized scopes differ
+- input-compatibility gates rehearsed: legacy and mixed-schema write
+  requests leave both files byte-identical
 
-Re-run the semantic spot checks from the regression list against source facts;
-a YAML lint pass is not semantic completeness. Report changed
-components/definitions/APIs and remaining unknowns briefly; keep the long
-evidence trail in ignored scratch.
+Re-run the regression spot checks against source facts; a lint pass is not
+semantic completeness. Report changed modules/children/APIs/records,
+non-`complete` coverage statuses with reasons, and remaining unknowns
+briefly; keep the evidence trail in ignored scratch.
