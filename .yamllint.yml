@@ -1,3 +1,5 @@
 extends: relaxed
 rules:
   line-length: disable
+ignore: |
+  **/templates/**
