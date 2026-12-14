@@ -117,7 +117,7 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed instance of the product on a cluster. Its installation record identifies the committed product version, promoted variant, selected capabilities, resolved components, managers, configuration, deployer, and recovery state.
+One managed instance of the product on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, and recovery state.
 
 ### Installation record
 

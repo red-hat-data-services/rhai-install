@@ -239,7 +239,7 @@ A failed or interrupted run retains its last completed checkpoint and component-
 
 The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
 
-1. `rhai migrate --dry-run --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
+1. `rhai upgrade --dry-run --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
 2. Inspect the exact actions and embedded `planDigest` locally with `jq . migration.json`. The approval system records that digest independently from the artifact.
 3. `rhai apply migration.json --approved-digest DIGEST` recomputes and verifies the digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
 4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
@@ -251,7 +251,7 @@ Guided CLI and TUI sessions may perform planning and initial execution together,
 
 Direct execution and GitOps use the same migration contract, canonical plan model, checkpoints, and postconditions. The direct executor acquires the required Leases and advances the journal through the shared core.
 
-For GitOps, `rhai render` verifies the approved plan digest and emits immutable stage bundles. Each mutation or verification stage contains a finite, digest-pinned Job with only stage-scoped RBAC. The Job acquires the required Leases, checks fencing epochs, performs one idempotent stage, writes its durable result with `resourceVersion` compare-and-swap, and exits. A reviewed Git change advances or commits the installation only after its prerequisite journal results pass. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
+For GitOps, `rhai apply` verifies the approved plan digest and emits immutable stage bundles. Each mutation or verification stage contains a finite, digest-pinned Job with only stage-scoped RBAC. The Job acquires the required Leases, checks fencing epochs, performs one idempotent stage, writes its durable result with `resourceVersion` compare-and-swap, and exits. A reviewed Git change advances or commits the installation only after its prerequisite journal results pass. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
 

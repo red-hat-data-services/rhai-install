@@ -377,17 +377,15 @@ One product operation retains the installation-level checkpoint and recovery mod
 
 The public selection model should use products and feature bundles. A profile appears only when the selected product release offers multiple named compositions. Component and dependency details remain visible in plans, status, and diagnostics for administrators, but they are not the normal configuration surface.
 
-Illustrative commands:
+Illustrative commands follow the [draft CLI contract](../cli/cli-interface.md#rhai-feature-bundle-list):
 
 ```text
-rhai install red-hat-openshift-ai
-rhai install red-hat-ai-inference --feature-bundle ai-safety-evaluation
-rhai plan upgrade --feature-bundle optimized-inference
-rhai feature-bundle list --available
-rhai feature-bundle describe distributed-training
+rhai feature-bundle list --product openshift-ai
+rhai install --product openshift-ai --enable model-serving
+rhai upgrade --enable optimized-inference --dry-run
 ```
 
-These commands are illustrative and do not amend the proposed CLI contract. The final interface should preserve plan digest, approval, direct/GitOps parity, and immutable product-resolution rules already defined elsewhere.
+The CLI contract defines plan digest, approval, direct/GitOps parity, and immutable product resolution.
 
 Status should show both views:
 
