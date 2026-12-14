@@ -528,7 +528,7 @@ modules:
 inTreeComponents:
 
   - component: kueue
-    replaceability: chart-direct # config projection only — the platform operator deploys no Kueue images; chart renders the projected config and default queues from the installer's plan-time aggregation, admin binding moves to the auth service projections (settled in the migration proposal)
+    replaceability: chart-direct # config projection only — the platform operator deploys no Kueue images; chart renders the projected config and default queues from the installer's plan-time aggregation, admin binding moves to the auth service projections; the autoCreateQueues namespace-label reaction (LocalQueue per kueue-managed namespace) needs a continuous owner or an accepted rerun-the-installer enrollment workflow (settled in the migration proposal)
     dscField: spec.components.kueue
     componentCR: components.platform.opendatahub.io/v1alpha1 Kueue default-kueue
     handler: internal/controller/components/kueue
