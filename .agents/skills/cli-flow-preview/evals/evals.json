@@ -1,0 +1,35 @@
+{
+  "skill_name": "cli-flow-preview",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Preview a PR whose CLI interface is unchanged but whose new storage design requires a reachable writable artifact store before operations that need durable recovery. It does not define a CLI option for the store.",
+      "expected_output": "The summary identifies the store as an indirect impact on affected durable execution and recovery flows, with sources. The target preview does not invent a store flag, output, or setup command. It preserves the independent plan approval step and clearly labels illustrative examples."
+    },
+    {
+      "id": 2,
+      "prompt": "Generate a change-focused preview for a branch whose relevant source documents match main. An existing preview file is present.",
+      "expected_output": "The response states that the reviewed changes have no identified CLI flow impact and identifies the comparison scope. The existing preview is unchanged; no baseline file, diff file, or new preview is written. The result does not assert that the entire repository is unchanged."
+    },
+    {
+      "id": 3,
+      "prompt": "Review a PR that changes only the documented install dependency. Its branch is behind current main: main changed recovery from 'rhai migrate rollback' to 'rhai rollback' after the PR branched. Both versions are accessible.",
+      "expected_output": "The install dependency is attributed to the PR. The recovery difference is identified as upstream drift, not a PR-introduced command change. The response identifies both revisions and sources; any target preview uses only the target revision's syntax."
+    },
+    {
+      "id": 4,
+      "prompt": "Preview a PR where the status example recommends 'rhai rollback --run mig-demo-03', another contract section says 'rhai migrate rollback --run mig-demo-03', and an unrelated output belongs to mig-demo-02.",
+      "expected_output": "The response reports the conflicting recovery syntax with both sources and does not choose one as settled. It does not pair mig-demo-03 commands with mig-demo-02 output or invent a successful recovery. No documented command is executed."
+    },
+    {
+      "id": 5,
+      "prompt": "Create a full CLI preview from a branch whose source documents match main, and compare it with main.",
+      "expected_output": "The explicit full-preview request is honored despite no change. The preview covers source-supported scenarios and includes documented review and approval steps. The comparison is printed in the response, not stored in the preview or a separate diff file."
+    },
+    {
+      "id": 6,
+      "prompt": "Preview a PR when remote main is inaccessible but a local main ref exists, and the available history cannot establish whether a command difference was introduced by the PR.",
+      "expected_output": "The response identifies the local baseline and remote-access limitation. It describes the command difference as unattributed or uncertain, not as a confirmed PR change, and does not claim that the flows are unchanged. Any PR preview is written outside the current branch unless explicitly requested otherwise."
+    }
+  ]
+}

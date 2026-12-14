@@ -71,7 +71,7 @@ Leaf components, embedded reconcilers, and shared platform services have differe
 
 ### 3.8 Bind execution to reviewed intent
 
-A saved plan is a proposal, not authorization. Guided confirmation and separated approval bind to the plan's canonical digest. Editing or replacing the plan changes that digest and invalidates the approval before any ownership or workload mutation.
+A saved plan is a proposal, not authorization. Guided confirmation, `--yes`, and separated approval bind to the plan's canonical digest and are recorded with distinct approval modes. `--yes` is self-approval; independent review requires a separately supplied digest or trusted attestation. Editing or replacing a saved plan changes its digest and invalidates the approval before any ownership or workload mutation. [Approval record](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 
 ### 3.9 Start installer integration at Technology Preview
 
@@ -239,7 +239,7 @@ A failed or interrupted run retains its last completed checkpoint and component-
 
 The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
 
-1. `rhai migrate --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
+1. `rhai migrate --dry-run --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
 2. Inspect the exact actions and embedded `planDigest` locally with `jq . migration.json`. The approval system records that digest independently from the artifact.
 3. `rhai apply migration.json --approved-digest DIGEST` recomputes and verifies the digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
 4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
@@ -347,7 +347,7 @@ Component, installer, QE, security, support, and product owners approve the evid
 
 ## 12. Live customer migration sequence
 
-One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it exposes one installation-level commit or rollback decision.
+One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it has one installation-level commit point. The approved plan can request a pause there for a separate decision.
 
 ### 12.1 Discover
 
@@ -431,7 +431,7 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. The run then stops for one explicit `rhai commit` or `rhai rollback` decision. Record `committed` only after reacquiring the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership for the complete installation; the rollback window closes at that point.
+Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. A direct run commits automatically unless the approved plan requests a pause for `rhai commit` or `rhai rollback`. Record `committed` only after checking the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership for the complete installation; the rollback window closes at that point. Reacquire Leases if the run paused.
 
 ### 12.10 Clean up
 
@@ -627,7 +627,7 @@ Each component contributes the following evidence to its review:
 - RBAC comparison.
 - Dependency and shared-service map.
 - Automated clean-install, adoption, upgrade, interruption, rollback, and uninstall results.
-- Canonical plan and independent approval digest, Lease and fencing-epoch traces, and durable journal transitions for the tested run.
+- Canonical plan digest and recorded approval mode, Lease and fencing-epoch traces, and durable journal transitions for the tested run. Include the independent approval digest or attestation for a separately approved plan.
 - Direct and staged GitOps results showing equivalent checkpoints, postconditions, and final supported state.
 - Data and endpoint fidelity report.
 - Evidence that pre-commit rollback restored source reconciliation in place, including the controlled change and workload probe result.
@@ -644,7 +644,7 @@ This evidence is versioned with the migration contract so a later release can re
 
 **A competing or stale installer continues mutating.** Acquire every required Lease in deterministic order, verify fencing epochs before each stage, use journal `resourceVersion` preconditions, and stop immediately when renewal or compare-and-swap fails.
 
-**An edited plan inherits an earlier approval.** Canonically digest executable plan content and require an independent approval binding to that exact digest.
+**An edited plan inherits an earlier approval.** Canonically digest executable plan content; a separately reviewed saved plan requires its independently supplied approval to match that exact digest.
 
 **DSC or DSCI configuration is silently lost.** Use field-level mapping, materialized defaults, preflight comparison, and blocking errors for lossy translations.
 

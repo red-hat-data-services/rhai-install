@@ -112,7 +112,7 @@ An upgrade from an all-OLM source release reaches the same graph through ownersh
 5. Transfer fields, resources, configuration, and data according to the component migration contracts.
 6. Keep the RHOAI operator active for its remaining assigned components.
 7. Verify migrated and retained components as one product graph.
-8. Stop at the installation-level `verified` checkpoint for explicit commit or rollback.
+8. Record the installation-level `verified` checkpoint, then commit or pause for an explicit decision according to the approved plan.
 
 Before commit, an in-place recovery path restores the complete supported source ownership graph. After commit, the hybrid RHOAI 3.7 graph becomes the source state for the next upgrade. Individual components do not commit independently within one customer upgrade operation.
 

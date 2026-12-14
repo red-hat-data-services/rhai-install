@@ -1,0 +1,3 @@
+interface:
+  display_name: "CLI Flow Preview"
+  short_description: "Preview CLI flow changes from branches or PRs"

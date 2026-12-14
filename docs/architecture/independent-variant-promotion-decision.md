@@ -1,7 +1,7 @@
 ---
 title: Independent Architecture and Accelerator Variant Promotion
 status: draft
-date: 2026-12-08
+date: 2026-12-11
 role: proposed decision record
 ---
 
@@ -29,7 +29,7 @@ The parent declares everything that must mean the same across all variants of a 
 - Component defaults and exact qualified compatibility envelopes using architecture-independent component-release identities or multi-architecture artifact digests.
 - Component manager assignments and shared-service contracts.
 - Supported source versions and transition recovery contracts.
-- Feature and support levels.
+- Feature bundle definitions and support levels.
 - Permitted variant slots and the qualification policy each slot must satisfy.
 
 It deliberately does not contain future child digests. A variant still under qualification may need a new artifact before promotion, and the parent must not be republished when that occurs.

@@ -1,7 +1,7 @@
 ---
 title: OpenShift AI Installer Architecture
 status: draft
-date: 2026-12-08
+date: 2026-12-11
 role: integrated architecture proposal
 ---
 
@@ -239,7 +239,7 @@ The migration journal records state transitions and verified checkpoints. A proc
 
 - `prepared`: the reviewed plan and rollback prerequisites are recorded; target ownership has not started.
 - `adopted`: ownership transfer has started for one or more components and installation-level rollback remains available.
-- `verified`: every selected target manager and independent workload check passed; one installation-level commit or rollback decision remains.
+- `verified`: every selected target manager and independent workload check passed; automatic commit may proceed, or a plan configured to pause awaits an installation-level decision.
 - `committed`: target ownership for the complete installation is final and the rollback window is closed; source cleanup may still be retryable.
 - `rolled_back`: source management and the workload have been restored and verified.
 
@@ -249,7 +249,7 @@ An upgrade that advertises in-place rollback also records these checkpoints:
 
 - `prepared`: the reviewed plan, source artifacts, and any backup prerequisites are durable; target mutation has not started.
 - `applied`: the target release is active, while the source remains the last committed release and can still be resumed.
-- `verified`: target health and independent workload checks passed; the rollback window remains open for an explicit commit or rollback decision.
+- `verified`: target health and independent workload checks passed; the rollback window remains open until automatic or explicit commit.
 - `committed`: the target becomes the last committed release and source-artifact cleanup may proceed; in-place rollback is no longer promised.
 - `rolled_back`: source controllers and workloads are restored and verified.
 
@@ -285,7 +285,7 @@ The detailed command contract is defined in the [OpenShift AI CLI interface](../
 - `rhai version` reports the build and supported artifact schemas.
 - Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
 
-`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview or `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+`install`, `upgrade`, and `migrate` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
 
 ### 9.2 TUI
 
@@ -379,6 +379,7 @@ The parent product release is the source of truth for the common meaning of a pr
 It contains:
 
 - Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
+- Customer-facing feature bundles with required, default, or optional selection, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
 - For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including installer-managed Technology Preview refreshes and security fixes where applicable.
@@ -427,7 +428,7 @@ Promotion records for different slots may be published independently. A mutable 
 
 ### 11.4 Component contract
 
-Every component publishes a versioned machine-readable contract declaring:
+Every component release includes versioned machine-readable contract metadata declaring:
 
 - Identity, version, artifact digests, and support level.
 - Whether it is chart-only or includes a runtime controller.
@@ -447,7 +448,7 @@ A saved plan is a versioned, reviewable proposal. It records the operation, dire
 
 For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
 
-Review and execution are bound to the canonical plan digest. In a guided session, confirmation records the digest displayed to the user. In a separated or non-interactive workflow, the approval record supplies the expected digest or a trusted signature or attestation over it. The plan's embedded digest detects accidental corruption; the independent approval binding prevents a replaced or edited plan from inheriting an earlier review.
+Execution is bound to the canonical plan digest. A guided confirmation or a direct invocation with `--yes` authorizes the plan resolved for that invocation. In a separated saved-plan workflow, the approval record supplies the expected digest or a trusted signature or attestation over it. The plan's embedded digest detects accidental corruption; the independent approval binding prevents a replaced or edited plan from inheriting an earlier review.
 
 Review the saved, redacted JSON locally. Before acting, both executors validate the plan envelope and recompute its canonical digest. `rhai apply` verifies the approval binding, acquires the required Leases and fencing epochs, rechecks live preconditions, and executes a direct plan. `rhai render` verifies the same binding before emitting a GitOps plan for review and reconciliation through Argo CD. A tampered, stale, or conflicting plan performs no writes and reports the required recovery or replan action.
 
@@ -456,7 +457,7 @@ Review the saved, redacted JSON locally. Before acting, both executors validate 
 The cluster contains three kinds of versioned state in a designated product-management namespace:
 
 - One installation-record ConfigMap containing the last committed product state.
-- One run-journal ConfigMap per operation containing the plan digest, monotonic step sequence, checkpoints, postconditions, and current execution state.
+- One run-journal ConfigMap per operation containing the plan digest, approval mode, monotonic step sequence, checkpoints, postconditions, and current execution state. [Approval record](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 - One `coordination.k8s.io/v1` Lease per installation or shared-dependency scope, providing exclusive mutation rights.
 
 The plan identifies every installation and shared-dependency Lease required by the operation. The core acquires them in deterministic name order before mutation and releases all acquired Leases if any scope is unavailable. Acquiring a Lease uses compare-and-swap semantics to update its holder and increment a fencing epoch stored on that Lease. The holder identity, run identifier, epoch, acquisition time, renewal time, and expiry are recorded in the Lease and journal. The holder renews each Lease while a stage runs; loss of renewal or an epoch mismatch stops the shared core before its next Kubernetes mutation. Every mutation stage and journal update verifies all required Leases and epochs first. Updates to the installation record and journal use Kubernetes `resourceVersion` preconditions; a conflicting update stops the operation instead of being overwritten.
@@ -492,6 +493,8 @@ The product uses independent Helm charts assembled by the parent release and pro
 
 The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. A generated convenience chart may exist but must not create a second version or dependency model.
 
+Customers select a product and feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases and dependencies, and the resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal, chart-boundary criteria, illustrative product compositions, and dependency-inventory relationship are defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
+
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
 ## 13. Shared services and minimal core
@@ -515,7 +518,7 @@ Both modes share release resolution, discovery, validation, planning, health, an
 
 ### 14.1 Direct mode
 
-Guided execution reviews a plan and confirms it in one session. Automated or separately reviewed execution saves the same plan and passes it to `rhai apply`. The core acquires all required Leases and fencing epochs, rechecks live state, applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
+Guided execution reviews and confirms a plan in one session. Automation can authorize the resolved plan with `--yes`, or save it and use `rhai apply` for separate review. The core acquires all required Leases and fencing epochs, rechecks live state, applies each stage, waits for its postconditions, records the checkpoint, and advances. The current user identity supplies install privilege; no installer credential is retained.
 
 ### 14.2 GitOps mode
 
@@ -558,7 +561,7 @@ No mutation occurs before resolution and preflight succeed.
 8. Maintain source-and-target compatibility while the rollback window is open.
 9. Delay irreversible writes until the documented commit point.
 10. Verify the changed closure, its dependents, product health, workloads, endpoints, conditions, and support status.
-11. Stop at `verified` for an explicit commit or rollback decision when in-place rollback is supported.
+11. Commit after verification passes, or stop at `verified` for an explicit decision when the approved plan requests a pause.
 12. On commit, update the product release and resolved component inventory in the installation record and remove obsolete artifacts.
 
 ## 16. Rollback and recovery
@@ -573,7 +576,7 @@ The plan and both interfaces show the class, boundary, retained artifacts, compa
 
 A supported direct OLM-to-installer migration must be `in_place` from `prepared` through `verified`: it restores the pinned OLM source as the manager, preserves customer data and stable endpoints, and proves source reconciliation before reporting `rolled_back`. Irreversible migration work is post-commit cleanup. A path that cannot meet this condition is not offered as a direct reversible migration.
 
-For a product release upgrade, `in_place` is the preferred class. The source and target must satisfy the declared compatibility window—normally target and immediately previous release—through verification. Source controllers and artifacts remain available, and the source stays the last committed release, until an explicit upgrade commit. A weaker `restore` or `forward_only` transition is permitted only when the release record declares it, qualification exercises it, and the administrator explicitly approves the data-loss or forward-recovery boundary.
+For a product release upgrade, `in_place` is the preferred class. The source and target must satisfy the declared compatibility window—normally target and immediately previous release—through verification. Source controllers and artifacts remain available, and the source stays the last committed release, until upgrade commit. A weaker `restore` or `forward_only` transition is permitted only when the release record declares it, qualification exercises it, and the administrator explicitly approves the data-loss or forward-recovery boundary.
 
 Before the commit point of an `in_place` transition, the system must be able to stop new writers, restore previous ownership and compatible configuration, reverse pre-commit changes, and verify the previous control plane without restoring application data.
 
@@ -754,6 +757,7 @@ This architecture relates to the repository documents below and consolidates fin
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
+- [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)
 - [Shared Glossary](../glossary.md)
 - *OpenShift AI Installation, Upgrade & Migration Reboot*
 - *OpenShift AI Modular Operator Origins and Independent Component Installation*

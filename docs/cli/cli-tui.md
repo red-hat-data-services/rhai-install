@@ -9,7 +9,7 @@ role: proposed user-visible interface contract
 
 Run `rhai [--context NAME]` in a terminal to open Home. Its workflows cover installation, upgrade and configuration, migration and recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-The preview below uses pilot fixtures to show product, cluster, and component selection followed by plan review. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
+The preview below uses pilot fixtures to show product, cluster, and component selection followed by plan review. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
 
 Terminology follows the [shared glossary](../glossary.md). The screenshots and animation are illustrative; the written shared-core and interaction contracts define the proposal.
 
@@ -31,7 +31,7 @@ rhai
 
 <img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
 
-Run `rhai install`, `rhai upgrade`, or `rhai migrate` to start directly in the corresponding workflow. Supplied choices skip their pickers. Both entry points use the same review and digest confirmation screens. The pilot image shows three actions. The complete Home screen provides:
+Run `rhai install`, `rhai upgrade`, or `rhai migrate` to start directly in the corresponding workflow. Supplied choices skip their pickers; install also skips the product picker when its release source identifies only one product. Both entry points use the same review screen. The pilot image shows three actions. The complete Home screen provides:
 
 - Install a product
 - Upgrade or configure an installation
@@ -63,9 +63,11 @@ Upgrade and configuration flows start with the installed selection and show addi
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
-The review shows the exact plan identifier, target cluster and installation, source and target product versions, normalized architecture and accelerator variants, parent, variant, and promotion digests, resource and ownership changes, privileges, dependencies to install or reuse, blockers, required lock scopes, and the full canonical plan digest. A details view shows dependency health and topology. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
+The review summarizes the target, material changes, ownership, dependencies, blockers, recovery boundary, and commit behavior, and shows the full canonical plan digest. Press **d** for details of the same plan, including artifact digests, resource changes, dependency topology, and lock scopes. The [CLI output rules](cli-interface.md#output-and-exit-status) identify what must remain visible before approval. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
 
-When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it opens a final confirmation that repeats the cluster, operation, and full digest. Confirmation binds approval to that exact digest. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
+When preflight is blocked, offer the applicable **Edit selection**, **Edit config**, and **Retry checks** actions described in the [blocked-preview contract](cli-automation-and-recovery.md#when-a-preview-is-blocked). Managed dependencies to be installed remain part of the reviewed plan.
+
+When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it confirms the reviewed plan and its displayed digest; no second confirmation screen is needed. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
 For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai render`; it does not directly mutate resources owned by GitOps. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
@@ -81,13 +83,13 @@ For a failed or blocked run, the status view shows the recorded fault, affected 
 
 ## Upgrade and migrate
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it shows the product version, channel, reason or advisory, and **Direct changes**, **Transitive changes**, and **Retained** groups. The retained group shows versions and qualification; transitive changes explain the constraint requiring them. GitOps-owned changes are rendered for the owning application.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
 
 When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
 
-The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. At `verified`, an `in_place` upgrade offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
+The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. For a direct `in_place` upgrade, show that successful verification automatically commits and closes the rollback window. Offer a choice to pause before commit; a paused run offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
-Migration displays component and dependency-group progress within one installation-wide run, alongside its current checkpoint. At `verified`, the run view offers **Commit installation**, **Roll back installation**, and **Refresh verification**. It displays aggregate probe evidence and the plan digest before confirmation. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
+Migration infers the current owner and offers a target deployment choice when needed for a supported ownership handoff. It displays component and dependency-group progress within one installation-wide run. A direct run commits automatically after verification unless the reviewed plan chose to pause; GitOps stages advance through reviewed Git changes. A paused run offers **Commit installation**, **Roll back installation**, and **Refresh verification**, with aggregate probe evidence. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
 
 ## Diagnose and recover
 
@@ -101,7 +103,7 @@ The screen includes the context, installation, run ID, plan digest, recovery cla
 
 **Prepare an image inventory** selects a pinned parent release and promoted architecture and accelerator variant, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
 
-**Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
+**Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. A dry run can save that preview as JSON without collecting an archive. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
 
 Status, diagnosis, inventory, and support views cover installer-managed resources. Developer Preview software is not discovered or classified and does not alter the managed installation's support verdict.
 
