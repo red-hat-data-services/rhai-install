@@ -30,10 +30,10 @@ rhai status
 
 `status` uses the current kubeconfig context. If discovery confirms that OpenShift AI is absent, it suggests `rhai install`. Check the context and API server before making changes.
 
-To list features allowed by a release and its default product profile without contacting a cluster:
+List the pinned pilot release’s feature bundles without contacting a cluster. This fixture defines its selection policy in the parent release.
 
 ```bash
-rhai features --release 0.1.0-demo.1
+rhai feature-bundle list --release 0.1.0-demo.1
 ```
 
 The list does not verify cluster or variant compatibility; installation preflight performs those checks.
@@ -46,7 +46,7 @@ Run `rhai` in a terminal to open the TUI home, or start the install workflow dir
 rhai install
 ```
 
-Choose **OpenShift AI** if the product picker is shown, confirm the cluster context and API server, and select optional features such as **Model serving**. A source with only one product selects it automatically; the default or sole product profile is selected automatically. The product foundation is required. Review the resolved changes and full plan digest, then confirm. Once the platform is ready and elevated installer access has ended, verify the selected workload as a regular user.
+Choose **OpenShift AI** if the product picker is shown, confirm the cluster context and API server, and select optional feature bundles such as **Model serving**. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. Once the platform is ready and elevated installer access has ended, verify the selected workload as a regular user.
 
 ### Preview or save a plan
 
@@ -76,7 +76,7 @@ rhai upgrade --context demo-direct --release 0.1.0-demo.2
 
 For an OLM-managed source, the preview identifies the ownership handoff and the target managers. Review the preserved resources and recovery boundary before confirmation.
 
-To add an optional feature without changing the installed product version, use `rhai upgrade --enable FEATURE`. The feature and its resulting graph must be qualified by the installed release and variant.
+To add an optional feature bundle without changing the installed product version, use `rhai upgrade --enable BUNDLE`. The feature bundle and its resulting graph must be qualified by the installed release and variant.
 
 By default, an `in_place` upgrade or migration commits after verification succeeds. To make a separate commit or rollback decision, add `--pause-before-commit`. Inspect the paused run and choose the eligible action shown by status:
 
@@ -164,15 +164,14 @@ rhai install --release 0.1.0-demo.1
 <details>
 <summary>Install picker and preview</summary>
 
-From Home (`rhai`), choose **Install a product**. The direct command opens the same workflow. If the source lists multiple products, choose **OpenShift AI**; otherwise it is selected automatically. Choose **demo-direct** and check the displayed API server. The default or sole product profile is selected automatically. The product foundation is required. Press **Space** on **Model serving** and **Enter** to review. To skip the cluster picker, supply `--context demo-direct`. [Shared screens and keyboard controls](cli-tui.md#start-at-home)
+From Home (`rhai`), choose **Install a product**. The direct command opens the same workflow. If the source lists multiple products, choose **OpenShift AI**; otherwise it is selected automatically. Choose **demo-direct** and check the displayed API server. The pilot release uses its parent composition directly. The product foundation appears in the plan. Press **Space** on **Model serving** and **Enter** to review. To skip the cluster picker, supply `--context demo-direct`. [Shared screens and keyboard controls](cli-tui.md#start-at-home)
 
 In review, **Back** is focused. Check the cluster and full plan digest, then select **Install on demo-direct** to confirm. The excerpts below show the review and resulting installation.
 
 ```text
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
-Features         model-serving
+Feature bundles  model-serving
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
@@ -209,8 +208,7 @@ Choose target    0.1.0-demo.2
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
-Features         model-serving · retained
+Feature bundles  model-serving · retained
 Changes          update KServe · retain other selected components
 Recovery         in_place · automatic commit after verification closes rollback window
 Blockers         none · Technology Preview component refresh
@@ -325,7 +323,7 @@ Target           OpenShift AI · 0.1.0-demo.2 → 0.1.1-demo.1
 Reason           security advisory RHSA-DEMO-0001
 Direct change    KServe controller image
 Transitive       none
-Retained         MLflow 2.15.0 (qualified) · platform core · shared gateway · all other selected components
+Retained         platform core · shared gateway · all other selected components
 Recovery         in_place
 Blockers         none
 Next             run without --dry-run to review and confirm this z-stream release
@@ -382,23 +380,23 @@ Next             rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry
 
 </details>
 
-#### Add or remove a feature
+#### Add or remove a feature bundle
 
-On a reset fixture whose installed release qualifies the illustrative `optimized-inference` feature, preview adding it to the existing model-serving selection:
+First preview a fresh install selecting only `optimized-inference` on a clean context with a pinned pilot release. Verify that the plan includes `model-serving` transitively and explains the relationship. On a separate reset fixture with model serving installed, preview adding optimized inference:
 
 ```bash
 rhai upgrade --context demo-direct --enable optimized-inference --dry-run
 ```
 
-Review the resolved packages and providers, including any required shared services. To apply the change, run the command without `--dry-run` and confirm the new plan. To preview removing that feature afterward:
+Check that the plan explains the dependency on model serving and identifies only the components and providers in the qualified change closure. Verify that unrelated qualified releases are retained. To apply the change, run the command without `--dry-run` and confirm the new plan. To preview removing that feature bundle afterward:
 
 ```bash
 rhai upgrade --context demo-direct --disable optimized-inference --dry-run
 ```
 
-The preview shows affected workloads and retained data and providers. A shared or customer-managed provider is not removed merely because this feature is deselected.
+The preview shows affected workloads, retained model data, and remaining dependency consumers. Verify that model serving and providers it still consumes remain in place.
 
-#### Upgrade with an unavailable feature
+#### Upgrade with an unavailable feature bundle
 
 On a separate fixture, select AI pipelines from the illustrative base catalog. Preview an upgrade to a candidate whose catalog omits AI pipelines.
 
@@ -421,11 +419,11 @@ rhai upgrade --context demo-direct --release 0.1.0-demo.2 \
   --disable ai-pipelines --dry-run
 ```
 
-Review the effects on workloads, data, and shared providers. The plan blocks if the feature is required or its removal is unsafe.
+Review the effects on workloads, data, and shared providers. The plan blocks if the feature bundle is required or its removal is unsafe.
 
 #### DevOps example with custom component images
 
-For this separate install rehearsal, reset the fixture and prepare the example config and hardware profile directory below. Today DevOps exports the `rhods-operator` CSV, runs an OLM setup and profile restore script, then patches AutoML, AutoRAG, and Pipelines image variables by array position. The proposed CLI uses one configuration for the selected product, its features, named image overrides, and hardware profile import.
+For this separate install rehearsal, reset the fixture and prepare the example config and hardware profile directory below. Today DevOps exports the `rhods-operator` CSV, runs an OLM setup and profile restore script, then patches AutoML, AutoRAG, and Pipelines image variables by array position. The proposed CLI uses one configuration for the selected product, its feature bundles, named image overrides, and hardware profile import.
 
 ```bash
 rhai install --context demo-direct --release 3.7.0-ea.1 --config ./dev-install.yaml
@@ -436,12 +434,12 @@ On an existing Helm installation, edit the config and run `rhai upgrade --config
 <details>
 <summary>Example configuration, override rules, and profile recovery</summary>
 
-Example `dev-install.yaml`. The candidate version, feature names, configuration keys, and digest placeholders illustrate the proposed interface. The fixture must declare these features and named override points; the exact mapping from components to feature packages remains subject to review. Supply full image digests.
+Example `dev-install.yaml`. The candidate version, feature bundle names, configuration keys, and digest placeholders illustrate the proposed interface. The fixture must declare the bundles, their component and dependency mappings, and the named override points. Supply full image digests.
 
 ```yaml
 product: openshift-ai
 
-features:
+featureBundles:
   - model-optimization
   - agentic-ai
   - ai-pipelines
@@ -491,9 +489,8 @@ Press **d** to inspect details such as the required lock scopes.
 ```text
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
 Release          pinned OLM source → 0.1.0-demo.2
-Features         model-serving · mapped from source
+Feature bundles  model-serving · mapped from source
 Changes          hand off the complete installation to its declared target managers
                  preserve CRDs, customer resources, data, and shared services
 Commit           automatic after verification · rollback window then closes
@@ -817,7 +814,7 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Create `./serving.yaml` with `product: openshift-ai` and `features: [model-serving]` for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `0.1.0-demo.2` the default OpenShift AI release for the GitOps rehearsal. Create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 
@@ -848,7 +845,7 @@ On a separate reset fixture, interrupt or repeat a stage. Verify that journal, f
 
 ### Disconnected mirror preparation and verification
 
-Generate the mirror inventory from the saved product and feature selection. Use it to seed the private registry with the selected images, their providers, dependencies, and jobs. Stage the pinned charts, release metadata, and model artifact with the prepared source.
+Generate the mirror inventory from the same saved product and bundle selection used for planning. Seed the private registry with the artifacts required by the resolved component and dependency graph. Include the pinned release metadata and any source and recovery artifacts required by a handoff.
 
 ```bash
 rhai images --release ./fixtures/release-target.yaml \

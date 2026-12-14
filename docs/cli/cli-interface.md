@@ -7,7 +7,7 @@ role: proposed user-visible interface contract
 
 # OpenShift AI CLI interface
 
-This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI and TUI use the same [installer core](../architecture/installer-architecture.md). Feature and product-profile terminology follows the proposed [feature packaging design](https://github.com/red-hat-data-services/rhai-install/pull/9), which is under review.
+This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI and TUI use the same [installer core](../architecture/installer-architecture.md). The [feature bundle and product composition design](../architecture/feature-bundles-and-product-composition.md) defines release policy and the resolver model.
 
 <a id="how-to-review-this-document"></a>
 
@@ -40,9 +40,9 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
-| `rhai features --release 0.1.0-demo.1` | [List features](#rhai-features) | Lists the selected product profile's features from release metadata without contacting a cluster. |
+| `rhai feature-bundle list --release 0.1.0-demo.1` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
-| `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and features. Review dependencies and confirm before installation. |
+| `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and feature bundles. Review dependencies and confirm before installation. |
 | `rhai upgrade --release 0.1.0-demo.2` | [Upgrade an installation](#rhai-upgrade) | Reviews changes, including any OLM handoff, then commits after verification passes. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
@@ -71,23 +71,26 @@ Commands appear in Bash blocks; the following text blocks show example output.
 
 ## Command reference
 
-### rhai features
+### rhai feature-bundle list
 
-List the features allowed by a product profile in a release. This is read-only and does not contact a cluster.
+List the feature bundles declared by a product release. When the release offers named profiles, use the selected profile's selection policy. This read-only command requires no kubeconfig or cluster connection.
 
-**Usage** `rhai features [--product ID] [--profile ID] [--release REF] [--format text|json]`
+**Usage** `rhai feature-bundle list [--product ID] [--profile ID] [--release REF] [--format text|json]`
 
 ```bash
-rhai features --product openshift-ai --release 0.1.0-demo.1
+rhai feature-bundle list --product openshift-ai --release 0.1.0-demo.1
 ```
 
 ```text
 Product          OpenShift AI · 0.1.0-demo.1
-Profile          openshift-ai
-Available        model-serving
+Bundle                Selection
+model-serving         optional
+optimized-inference   optional
 ```
 
-The example is illustrative. The command uses the connected default release unless `--release` selects a version or local bundle. It lists the profile's available features at Technology Preview or later, one per line. This describes the profile, not an installation; use `rhai status` to see installed features. If a product or profile is ambiguous, report the choices and require `--product` or `--profile`; do not prompt. A local bundle with the required verified metadata works without network access. Unavailable or incomplete metadata, including unknown support levels, is an error, not an empty catalog. A listed feature is allowed by that product profile; platform, variant, provider, entitlement, and cluster compatibility are checked during planning, not inferred from this list. JSON uses the versioned result format with `product`, `productProfile`, `productVersion`, and a `features` array. Each feature has a stable `id`, `required`, `selectedByDefault`, and `supportLevel` from the release. Required features are included by default.
+Use the verified parent release from the connected default source or the version or local release bundle selected by `--release`. List installer-managed feature bundles at Technology Preview or later with their effective `required`, `default`, or `optional` policy. Use the parent composition when it declares no named profiles. Select a designated default profile when available. For ambiguous products or profiles, report the choices and require `--product` or `--profile` without prompting. A local bundle with verified release metadata works without network access. Report unavailable or incomplete metadata, including unknown support levels, as an error.
+
+Planning checks platform, variant, dependency provider, entitlement, and cluster compatibility. Use `rhai status` to inspect the committed installation. JSON includes `product`, `productVersion`, `productProfile` when selected, and `featureBundles` entries with stable `id`, `selection`, and `supportLevel` fields.
 
 ### rhai status
 
@@ -128,11 +131,11 @@ rhai status --context demo-direct
 
 ```text
 Target           demo-direct · OpenShift AI · serving-a
-Product profile  openshift-ai
-Release          serving · namespace redhat-ods-applications · revision 1 · 0.1.0-demo.1
+Product release  0.1.0-demo.1
+Helm releases    rhoai-kserve · redhat-ods-applications · revision 1
 Channel          early-access
-Components       KServe 1.4.2 · MLflow 2.15.0 · platform core 0.1.0
-Features         Model serving · ready
+Components       KServe 1.4.2 · platform core 0.1.0
+Feature bundles  Model serving · ready
 Support          supported · all observed component digests qualified for 0.1.0-demo.1
 Management       Helm · direct
 Platform         ready
@@ -171,8 +174,8 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 **Cluster and installation fields**
 
 - Cluster discovery defaults to the current kubeconfig context. Filter by product with `--product` or select an installation with `--installation`. If the installation is unknown or the product and installation do not match, report the lookup failure instead of suggesting a fresh install. A run outside either filter fails lookup.
-- For Helm installations, include the release name, namespace, revision, product version, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, resolved component versions, and support verdict when known.
-- Show the product profile and selected features with readiness when known. Show resolved feature packages and capability providers, their ownership and health in details; unavailable evidence is unverified. Feature readiness does not by itself verify a user's workload.
+- Show the committed product release, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, and support verdict when known. Show each managed Helm release's name, namespace, and revision separately from the product release.
+- Show the named profile when used and the effective feature bundles with readiness and selection reasons when known. Details show resolved components and dependency providers, their ownership, and health. Mark unavailable evidence as unverified and report workload verification separately.
 - For multiple installations, list each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID.
 
 **Run and fault fields**
@@ -186,7 +189,7 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 
 **JSON fields**
 
-For each installation, include `productProfile`, `selectedFeatures`, `featurePackages`, and `resolvedProviders`. Selected feature entries identify the feature and its readiness; package entries identify the package and digest; provider entries identify the required capability, selected provider, and its management mode and owner. Report unknown values as unverified or `null` rather than assuming health or ownership. For a legacy OLM source without a recorded profile, report that state as unknown; do not present the planned target selection as the committed source.
+For each installation, include `selectedFeatureBundles`, `resolvedComponents`, and `resolvedDependencies`. Bundle entries identify the effective bundle, selection reasons, and readiness. Component entries identify the exact component release and artifact digests. Dependency entries identify the requirement, selected provider, management mode, and lifecycle owner. Include `productProfile` when a named profile is committed. Omit it for a release with no named profiles. For a legacy OLM source with unknown composition, report the source selection as unverified and present any proposed target selection only in the handoff preview.
 
 For a selected run, include `planDigest` and `approvalMode`. For an upgrade or migration run, also include:
 
@@ -234,7 +237,7 @@ Recovery         source management can be restored
 Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 ```
 
-`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. Where known, identify the affected features and shared provider. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
+`doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. Where known, identify the affected feature bundles and shared provider. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
 
 A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [support bundle collection](#rhai-support-bundle).
 
@@ -248,7 +251,7 @@ Install a product on a selected cluster. In a terminal, cluster changes begin af
 
 ```text
 rhai install [--context NAME] [--product ID] [--profile ID] [--release REF]
-  [--enable FEATURE]... [--config FILE] [--save-config FILE]
+  [--enable BUNDLE]... [--config FILE] [--save-config FILE]
   [--deployer direct|argocd] [--registry HOST]
   [--yes | --dry-run [--output FILE] | --output PATH]
 ```
@@ -262,8 +265,7 @@ rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1
 ```text
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
-Features         model-serving
+Feature bundles  model-serving
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
@@ -272,28 +274,28 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 
 **Guided install**
 
-- Choose the kubeconfig context and features. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If no product profile is supplied, select its designated default or sole profile; otherwise ask for a choice. The initial OpenShift AI pilot profile defaults to the minimal core.
+- Choose the kubeconfig context and feature bundles. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If the release offers named profiles, select its designated default or ask for a choice. With no named profiles, use the parent composition directly. The illustrative OpenShift AI pilot release offers model serving and optimized inference as optional bundles and includes the foundation internally.
 - Show each context's name and API server. Enter accepts the current context when available; otherwise require an explicit choice. If none are configured, explain how to configure kubeconfig and stop.
 - Apply the chosen context to the invocation and saved plan. Show the context, API server, and canonical plan digest in the preview. Record confirmation of the digest before execution. Cancellation leaves the cluster untouched.
 
-**Feature validation**
+**Feature bundle validation**
 
-- The selected parent release, product profile, and promoted variant declare the catalog used for picker choices, `--enable`, and saved configurations, including disconnected sources. A feature resolves to qualified packages, components, and required capability providers; it is not necessarily one chart.
-- The catalog contains installer-managed features at Technology Preview or later. Developer Preview features are excluded, even when similarly named.
-- Revalidate the selection against the target. If a feature is unavailable, identify it and the target release, profile, and variant, block writes, and offer a revised selection or compatible release.
+- Use the parent release's catalog and selection policy, any selected named profile, and the promoted variant to validate picker choices, `--enable`, and saved configurations. Expand each selected bundle directly into qualified component releases and dependencies. Compute the smallest qualified change closure and explain transitive inclusions. Report a bundle's component and dependency details in the plan.
+- The catalog contains installer-managed feature bundles at Technology Preview or later. Developer Preview feature bundles are excluded, even when similarly named.
+- Revalidate the selection against the target. If a feature bundle is unavailable, identify it and the target release, profile when applicable, and variant, block writes, and offer a revised selection or compatible release.
 
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
-| `--profile ID` | Select a product profile when another supported profile is wanted or no default is available. This is distinct from a hardware profile. |
-| `--enable FEATURE` | Add a feature to the profile's default selection. Repeat the flag for multiple features. An explicit selection skips the feature picker. |
-| `--config FILE` | Read the product, `productProfile`, `features`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
-| `--save-config FILE` | Export the product, product profile, and selected optional features for reuse, including secret references. Omit secret values. |
+| `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
+| `--enable BUNDLE` | Add a bundle to the effective default selection. Repeat the flag for multiple feature bundles. An explicit selection skips the feature bundle picker. |
+| `--config FILE` | Read the product, `productProfile`, `featureBundles`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
+| `--save-config FILE` | Export the product, any selected named profile, and the chosen feature bundles for reuse, including secret references. Omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
 **Automation and results**
 
-- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product and product profile, and a pinned release. Infer a single product and a default or sole profile; otherwise supply the missing selector or config. If the source cannot be read or identifies no product, report the issue and stop. With no feature selection, use the profile's required and default features; an explicit empty `features` list requests only required features.
+- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning. Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies.
 - To run a direct install without prompting, supply the required inputs and `--yes`:
 
   ```bash
@@ -302,7 +304,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
   ```
 
 - This example assumes the release source identifies only OpenShift AI. The preview still shows the selected product.
-- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, give the actual regular-user verification command when it is known and usable, or link to the feature's verification instructions. Do not present a readiness check as proof that the workload works.
+- A completed install reports installed and reused dependencies, platform readiness, and workload verification. If the workload is unverified, give the actual regular-user verification command when it is known and usable, or link to the feature bundle's verification instructions. Do not present a readiness check as proof that the workload works.
 
 For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#when-a-preview-is-blocked). For scripts, see [release and preview options](#options-and-input-resolution).
 
@@ -314,7 +316,7 @@ Upgrade an existing installation or update its configuration. The CLI discovers 
 
 ```text
 rhai upgrade [--context NAME] [--installation ID] [--profile ID] [--release REF]
-  [--enable FEATURE]... [--disable FEATURE]... [--channel CHANNEL] [--advisory ID]
+  [--enable BUNDLE]... [--disable BUNDLE]... [--channel CHANNEL] [--advisory ID]
   [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
   [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
 ```
@@ -329,8 +331,7 @@ rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output upg
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
-Features         model-serving · retained
+Feature bundles  model-serving · retained
 Changes          update KServe · retain other selected components
 Recovery         in_place · automatic commit after verification closes rollback window
 Blockers         none · Technology Preview component refresh
@@ -345,17 +346,17 @@ Add `--verbose` to the preview command to include the component and resource det
 | --- | --- |
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
 | `rhai upgrade --config FILE` | Change settings on an installer-managed release, or supply mappings for an OLM handoff. Add a target release to upgrade and change settings together. |
-| `rhai upgrade --enable FEATURE` | Add an allowed feature to the installed selection on the current release, or on the selected target release if one is supplied. |
-| `rhai upgrade --disable FEATURE` | Remove an installed optional feature. Repeat the flag to remove multiple features; combine it with `--release` to remove them during an upgrade. |
-| `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed features unless the administrator changes them. |
+| `rhai upgrade --enable BUNDLE` | Add an allowed feature bundle to the installed selection on the current release, or on the selected target release if one is supplied. |
+| `rhai upgrade --disable BUNDLE` | Remove an installed bundle that the target policy permits disabling. Repeat the flag to remove multiple feature bundles; combine it with `--release` to remove them during an upgrade. |
+| `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed feature bundles unless the administrator changes them. |
 | `rhai upgrade --channel early-access` | Choose a qualified, installer-managed product release from that channel. This channel may contain Technology Preview components but never Developer Preview software. The target remains an immutable product release, not an arbitrary component build. |
 | `rhai upgrade --advisory ID` | Resolve the newest qualified z-stream release for the current installation that remediates the named security advisory. Show the advisory and affected components before confirmation. |
 
 **Selection and preview**
 
 - By default, an `in_place` upgrade commits after verification passes. Use `--pause-before-commit` to review the verified run and choose commit or rollback separately.
-- Retain a recorded product profile; a `--profile` or `productProfile` in the config must match it. For an OLM source without a recorded profile, select or infer a compatible target profile as described in the [handoff](#olm-handoff). If the target does not support the profile or a retained feature, stop before writes and identify a supported target or transition. An explicit feature removal can be combined with the upgrade, including when the target no longer offers that feature. Resolve removals against the installed selection and validate the resulting selection against the target release and variant. `--enable` does not select an arbitrary package version.
-- Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature, a feature required by another selected feature, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature is disabled.
+- Retain a recorded named profile when the target still offers it. A supplied profile must match the recorded choice unless the release declares a supported transition. When the target has no named profiles, validate against its parent composition and require a supported transition if the recorded profile is being retired. For an OLM source, follow the [handoff](#olm-handoff). Resolve explicit removals against the installed selection, including bundles the target no longer offers. Validate the complete resulting graph against the target release and variant before writes.
+- Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature bundle, a feature bundle required by another selected feature bundle, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature bundle is disabled.
 - Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
 - Resolve a pinned target release for a version change or handoff. In non-interactive use, supply the target or an applicable release-discovery filter.
@@ -386,8 +387,7 @@ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
 ```text
 Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · serving-a · amd64/cpu
 Cluster ID        11111111-2222-4333-8444-555555555555
-Product profile   openshift-ai
-Features          model-serving · retained
+Feature bundles  model-serving · retained
 Requested target  3.8.0
 Path              3.6.0 → 3.7.0 → 3.8.0
 This plan         3.6.0 → 3.7.0 · in_place
@@ -417,7 +417,7 @@ For an OLM-managed source, `rhai upgrade` discovers the source, resolves a suppo
 **Target selection**
 
 - When several installations match, choose one in the picker or supply its ID.
-- Map the discovered source settings and resources to the target profile, features, and providers. If the source has no recorded profile, use one selected by `--profile` or config; if neither is supplied, infer a unique compatible profile or use a compatible default or sole profile. When the choice remains ambiguous, prompt interactively or require `--profile` in automation. Show preserved state and block unresolved or conflicting mappings before ownership changes.
+- Map source settings and resources to the target release's bundles, supported configuration, and dependency provider choices. Resolve a named profile only when the target offers profiles. Honor an explicit compatible selection or infer a unique compatible profile or compatible designated default. Prompt interactively or require `--profile` in automation when the choice remains ambiguous. Show preserved state and block unresolved or conflicting mappings before ownership changes. [DSC and DSCI field mapping](https://github.com/red-hat-data-services/rhai-install/issues/19)
 - Infer Argo CD when the source has one verified owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
@@ -435,9 +435,8 @@ rhai upgrade --context demo-olm --release 0.1.0-demo.2
 ```text
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Product profile  openshift-ai
 Release          pinned OLM source → 0.1.0-demo.2
-Features         model-serving · mapped from source
+Feature bundles  model-serving · mapped from source
 Changes          hand off the selected installation to approved target managers
 Commit           automatic after verification · rollback window then closes
 Blockers         none
@@ -541,8 +540,7 @@ rhai apply upgrade.json --context demo-direct
 Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555 · planned
-Product profile  openshift-ai
-Features         model-serving · retained
+Feature bundles  model-serving · retained
 Changes          update KServe · retain other selected components
 Recovery         in_place · automatic commit after verification closes rollback window
 Blockers         none · Technology Preview component refresh
@@ -606,7 +604,7 @@ The run journal identifies the operation. The CLI checks the recorded plan, chec
 
 ### rhai images
 
-**Usage** `rhai images --release REF [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of pinned charts, images, dependencies, and jobs for the selected features and their providers. Use it to prepare the mirror before disconnected preflight. [Mirror preparation walkthrough](cli-walkthrough.md#disconnected-mirror-preparation-and-verification)
+**Usage** `rhai images --release REF [--from-olm FILE] --config FILE --registry HOST --output FILE`. Generate an inventory of the pinned artifacts required by the resolved bundle, component, and dependency graph, including source and recovery artifacts for migration. Use it to prepare the mirror before disconnected preflight. [Mirror preparation walkthrough](cli-walkthrough.md#disconnected-mirror-preparation-and-verification)
 
 ```bash
 rhai images --release ./release.yaml --config serving.yaml \
@@ -689,7 +687,7 @@ The version output identifies the CLI build and supported artifact versions. Use
 source <(rhai completion zsh)
 ```
 
-Complete command and option names and kubeconfig contexts. Suggest product profiles, features, installation IDs, run IDs, and release versions when available from local metadata or bounded, read-only discovery. Completion never prompts or changes cluster state; unavailable data yields no suggestions.
+Complete command and option names and kubeconfig contexts. Suggest product profiles, feature bundles, installation IDs, run IDs, and release versions when available from local metadata or bounded, read-only discovery. Completion never prompts or changes cluster state; unavailable data yields no suggestions.
 
 ## Shared rules
 
@@ -700,16 +698,16 @@ Complete command and option names and kubeconfig contexts. Suggest product profi
 <a id="select-a-release-and-preview-changes"></a>
 <a id="shared-options"></a>
 
-Shared options apply where relevant to each command. `--release` selects a product release for install, upgrade, and image inventory. `--channel` and `--advisory` filter upgrade discovery.
+Shared options apply where relevant to each command. `--release` selects a product release for bundle discovery, install, upgrade, and image inventory. `--channel` and `--advisory` filter upgrade discovery.
 
 | Group | Option | Behavior |
 | --- | --- | --- |
 | Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
-| Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including feature packages, providers, component changes, resource differences, and lock scopes. |
+| Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
-| Selection | `--profile ID` | Select a product profile for feature discovery, install, or an OLM handoff. For an installation with a recorded profile, an upgrade must retain it. |
+| Selection | `--profile ID` | Select a named composition for a release that offers profiles. During upgrade, retain the recorded profile or use a release-qualified transition. |
 | Release selection | `--release REF` | Select a product version from the configured catalog, or supply an explicit local path to a release bundle or descriptor. A guided connected install starts with its default release. |
 | Release selection | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | Release selection | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. `--channel` can restrict that discovery. |
@@ -724,9 +722,9 @@ Resolve a product version such as `0.1.0-demo.2` through the configured catalog.
 
 For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan; `--output DIR` generates GitOps stages after confirmation when the target deployer is Argo CD. `--dry-run --output FILE` saves a plan for either deployer. Show the resolved deployer, destination, and artifact type before writing; do not infer the type from the path. Other commands use `--output` for their own artifacts. `--format` controls the result printed to stdout. `--save-config` exports an install selection for reuse.
 
-For install, the profile supplies required and default features. `--enable` adds features to those defaults. An explicit `features` list in config replaces the optional selection; `features: []` requests only required features. For upgrade, start with the installed selection unless config supplies a complete `features` list; for an OLM source, map its settings to the target features first and block unresolved mappings. `--enable` adds features and `--disable` removes installed optional features. Reject unknown feature IDs and conflicting flags: the same feature cannot be both enabled and disabled. If flags and config both specify product or product profile, they must agree; when config contains `features`, each enabled feature must be in the list or required, and each disabled feature must be absent. Resolve required features and transitive dependencies in all cases and show the effective selection in the plan. Export the selected optional features, including selected defaults, but do not record automatically included dependencies as independent user choices.
+For install, the parent composition or selected profile supplies required and default bundles. `--enable` adds to that selection. An explicit `featureBundles` list replaces the non-required selection, and `featureBundles: []` starts with required bundles alone. For upgrade, start with the committed requested selection unless config supplies a complete list. For OLM, map the source before applying requested changes. Reject unknown IDs and conflicting flags. If config and flags both specify a product or profile, they must agree. If config supplies a bundle list, enabled IDs must be listed or required, and disabled IDs must be absent. Resolve required and transitive bundles in all cases. Show their inclusion reasons and export the chosen non-required bundles, including accepted defaults. Keep bundles included solely through dependency resolution out of the exported user selection.
 
-Resolve each capability requirement to a qualified provider and a declared owner. Preview whether it will be installed, reused, or supplied by the customer and why it is needed. Reusing an existing provider does not transfer ownership. Check remaining consumers and retention rules before changing a shared provider; unknown ownership or incompatible providers block writes with an actionable correction.
+Combine requirements from all selected bundles and components. Resolve each dependency to one qualified provider mode and lifecycle owner. Show why each dependency is needed and whether the plan installs, adopts, reuses, or relies on a customer-managed provider. Reuse preserves the existing owner. Recalculate consumers before changing or removing a shared provider and apply retention policy. Block incompatible providers or unknown ownership before writes.
 
 #### Image overrides and hardware profiles
 
@@ -738,9 +736,9 @@ Plan hardware profile imports by name, keep identical profiles in place, preview
 
 #### Developer Preview boundary
 
-Developer Preview (Experimental) software is delivered outside `rhai`. It is excluded from the feature picker, signed release and installation records, resolved component graph, support verdict, status, doctor, upgrade plans, image inventory, and support bundles. Its presence does not by itself make the managed base installation unsupported. Its delivery mechanism and documentation own installation, removal, and diagnostics.
+Developer Preview (Experimental) software is delivered outside `rhai`. It is excluded from the feature bundle picker, signed release and installation records, resolved component graph, support verdict, status, doctor, upgrade plans, image inventory, and support bundles. Its presence does not by itself make the managed base installation unsupported. Its delivery mechanism and documentation own installation, removal, and diagnostics.
 
-When a feature reaches Technology Preview and becomes installer-managed, its product release defines the supported entry path. The path may require removing the Developer Preview installation, installing into a new namespace, or an explicitly qualified migration. `rhai` must not infer or silently adopt the existing instance. A name, namespace, API, or ownership conflict may block the plan. The diagnostic identifies the conflicting resource and corrective action without claiming that `rhai` manages or has classified the Developer Preview software.
+When a feature bundle reaches Technology Preview and becomes installer-managed, its product release defines the supported entry path. The path may require removing the Developer Preview installation, installing into a new namespace, or an explicitly qualified migration. `rhai` must not infer or silently adopt the existing instance. A name, namespace, API, or ownership conflict may block the plan. The diagnostic identifies the conflicting resource and corrective action without claiming that `rhai` manages or has classified the Developer Preview software.
 
 ### Automation and recovery
 
@@ -751,7 +749,7 @@ When a feature reaches Technology Preview and becomes installer-managed, its pro
 
 ### Output and exit status
 
-Keep the default preview concise: identify the context, API server, cluster ID, product, product profile, installation, release and variant; summarize selected features, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
+Keep the default preview concise: identify the context, API server, cluster ID, product, optional named profile, installation, release and variant. Summarize selected and transitive feature bundles, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
 
 When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 
@@ -780,8 +778,8 @@ Reason codes describe the reported condition.
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
-| `FEATURE_UNAVAILABLE` | A requested or retained feature is not supported by the target profile or variant. | Choose a supported selection or target and preview again. |
-| `PROVIDER_CONFLICT` | A required capability has no permitted compatible provider or its ownership cannot be resolved. | Supply a qualified provider or resolve ownership, then preview again. |
+| `FEATURE_BUNDLE_UNAVAILABLE` | A requested or retained feature bundle is not supported by the target composition or variant. | Choose a supported selection or target and preview again. |
+| `PROVIDER_CONFLICT` | A dependency has no permitted compatible provider or its ownership cannot be resolved. | Supply a qualified provider or resolve ownership, then preview again. |
 | `TARGET_APPLY_FAILED` | Applying the target release failed during migration. | Inspect the run and follow its reported recovery action. |
 | `STAGE_BLOCKED` | A required stage has not passed or cannot be verified, blocking an operation or the next upgrade. | Inspect the stage; wait if it is running or follow its reported recovery action. |
 | `TRANSITION_PATH_UNAVAILABLE` | No qualified path or required transition metadata is available for the requested target. | Choose a supported target or provide the required release metadata, then replan. |
