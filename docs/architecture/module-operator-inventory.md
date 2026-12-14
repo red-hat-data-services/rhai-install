@@ -1319,7 +1319,7 @@ A "module operator" is up to two operators: a **wrapper** (singleton-CR reconcil
 
 ### C. Wrapper droppable with named re-homing work
 
-- **mlflow** — chart-deployable once its **status contract consumers** (DSP, feast-operator, EvalHub read `status.address.url`), Auth-driven workspace RBAC, and migration-orchestration windows move to plan-time outputs/installer stages.
+- **mlflow** — chart-deployable once its **status contract consumers** (DSP, feast-operator, EvalHub read `status.address.url`), Auth-driven workspace RBAC, migration-orchestration windows, **rotation-triggered rollouts** (referenced Secret/ConfigMap/CA changes roll into workloads via resourceVersion pod annotations), and the **`odh-trusted-ca-bundle` existence watch** (mounted CA volume + merging init/sidecar) move to plan-time outputs, installer stages, or a named runtime owner — otherwise workloads keep stale credentials and trust configuration after a later change.
 - **kueue** — settled as chart packaging: the component projects configuration onto the externally installed Kueue operator and deploys no images itself, so the projected config and default queues render from the installer's plan-time aggregation of the pipelines-computed input, and the Auth-derived admin binding moves to the auth service's projections.
 - **modelregistry** — wrapper is thin; per-instance ModelRegistry CRs stay with the child controller regardless.
 - **dashboard** — installable, but module-federation demand, namespaced-RBAC consent enforcement, and its operand-as-runtime-identity-surface need real re-homing, not deletion.
