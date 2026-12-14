@@ -51,7 +51,7 @@ Helm charts and signed metadata carry the composition and the artifacts, but cha
 
 ## Option A: retain the module operators
 
-![Option A: the rhai CLI installs module operators and the platform services through Helm; each module operator keeps its module custom resource, installs and manages its child components and domain controllers, and observes shared services; the OLM install path, the RHAI Operator, DSC, and DSCI are removed.](images/migration-option-a.png)
+![Option A end state: the rhai CLI installs module operators and the platform services through Helm; each module operator keeps its module custom resource, installs and manages its child components and domain controllers, and observes shared services; the OLM install path, the RHAI Operator, DSC, and DSCI are removed.](images/migration-option-a.png)
 
 The installer installs every module operator through Helm. The module operators keep doing what they do today, minus the platform operator above them. Each installs and manages its child components, including the domain controllers its module wraps. Each also owns its module custom resource and its integration and status machinery, and consumes the platform services directly. The layer above them is removed. The layer they form is retained.
 
@@ -75,7 +75,7 @@ The installer installs every module operator through Helm. The module operators 
 
 ## Option B: install the individual components directly
 
-![Option B: the rhai CLI uses Helm to install each component directly — workloads, REST-managed services, and domain controllers with their operands; shared dependencies resolve once with one lifecycle owner; no module operator remains, and the OLM install path, the RHAI Operator, DSC, and DSCI are removed.](images/migration-option-b.png)
+![Option B end state: the rhai CLI uses Helm to install each component directly — workloads, REST-managed services, and domain controllers with their operands; shared dependencies resolve once with one lifecycle owner; no module operator remains, and the OLM install path, the RHAI Operator, DSC, and DSCI are removed.](images/migration-option-b.png)
 
 The module-operator layer is removed. The installer resolves the selected feature bundles into their individual components and installs each one directly through Helm — workloads, REST-managed services, and domain controllers alike. Shared dependencies resolve once, under a single lifecycle owner. Domain controllers that reconcile their own runtime resources remain. What disappears is the operator whose business was installing other operators.
 
@@ -99,7 +99,7 @@ The module-operator layer is removed. The installer resolves the selected featur
 
 ## Option C: direct components with runtime companions
 
-![Option C: the rhai CLI installs the individual components through Helm; a companion controller — never installing or upgrading anything — carries bounded runtime integration toward the platform services and projects conditions and releases to a FeatureBundle custom resource read only by status surfaces; no component watches it; no module operator remains.](images/migration-option-c.png)
+![Option C end state: the rhai CLI installs the individual components through Helm; a companion controller — never installing or upgrading anything — carries bounded runtime integration toward the platform services and projects conditions and releases to a FeatureBundle custom resource read only by status surfaces; no component watches it; no module operator remains.](images/migration-option-c.png)
 
 Option C decomposes as B does, then answers the question B leaves open: where do the duties the wrappers carried go? Beside the components ships a companion controller, small by responsibility rather than by resource count. It reconciles bounded platform integration — bindings and configuration that must react between install windows — and represents observed state, projecting conditions and releases to a FeatureBundle custom resource. It never installs or upgrades components, and it owns no other component's lifecycle. The resource it maintains is read by the product's status surfaces and support tooling, never watched by the components themselves. The installer's plan and the installation record remain the sole installation authority.
 
@@ -123,4 +123,4 @@ Option C decomposes as B does, then answers the question B leaves open: where do
 
 ## Relationship to existing work
 
-The [module operator inventory](module-operator-inventory.md) is the per-module evidence base for the re-homing work each option requires. The [installer architecture](installer-architecture.md) defines the installer core, recovery, and execution modes all three options share. This document does not modify other drafts; nothing here is pushed, dated, or estimated as effort.
+The [module operator inventory](module-operator-inventory.md) is the per-module evidence base for the re-homing work each option requires. The [installer architecture](installer-architecture.md) defines the installer core, recovery, and execution modes all three options share. The [3.7 hybrid management proposal](rhoai-3.7-hybrid-management-decision.md) describes the transition phase: a supported hybrid profile in which component groups migrate release by release behind one product interface. This document describes candidate end states. Ratifying one of them supersedes the hybrid proposal's end state — the hybrid profile as the permanent model — not its transition mechanics, which remain the path by which any option is reached. The option figures depict those end states, not the transition. This document does not modify other drafts; nothing here is pushed, dated, or estimated as effort.
