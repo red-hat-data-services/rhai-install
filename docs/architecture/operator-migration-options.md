@@ -47,6 +47,8 @@ A platform is not a count of operators. After decomposition, the platform is the
 
 The installer — direct or through an approved GitOps executor — owns deployment and upgrade. That authority is not what anyone else loses.
 
+Setup moves to the user and the CLI in every option. `DataScienceCluster` and `DSCInitialization` were user-created declarations: the administrator authored the instances that selected components and configured the platform, and the operator reconciled them. The options keep that division of labor and extend it to the platform services. Installer input — CLI flags, values, Git declarations — becomes the intent surface. The installer authors the intent custom resources from it at plan time: module CRs under Option A, and the service CRs the platform operator used to synthesize, `GatewayConfig` and the Auth service CR included. Each is then reconciled continuously by its own controller, and operator-synthesized instances on an existing cluster are translated into installer-declared ones during migration. The installer never authors the user's runtime resources — notebooks, pipelines, inference services — nor observed-state projections, which their owning controller writes.
+
 Helm charts and signed metadata carry the composition and the artifacts, but charts and catalogs alone are packaging. What makes the decomposed system still a platform is that every continuous duty above has an accountable implementation: an existing domain controller, a shared service with a contract, or a purpose-built controller. The options differ on where those duties live — and that difference, not operator count, is the actual decision.
 
 ## Option A: retain the module operators
