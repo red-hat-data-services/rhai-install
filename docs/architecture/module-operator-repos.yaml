@@ -383,7 +383,7 @@ modules:
         - ragas-provider-image # quay.io/opendatahub/llama-stack-provider-ragas
 
   - module: mlflowoperator
-    replaceability: chart-with-rehoming # status-URL contract consumed by DSP, feast-operator, EvalHub; workspace RBAC; migration windows; Secret/ConfigMap/CA rotation rollouts; trusted-CA-bundle existence watch — each needs a named owner before removal
+    replaceability: chart-with-rehoming # status-URL contract consumed by DSP and feast-operator (EvalHub consumes the deployment, not the CR); workspace RBAC; migration windows; Secret/ConfigMap/CA rotation rollouts; trusted-CA-bundle existence watch — the MLflow domain controller may stay chart-installed, which preserves the status contract; the rest needs a named owner before removal
     dscField: spec.components.mlflowoperator
     moduleCR: components.platform.opendatahub.io/v1alpha1 MLflowOperator default-mlflowoperator
     handler: internal/controller/modules/mlflowoperator
