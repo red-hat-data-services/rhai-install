@@ -77,7 +77,6 @@ Accelerator needs are cross-cutting and conditional on the stated workload/hardw
 | opentelemetry-product | conditional | Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry |
 | rhcl | conditional | MaaS/batch gateway AuthPolicy enforcement |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -92,6 +91,7 @@ Components (functional):
 **Consumes**: gatewayclasses.gateway.networking.k8s.io, gateways.gateway.networking.k8s.io
 
 **Webhooks** (compact interception records):
+
 - *validating* — intercepts `aitenants.maas.opendatahub.io`, `externalmodels.maas.opendatahub.io`, `maasauthpolicies.maas.opendatahub.io`, `maasmodelrefs.maas.opendatahub.io`, `maassubscriptions.maas.opendatahub.io`; targets `aitenants.maas.opendatahub.io`, `externalmodels.maas.opendatahub.io`, `maasauthpolicies.maas.opendatahub.io`, `maasmodelrefs.maas.opendatahub.io`, `maassubscriptions.maas.opendatahub.io` — *unresolved (handler source not in the studied sources)*
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -115,6 +115,7 @@ Components (functional):
 **Consumes**: imagestreams.image.openshift.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -140,6 +141,7 @@ Components (functional):
 **Consumes**: none directly established
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -154,7 +156,6 @@ Components (functional):
 | cluster-observability-operator | conditional | observability dashboards enabled (the dashboard lists/deletes PersesDashboards and reports ObservabilityAvailable=False without the CRD) |
 | opentelemetry-product | conditional | Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -166,6 +167,7 @@ Components (functional):
 **Consumes**: persesdashboards.perses.dev, routes.route.openshift.io, subscriptions.operators.coreos.com
 
 **Webhooks** (compact interception records):
+
 - *validating* — intercepts `acceleratorprofiles.dashboard.opendatahub.io`, `hardwareprofiles.dashboard.opendatahub.io`; targets `acceleratorprofiles.dashboard.opendatahub.io`, `hardwareprofiles.dashboard.opendatahub.io` — Deny the deprecated dashboard-scoped profile APIs and direct to the infrastructure replacements.
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -190,6 +192,7 @@ Components (functional):
 **Consumes**: none directly established
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -203,7 +206,6 @@ Components (functional):
 |---|---|---|
 | cert-manager | required | internal PostgreSQL provider TLS; the operator creates Issuer/Certificate resources |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -215,6 +217,7 @@ Components (functional):
 **Consumes**: certificates.cert-manager.io, issuers.cert-manager.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -251,6 +254,7 @@ Components (functional):
 **Consumes**: certificates.cert-manager.io, gateways.gateway.networking.k8s.io, httproutes.gateway.networking.k8s.io, issuers.cert-manager.io, leaderworkersets.leaderworkerset.x-k8s.io, persesdashboards.perses.dev
 
 **Webhooks** (compact interception records):
+
 - *conversion* — intercepts `llminferenceserviceconfigs.serving.kserve.io`; targets `llminferenceserviceconfigs.serving.kserve.io` — Convert LLMInferenceServiceConfig between its two declared API forms.
 - *conversion* — intercepts `llminferenceservices.serving.kserve.io`; targets `llminferenceservices.serving.kserve.io` — Convert LLMInferenceService between its two declared API forms.
 - *mutating* — intercepts `inferencegraphs.serving.kserve.io`; targets `inferencegraphs.serving.kserve.io` — *unresolved (handler source not in the studied sources)*
@@ -281,7 +285,6 @@ Components (functional):
 
 - **kueue-operator** (inline) — `olm`: kueue-operator @ stable-v1.5 — provides: clusterqueues.kueue.x-k8s.io, kueues.kueue.openshift.io, localqueues.kueue.x-k8s.io, resourceflavors.kueue.x-k8s.io
 
-
 Functional components: none (see caveat).
 
 **Provides** (management + component APIs): none established (no module-owned Kubernetes APIs; see caveat)
@@ -289,6 +292,7 @@ Functional components: none (see caveat).
 **Consumes**: clusterqueues.kueue.x-k8s.io, kueues.kueue.openshift.io, localqueues.kueue.x-k8s.io, resourceflavors.kueue.x-k8s.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -303,7 +307,6 @@ none established in the examined paths.
 | cert-manager | required | MCP operand webhook/serving PKI (the operand ships Certificate/Issuer resources) |
 | rhcl | conditional | Kuadrant/Authorino-protected MCPServer exposure |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -315,6 +318,7 @@ Components (functional):
 **Consumes**: certificates.cert-manager.io, httproutes.gateway.networking.k8s.io, issuers.cert-manager.io
 
 **Webhooks** (compact interception records):
+
 - *conversion* — intercepts `mcpservers.mcp.x-k8s.io`; targets `mcpservers.mcp.x-k8s.io` — Convert MCPServer between its two declared API forms.
 - *validating* — intercepts `mcpservers.mcp.x-k8s.io`; targets `mcpservers.mcp.x-k8s.io` — *unresolved (handler source not in the studied sources)*
 
@@ -338,6 +342,7 @@ Components (functional):
 **Consumes**: httproutes.gateway.networking.k8s.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -369,6 +374,7 @@ Components (functional):
 **Consumes**: certificates.cert-manager.io, clusterlogforwarders.observability.openshift.io, instrumentations.opentelemetry.io, issuers.cert-manager.io, lokistacks.loki.grafana.com, monitoringstacks.monitoring.rhobs, opentelemetrycollectors.opentelemetry.io, perses.perses.dev, persesdashboards.perses.dev, persesdatasources.perses.dev, prometheusrules.monitoring.coreos.com, routes.route.openshift.io, servicemonitors.monitoring.coreos.com, tempomonolithics.tempo.grafana.com, tempostacks.tempo.grafana.com, thanosqueriers.monitoring.rhobs
 
 **Webhooks** (compact interception records):
+
 - *mutating* — intercepts `podmonitors.monitoring.coreos.com`, `podmonitors.monitoring.rhobs`; targets `podmonitors.monitoring.coreos.com`, `podmonitors.monitoring.rhobs` — Inject the monitoring opt-in label on PodMonitors in opted-in namespaces.
 - *mutating* — intercepts `servicemonitors.monitoring.coreos.com`, `servicemonitors.monitoring.rhobs`; targets `servicemonitors.monitoring.coreos.com`, `servicemonitors.monitoring.rhobs` — Inject the monitoring opt-in label on ServiceMonitors in opted-in namespaces.
 
@@ -392,6 +398,7 @@ Components (functional):
 **Consumes**: none directly established
 
 **Webhooks** (compact interception records):
+
 - *validating* — intercepts `ogxservers.ogx.io`; targets `ogxservers.ogx.io` — Validate OGXServer on create/update, including its distribution name.
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -405,7 +412,6 @@ Components (functional):
 |---|---|---|
 | cert-manager | conditional | module renders cert-manager Issuer/Certificate resources (the RHOAI OpenShift overlay does by default) |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -417,6 +423,7 @@ Components (functional):
 **Consumes**: certificates.cert-manager.io, issuers.cert-manager.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -430,7 +437,6 @@ Components (functional):
 |---|---|---|
 | cert-manager | optional | opt-in --enable-cert-manager webhook PKI |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -442,6 +448,7 @@ Components (functional):
 **Consumes**: none directly established
 
 **Webhooks** (compact interception records):
+
 - *conversion* — intercepts `scheduledsparkapplications.sparkoperator.k8s.io`; targets `scheduledsparkapplications.sparkoperator.k8s.io` — Webhook conversion strategy configured while a single version is declared; no cross-version transformation applies.
 - *conversion* — intercepts `sparkapplications.sparkoperator.k8s.io`; targets `sparkapplications.sparkoperator.k8s.io` — Webhook conversion strategy configured while a single version is declared; no cross-version transformation applies.
 - *conversion* — intercepts `sparkconnects.sparkoperator.k8s.io`; targets `sparkconnects.sparkoperator.k8s.io` — Webhook conversion strategy configured while a single version is declared; no cross-version transformation applies.
@@ -465,7 +472,6 @@ Components (functional):
 | cert-manager | conditional | chart-declared dependency path of the JobSet installation (trainer source relies on service CA/OLM certificate wiring) |
 | job-set | required | TrainJob scheduling uses the JobSet API |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -477,6 +483,7 @@ Components (functional):
 **Consumes**: jobsets.jobset.x-k8s.io
 
 **Webhooks** (compact interception records):
+
 - *mutating* — intercepts `trainjobs.trainer.kubeflow.org`; targets `trainjobs.trainer.kubeflow.org` — Default runtime-patch timestamps on TrainJobs.
 - *validating* — intercepts `clustertrainingruntimes.trainer.kubeflow.org`; targets `clustertrainingruntimes.trainer.kubeflow.org` — Validate ClusterTrainingRuntime on create/update.
 - *validating* — intercepts `optimizationjobs.trainer.kubeflow.org`; targets `optimizationjobs.trainer.kubeflow.org` — Validate OptimizationJob on create.
@@ -510,6 +517,7 @@ Components (functional):
 **Consumes**: destinationrules.networking.istio.io, inferenceservices.serving.kserve.io, virtualservices.networking.istio.io
 
 **Webhooks** (compact interception records):
+
 - none established (all applicable install paths examined).
 
 **Images** (`RELATED_IMAGE_*` inputs actually consumed):
@@ -523,7 +531,6 @@ Components (functional):
 |---|---|---|
 | cert-manager | conditional | webhook serving certificates where the OpenShift service CA is unavailable (TLS auto-detect falls back to cert-manager) |
 
-
 Components (functional):
 
 | Component | Purpose | Provides | Condition | Provides coverage |
@@ -536,6 +543,7 @@ Components (functional):
 **Consumes**: apiservers.config.openshift.io, hardwareprofiles.infrastructure.opendatahub.io, imagestreams.image.openshift.io
 
 **Webhooks** (compact interception records):
+
 - *mutating* — intercepts `notebooks.kubeflow.org`; targets `notebooks.kubeflow.org` — Apply annotation-selected hardware profiles and inject connection envFrom into Notebooks.
 - *validating* — intercepts `workspacekinds.kubeflow.org`; targets `workspacekinds.kubeflow.org` — *unresolved (handler source not in the studied sources)*
 - *validating* — intercepts `workspaces.kubeflow.org`; targets `workspaces.kubeflow.org` — *unresolved (handler source not in the studied sources)*
