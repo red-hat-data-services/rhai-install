@@ -10,6 +10,8 @@ jobs:
   docs:
     name: Documentation
     runs-on: ubuntu-latest
+    outputs:
+      cli_diff: ${{ steps.cli_diff.outputs.markdown }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -19,6 +21,29 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: git diff --check "$BASE_SHA" HEAD
+
+      - name: Summarize CLI command changes
+        id: cli_diff
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          merge_base="$(git merge-base "$BASE_SHA" "$PR_HEAD_SHA")"
+          report="$(mktemp)"
+          python3 .github/scripts/cli-command-diff.py "$merge_base" "$PR_HEAD_SHA" > "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          # Leave room for the comment marker under GitHub's comment size limit.
+          if [ "$(wc -c < "$report")" -gt 60000 ]; then
+            printf '## CLI command diff\n\n[Read the full report in Actions](%s/%s/actions/runs/%s).\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$report"
+          fi
+          delimiter="$(openssl rand -hex 16)"
+          {
+            printf 'markdown<<%s\n' "$delimiter"
+            cat "$report"
+            printf '%s\n' "$delimiter"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check local links and anchors
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
@@ -56,3 +81,56 @@ jobs:
           echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  '"$RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+
+  cli-diff-comment:
+    name: CLI diff comment
+    needs: docs
+    if: >-
+      ${{ !cancelled() &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          needs.docs.outputs.cli_diff != '' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: cli-diff-comment-${{ github.event.pull_request.number }}
+    steps:
+      - name: Post or update the CLI diff
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLI_DIFF: ${{ needs.docs.outputs.cli_diff }}
+        with:
+          script: |
+            const pullRequest = context.payload.pull_request;
+            const repository = context.repo;
+            const { data: current } = await github.rest.pulls.get({
+              ...repository,
+              pull_number: pullRequest.number,
+            });
+            if (current.state !== 'open' || current.head.sha !== pullRequest.head.sha) {
+              core.info('Skipping a closed PR or a superseded head.');
+              return;
+            }
+
+            const marker = '<!-- rhai-cli-command-diff -->';
+            const report = process.env.CLI_DIFF.trim();
+            const body = `${marker}\n\n${report}`;
+            const params = { ...repository, issue_number: pullRequest.number };
+            const comments = await github.paginate(github.rest.issues.listComments, params);
+            const existing = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' &&
+              comment.body?.startsWith(marker)
+            );
+
+            if (existing) {
+              if (existing.body !== body) {
+                await github.rest.issues.updateComment({
+                  ...repository,
+                  comment_id: existing.id,
+                  body,
+                });
+              }
+            } else if (!report.endsWith('\nNo documented command or flag changes.')) {
+              await github.rest.issues.createComment({ ...params, body });
+            }
