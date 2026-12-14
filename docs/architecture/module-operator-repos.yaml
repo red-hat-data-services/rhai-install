@@ -467,7 +467,7 @@ modules:
         - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
 
   - module: mcplifecycleoperator
-    replaceability: chart-direct # provisioning plus window-bounded loops (conversion health, storage migration)
+    replaceability: chart-with-rehoming # window-bounded loops (conversion health, storage migration) become installer stages, but the wrapper owns the TLS-profile reaction (projects the APIServer profile into the operand TLS_* envs, restarts on change) — that reaction needs a named home
     dscField: spec.components.mcplifecycleoperator
     moduleCR: components.platform.opendatahub.io/v1alpha1 MCPLifecycleOperator default
     handler: internal/controller/modules/mcplifecycleoperator
