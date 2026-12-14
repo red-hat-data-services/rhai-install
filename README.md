@@ -14,29 +14,31 @@ All documents in this repository are **drafts under broader review**. Decision r
 
 1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
 2. [Feature bundles and product composition](docs/architecture/feature-bundles-and-product-composition.md) — proposed customer feature bundles, component and dependency resolution, chart boundaries, and cross-product composition.
-3. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — proposed first transition release and OLM boundary.
-4. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
-5. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
+3. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — the supported transition profile: component groups migrate release by release behind one product interface. The migration-options draft proposes superseding its end state only, subject to working-group ratification; its transition mechanics remain the path to any chosen option.
+4. [Operator migration options](docs/architecture/operator-migration-options.md) — proposed removal of the OLM installation path, the platform operator, DSC, and DSCI, with an honest assessment of what removing module operators loses and three installation/runtime options: retained module operators, direct individual components, and direct components with a runtime companion controller.
+5. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
+6. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
+7. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
 
 ### User-visible behavior
 
-6. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
-7. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-8. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+8. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
+9. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+10. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
 ### Delivery and validation
 
-9. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-10. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
-11. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+11. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
+12. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
+13. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
 
-12. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+14. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
 ### Component dependencies
 
-13. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
+15. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
 
 ## Document roles
 

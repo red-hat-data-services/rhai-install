@@ -1,7 +1,7 @@
 ---
 title: Shared Glossary
 status: draft
-date: 2026-12-11
+date: 2026-12-12
 role: shared terminology
 ---
 
@@ -12,6 +12,7 @@ This glossary defines terms used across the draft architecture, decision records
 ## Usage conventions
 
 - Use **parent product release**, **variant manifest**, or **promotion record** instead of the unqualified word *release* when artifact identity matters.
+- The **parent product release**, **variant manifest**, and **promotion record** are three separately pinned artifact kinds: each is immutable and signed with its own digest, each is resolved and verified independently, and none contains another — the promotion record binds digests by reference.
 - Use **product version** for the customer-visible version and a **digest** for immutable artifact identity.
 - Use **manager** for software that controls lifecycle state, **deployer** for the mechanism applying a plan, and **field manager** for Kubernetes Server-Side Apply ownership.
 - Use **rollback**, **restore**, and **forward recovery** only according to the declared recovery class.
@@ -87,13 +88,17 @@ A named component or feature-bundle requirement, such as certificate issuance, G
 
 Execution in which the approved `rhai` plan directly calls the Kubernetes API and Helm while holding the required Leases and fencing epochs.
 
-### Field manager
+### Envelope
 
-The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
+The packaging and installation vehicle rather than the reconciling implementation inside it: charts, manifests, RBAC, bootstrap, and installation ordering. Helm is the proposed envelope for Red Hat AI components. Changing the envelope does not by itself change what a component's controllers do.
 
 ### Feature bundle
 
-A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes.
+A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, a module, or a controller.
+
+### Field manager
+
+The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
 
 ### Forward recovery
 
@@ -109,7 +114,7 @@ Helm's stored instance of a chart in a cluster, with a release name, namespace, 
 
 ### Hybrid component graph
 
-One qualified product installation in which different components have different declared managers. RHOAI 3.7 is proposed to use one hybrid graph for both fresh installation and upgrade.
+One qualified product installation in which different components have different declared managers. The [hybrid-management draft](architecture/rhoai-3.7-hybrid-management-decision.md) proposes a hybrid graph as the RHOAI 3.7 transition; the operator-migration options draft proposes a different 3.7 transition that supersedes it, subject to working-group ratification.
 
 ### Illustrative
 
@@ -121,11 +126,15 @@ One managed instance of the product on a cluster. Its installation record identi
 
 ### Installation record
 
-Versioned cluster state containing the last committed product and variant identity, resolved components, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+Versioned cluster state containing the last committed product and variant identity, selected feature bundles, resolved components and dependency choices, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
 
 ### Manager
 
-The controller or lifecycle mechanism responsible for the desired state of a component or resource. Examples include the RHOAI modular operator, a component-owned controller, or installer-managed chart lifecycle. Manager assignment is distinct from the deployer applying a plan.
+The controller or lifecycle mechanism responsible for the desired state of a component or resource. Examples include the RHAI Operator, a component-owned controller, or installer-managed chart lifecycle. Manager assignment is distinct from the deployer applying a plan.
+
+### Module operator
+
+A component-owned operator that reconciles exactly one module, per the approved module onboarding direction, whether or not it is currently installable standalone. It is designed to run without the platform operator, owns its module custom resource, and reports status through its component contract. It may also serve as the integration shell for an upstream component, owning distribution-specific wiring the component itself cannot absorb.
 
 ### OLM
 
@@ -133,11 +142,11 @@ Operator Lifecycle Manager, the cluster subsystem that installs and upgrades ope
 
 ### OLM-managed component
 
-A component whose lifecycle remains under the RHOAI modular operator installed and upgraded through OLM.
+A component whose lifecycle remains under the RHAI Operator, installed and upgraded through OLM.
 
 ### Parent product release
 
-The immutable, signed artifact defining the common meaning of one product version: component compatibility envelopes, manager assignments, recovery contracts, support policy, and permitted variant slots. Its digest is the assembly identity. It deliberately does not contain future child digests.
+The immutable, signed artifact defining the common meaning of one product version: component compatibility envelopes, manager assignments, recovery contracts, support policy, and permitted variant slots. Its digest is the assembly identity. It deliberately does not contain future child digests. It is pinned and verified as its own artifact; nothing else embeds it.
 
 ### Plan
 
@@ -146,6 +155,14 @@ A versioned, reviewable proposal produced from normalized configuration, a pinne
 ### Plan digest
 
 The canonical digest of the executable content of a plan. Interactive confirmation, a direct `--yes` invocation, or an independent approval attestation binds authorization to this exact digest. An executable change produces a new digest and requires new authorization.
+
+### Platform payload
+
+The signed release metadata — the parent product release, variant manifest, and promotion record, with their activation and compatibility rules — resolved and pinned as one artifact before planning. Umbrella synonyms in other documents include *release record*; the installer consumes it as the platform payload.
+
+### Platform operator
+
+The operator that assembles the product on a cluster by installing and supervising module operators and other product components. Today this role belongs to the RHAI Operator installed through Operator Lifecycle Manager; the proposed installer architecture moves assembly into the shared installer core and release records, leaving no platform operator.
 
 ### Product
 
@@ -161,7 +178,7 @@ The customer-visible immutable version, such as `3.8.0`, assigned to one parent 
 
 ### Promotion record
 
-An immutable, signed artifact binding one qualified variant-manifest digest to one parent product release and one permitted variant slot. Correcting a promoted variant requires a new product z-stream.
+An immutable, signed artifact binding one qualified variant-manifest digest to one parent product release and one permitted variant slot. It references the parent and variant by digest and embeds neither. Correcting a promoted variant requires a new product z-stream.
 
 ### Qualified
 
@@ -179,9 +196,9 @@ The declared guarantee for one source-to-target transition:
 
 An umbrella phrase for signed release metadata. Use the precise terms **parent product release**, **variant manifest**, and **promotion record** whenever identity or mutability matters.
 
-### RHOAI modular operator
+### RHAI Operator
 
-The existing OpenShift AI product operator that assembles and reconciles multiple components. During the proposed transition it remains installed for components still assigned to it and relinquishes migrated component groups without deleting retained customer state.
+The Red Hat AI operator installed through Operator Lifecycle Manager today, which installs and supervises module operators and other product components, including the component reconcilers still embedded in its process. The [hybrid-management draft](architecture/rhoai-3.7-hybrid-management-decision.md) proposes keeping it installed for components still assigned to it during the transition, relinquishing migrated component groups without deleting retained customer state; the operator-migration options draft proposes removing it at the first cutover instead, subject to working-group ratification. Some earlier drafts call this operator the *RHOAI modular operator*; new documents use **RHAI Operator**.
 
 ### Rollback
 
@@ -213,7 +230,7 @@ The earliest phase at which a capability may enter `rhai`. Installer integration
 
 ### Variant manifest
 
-An immutable, signed child of one parent product release. It materializes exact platform-specific charts, images, controllers, lifecycle artifacts, constraints, and evidence for one permitted architecture and accelerator slot. A candidate is not installable until a promotion record binds it.
+An immutable, signed child of one parent product release. It materializes exact platform-specific charts, images, controllers, lifecycle artifacts, constraints, and evidence for one permitted architecture and accelerator slot. A candidate is not installable until a promotion record binds it. It is pinned and verified separately from its parent.
 
 ### Variant slot
 
