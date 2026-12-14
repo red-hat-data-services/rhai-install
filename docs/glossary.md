@@ -2,7 +2,8 @@
 title: Shared Glossary
 status: draft
 date: 2026-12-12
-role: shared terminology---
+role: shared terminology
+---
 
 # Shared glossary
 
