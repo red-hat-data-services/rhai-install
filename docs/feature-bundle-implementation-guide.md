@@ -382,7 +382,7 @@ The resolver should receive an already verified entitlement or release-source po
 
 ## 10. Migration from current configuration
 
-Treat migration as a mapping exercise, not a rename.
+Treat migration as a mapping exercise, not a rename. The [KServe pilot mapping](migration/olm-configuration-mapping.md) gives the first field-level contract and fixture cases.
 
 For every DSC, DSCI, and `odh-gitops` value:
 

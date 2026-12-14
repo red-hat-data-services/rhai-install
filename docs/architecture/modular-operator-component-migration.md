@@ -281,7 +281,7 @@ During the compatibility period, one of the following must be chosen explicitly:
 2. Provide a compatibility translator that writes the new configuration model.
 3. Convert and archive them as part of the installation record.
 
-The old modular operator must not continue reconciling translated fields after ownership moves.
+The old modular operator must not continue reconciling translated fields after ownership moves. The [KServe pilot field mapping and fixtures](../migration/olm-configuration-mapping.md) define the first source-to-target translation and its preflight checks.
 
 ## 10. Relinquishing modular-operator ownership
 

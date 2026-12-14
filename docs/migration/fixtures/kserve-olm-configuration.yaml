@@ -1,0 +1,196 @@
+# Inputs and expected results for the draft mapping. Field keys below are
+# dotted JSON paths. Merge each case's input overrides into the baseline.
+# Replace lists and scalar values rather than appending to the baseline.
+mappingRevision: kserve-cpu-olm-v1
+source:
+  productVersion: "3.6.0"
+  operatorSourceRevision: 03c2e873cc7d8f1d6c485dd81d6ab47731864348
+  dscAPI: datasciencecluster.opendatahub.io/v3
+  dsciAPI: dscinitialization.opendatahub.io/v2
+  defaults:
+    dsc:
+      spec.components.kserve.managementState: Removed
+      spec.components.kserve.rawDeploymentServiceConfig: Headless
+    dsci:
+      spec.trustedCABundle.managementState: Removed
+      spec.trustedCABundle.customCABundle: ""
+
+# Synthetic policy pinned in this fixture. Headed is deliberately different
+# from the source default. The live rehearsal needs verified release digests.
+target:
+  release: "0.1.0-demo.2"
+  platform: openshift
+  architecture: amd64
+  accelerator: cpu
+  featureBundles:
+    model-serving:
+      selection: optional
+    optimized-inference:
+      selection: optional
+      requires: [model-serving]
+  componentDefaults:
+    kserve:
+      rawDeploymentServiceConfig: Headed
+baseline:
+  dsc:
+    spec.components.kserve.managementState: Managed
+    spec.components.kserve.nim.managementState: Removed
+    spec.components.kserve.modelExpress.managementState: Removed
+  dsci:
+    spec.applicationsNamespace: redhat-ods-applications
+    spec.trustedCABundle.managementState: Managed
+    spec.trustedCABundle.customCABundle: ""
+  observed:
+    gateway:
+      provider: openshift-gateway
+      mode: platform
+      owner: openshift-gateway-controller
+      qualified: true
+    trust:
+      owner: source-rhoai-operator
+      customCABundle: ""
+      qualified: true
+
+cases:
+  - id: preserve-managed-serving-and-default
+    expected:
+      result: ready
+      featureBundles: [model-serving]
+      componentConfig:
+        kserve:
+          rawDeploymentServiceConfig: Headless
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        gateway:
+          action: reuse
+          provider: openshift-gateway
+          mode: platform
+          owner: openshift-gateway-controller
+        trust:
+          action: reuse
+          owner: source-rhoai-operator
+      mappingOrigins:
+        dsc.spec.components.kserve.rawDeploymentServiceConfig: source-default
+
+  - id: preserve-explicit-headed-serving
+    input:
+      dsc:
+        spec.components.kserve.rawDeploymentServiceConfig: Headed
+    expected:
+      result: ready
+      featureBundles: [model-serving]
+      componentConfig:
+        kserve:
+          rawDeploymentServiceConfig: Headed
+
+  - id: preserve-disabled-serving
+    input:
+      dsc:
+        spec.components.kserve.managementState: Removed
+    expected:
+      result: ready
+      featureBundles: []
+      excludedFeatureBundles: [model-serving, optimized-inference]
+
+  - id: preserve-omitted-management-state
+    # Apply omit after merging the input overrides. The source default is Removed.
+    omit: [dsc.spec.components.kserve.managementState]
+    expected:
+      result: ready
+      featureBundles: []
+      excludedFeatureBundles: [model-serving, optimized-inference]
+      mappingOrigins:
+        dsc.spec.components.kserve.managementState: source-default
+
+  - id: block-target-required-bundle-conflict
+    # Counterfactual target policy for the negative case, not a published release.
+    targetOverride:
+      featureBundles:
+        model-serving:
+          selection: required
+    input:
+      dsc:
+        spec.components.kserve.managementState: Removed
+    expected:
+      result: blocked
+      fields: [dsc.spec.components.kserve.managementState]
+      reason: target-requires-disabled-bundle
+      ownershipChanges: 0
+
+  - id: retain-custom-ca-and-live-producer
+    # The CA identity is a symbolic fixture value, not a PEM certificate.
+    input:
+      dsci:
+        spec.trustedCABundle.customCABundle: fixture-ca
+      observed:
+        trust:
+          customCABundle: fixture-ca
+    expected:
+      result: ready
+      featureBundles: [model-serving]
+      trust:
+        managementState: Managed
+        customCABundle: fixture-ca
+        owner: source-rhoai-operator
+        action: reuse
+
+  - id: retain-unmanaged-ca
+    input:
+      dsci:
+        spec.trustedCABundle.managementState: Unmanaged
+      observed:
+        trust:
+          owner: cluster-admin
+          customCABundle: fixture-ca
+    expected:
+      result: ready
+      featureBundles: [model-serving]
+      trust:
+        managementState: Unmanaged
+        owner: cluster-admin
+        action: retain-external
+
+  - id: block-conflicting-managed-ca
+    input:
+      dsci:
+        spec.trustedCABundle.customCABundle: fixture-ca
+      observed:
+        trust:
+          customCABundle: different-ca
+    expected:
+      result: blocked
+      fields: [dsci.spec.trustedCABundle.customCABundle]
+      reason: source-trust-does-not-match-observed-trust
+      ownershipChanges: 0
+
+  - id: block-unmapped-nim-integration
+    input:
+      dsc:
+        spec.components.kserve.nim.managementState: Managed
+    expected:
+      result: blocked
+      fields: [dsc.spec.components.kserve.nim.managementState]
+      reason: no-qualified-target-equivalent
+      ownershipChanges: 0
+
+  - id: block-incompatible-gateway
+    input:
+      observed:
+        gateway:
+          qualified: false
+    expected:
+      result: blocked
+      fields: [observed.gateway]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+
+  - id: block-drift-before-apply
+    approvedCase: preserve-managed-serving-and-default
+    input:
+      dsc:
+        spec.components.kserve.rawDeploymentServiceConfig: Headed
+    expected:
+      result: blocked
+      fields: [dsc.spec.components.kserve.rawDeploymentServiceConfig]
+      reason: mapped-input-changed-after-review
+      ownershipChanges: 0
