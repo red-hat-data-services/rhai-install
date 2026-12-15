@@ -608,6 +608,8 @@ Imperative work is represented as explicit, signed, idempotent Jobs or component
 
 Both modes must converge on the same qualified product graph, customer behavior, release identities, and support status. Installation records preserve the deployer-specific Helm release or GitOps application identity, and tests verify that each resource and field has one authority rather than requiring the two modes to use identical managers.
 
+<a id="15-fresh-installation-and-upgrade"></a>
+
 ## 15. Fresh installation, upgrade, and removal
 
 ### 15.1 Fresh installation
