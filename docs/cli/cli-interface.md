@@ -13,6 +13,8 @@ This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI
 
 ## How to use this document
 
+For commands implemented in the local mock, see the [generated command and feature bundle reference](../../cmd/rhai/reference.md).
+
 Start with the [execution modes](#execution-modes) and [command overview](#command-overview). Each [command entry](#command-reference) includes syntax and an example. The [shared rules](#shared-rules) cover options and output. The [walkthrough](cli-walkthrough.md) provides a [quickstart](cli-walkthrough.md#quickstart) and illustrative rehearsals. The [automation and recovery contract](cli-automation-and-recovery.md) defines plans and execution; the [TUI proposal](cli-tui.md) covers screens. Terminology follows the [shared glossary](../glossary.md).
 
 ## Execution modes
@@ -22,9 +24,9 @@ Choose how to install or upgrade, including an OLM handoff:
 | Goal | Example command | Result |
 | --- | --- | --- |
 | Guided run | `rhai install` | Review and confirm in the terminal. |
-| Unattended run | `rhai upgrade --context demo-direct --release 0.1.0-demo.2 --yes` | Execute without prompting after preflight passes. |
-| Preview | `rhai upgrade --release 0.1.0-demo.2 --dry-run` | Show the plan without changing the cluster. Add `--output upgrade.json` to save it for review and later execution. |
-| Save a direct plan | `rhai upgrade --release 0.1.0-demo.2 --output upgrade.json` | Preview and save a direct plan without changing the cluster. |
+| Unattended run | `rhai upgrade --context demo-direct --release 3.7.1 --yes` | Execute without prompting after preflight passes. |
+| Preview | `rhai upgrade --release 3.7.1 --dry-run` | Show the plan without changing the cluster. Add `--output upgrade.json` to save it for review and later execution. |
+| Save a direct plan | `rhai upgrade --release 3.7.1 --output upgrade.json` | Preview and save a direct plan without changing the cluster. |
 | Generate GitOps stages | `rhai install --deployer argocd --output ./gitops/` | Review and confirm the plan, then write staged configuration locally. |
 
 Apply a separately reviewed plan with `rhai apply upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST"`. By default, a direct `in_place` upgrade or migration commits after verification succeeds; `--pause-before-commit` keeps the rollback window open for a separate decision. [Execution and recovery rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) · [GitOps](cli-automation-and-recovery.md#gitops-execution)
@@ -40,10 +42,10 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
-| `rhai feature-bundle list --release 0.1.0-demo.1` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
-| `rhai` | [Open the terminal UI](cli-tui.md) | Opens Home when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
+| `rhai feature-bundle list --release 3.7.0` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
+| `rhai` | [Open the terminal UI](cli-tui.md) | Opens the cluster picker when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and feature bundles. Review dependencies and confirm before installation. |
-| `rhai upgrade --release 0.1.0-demo.2` | [Upgrade an installation](#rhai-upgrade) | Reviews changes, including any OLM handoff, then commits after verification passes. |
+| `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. The OLM example first hands off to `3.7.0`. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
 | `rhai rollback --context demo-olm --run mig-demo-01` | [Roll back](#rhai-resume-rhai-commit-and-rhai-rollback) | Restores and verifies the source while the rollback window is open. |
@@ -78,14 +80,18 @@ List the feature bundles declared by a product release. When the release offers 
 **Usage** `rhai feature-bundle list [--product ID] [--profile ID] [--release REF] [--format text|json]`
 
 ```bash
-rhai feature-bundle list --product openshift-ai --release 0.1.0-demo.1
+rhai feature-bundle list --product openshift-ai --release 3.7.0
 ```
 
+The [local mock](../../cmd/rhai/README.md) defaults to `3.7.1`. Both `3.7.0` and `3.7.1` include 18 feature bundles. This excerpt shows four of them.
+
 ```text
-Product          OpenShift AI · 0.1.0-demo.1
+Product          OpenShift AI · 3.7.0
 Bundle                Selection
-model-serving         optional
+model-serving         default
 optimized-inference   optional
+agent-ops             optional
+agent-sandboxing      optional
 ```
 
 Use the verified parent release from the connected default source or the version or local release bundle selected by `--release`. List installer-managed feature bundles at Technology Preview or later with their effective `required`, `default`, or `optional` policy. Use the parent composition when it declares no named profiles. Select a designated default profile when available. For ambiguous products or profiles, report the choices and require `--product` or `--profile` without prompting. A local bundle with verified release metadata works without network access. Report unavailable or incomplete metadata, including unknown support levels, as an error.
@@ -106,7 +112,7 @@ rhai status --evidence FILE [--format text|json]
 | What to inspect | Example | Result |
 | --- | --- | --- |
 | Current cluster | `rhai status` | Installations, owners, readiness, workload verification, and available actions. |
-| One installation | `rhai status --context demo-direct --installation serving-a` | Status and available actions for that installation. |
+| One installation | `rhai status --context demo-direct --installation rhoai-default` | Status and available actions for that installation. |
 | One upgrade or migration | `rhai status --context demo-direct --run upg-demo-01` | Source, target, committed release, recovery class and boundary, checkpoint, and eligible recovery commands. |
 | Watch one run | `rhai status --context demo-direct --run upg-demo-01 --watch --timeout 10m` | Follow the run and any background stage required before the next upgrade. |
 | Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
@@ -130,17 +136,20 @@ rhai status --context demo-direct
 ```
 
 ```text
-Target           demo-direct · OpenShift AI · serving-a
-Product release  0.1.0-demo.1
+Context          demo-direct
+
+Last committed installation
+  Red Hat OpenShift AI 3.7.0
+  Management       Helm (rhai)
+
 Helm releases    rhoai-kserve · redhat-ods-applications · revision 1
-Channel          early-access
+Channel          stable
 Components       KServe 1.4.2 · platform core 0.1.0
 Feature bundles  Model serving · ready
-Support          supported · all observed component digests qualified for 0.1.0-demo.1
-Management       Helm · direct
+Support          supported · all observed component digests qualified for 3.7.0
 Platform         ready
 Workload         unverified
-Next             rhai upgrade --context demo-direct --installation serving-a
+Next             rhai upgrade --context demo-direct
 ```
 
 This excerpt shows the recovery fields after a partial chart apply. Copy the command for the run you inspected. [Recovery walkthrough](cli-walkthrough.md#resume-an-interrupted-run-or-roll-back-before-commit)
@@ -176,6 +185,7 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 - Cluster discovery defaults to the current kubeconfig context. Filter by product with `--product` or select an installation with `--installation`. If the installation is unknown or the product and installation do not match, report the lookup failure instead of suggesting a fresh install. A run outside either filter fails lookup.
 - Show the committed product release, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, and support verdict when known. Show each managed Helm release's name, namespace, and revision separately from the product release.
 - Show the named profile when used and the effective feature bundles with readiness and selection reasons when known. Details show resolved components and dependency providers, their ownership, and health. Mark unavailable evidence as unverified and report workload verification separately.
+- For one installation, show the product name, version, and management method in the summary. Include the installation ID in `--verbose` output, TUI details, and JSON.
 - For multiple installations, list each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID.
 
 **Run and fault fields**
@@ -256,25 +266,25 @@ rhai install [--context NAME] [--product ID] [--profile ID] [--release REF]
   [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
-See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution).
+See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution). For the serving-only examples, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. An explicit selection replaces the defaults. The `--enable` flag adds to them.
 
 ```bash
-rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving --dry-run
+rhai install --product openshift-ai --context demo-direct --release 3.7.0 --config ./serving.yaml --dry-run
 ```
 
 ```text
-Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 0.1.0-demo.1 · amd64/cpu
+Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 3.7.0 · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
 Feature bundles  model-serving
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
 Blockers         none
 Plan digest      sha256:2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b2f0b
-Next             rhai install --product openshift-ai --context demo-direct --release 0.1.0-demo.1 --enable model-serving
+Next             rhai install --product openshift-ai --context demo-direct --release 3.7.0 --config ./serving.yaml
 ```
 
 **Guided install**
 
-- Choose the kubeconfig context and feature bundles. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If the release offers named profiles, select its designated default or ask for a choice. With no named profiles, use the parent composition directly. The illustrative OpenShift AI pilot release offers model serving and optimized inference as optional bundles and includes the foundation internally.
+- Choose the kubeconfig context and feature bundles. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If the release offers named profiles, select its designated default or ask for a choice. With no named profiles, use the parent composition directly. The illustrative 3.7 catalog preselects model serving and offers optimized inference as an option. The plan includes the foundation internally.
 - Show each context's name and API server. Enter accepts the current context when available; otherwise require an explicit choice. If none are configured, explain how to configure kubeconfig and stop.
 - Apply the chosen context to the invocation and saved plan. Show the context, API server, and canonical plan digest in the preview. Record confirmation of the digest before execution. Cancellation leaves the cluster untouched.
 
@@ -300,7 +310,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 
   ```bash
   rhai install --context demo-direct \
-    --release 0.1.0-demo.1 --enable model-serving --yes
+    --release 3.7.0 --config ./serving.yaml --yes
   ```
 
 - This example assumes the release source identifies only OpenShift AI. The preview still shows the selected product.
@@ -324,11 +334,11 @@ rhai upgrade [--context NAME] [--installation ID] [--profile ID] [--release REF]
 [Release selection and shared options](#options-and-input-resolution)
 
 ```bash
-rhai upgrade --context demo-direct --release 0.1.0-demo.2 --dry-run --output upgrade.json
+rhai upgrade --context demo-direct --release 3.7.1 --dry-run --output upgrade.json
 ```
 
 ```text
-Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
+Target           demo-direct · 3.7.0 → 3.7.1
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
 Feature bundles  model-serving · retained
@@ -364,7 +374,7 @@ Add `--verbose` to the preview command to include the component and resource det
 For a GitOps-managed installation, save an upgrade plan:
 
 ```bash
-rhai upgrade --context demo-gitops --release 0.1.0-demo.2 \
+rhai upgrade --context demo-gitops --release 3.7.1 \
   --dry-run --output gitops-upgrade.json
 ```
 
@@ -385,7 +395,7 @@ rhai upgrade --context demo-direct --release 3.8.0 --dry-run
 ```
 
 ```text
-Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · serving-a · amd64/cpu
+Target            OpenShift AI · demo-direct (api.demo-direct.invalid) · amd64/cpu
 Cluster ID        11111111-2222-4333-8444-555555555555
 Feature bundles  model-serving · retained
 Requested target  3.8.0
@@ -397,7 +407,7 @@ Next hop          3.7.0 → 3.8.0 · restore · backup required, potential data 
 Prerequisite      finish the 3.7.0 background migration before the next hop
 Blockers          none for this hop
 Plan digest       sha256:6d316d316d316d316d316d316d316d316d316d316d316d316d316d316d316d31
-Next              rhai upgrade --context demo-direct --installation serving-a --release 3.8.0
+Next              rhai upgrade --context demo-direct --installation rhoai-default --release 3.8.0
 ```
 
 **Incremental changes and results**
@@ -428,20 +438,20 @@ For an OLM-managed source, `rhai upgrade` discovers the source, resolves a suppo
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
-For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 0.1.0-demo.2 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
+For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
 
 Show the handoff and its source and target managers in the plan even when the product version is unchanged. With `--yes`, print that summary before writes; the flag authorizes the entire resolved plan, including the handoff.
 
 ```bash
-rhai upgrade --context demo-olm --release 0.1.0-demo.2
+rhai upgrade --context demo-olm --release 3.7.0
 ```
 
 ```text
-Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · serving-a · amd64/cpu
+Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Release          pinned OLM source → 0.1.0-demo.2
+Release          3.6.0 (OLM) → 3.7.0
 Feature bundles  model-serving · mapped from source
 Changes          hand off the selected installation to approved target managers
 Commit           automatic after verification · rollback window then closes
@@ -461,12 +471,12 @@ Rollback window  closed
 For a direct unattended migration without a separate saved-plan review:
 
 ```bash
-rhai upgrade --context demo-olm --release 0.1.0-demo.2 --yes
+rhai upgrade --context demo-olm --release 3.7.0 --yes
 ```
 
 ```text
 Source           pinned OLM-managed installation
-Target           0.1.0-demo.2 · declared target managers
+Target           3.7.0 · declared target managers
 Changes          hand off approved resources to target managers
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Approval         cli-yes
@@ -478,7 +488,7 @@ It commits after successful verification. Add `--pause-before-commit` when a sep
 Combine both flags to run unattended through verification, then pause:
 
 ```bash
-rhai upgrade --context demo-olm --release 0.1.0-demo.2 --yes --pause-before-commit
+rhai upgrade --context demo-olm --release 3.7.0 --yes --pause-before-commit
 ```
 
 Once all required checks pass, inspect the reported run and use `rhai commit` or `rhai rollback` as appropriate.
@@ -508,7 +518,7 @@ For a plan saved with `--pause-before-commit`, `rhai apply migration.json --appr
   "schemaVersion": 1,
   "context": "demo-olm",
   "product": "openshift-ai",
-  "installationId": "serving-a",
+  "installationId": "rhoai-default",
   "runId": "mig-demo-01",
   "planDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "approvalMode": "external",
@@ -543,7 +553,7 @@ rhai apply upgrade.json --context demo-direct
 ```
 
 ```text
-Target           demo-direct · serving-a · 0.1.0-demo.1 → 0.1.0-demo.2
+Target           demo-direct · 3.7.0 → 3.7.1
 Product          OpenShift AI · api.demo-direct.invalid · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555 · planned
 Feature bundles  model-serving · retained
@@ -563,7 +573,7 @@ rhai apply upgrade.json --context ci-direct --approved-digest sha256:6d316d316d3
 ```text
 Context          ci-direct
 Cluster ID       11111111-2222-4333-8444-555555555555 · matches plan
-Release          serving · 0.1.0-demo.2 · revision 2
+Release          serving · 3.7.1 · revision 2
 Platform         ready
 Workload         independent inference check passed
 ```
@@ -596,7 +606,7 @@ rhai rollback --context demo-olm-rollback
 ```
 
 ```text
-Target           demo-olm-rollback · serving-a
+Target           demo-olm-rollback · Red Hat OpenShift AI 3.6.0
 Run              mig-demo-03 · eligible for rollback
 Confirm          restore source management? [y/N]
 > y
@@ -679,7 +689,7 @@ rhai version
 ```
 
 ```text
-CLI build        0.1.0-demo.2
+CLI build        0.1.0-mock
 Artifact versions  plan v1
 ```
 
@@ -708,6 +718,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 
 | Group | Option | Behavior |
 | --- | --- | --- |
+| Global | `--kubeconfig FILE` | Use only this kubeconfig file for cluster access. If omitted, merge the paths in `KUBECONFIG` or use `$HOME/.kube/config` when the variable is unset or empty. |
 | Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
 | Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
@@ -724,7 +735,9 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Preview and approval | `--pause-before-commit` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
 | Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
 
-Resolve a product version such as `0.1.0-demo.2` through the configured catalog. A local release path must be absolute or begin with `./` or `../` (or the platform's equivalent); report a missing path without falling back to the catalog. Reject other references before catalog lookup and suggest `./` for a bare local filename. Reject ambiguous or unresolved references before writes. Resolve either form to the pinned parent release, promoted variant, and promotion record. Combining `--release` with `--channel` or `--advisory` exits `2` before writes; use those filters to discover a target instead.
+For cluster operations, follow the [kubectl loading order](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/). Resolve the kubeconfig files first, then select `--context` from the resulting configuration. If the explicit file cannot be read or the requested context is missing, report the error without switching clusters. `--config` supplies product and feature bundle choices. Offline commands and the [local mock](../../cmd/rhai/README.md) do not read kubeconfig.
+
+Resolve a product version such as `3.7.1` through the configured catalog. A local release path must be absolute or begin with `./` or `../` (or the platform's equivalent); report a missing path without falling back to the catalog. Reject other references before catalog lookup and suggest `./` for a bare local filename. Reject ambiguous or unresolved references before writes. Resolve either form to the pinned parent release, promoted variant, and promotion record. Combining `--release` with `--channel` or `--advisory` exits `2` before writes; use those filters to discover a target instead.
 
 For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan; `--output DIR` generates GitOps stages after confirmation when the target deployer is Argo CD. `--dry-run --output FILE` saves a plan for either deployer. Show the resolved deployer, destination, and artifact type before writing; do not infer the type from the path. Other commands use `--output` for their own artifacts. `--format` controls the result printed to stdout. `--save-config` exports an install selection for reuse.
 
@@ -769,7 +782,7 @@ When a feature bundle reaches Technology Preview and becomes installer-managed, 
 
 ### Output and exit status
 
-Keep the default preview concise: identify the context, API server, cluster ID, product, optional named profile, installation, release and variant. Summarize selected and transitive feature bundles, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
+Keep the default preview concise: identify the context, API server, cluster ID, product, optional named profile, release and variant. Show the installation ID when needed to distinguish targets and always include it in the detailed view. Summarize selected and transitive feature bundles, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
 
 When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 

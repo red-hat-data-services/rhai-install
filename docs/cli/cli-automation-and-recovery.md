@@ -122,7 +122,7 @@ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d3
 ```text
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
-Next             rhai upgrade --context demo-direct --installation serving-a --release 0.1.0-demo.2 --dry-run --output upgrade.json
+Next             rhai upgrade --context demo-direct --installation rhoai-default --release 3.7.1 --dry-run --output upgrade.json
 ```
 
 ## GitOps execution

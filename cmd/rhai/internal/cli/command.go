@@ -1,0 +1,285 @@
+// Package cli adapts the fixture core to the command line and terminal UI.
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/spf13/cobra"
+)
+
+const version = "0.1.0-mock"
+
+type Exit int
+
+func (e Exit) Error() string { return fmt.Sprintf("exit %d", e) }
+
+type app struct {
+	store    mock.Store
+	terminal bool
+	context  string
+	format   string
+	verbose  bool
+}
+
+func New(store mock.Store, terminal bool) *cobra.Command {
+	a := &app{store: store, terminal: terminal}
+	root := &cobra.Command{
+		Use:           "rhai",
+		Short:         "Red Hat AI Install · mock CLI and terminal UI",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
+			if a.format != "text" && a.format != "json" {
+				return fmt.Errorf("--format must be text or json")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !a.guided() {
+				return cmd.Help()
+			}
+			return a.runUI(cmd, screenContext, flow{context: a.context, action: "manage"})
+		},
+	}
+	root.PersistentFlags().StringVar(&a.context, "context", "", "fixture context")
+	root.PersistentFlags().StringVar(&a.format, "format", "text", "result format (text or json)")
+	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
+	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.applyCommand(),
+		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
+		a.images(), a.support())
+	for _, action := range []string{"resume", "commit", "rollback"} {
+		root.AddCommand(a.recovery(action))
+	}
+	root.CompletionOptions.DisableDefaultCmd = true
+	return root
+}
+
+func (a *app) guided() bool { return a.terminal && a.format == "text" }
+
+func (a *app) contextOrDefault() string {
+	if a.context != "" {
+		return a.context
+	}
+	return "demo-direct"
+}
+
+func (a *app) catalog() *cobra.Command {
+	group := &cobra.Command{Use: "feature-bundle", Short: "Discover feature bundles"}
+	var release, product string
+	list := &cobra.Command{
+		Use: "list", Short: "List the bundles in a fixture release", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if product != mock.Product {
+				return fmt.Errorf("unknown mock product %q", product)
+			}
+			bundles, err := mock.Catalog(release)
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			lines := []string{"OpenShift AI · " + release, fmt.Sprintf("%-26s %-10s %-20s %s", "Bundle", "Selection", "Support", "Requires")}
+			for _, b := range bundles {
+				lines = append(lines, strings.TrimRight(fmt.Sprintf("%-26s %-10s %-20s %s", b.ID, b.Selection, b.SupportLevel, strings.Join(b.Requires, ", ")), " "))
+			}
+			return a.output(cmd, strings.Join(lines, "\n"), map[string]any{
+				"product": product, "productVersion": release, "featureBundles": bundles,
+			})
+		},
+	}
+	list.Flags().StringVar(&release, "release", mock.LatestPatch, "fixture release")
+	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
+	group.AddCommand(list)
+	return group
+}
+
+func (a *app) version() *cobra.Command {
+	return &cobra.Command{Use: "version", Short: "Show the mock build version", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.output(cmd, "rhai "+version+" · plan schema 1", map[string]any{"version": version, "planSchemaVersion": 1})
+		}}
+}
+
+func (a *app) completion(root *cobra.Command) *cobra.Command {
+	return &cobra.Command{Use: "completion bash|zsh|fish|powershell", Short: "Generate a shell completion script",
+		ValidArgs: []string{"bash", "zsh", "fish", "powershell"}, Args: cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			switch args[0] {
+			case "bash":
+				return root.GenBashCompletionV2(out, true)
+			case "zsh":
+				return root.GenZshCompletion(out)
+			case "fish":
+				return root.GenFishCompletion(out, true)
+			default:
+				return root.GenPowerShellCompletionWithDesc(out)
+			}
+		}}
+}
+
+func (a *app) output(cmd *cobra.Command, text string, fields map[string]any) error {
+	if a.format == "json" {
+		fields["schemaVersion"], fields["mock"] = 1, true
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(fields)
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), "RHAI mock · local fixtures\n"+text)
+	return err
+}
+
+func (a *app) fail(cmd *cobra.Command, err error) error {
+	var problem *mock.Problem
+	if !errors.As(err, &problem) {
+		problem = mock.Block("MOCK_ERROR", err.Error(), "Check the local mock inputs and try again.")
+	}
+	fields := map[string]any{"result": "blocked", "reason": problem.Reason, "message": problem.Message, "nextAction": problem.NextAction}
+	if a.context != "" {
+		fields["context"] = a.context
+	}
+	if problem.Dependency != "" {
+		fields["dependency"], fields["affectedBundles"] = problem.Dependency, problem.Bundles
+	}
+	if err := a.output(cmd, "Blocked       "+problem.Reason+" · "+problem.Message+"\nNext          "+problem.NextAction, fields); err != nil {
+		return err
+	}
+	return Exit(1)
+}
+
+func (a *app) inspect(name string) *cobra.Command {
+	var run, installation, product string
+	var watch bool
+	cmd := &cobra.Command{
+		Use: name, Short: "Inspect local fixture status and recovery actions", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if watch && run == "" {
+				return fmt.Errorf("--watch requires --run")
+			}
+			c, err := a.store.Get(a.contextOrDefault())
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			if err := checkSelectors(c, installation, run, product); err != nil {
+				return a.fail(cmd, err)
+			}
+			if err := a.clusterResult(cmd, c); err != nil {
+				return err
+			}
+			if name == "doctor" && c.Run != nil && c.Run.Fault != "" {
+				return Exit(1)
+			}
+			return nil
+		},
+	}
+	if name == "doctor" {
+		cmd.Short = "Explain a fixture fault and its recovery options"
+	}
+	cmd.Flags().StringVar(&run, "run", "", "inspect this fixture run")
+	cmd.Flags().StringVar(&installation, "installation", "", "inspect this fixture installation")
+	if name == "status" {
+		cmd.Flags().StringVar(&product, "product", "", "filter by product ID")
+		cmd.Flags().BoolVar(&watch, "watch", false, "report the fixture run at its current stopping checkpoint")
+	}
+	return cmd
+}
+
+func checkSelectors(c mock.Cluster, installation, run, product string) error {
+	if product != "" && product != mock.Product ||
+		installation != "" && (c.Installation == nil || c.Installation.ID != installation) {
+		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation.", "Use rhai status --verbose to see the installation ID.")
+	}
+	if run != "" && (c.Run == nil || c.Run.ID != run) {
+		return mock.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "Use rhai status to find a run in that context.")
+	}
+	return nil
+}
+
+func (a *app) recovery(action string) *cobra.Command {
+	var run string
+	cmd := &cobra.Command{
+		Use: action, Short: "Perform the " + action + " action on a fixture run", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !a.guided() && (a.context == "" || run == "") {
+				return fmt.Errorf("unattended recovery requires --context and --run")
+			}
+			if a.guided() {
+				return a.runUI(cmd, screenRecovery, flow{context: a.contextOrDefault(), action: action, run: run})
+			}
+			result, err := a.store.Recover(a.context, run, action)
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			return a.clusterResult(cmd, result.Cluster)
+		},
+	}
+	cmd.Flags().StringVar(&run, "run", "", "fixture run ID")
+	return cmd
+}
+
+func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
+	text := statusView(c, a.verbose)
+	fields := map[string]any{"context": c.Context, "clusterId": c.ID, "apiServer": c.API(), "installation": c.Installation}
+	fields["observedBundles"] = c.Observed
+	if cmd.Name() == "doctor" {
+		finding, next := diagnosis(c)
+		fields["finding"], fields["nextAction"] = finding, next
+		text += "\n\n" + finding + "\n" + next
+	}
+	if c.Run != nil {
+		_, fields["targetRelease"] = c.Run.Plan.Payload.ProductVersions()
+		fields["runId"], fields["checkpoint"] = c.Run.ID, c.Run.Checkpoint
+		fields["planDigest"], fields["approvalMode"] = c.Run.Plan.Digest, c.Run.Approval
+		fields["eligibleActions"] = mock.Actions(c.Run)
+		if !a.verbose {
+			text += "\nPlan digest   " + c.Run.Plan.Digest
+			for _, action := range mock.Actions(c.Run) {
+				text += fmt.Sprintf("\nrhai %s --context %s --run %s", action, c.Context, c.Run.ID)
+			}
+		}
+		if c.Run.Checkpoint == "verified" || c.Run.Checkpoint == "committed" {
+			fields["platformReadiness"] = "ready"
+			fields["workloadVerification"] = "fixture-passed"
+		}
+		if c.Run.Fault != "" {
+			fields["reason"] = c.Run.Fault
+		}
+	}
+	return a.output(cmd, text, fields)
+}
+
+func writeJSON(path string, data any) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	if err := errors.Join(encoder.Encode(data), file.Close()); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+func decodeJSON(path string, data any) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(file)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(data); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%s must contain exactly one JSON value", path)
+	}
+	return nil
+}
