@@ -18,7 +18,7 @@ func contextLabel(c mock.Cluster, width int) string {
 	if inst := c.Installation; inst != nil {
 		state = inst.Release + " · " + deployerLabel(inst.Manager)
 	}
-	if c.Run != nil && len(mock.Actions(c.Run)) > 0 {
+	if pendingRun(c) {
 		state = c.Run.Checkpoint + " · recovery available"
 	}
 	if width >= 74 {

@@ -78,6 +78,11 @@ type Run struct {
 	SourceObserved []BundleObservation `json:"sourceObservedBundles,omitempty"`
 }
 
+// SelectionConflict identifies a bundle with contradictory input flags.
+type SelectionConflict string
+
+func (id SelectionConflict) Error() string { return "conflicting selection for " + string(id) }
+
 type Request struct {
 	Operation string
 	Release   string
@@ -260,13 +265,13 @@ func Build(c Cluster, r Request) (Plan, error) {
 	}
 	for _, id := range r.Enable {
 		if slices.Contains(r.Disable, id) || (r.Bundles != nil && !slices.Contains(r.Bundles, id)) {
-			return Plan{}, fmt.Errorf("conflicting selection for %s", id)
+			return Plan{}, SelectionConflict(id)
 		}
 		selected[id] = true
 	}
 	for _, id := range r.Disable {
 		if r.Bundles != nil && slices.Contains(r.Bundles, id) {
-			return Plan{}, fmt.Errorf("conflicting selection for %s", id)
+			return Plan{}, SelectionConflict(id)
 		}
 		delete(selected, id)
 	}

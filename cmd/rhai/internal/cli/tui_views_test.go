@@ -14,7 +14,7 @@ func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 	m := ui{screen: screenHome, width: 80, height: 24, baseContext: "demo-olm"}
 	plain := m.View().Content
 	requireContent(t, plain, "▌ Red Hat OpenShift AI", "Local fixture mode", "Context   demo-olm", "Manage installation",
-		"> Install a product", "Inspect and recover", "Work with files")
+		"> Manage a cluster", "Inspect and recover", "Work with files")
 	m.color = true
 	styled := m.View().Content
 	if styled == plain || ansi.Strip(styled) != plain {
@@ -112,8 +112,9 @@ func requireContent(t *testing.T, content string, parts ...string) {
 
 func TestChangeClusterResetsTargetAndConsent(t *testing.T) {
 	m := ui{store: mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}}
-	m.activate("upgrade")
+	m.activate("manage")
 	m.activate("demo-openshell")
+	m.activate("upgrade")
 	m.activate(mock.OpenShell)
 	m.activate("model-serving")
 	m.activate("allow-install")
@@ -126,7 +127,9 @@ func TestChangeClusterResetsTargetAndConsent(t *testing.T) {
 		t.Fatal("Back skipped target release")
 	}
 	m.back()
+	m.activate("switch")
 	m.activate("demo-olm")
+	m.activate("upgrade")
 	if m.flow.request.Provision != "" || m.screen != screenRelease || m.menu()[0].key != mock.Next {
 		t.Fatalf("stale request after changing target: %+v", m.flow.request)
 	}
@@ -139,8 +142,9 @@ func TestChangeClusterResetsTargetAndConsent(t *testing.T) {
 
 func TestResponsiveReviewAndBundleFilter(t *testing.T) {
 	m := ui{store: mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}, width: 48, height: 16}
-	m.activate("install")
+	m.activate("manage")
 	m.activate("demo-direct")
+	m.activate("install")
 	m.activate(mock.OpenShell)
 	m.key(tea.KeyPressMsg{Code: '/', Text: "/"})
 	for _, letter := range "sandbox" {

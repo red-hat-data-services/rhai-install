@@ -24,7 +24,7 @@ The Go module, executable source, internal packages, tests, and this guide live 
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
-The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. It groups installation, recovery, and file actions. Wide terminals include an explanation alongside each action. Smaller terminals use a compact heading when needed. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
+The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. Choose **Manage a cluster** to see available actions, or start with `rhai --context demo-helm` to open a specific cluster directly. Wide terminals include an explanation alongside each action. Smaller terminals use a compact heading when needed. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
 
 ## Get help in the terminal
 
@@ -38,6 +38,20 @@ rhai support-bundle collect -h
 ```
 
 In the TUI, press **?** to see shortcuts for the current screen and **Esc** to close help.
+
+## Choose a cluster and action
+
+| Cluster state | Try it | Available actions |
+| --- | --- | --- |
+| Empty | `rhai --context demo-direct` | Start installation |
+| Managed installation | `rhai --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
+| OLM or standalone Helm | `rhai --context demo-olm` or `rhai --context demo-openshell` | Review an OLM handoff or OpenShell adoption |
+| Interrupted handoff | `rhai --context demo-olm-rollback` | Review resume or rollback |
+| Verified and paused | Run the paused upgrade below, then `rhai --context demo-olm` | Review commit, rollback, or another verification |
+
+Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Upgrade or configure installation** to continue with the installed selection. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
+
+Unattended commands keep the requested operation and report a conflict if the cluster state prevents it.
 
 ## Choose a release and feature bundles
 

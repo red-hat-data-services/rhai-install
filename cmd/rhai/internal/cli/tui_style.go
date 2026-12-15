@@ -39,21 +39,21 @@ func (m *ui) homeView(width, height int) string {
 	if height >= 16 {
 		lines = append(lines, "   Context   "+context, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, 68)))))
 	}
-	descriptions := []string{"New installation", "Release and bundle changes", "Health and ownership", "Troubleshooting", "Disconnected environments", "Local diagnostics"}
+	sections := map[string]string{"manage": "Manage installation", "status": "Inspect and recover", "images": "Work with files"}
+	descriptions := map[string]string{"manage": "Install, upgrade or configure", "status": "Health and ownership", "doctor": "Troubleshooting", "images": "Disconnected environments", "support": "Local diagnostics"}
 	if height >= 14 {
 		lines = append(lines, "")
 	}
 	for i, item := range home {
-		if height >= 21 && i%2 == 0 {
+		if section := sections[item.key]; height >= 21 && section != "" {
 			if i > 0 {
 				lines = append(lines, "")
 			}
-			section := []string{"Manage installation", "Inspect and recover", "Work with files"}[i/2]
 			lines = append(lines, " "+m.styled(headingStyle, section))
 		}
 		line := m.menuLine(item.label, i == m.cursor)
 		if width >= 70 {
-			line += strings.Repeat(" ", max(1, 42-ansi.StringWidth(line))) + m.styled(secondaryStyle, descriptions[i])
+			line += strings.Repeat(" ", max(1, 42-ansi.StringWidth(line))) + m.styled(secondaryStyle, descriptions[item.key])
 		}
 		lines = append(lines, line)
 	}

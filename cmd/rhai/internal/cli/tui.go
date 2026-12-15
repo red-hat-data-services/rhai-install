@@ -19,6 +19,7 @@ type screen int
 const (
 	screenHome screen = iota
 	screenContext
+	screenCluster
 	screenRelease
 	screenBundles
 	screenProvision
@@ -40,8 +41,7 @@ type menuItem struct {
 }
 
 var home = []menuItem{
-	{"Install a product", "install"},
-	{"Upgrade or configure an installation", "upgrade"},
+	{"Manage a cluster", "manage"},
 	{"View installation status", "status"},
 	{"Diagnose or recover a run", "doctor"},
 	{"Prepare an image inventory", "images"},
@@ -93,6 +93,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, baseContext: a.context, details: a.verbose, noColor: noColor}
 	switch initial {
+	case screenHome:
+		if m.baseContext != "" {
+			m.startTask(m.baseContext, "manage")
+		}
 	case screenContext:
 		if f.context != "" {
 			m.loadContext()
@@ -159,6 +163,10 @@ func (m *ui) loadContext() {
 		m.block(err)
 		return
 	}
+	if m.flow.action == "manage" {
+		m.set(screenCluster)
+		return
+	}
 	if m.flow.request.Operation == "" {
 		if m.flow.action == "collect" {
 			m.evidence = mock.SupportEvidence(m.cluster)
@@ -172,33 +180,39 @@ func (m *ui) loadContext() {
 		m.set(screenStatus)
 		return
 	}
-	m.releases = nil
 	r := m.flow.request
-	if r.Operation == "install" && m.cluster.Installation != nil || r.Operation == "upgrade" && m.cluster.Installation == nil || m.cluster.Run != nil && len(mock.Actions(m.cluster.Run)) > 0 {
-		m.prepare()
+	if wrongOperation(r.Operation, m.cluster) || pendingRun(m.cluster) {
+		m.set(screenCluster)
 		return
 	}
 	if r.Release == "" && (r.Operation == "install" || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
-		switch {
-		case r.Operation == "install":
-			m.releases = []string{mock.OpenShell, mock.Base, mock.Next, mock.EarlyAccess}
-		case m.cluster.Installation.Manager == "standalone Helm":
-			m.releases = []string{mock.OpenShell}
-		case m.cluster.Installation.Manager == "OLM":
-			m.releases = []string{mock.Next}
-		default:
-			releases := mock.Releases()
-			i := slices.Index(releases, m.cluster.Installation.Release)
-			if i >= 0 {
-				m.releases = append(releases[i+1:], m.cluster.Installation.Release)
-			}
-		}
-		if len(m.releases) > 0 {
-			m.set(screenRelease)
-			return
-		}
+		m.pickRelease()
+		return
 	}
 	m.chooseBundles()
+}
+
+func (m *ui) pickRelease() {
+	m.releases = nil
+	switch {
+	case m.flow.request.Operation == "install":
+		m.releases = []string{mock.OpenShell, mock.Base, mock.Next, mock.EarlyAccess}
+	case m.cluster.Installation.Manager == "standalone Helm":
+		m.releases = []string{mock.OpenShell}
+	case m.cluster.Installation.Manager == "OLM":
+		m.releases = []string{mock.Next}
+	default:
+		releases := mock.Releases()
+		i := slices.Index(releases, m.cluster.Installation.Release)
+		if i >= 0 {
+			m.releases = append(releases[i+1:], m.cluster.Installation.Release)
+		}
+	}
+	if len(m.releases) == 0 {
+		m.block(mock.Block("UNKNOWN_RELEASE", "Unrecognized installed release.", "Inspect the cluster status."))
+		return
+	}
+	m.set(screenRelease)
 }
 
 func (m *ui) chooseBundles() {
@@ -261,6 +275,11 @@ func (m *ui) prepare() {
 		return
 	}
 	m.cluster = c
+	// Recheck when state has changed since the picker was opened.
+	if wrongOperation(m.flow.request.Operation, c) || pendingRun(c) {
+		m.set(screenCluster)
+		return
+	}
 	r, err := m.flow.inputs()
 	if err != nil {
 		m.block(err)
@@ -268,6 +287,10 @@ func (m *ui) prepare() {
 	}
 	m.plan, err = mock.Build(c, r)
 	if err != nil {
+		var conflict mock.SelectionConflict
+		if errors.As(err, &conflict) {
+			err = mock.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
+		}
 		m.block(err)
 		return
 	}
@@ -282,6 +305,8 @@ func (m *ui) menu() []menuItem {
 	switch m.screen {
 	case screenHome:
 		return home
+	case screenCluster:
+		return m.clusterMenu()
 	case screenContext:
 		items := []menuItem{}
 		for _, c := range m.contexts {
@@ -343,22 +368,15 @@ func (m *ui) menu() []menuItem {
 	case screenDeployer:
 		return []menuItem{{"Direct · update fixture state", "direct"}, {"Argo CD · render stage descriptions", "argocd"}}
 	case screenBlocked:
-		items := []menuItem{{"Retry checks", "retry"}}
-		if m.flow.request.Operation != "" && m.cluster.ID != "" && (len(m.bundles) > 0 || m.problem.Dependency != "" || m.problem.Reason == "FEATURE_BUNDLE_REQUIRED") {
-			items = append(items, menuItem{"Edit selection", "edit"})
-			if m.flow.request.Provision == "reuse-only" {
-				items = append(items, menuItem{"Revisit provider choice", "reconsider"})
-			}
-		}
-		return append(items, menuItem{"Home", "home"})
+		return m.blockedMenu()
 	case screenStatus:
 		items := []menuItem{}
-		if m.cluster.Run != nil {
-			for _, action := range mock.Actions(m.cluster.Run) {
-				items = append(items, menuItem{recoveryLabel(action), action})
-			}
+		if pendingRun(m.cluster) {
+			items = m.recoveryMenu()
+		} else if m.cluster.Installation == nil {
+			items = append(items, menuItem{"Start installation", "install"})
 		}
-		return append(items, menuItem{"Back", "back"})
+		return append(items, menuItem{"Cluster actions", "back"})
 	case screenRecovery:
 		return []menuItem{{"Back", "back"}, {recoveryLabel(m.flow.action), "recover"}}
 	case screenSupport:
@@ -371,10 +389,11 @@ func (m *ui) menu() []menuItem {
 		return []menuItem{{"Back", "back"}, {label, "save"}}
 	case screenResult:
 		items := []menuItem{{"Home", "home"}, {"Exit", "exit"}}
+		if m.cluster.ID != "" && m.flow.action != "collect" {
+			items[0] = menuItem{"Cluster actions", "manage"}
+		}
 		if m.runError == nil && m.cluster.Run != nil && m.progress != "" {
-			for _, action := range mock.Actions(m.cluster.Run) {
-				items = append(items, menuItem{recoveryLabel(action), action})
-			}
+			items = append(items, m.recoveryMenu()...)
 		}
 		return items
 	default:
@@ -585,11 +604,15 @@ func (m *ui) back() {
 		} else {
 			m.set(screenContext)
 		}
+	case screenCluster:
+		if m.baseContext != "" {
+			m.set(screenHome)
+		} else {
+			m.startTask("", "manage")
+		}
 	case screenBlocked:
-		if m.flow.request.Operation != "" && len(m.bundles) > 0 {
-			m.editBundles()
-		} else if m.flow.context != "" && m.baseContext == "" {
-			m.set(screenContext)
+		if m.cluster.ID != "" {
+			m.startTask(m.cluster.Context, "manage")
 		} else {
 			m.set(screenHome)
 		}
@@ -604,15 +627,7 @@ func (m *ui) back() {
 			m.set(screenHome)
 			return
 		}
-		if m.baseContext != "" {
-			m.set(screenHome)
-			return
-		}
-		m.flow.run = ""
-		if m.flow.action != "doctor" {
-			m.flow.action = ""
-		}
-		m.set(screenContext)
+		m.startTask(m.cluster.Context, "manage")
 	default:
 		m.set(screenHome)
 	}
@@ -621,44 +636,10 @@ func (m *ui) back() {
 func (m *ui) activate(key string) tea.Cmd {
 	switch m.screen {
 	case screenHome:
-		m.flow = flow{context: m.baseContext}
-		m.cluster = mock.Cluster{}
-		m.releases, m.bundles = nil, nil
-		m.runError = nil
-		m.progress = ""
-		m.details = false
-		if key == "images" {
-			m.flow.action = key
-			m.initial = mock.Request{}
-			m.releases = mock.Releases()
-			m.set(screenRelease)
-			return nil
-		}
-		if key == "support" {
-			m.set(screenSupport)
-			return nil
-		}
-		if key == "install" || key == "upgrade" {
-			m.flow.request.Operation = key
-		} else if key == "doctor" {
-			m.flow.action = key
-		}
-		m.initial = m.flow.request
-		if m.flow.context != "" {
-			m.loadContext()
-		} else {
-			m.set(screenContext)
-		}
+		m.startTask(m.baseContext, key)
+	case screenCluster:
+		m.clusterAction(key)
 	case screenContext:
-		if key != m.flow.context {
-			m.flow.request = m.initial
-			m.bundles, m.releases = nil, nil
-			m.cluster = mock.Cluster{}
-		} else if len(m.releases) > 0 {
-			m.set(screenRelease)
-			m.cursor = max(0, slices.Index(m.releases, m.flow.request.Release))
-			return nil
-		}
 		m.flow.context = key
 		m.loadContext()
 	case screenRelease:
@@ -737,17 +718,34 @@ func (m *ui) activate(key string) tea.Cmd {
 			}
 		case "edit":
 			m.editBundles()
-		case "home":
-			m.set(screenHome)
+		case "release":
+			m.flow.request.Release = ""
+			m.flow.request.Provision = ""
+			m.initial = m.flow.request
+			m.bundles = nil
+			m.pickRelease()
+		case "clear-source":
+			m.flow.olmSource = ""
+			m.prepare()
+		case "fix-deployer":
+			if m.flow.request.Deployer == "argocd" && m.flow.request.Pause {
+				m.flow.request.Pause = false
+			} else {
+				m.flow.dryRun = m.previewOnly()
+				m.flow.request.Deployer = ""
+				m.flow.output = ""
+			}
+			m.flow.request.Provision = ""
+			m.initial.Deployer, m.initial.Pause = m.flow.request.Deployer, m.flow.request.Pause
+			m.prepare()
 		default:
-			m.back()
+			m.clusterAction(key)
 		}
 	case screenStatus:
 		if key == "back" {
 			m.back()
 		} else {
-			m.flow.action, m.flow.run = key, m.cluster.Run.ID
-			m.set(screenRecovery)
+			m.clusterAction(key)
 		}
 	case screenRecovery:
 		if key == "recover" {
@@ -782,15 +780,10 @@ func (m *ui) activate(key string) tea.Cmd {
 			return m.runArtifact
 		}
 	case screenResult:
-		switch key {
-		case "exit":
+		if key == "exit" {
 			return tea.Quit
-		case "home":
-			m.back()
-		default:
-			m.flow.action, m.flow.run = key, m.cluster.Run.ID
-			m.set(screenRecovery)
 		}
+		m.clusterAction(key)
 	}
 	return nil
 }
@@ -860,6 +853,8 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	switch m.screen {
 	case screenHome:
 		footer = "↑/↓ Move    Enter Select    Esc Exit"
+	case screenCluster:
+		title, header, body = m.clusterView()
 	case screenContext:
 		title = "Choose a cluster"
 		footer = "↑/↓ Move    / Filter    Enter Select    Esc Back"
@@ -901,6 +896,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			header += " · " + m.problem.Dependency
 		}
 		body = m.problem.Message + "\n\nNext step\n  " + m.problem.NextAction
+		if m.problem.Dependency == mock.AgentSandbox && (m.cluster.Provider == "denied" || m.cluster.Provider == "incompatible") {
+			body = m.problem.Message + "\n\nAdministrator action\n  Provide a compatible Agent Sandbox operator in openshift-operators and verify the Agent Sandbox API is ready."
+		}
 		note = m.problem.Reason + " · No fixture changes"
 	case screenStatus:
 		title, body = "Installation status", statusView(m.cluster, m.details)
@@ -908,6 +906,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if m.flow.action == "doctor" {
 			title = "Diagnose or recover a run"
 			finding, next := diagnosis(m.cluster)
+			if m.cluster.Installation == nil && !pendingRun(m.cluster) {
+				next = "Start an installation on this cluster."
+			}
 			header = finding + "\n" + next
 		}
 	case screenRecovery:
