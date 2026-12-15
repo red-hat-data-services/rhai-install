@@ -237,7 +237,7 @@ The installation migration uses these durable checkpoints:
 - `committed`: target ownership for the complete installation is final and source cleanup may proceed or be retried.
 - `rolled_back`: source ownership and workload behavior are restored and verified.
 
-A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. RHOAI 3.7 is the first planned use of such a state: fresh and upgraded installations converge on the same manager map described in [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md).
+A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. The earlier [RHOAI 3.7 hybrid proposal](rhoai-3.7-hybrid-management-decision.md) identified 3.7 as the first planned use of such a state, but [ADR 0004](../adr/0004-product-scoped-installation.md) supersedes that commitment pending the late-January 2027 checkpoint. If that checkpoint selects a hybrid bridge, the 3.7 release record must explicitly define and qualify its manager map for fresh and upgraded installations; the earlier proposal's map is not assumed.
 
 ### 8.1 Saved-plan workflow
 
@@ -501,7 +501,7 @@ Bring-your-own services are validated before migration and remain external. The 
 
 ## 16. Recommended product-engineering migration waves
 
-These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. For RHOAI 3.7, the selected 3.7 component groups transfer within one planned installation-level transaction and commit into the qualified hybrid graph. Later releases may transfer additional groups through their own installation-level upgrade and commit.
+These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. If the late-January 2027 checkpoint selects a hybrid bridge for RHOAI 3.7, the selected component groups transfer within one planned installation-level transaction and commit into the manager graph qualified for that bridge. If the checkpoint selects Option A or a direct target instead, the 3.7 manager graph and migration transaction follow that decision. Later releases may transfer additional groups through their own installation-level upgrade and commit.
 
 ### Wave 0: contracts and migration infrastructure
 
