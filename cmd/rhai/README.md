@@ -28,7 +28,9 @@ The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai`
 
 ## Get help in the terminal
 
-Use `rhai help` to list commands without opening the TUI. For a single command, `rhai help install`, `rhai install --help`, and `rhai install -h` show the same usage, options, and defaults. Nested commands work the same way.
+Run `rhai --help` to see all top-level commands and global flags without opening the TUI. `rhai -h` and `rhai help` show the same overview.
+
+For a single command, `rhai help install`, `rhai install --help`, and `rhai install -h` show the same usage, options, and defaults. Nested commands work the same way.
 
 ```bash
 rhai help feature-bundle list
