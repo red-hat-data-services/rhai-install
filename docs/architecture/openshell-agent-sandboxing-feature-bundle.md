@@ -74,16 +74,18 @@ The profile is delivered as a reusable ClusterRole plus RoleBindings in only the
 | Scope | Required user capabilities |
 | --- | --- |
 | Product namespace | Manage the OpenShell and companion Helm resources, their service accounts and namespaced RBAC, the namespaced `FeatureBundle` object, configuration references, network policy, Jobs, PVCs, and installation coordination objects declared by the plan. |
-| Agent Sandbox operator namespace | Read provider state; when the plan installs the provider, manage only the qualified `agent-sandbox-operator` Subscription and its InstallPlan approval. |
+| Agent Sandbox operator namespace | Read provider state; when the plan installs the provider, create the qualified `agent-sandbox-operator` Subscription and perform any additional Subscription or InstallPlan operations required by its pinned approval policy. |
 | Enrolled workload namespaces | Manage only the bundle-owned bindings, policies, and Sandbox resources declared by the component contract. |
 | Cluster scope | Read API availability, provider identity, and ownership evidence required for planning; no CRD, ClusterRole, ClusterRoleBinding, SCC, node, namespace, or cluster-operator mutation. |
 | Explicit denials | No `escalate`, `bind`, or `impersonate`; no unrestricted Secret reads; no access to unrelated feature bundles or providers. |
 
-Standard RBAC cannot constrain `create` on a Subscription by its requested package field. Provider provisioning through the feature role therefore also requires a validating admission policy that permits only the pinned `agent-sandbox-operator` package, catalog source, channel, namespace, and approval policy. Without that guard, the feature role is valid only when a qualified provider already exists; provider installation requires a broader administrator or a pre-provisioned provider.
+The installer never creates an arbitrary Subscription. Release metadata pins the `agent-sandbox-operator` package, catalog source, channel, version, namespace, and approval policy, and the approved plan shows that exact object. Cluster admission policy may constrain OLM installation further, but this design does not require a new installer-specific admission guard.
 
 `rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, API group, resource, resource name when known, namespace, and subresource. Role and group names are never inputs to the authorization decision and there is no role-name allowlist. A subject may receive the permissions from `rhai-agent-sandboxing-admin`, `cluster-admin`, `dedicated-admin`, another custom role, or several bindings combined. The plan proceeds whenever all required checks pass and blocks whenever any check fails. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
 
-The published feature role is a convenience superset for install, upgrade, migration, disablement, recovery, and status work. Each command checks only its actual operation: status and planning require reads, provider reuse does not require OLM mutation, and provider installation adds the guarded Subscription and InstallPlan permissions. A user with narrower custom bindings can therefore run a read-only or provider-reuse operation without receiving the full feature role.
+The published feature role is a convenience superset for install, upgrade, migration, disablement, recovery, and status work. Each command checks only its actual operation: status and planning require reads, provider reuse does not require OLM mutation, and provider installation adds the exact Subscription and, when applicable, InstallPlan permissions. A user with narrower custom bindings can therefore run a read-only or provider-reuse operation without receiving the full feature role.
+
+When Agent Sandbox is absent, preflight checks whether the invoking subject can create the planned Subscription before any cluster mutation. If authorized, the Subscription remains part of the reviewed plan and `rhai` creates it during execution. If unauthorized, preflight keeps the current guided choices and reports a waiting-for-external-action result with the denied check and the exact qualified provider. The user can ask an administrator either to grant the missing permission or to install that provider. **Retry checks** then rebuilds the plan: a newly granted permission keeps provider installation installer-managed, while an administrator-created compatible provider is discovered and reused without transferring its ownership. Non-interactive execution exits with the structured blocker and performs no writes.
 
 ## Illustrative release representation
 
@@ -124,7 +126,8 @@ authorization:
   permissionsDerivedFromPlan: true
   providerProvisioning:
     package: agent-sandbox-operator
-    admissionGuardRequired: true
+    preflightPermission: create:subscriptions.operators.coreos.com
+    onDenied: wait-for-external-provider
 
 dependencies:
   agent-sandbox-api:
@@ -181,7 +184,7 @@ Planning proceeds as follows:
 2. Validate that the source release is a qualified 3.6 OpenShell source and that its configuration maps without loss to the 3.7 component contract.
 3. Inventory customer changes, retained data, cluster-scoped RBAC, endpoints, Sandbox resources, and active workloads.
 4. Resolve the Agent Sandbox dependency independently. Reuse a qualified provider without changing ownership, or install the qualified OLM provider when absent.
-5. Evaluate the invoking subject against every permission required by the exact plan. Do not treat a known role name as proof. If the plan installs Agent Sandbox, also require the package-constraining admission guard or a separately authorized provider stage.
+5. Evaluate the invoking subject against every permission required by the exact plan. Do not treat a known role name as proof. If Agent Sandbox is absent and the subject cannot create the planned Subscription, stop before mutation and report the administrative handoff and retry path.
 6. Validate that the companion chart, image, namespaced RBAC, watched resources, writable fields, and `FeatureBundle` status schema exactly match the qualified release contract and require no ClusterRoleBinding or cluster-scoped write.
 7. Block incompatible, ambiguous, drifted, unsupported, unauthorized, or over-privileged source, provider, and companion states before mutation.
 8. Install the companion chart through the installer in an observation-only transition phase. It projects the source release and transition condition but performs no adoption, integration mutation, or lifecycle step.
@@ -232,7 +235,17 @@ Preserved
 
 If Agent Sandbox is absent, the dependency section instead shows the exact OLM bundle to install, cluster-scoped changes, lifecycle owner, and removal policy. Plans disclose Technology Preview or unsupported providers as blockers rather than silently lowering the 3.7 support verdict.
 
-The preview also lists the permission checks for the invoking subject. A missing permission blocks before mutation and identifies the resource, verb, namespace, and either the `rhai-agent-sandboxing-admin` binding or broader administrative action required. A missing provider-provisioning guard cannot be bypassed merely because the subject can create arbitrary Subscriptions.
+The preview also lists the permission checks for the invoking subject. A missing general permission blocks before mutation and identifies the resource, verb, namespace, and binding or administrative action required. When only Agent Sandbox Subscription creation is missing, the guided flow waits for the permission grant or external provider installation and offers **Retry checks**.
+
+```text
+Waiting          Agent Sandbox provider is absent
+Permission       create subscriptions.operators.coreos.com
+Namespace        <agent-sandbox-operator-namespace>
+Current subject  denied
+Request          Install the pinned agent-sandbox-operator provider, or grant this permission
+Next             Retry checks after the administrator completes the action
+Cluster changes  none
+```
 
 ## Disablement and removal
 
@@ -258,9 +271,9 @@ The [fixture cases](fixtures/openshell-agent-sandboxing.yaml) define normalized 
 - Incompatible, ambiguous, drifted, and support-level-conflicting providers.
 - Disablement with external, exclusively owned, and shared providers.
 - Companion installation and removal, observed status, least-privileged RBAC, forbidden lifecycle writes, and status-schema compatibility.
-- Permissions granted through the published feature role, broader administrative roles, custom roles, or combined bindings; missing permissions; no role-name special casing; and guarded versus unguarded provider provisioning.
+- Permissions granted through the published feature role, broader administrative roles, custom roles, or combined bindings; missing permissions; no role-name special casing; and authorized versus externally fulfilled provider provisioning.
 
-Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged user and runtime RBAC, zero companion cluster-scoped writes, rejected out-of-contract companion writes, permission checks against the exact plan, OLM package admission enforcement, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
+Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged user and runtime RBAC, zero companion cluster-scoped writes, rejected out-of-contract companion writes, permission checks against the exact plan, zero-write preflight on denied Subscription creation, both administrative retry paths, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
 
 ## Current implementation evidence
 

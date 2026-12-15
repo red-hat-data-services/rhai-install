@@ -30,7 +30,8 @@ commonTarget:
     permissionsDerivedFromPlan: true
     providerProvisioning:
       package: agent-sandbox-operator
-      admissionGuardRequired: true
+      preflightPermission: create:subscriptions.operators.coreos.com
+      onDenied: wait-for-external-provider
 
 cases:
   - id: clean-install-provider-absent
@@ -39,7 +40,7 @@ cases:
       authorization:
         requiredChecks: allowed
         evidence: exact-subject-access-reviews
-        providerProvisioningGuard: present
+        subscriptionCreate: allowed
       source:
         openshell: absent
       observed:
@@ -71,7 +72,7 @@ cases:
       authorization:
         requiredChecks: allowed
         evidence: exact-subject-access-reviews
-        providerProvisioningGuard: not-required
+        subscriptionCreate: not-required
       source:
         openshell: absent
       observed:
@@ -154,7 +155,7 @@ cases:
       authorization:
         requiredChecks: allowed
         evidence: exact-subject-access-reviews
-        providerProvisioningGuard: not-required
+        subscriptionCreate: not-required
       source:
         productVersion: "3.6.0"
         openshell:
@@ -487,19 +488,21 @@ cases:
       writesAllowed: false
       reason: insufficient-agent-sandboxing-permissions
 
-  - id: block-unguarded-provider-provisioning
+  - id: wait-for-agent-sandbox-subscription-authorization
     input:
       operation: install
       authorization:
-        requiredChecks: allowed
+        requiredChecks: denied
         evidence: exact-subject-access-reviews
-        providerProvisioningGuard: missing
+        subscriptionCreate: denied
+        missing:
+          - create:subscriptions.operators.coreos.com:<operator-namespace>
       source:
         openshell: absent
       observed:
         agentSandbox: absent
     expected:
-      result: blocked
+      result: waiting
       featureBundle:
         selected: true
         supportLevel: general-availability
@@ -518,7 +521,8 @@ cases:
         lifecycleOwner: none
         consumersAfter: []
       writesAllowed: false
-      reason: unguarded-agent-sandbox-provider-provisioning
+      reason: agent-sandbox-subscription-authorization-required
+      nextAction: request-provider-install-or-permission-and-retry
 
   - id: disable-retain-external-provider
     input:

@@ -215,10 +215,11 @@ def validate_openshell_cases(path):
         and provisioning
         == {
             "package": "agent-sandbox-operator",
-            "admissionGuardRequired": True,
+            "preflightPermission": "create:subscriptions.operators.coreos.com",
+            "onDenied": "wait-for-external-provider",
         },
         f"{path}.commonTarget.authorization.providerProvisioning",
-        "provider provisioning must be restricted to the qualified package",
+        "provider provisioning must preflight Subscription creation",
     )
 
     cases = fixture["cases"]
@@ -240,7 +241,11 @@ def validate_openshell_cases(path):
         expected = case["expected"]
         require(isinstance(expected, dict), f"{location}.expected", "expected a mapping")
         result = expected.get("result")
-        require(result in {"ready", "blocked"}, f"{location}.expected.result", "invalid result")
+        require(
+            result in {"ready", "blocked", "waiting"},
+            f"{location}.expected.result",
+            "invalid result",
+        )
         required_fields = {
             "result",
             "featureBundle",
@@ -249,8 +254,10 @@ def validate_openshell_cases(path):
             "agentSandbox",
             "writesAllowed",
         }
-        if result == "blocked":
+        if result in {"blocked", "waiting"}:
             required_fields.add("reason")
+        if result == "waiting":
+            required_fields.add("nextAction")
         require(
             set(expected) == required_fields,
             f"{location}.expected",
@@ -258,9 +265,9 @@ def validate_openshell_cases(path):
         )
         require(
             type(expected["writesAllowed"]) is bool
-            and not (result == "blocked" and expected["writesAllowed"]),
+            and not (result in {"blocked", "waiting"} and expected["writesAllowed"]),
             f"{location}.expected.writesAllowed",
-            "blocked decisions cannot allow writes",
+            "blocked and waiting decisions cannot allow writes",
         )
         if case["input"].get("operation") == "status":
             require(
@@ -274,8 +281,14 @@ def validate_openshell_cases(path):
                 f"{location}.expected.writesAllowed",
                 "ready mutation decisions must allow writes",
             )
-        if result == "blocked":
+        if result in {"blocked", "waiting"}:
             require(nonempty_text(expected["reason"]), f"{location}.expected.reason", "expected a reason")
+        if result == "waiting":
+            require(
+                nonempty_text(expected["nextAction"]),
+                f"{location}.expected.nextAction",
+                "expected a next action",
+            )
 
         feature = expected["featureBundle"]
         require(
