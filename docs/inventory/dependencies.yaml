@@ -70,6 +70,15 @@ platform:
     - telemetrypolicies.extensions.kuadrant.io
 accelerators:
   dependencies:
+  - name: nfd
+    refs:
+      olm:
+        id: nfd
+        version: stable
+    requirement: conditional
+    when: NVIDIA GPU hardware; required by the NVIDIA GPU operator
+    provides:
+    - nodefeaturediscoveries.nfd.openshift.io
   - name: nvidia-gpu-operator
     refs:
       olm:
@@ -80,47 +89,244 @@ accelerators:
       pipelines)
     provides:
     - clusterpolicies.nvidia.com
-  - name: nfd
-    refs:
-      olm:
-        id: nfd
-        version: stable
-    requirement: conditional
-    when: NVIDIA GPU hardware; required by the NVIDIA GPU operator
-    provides:
-    - nodefeaturediscoveries.nfd.openshift.io
-components:
+modules:
   aigateway:
     dependencies:
-    - name: rhcl
-      requirement: conditional
-      when: MaaS/batch gateway AuthPolicy enforcement
-    - name: lws
-      requirement: conditional
-      when: MaaS profile activates the LeaderWorkerSet dependency; LWS backs multi-node MaaS workloads
     - name: cert-manager
       requirement: conditional
       when: MaaS/batch gateway PKI on non-OpenShift Kubernetes (XKS), or the chart-declared dependency
         path of the RHCL/LWS installs
-    - name: gateway-api
-      requirement: conditional
-      when: Gateway API CRDs on non-OpenShift Kubernetes, installed by the XKS cloud manager
     - name: cluster-observability-operator
       requirement: conditional
       when: observability stack present (ServiceMonitor/Perses dashboards)
+    - name: gateway-api
+      requirement: conditional
+      when: Gateway API CRDs on non-OpenShift Kubernetes, installed by the XKS cloud manager
+    - name: lws
+      requirement: conditional
+      when: MaaS profile activates the LeaderWorkerSet dependency; LWS backs multi-node MaaS workloads
     - name: opentelemetry-product
       requirement: conditional
       when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+    - name: rhcl
+      requirement: conditional
+      when: MaaS/batch gateway AuthPolicy enforcement
     consumes:
     - gatewayclasses.gateway.networking.k8s.io
     - gateways.gateway.networking.k8s.io
+    components:
+    - name: ai-gateway-controller
+      purpose: Expose the model-serving consumer portal and guardrail integration.
+      provides:
+      - aiguardrails.aigateway.opendatahub.io
+      coverage:
+        provides: complete
+      when: spec.modelsAsAService.managementState=Managed (same gate as the MaaS controller; no separate
+        knob).
+    - name: ai-grid
+      purpose: Reconcile AI Grid sites, networks and inference providers.
+      provides:
+      - agenttoolproviders.grid.praxis.fast
+      - gridnetworks.grid.praxis.fast
+      - gridsites.grid.praxis.fast
+      - inferenceproviders.grid.praxis.fast
+      - siteinvites.grid.praxis.fast
+      coverage:
+        provides: complete
+      when: spec.aiGrid.managementState=Managed (default Removed; Removed uninstalls the operator but
+        keeps the CRDs).
+    - name: batch-gateway
+      purpose: Reconcile batch inference gateway requests.
+      provides:
+      - llmbatchgateways.batch.llm-d.ai
+      coverage:
+        provides: complete
+      when: spec.batchGateway.managementState=Managed (default Removed).
+    - name: maas-controller
+      purpose: Reconcile model-as-a-service tenants, subscriptions and their model references.
+      provides:
+      - aitenants.maas.opendatahub.io
+      - configs.maas.opendatahub.io
+      - externalmodels.inference.opendatahub.io
+      - externalmodels.maas.opendatahub.io
+      - externalproviders.inference.opendatahub.io
+      - maasauthpolicies.maas.opendatahub.io
+      - maasmodelrefs.maas.opendatahub.io
+      - maassubscriptions.maas.opendatahub.io
+      - maastenantconfigs.maas.opendatahub.io
+      - tenants.maas.opendatahub.io
+      coverage:
+        provides: complete
+      when: spec.modelsAsAService.managementState=Managed, retained through its teardown grace window
+        (definitions stay registered while the controller is Removed).
+    provides:
+    - agenttoolproviders.grid.praxis.fast
+    - aigateways.components.platform.opendatahub.io
+    - aiguardrails.aigateway.opendatahub.io
+    - aitenants.maas.opendatahub.io
+    - configs.maas.opendatahub.io
+    - externalmodels.inference.opendatahub.io
+    - externalmodels.maas.opendatahub.io
+    - externalproviders.inference.opendatahub.io
+    - gridnetworks.grid.praxis.fast
+    - gridsites.grid.praxis.fast
+    - inferenceproviders.grid.praxis.fast
+    - llmbatchgateways.batch.llm-d.ai
+    - maasauthpolicies.maas.opendatahub.io
+    - maasmodelrefs.maas.opendatahub.io
+    - maassubscriptions.maas.opendatahub.io
+    - maastenantconfigs.maas.opendatahub.io
+    - siteinvites.grid.praxis.fast
+    - tenants.maas.opendatahub.io
+    webhooks:
+    - type: validating
+      intercepts:
+      - aitenants.maas.opendatahub.io
+      - externalmodels.maas.opendatahub.io
+      - maasauthpolicies.maas.opendatahub.io
+      - maasmodelrefs.maas.opendatahub.io
+      - maassubscriptions.maas.opendatahub.io
+      targets:
+      - aitenants.maas.opendatahub.io
+      - externalmodels.maas.opendatahub.io
+      - maasauthpolicies.maas.opendatahub.io
+      - maasmodelrefs.maas.opendatahub.io
+      - maassubscriptions.maas.opendatahub.io
+      description: null
+    images:
+    - RELATED_IMAGE_ODH_AI_GATEWAY_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_AI_GATEWAY_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_AI_GATEWAY_PAYLOAD_PROCESSING_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_AUTH_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_ASYNC_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_APISERVER_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_GC_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_PROCESSOR_IMAGE
+    - RELATED_IMAGE_ODH_MAAS_API_IMAGE
+    - RELATED_IMAGE_ODH_MAAS_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_MAAS_DISCOVERY_IMAGE
+    - RELATED_IMAGE_ODH_PRAXIS_AI_GRID_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_PRAXIS_EXTPROC_IMAGE
+    - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+    - RELATED_IMAGE_UBI_MINIMAL_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: partial
+      images: complete
   aihub:
     dependencies: []
     consumes:
     - imagestreams.image.openshift.io
+    components:
+    - name: catalog
+      purpose: Serve the model catalog application.
+      provides:
+      - catalogs.aihub.opendatahub.io
+      coverage:
+        provides: complete
+    - name: model-registry
+      purpose: Serve the model registry backend.
+      provides:
+      - modelregistries.modelregistry.opendatahub.io
+      coverage:
+        provides: complete
+    provides:
+    - aihubs.components.platform.opendatahub.io
+    - catalogs.aihub.opendatahub.io
+    - modelregistries.modelregistry.opendatahub.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_METADATA_COLLECTION_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_PERFORMANCE_DATA_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_REGISTRY_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_REGISTRY_OPERATOR_IMAGE
+    - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+    - RELATED_IMAGE_RHAI_AI_HUB_CATALOG_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   aipipelines:
     dependencies: []
     consumes: []
+    components:
+    - name: argo
+      purpose: Run the Argo workflow engine backing pipeline executions.
+      provides:
+      - applications.app.k8s.io
+      - clusterworkflowtemplates.argoproj.io
+      - cronworkflows.argoproj.io
+      - viewers.kubeflow.org
+      - workflowartifactgctasks.argoproj.io
+      - workfloweventbindings.argoproj.io
+      - workflows.argoproj.io
+      - workflowtaskresults.argoproj.io
+      - workflowtasksets.argoproj.io
+      - workflowtemplates.argoproj.io
+      coverage:
+        provides: complete
+    - name: dsp-operator
+      purpose: Reconcile DataSciencePipelinesApplication stacks.
+      provides:
+      - datasciencepipelinesapplications.datasciencepipelinesapplications.opendatahub.io
+      coverage:
+        provides: complete
+    - name: ml-metadata
+      purpose: Serve the ML Metadata gRPC backend.
+      provides: []
+      coverage:
+        provides: complete
+    - name: pipelines
+      purpose: Serve the Kubeflow Pipelines v2 API and metadata backend.
+      provides:
+      - pipelines.pipelines.kubeflow.org
+      - pipelineversions.pipelines.kubeflow.org
+      - scheduledworkflows.kubeflow.org
+      coverage:
+        provides: complete
+    provides:
+    - aipipelines.components.platform.opendatahub.io
+    - applications.app.k8s.io
+    - clusterworkflowtemplates.argoproj.io
+    - cronworkflows.argoproj.io
+    - datasciencepipelinesapplications.datasciencepipelinesapplications.opendatahub.io
+    - pipelines.pipelines.kubeflow.org
+    - pipelineversions.pipelines.kubeflow.org
+    - scheduledworkflows.kubeflow.org
+    - viewers.kubeflow.org
+    - workflowartifactgctasks.argoproj.io
+    - workfloweventbindings.argoproj.io
+    - workflows.argoproj.io
+    - workflowtaskresults.argoproj.io
+    - workflowtasksets.argoproj.io
+    - workflowtemplates.argoproj.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_DSP_MARIADB_IMAGE
+    - RELATED_IMAGE_DSP_PROXYV2_IMAGE
+    - RELATED_IMAGE_ODH_AUTOML_IMAGE
+    - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+    - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_ARGOEXEC_IMAGE
+    - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_WORKFLOWCONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_OPERATOR_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_MLMD_GRPC_SERVER_IMAGE
+    - RELATED_IMAGE_ODH_ML_PIPELINES_API_SERVER_V2_IMAGE
+    - RELATED_IMAGE_ODH_ML_PIPELINES_DRIVER_IMAGE
+    - RELATED_IMAGE_ODH_ML_PIPELINES_LAUNCHER_IMAGE
+    - RELATED_IMAGE_ODH_ML_PIPELINES_PERSISTENCEAGENT_V2_IMAGE
+    - RELATED_IMAGE_ODH_ML_PIPELINES_SCHEDULEDWORKFLOW_V2_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINES_COMPONENTS_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   dashboard:
     dependencies:
     - name: cluster-observability-operator
@@ -134,9 +340,105 @@ components:
     - persesdashboards.perses.dev
     - routes.route.openshift.io
     - subscriptions.operators.coreos.com
+    components:
+    - name: dashboard
+      purpose: Serve the web console, its content and configuration APIs.
+      provides:
+      - odhapplications.dashboard.opendatahub.io
+      - odhdashboardconfigs.opendatahub.io
+      - odhdocuments.dashboard.opendatahub.io
+      - odhquickstarts.console.openshift.io
+      coverage:
+        provides: complete
+    provides:
+    - dashboards.components.platform.opendatahub.io
+    - odhapplications.dashboard.opendatahub.io
+    - odhdashboardconfigs.opendatahub.io
+    - odhdocuments.dashboard.opendatahub.io
+    - odhquickstarts.console.openshift.io
+    webhooks:
+    - type: validating
+      intercepts:
+      - acceleratorprofiles.dashboard.opendatahub.io
+      - hardwareprofiles.dashboard.opendatahub.io
+      targets:
+      - acceleratorprofiles.dashboard.opendatahub.io
+      - hardwareprofiles.dashboard.opendatahub.io
+      description: Deny the deprecated dashboard-scoped profile APIs and direct to the infrastructure
+        replacements.
+    images:
+    - RELATED_IMAGE_ODH_AUTOML_IMAGE
+    - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+    - RELATED_IMAGE_ODH_CORE_BFF_IMAGE
+    - RELATED_IMAGE_ODH_DASHBOARD_IMAGE
+    - RELATED_IMAGE_ODH_DASHBOARD_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_AGENT_OPS_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_AUTOML_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_AUTORAG_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_DATA_CONNECT_HUB_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_DATA_REGISTRY_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_EVAL_HUB_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_GEN_AI_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_MAAS_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_MLFLOW_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_MODEL_REGISTRY_IMAGE
+    - RELATED_IMAGE_ODH_MOD_ARCH_NOTEBOOKS_IMAGE
+    - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+    - RELATED_IMAGE_ODH_RHAII_DASHBOARD_IMAGE
+    - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   data:
     dependencies: []
     consumes: []
+    components:
+    - name: data-connect-hub
+      purpose: Run the Data Connect Hub controller and services.
+      provides:
+      - dataconnectservices.dataconnecthub.opendatahub.io
+      - initdataconnections.dataconnecthub.opendatahub.io
+      - initdataconnectiontypes.dataconnecthub.opendatahub.io
+      coverage:
+        provides: complete
+      when: Explicit spec.capabilities.dataConnectHub.managementState=Managed (omission means Removed).
+    - name: data-registry
+      purpose: Reconcile the Data Registry workload and namespace.
+      provides: []
+      coverage:
+        provides: complete
+      when: spec.capabilities.dataRegistry.managementState (the registry namespace is fixed).
+    - name: feast
+      purpose: Run the Feast feature-store operator and service.
+      provides:
+      - featurestores.feast.dev
+      coverage:
+        provides: complete
+      when: spec.capabilities.featureStore.managementState (required while the capabilities block is present).
+    provides:
+    - dataconnectservices.dataconnecthub.opendatahub.io
+    - feastoperators.components.platform.opendatahub.io
+    - featurestores.feast.dev
+    - initdataconnections.dataconnecthub.opendatahub.io
+    - initdataconnectiontypes.dataconnecthub.opendatahub.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_DATA_CONNECT_HUB_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_DATA_CONNECT_HUB_FLIGHT_IMAGE
+    - RELATED_IMAGE_ODH_DATA_CONNECT_HUB_REST_IMAGE
+    - RELATED_IMAGE_ODH_FEAST_MODULE_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_FEAST_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_FEATURE_SERVER_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   databaseservice:
     dependencies:
     - name: cert-manager
@@ -145,21 +447,53 @@ components:
     consumes:
     - certificates.cert-manager.io
     - issuers.cert-manager.io
+    components:
+    - name: db-operator
+      purpose: Reconcile managed PostgreSQL providers, claims and schema claims.
+      provides:
+      - databaseclaims.infrastructure.opendatahub.io
+      - databaseproviders.infrastructure.opendatahub.io
+      - schemaclaims.infrastructure.opendatahub.io
+      coverage:
+        provides: complete
+    provides:
+    - databaseclaims.infrastructure.opendatahub.io
+    - databaseproviders.infrastructure.opendatahub.io
+    - databaseservices.services.platform.opendatahub.io
+    - schemaclaims.infrastructure.opendatahub.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_DB_OPERATOR_IMAGE
+    - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   kserve:
     dependencies:
-    - name: rhcl
-      requirement: conditional
-      when: 'components.kserve.dependencies.rhcl: MaaS/gateway AuthPolicy and OCSF audit enforcement'
-    - name: lws
-      requirement: conditional
-      when: WideEP multi-node LLMInferenceService deployments (leaderWorkerSet dependency)
-    - name: job-set
-      requirement: conditional
-      when: 'chart profile enables the JobSet dependency (default profile: enabled)'
     - name: cert-manager
       requirement: conditional
       when: non-OpenShift Kubernetes (XKS) certificate path, or the chart-declared dependency path for
         LWS/JobSet/RHCL installs
+    - name: cluster-observability-operator
+      requirement: conditional
+      when: Perses observability dashboards for KServe
+    - name: gateway-api
+      requirement: conditional
+      when: XKS Gateway API CRDs, installed by the cloud manager
+    - name: job-set
+      requirement: conditional
+      when: 'chart profile enables the JobSet dependency (default profile: enabled)'
+    - name: lws
+      requirement: conditional
+      when: WideEP multi-node LLMInferenceService deployments (leaderWorkerSet dependency)
+    - name: opentelemetry-product
+      requirement: conditional
+      when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+    - name: rhcl
+      requirement: conditional
+      when: 'components.kserve.dependencies.rhcl: MaaS/gateway AuthPolicy and OCSF audit enforcement'
     - name: sail-operator
       refs:
         helm:
@@ -173,15 +507,6 @@ components:
       - virtualservices.networking.istio.io
       requirement: conditional
       when: XKS inference gateway through Istio; the cloud manager installs the Sail operator
-    - name: gateway-api
-      requirement: conditional
-      when: XKS Gateway API CRDs, installed by the cloud manager
-    - name: cluster-observability-operator
-      requirement: conditional
-      when: Perses observability dashboards for KServe
-    - name: opentelemetry-product
-      requirement: conditional
-      when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
     consumes:
     - certificates.cert-manager.io
     - gateways.gateway.networking.k8s.io
@@ -189,8 +514,227 @@ components:
     - issuers.cert-manager.io
     - leaderworkersets.leaderworkerset.x-k8s.io
     - persesdashboards.perses.dev
+    components:
+    - name: kserve
+      purpose: Run the KServe serving controllers and registry of runtimes.
+      provides:
+      - clusterservingruntimes.serving.kserve.io
+      - clusterstoragecontainers.serving.kserve.io
+      - inferencegraphs.serving.kserve.io
+      - inferenceservices.serving.kserve.io
+      - llminferenceserviceconfigs.serving.kserve.io
+      - llminferenceservices.serving.kserve.io
+      - servingruntimes.serving.kserve.io
+      - trainedmodels.serving.kserve.io
+      coverage:
+        provides: complete
+    - name: local-model-cache
+      purpose: Reconcile local model caches and kernel caches with node agents.
+      provides:
+      - kernelcachecaptures.serving.kserve.io
+      - kernelcachenodegroups.serving.kserve.io
+      - kernelcachenodes.serving.kserve.io
+      - kernelcaches.serving.kserve.io
+      - localmodelcaches.serving.kserve.io
+      - localmodelnamespacecaches.serving.kserve.io
+      - localmodelnodegroups.serving.kserve.io
+      - localmodelnodes.serving.kserve.io
+      coverage:
+        provides: complete
+      when: spec.modelCache.managementState=Managed.
+    - name: model-express
+      purpose: Serve Model Express endpoints for catalog models.
+      provides:
+      - modelcacheentries.modelexpress.nvidia.com
+      - modelexpressservers.modelexpress.opendatahub.io
+      - modelmetadatas.modelexpress.nvidia.com
+      coverage:
+        provides: complete
+      when: spec.modelExpress.managementState=Managed.
+    - name: odh-model-controller
+      purpose: Serve NIM accounts and integrate models with the platform.
+      provides:
+      - accounts.nim.opendatahub.io
+      coverage:
+        provides: complete
+    provides:
+    - accounts.nim.opendatahub.io
+    - clusterservingruntimes.serving.kserve.io
+    - clusterstoragecontainers.serving.kserve.io
+    - inferencegraphs.serving.kserve.io
+    - inferenceservices.serving.kserve.io
+    - kernelcachecaptures.serving.kserve.io
+    - kernelcachenodegroups.serving.kserve.io
+    - kernelcachenodes.serving.kserve.io
+    - kernelcaches.serving.kserve.io
+    - kserves.components.platform.opendatahub.io
+    - llminferenceserviceconfigs.serving.kserve.io
+    - llminferenceservices.serving.kserve.io
+    - localmodelcaches.serving.kserve.io
+    - localmodelnamespacecaches.serving.kserve.io
+    - localmodelnodegroups.serving.kserve.io
+    - localmodelnodes.serving.kserve.io
+    - modelcacheentries.modelexpress.nvidia.com
+    - modelexpressservers.modelexpress.opendatahub.io
+    - modelmetadatas.modelexpress.nvidia.com
+    - servingruntimes.serving.kserve.io
+    - trainedmodels.serving.kserve.io
+    webhooks:
+    - type: conversion
+      intercepts:
+      - llminferenceserviceconfigs.serving.kserve.io
+      targets:
+      - llminferenceserviceconfigs.serving.kserve.io
+      description: Convert LLMInferenceServiceConfig between its two declared API forms.
+    - type: conversion
+      intercepts:
+      - llminferenceservices.serving.kserve.io
+      targets:
+      - llminferenceservices.serving.kserve.io
+      description: Convert LLMInferenceService between its two declared API forms.
+    - type: mutating
+      intercepts:
+      - inferencegraphs.serving.kserve.io
+      targets:
+      - inferencegraphs.serving.kserve.io
+      description: null
+    - type: mutating
+      intercepts:
+      - inferenceservices.serving.kserve.io
+      targets:
+      - inferenceservices.serving.kserve.io
+      description: Default InferenceService fields on create/update, including hardware-profile and connection
+        injection.
+    - type: mutating
+      intercepts:
+      - llminferenceservices.serving.kserve.io
+      targets:
+      - llminferenceservices.serving.kserve.io
+      description: Set local-model cache labels and apply hardware-profile/connection settings on LLMInferenceService.
+    - type: mutating
+      intercepts:
+      - pods
+      targets:
+      - pods
+      description: Patch InferenceService predictor and kernel-cache workload pods from the serving configuration.
+    - type: validating
+      intercepts:
+      - accounts.nim.opendatahub.io
+      - inferencegraphs.serving.kserve.io
+      - inferenceservices.serving.kserve.io
+      - llminferenceservices.serving.kserve.io
+      targets:
+      - accounts.nim.opendatahub.io
+      - inferencegraphs.serving.kserve.io
+      - inferenceservices.serving.kserve.io
+      - llminferenceservices.serving.kserve.io
+      description: null
+    - type: validating
+      intercepts:
+      - clusterservingruntimes.serving.kserve.io
+      - servingruntimes.serving.kserve.io
+      targets:
+      - clusterservingruntimes.serving.kserve.io
+      - servingruntimes.serving.kserve.io
+      description: Validate ServingRuntime and ClusterServingRuntime on create/update.
+    - type: validating
+      intercepts:
+      - inferencegraphs.serving.kserve.io
+      targets:
+      - inferencegraphs.serving.kserve.io
+      description: Validate InferenceGraph on create/update.
+    - type: validating
+      intercepts:
+      - inferenceservices.serving.kserve.io
+      targets:
+      - inferenceservices.serving.kserve.io
+      description: Validate InferenceService on create/update.
+    - type: validating
+      intercepts:
+      - kernelcachecaptures/status.serving.kserve.io
+      targets:
+      - kernelcachecaptures.serving.kserve.io
+      description: Require a matching reporter on KernelCacheCapture status, rejecting terminal updates
+        except an annotation-gated retry.
+    - type: validating
+      intercepts:
+      - llminferenceserviceconfigs.serving.kserve.io
+      targets:
+      - llminferenceserviceconfigs.serving.kserve.io
+      description: Validate LLMInferenceServiceConfig on create/update/delete.
+    - type: validating
+      intercepts:
+      - llminferenceservices.serving.kserve.io
+      targets:
+      - llminferenceservices.serving.kserve.io
+      description: Validate LLMInferenceService on create/update.
+    - type: validating
+      intercepts:
+      - localmodelcaches.serving.kserve.io
+      targets:
+      - localmodelcaches.serving.kserve.io
+      description: Validate LocalModelCache on create/update/delete.
+    - type: validating
+      intercepts:
+      - trainedmodels.serving.kserve.io
+      targets:
+      - trainedmodels.serving.kserve.io
+      description: Validate TrainedModel on create/update.
+    images:
+    - RELATED_IMAGE_ODH_GUARDRAILS_DETECTOR_HUGGINGFACE_RUNTIME_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_AGENT_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_AUTOGLUON_SERVER_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_LLMISVC_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_LOCALMODELNODE_AGENT_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_LOCALMODEL_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_MODULE_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_ROUTER_IMAGE
+    - RELATED_IMAGE_ODH_KSERVE_STORAGE_INITIALIZER_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_KV_PVC_EVICTOR_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_ROUTER_DISAGG_SIDECAR_IMAGE
+    - RELATED_IMAGE_ODH_LLM_D_ROUTER_ENDPOINT_PICKER_IMAGE
+    - RELATED_IMAGE_ODH_MLSERVER_CUDA_IMAGE
+    - RELATED_IMAGE_ODH_MLSERVER_IMAGE
+    - RELATED_IMAGE_ODH_MODELEXPRESS_IMAGE
+    - RELATED_IMAGE_ODH_MODELEXPRESS_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_MODEL_SERVING_API_IMAGE
+    - RELATED_IMAGE_ODH_OPENVINO_MODEL_SERVER_IMAGE
+    - RELATED_IMAGE_ODH_UBI_MICRO_IMAGE
+    - RELATED_IMAGE_OSC_STORAGE_HELPER_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CPU_PZ_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: partial
+      images: complete
   kueue:
     dependencies:
+    - name: cert-manager
+      requirement: conditional
+      when: chart-declared dependency when the chart installs the Kueue operator
     - name: kueue-operator
       refs:
         olm:
@@ -203,14 +747,20 @@ components:
       - resourceflavors.kueue.x-k8s.io
       requirement: required
       when: Kueue integration enabled (Managed/Unmanaged)
-    - name: cert-manager
-      requirement: conditional
-      when: chart-declared dependency when the chart installs the Kueue operator
     consumes:
     - clusterqueues.kueue.x-k8s.io
     - kueues.kueue.openshift.io
     - localqueues.kueue.x-k8s.io
     - resourceflavors.kueue.x-k8s.io
+    components: []
+    provides: []
+    webhooks: []
+    images: []
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   mcplifecycleoperator:
     dependencies:
     - name: cert-manager
@@ -223,10 +773,65 @@ components:
     - certificates.cert-manager.io
     - httproutes.gateway.networking.k8s.io
     - issuers.cert-manager.io
+    components:
+    - name: mcp-lifecycle-operator
+      purpose: Reconcile MCP servers and their gateway bindings.
+      provides:
+      - mcpgatewaybindings.mcp.x-k8s.io
+      - mcpservers.mcp.x-k8s.io
+      coverage:
+        provides: complete
+    provides:
+    - mcpgatewaybindings.mcp.x-k8s.io
+    - mcplifecycleoperators.components.platform.opendatahub.io
+    - mcpservers.mcp.x-k8s.io
+    webhooks:
+    - type: conversion
+      intercepts:
+      - mcpservers.mcp.x-k8s.io
+      targets:
+      - mcpservers.mcp.x-k8s.io
+      description: Convert MCPServer between its two declared API forms.
+    - type: validating
+      intercepts:
+      - mcpservers.mcp.x-k8s.io
+      targets:
+      - mcpservers.mcp.x-k8s.io
+      description: null
+    images:
+    - RELATED_IMAGE_ODH_MCP_LIFECYCLE_MODULE_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_MCP_LIFECYCLE_OPERATOR_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: partial
+      images: complete
   mlflowoperator:
     dependencies: []
     consumes:
     - httproutes.gateway.networking.k8s.io
+    components:
+    - name: mlflow-tracking
+      purpose: Serve the MLflow tracking server deployment and its namespace artifact overrides.
+      provides:
+      - mlflowconfigs.mlflow.kubeflow.org
+      - mlflows.mlflow.opendatahub.io
+      coverage:
+        provides: complete
+    provides:
+    - mlflowconfigs.mlflow.kubeflow.org
+    - mlflowoperators.components.platform.opendatahub.io
+    - mlflows.mlflow.opendatahub.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_MLFLOW_IMAGE
+    - RELATED_IMAGE_ODH_MLFLOW_OPERATOR_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   monitoring:
     dependencies:
     - name: cert-manager
@@ -235,6 +840,15 @@ components:
     - name: cluster-observability-operator
       requirement: conditional
       when: metrics storage enabled (MonitoringStack/ThanosQuerier)
+    - name: loki
+      refs:
+        olm:
+          id: loki-operator
+          version: stable-6.5
+      provides:
+      - lokistacks.loki.grafana.com
+      requirement: conditional
+      when: logs or usage-logs storage enabled
     - name: opentelemetry-product
       requirement: conditional
       when: metrics or traces configured (collector pipeline); also required by COO and Tempo paths
@@ -248,15 +862,6 @@ components:
       - tempostacks.tempo.grafana.com
       requirement: conditional
       when: traces storage enabled
-    - name: loki
-      refs:
-        olm:
-          id: loki-operator
-          version: stable-6.5
-      provides:
-      - lokistacks.loki.grafana.com
-      requirement: conditional
-      when: logs or usage-logs storage enabled
     consumes:
     - certificates.cert-manager.io
     - clusterlogforwarders.observability.openshift.io
@@ -274,9 +879,71 @@ components:
     - tempomonolithics.tempo.grafana.com
     - tempostacks.tempo.grafana.com
     - thanosqueriers.monitoring.rhobs
+    components:
+    - name: observability-operator
+      purpose: Reconcile the monitoring module and instrument user workloads.
+      provides: []
+      coverage:
+        provides: complete
+    provides:
+    - monitorings.services.platform.opendatahub.io
+    webhooks:
+    - type: mutating
+      intercepts:
+      - podmonitors.monitoring.coreos.com
+      - podmonitors.monitoring.rhobs
+      targets:
+      - podmonitors.monitoring.coreos.com
+      - podmonitors.monitoring.rhobs
+      description: Inject the monitoring opt-in label on PodMonitors in opted-in namespaces.
+    - type: mutating
+      intercepts:
+      - servicemonitors.monitoring.coreos.com
+      - servicemonitors.monitoring.rhobs
+      targets:
+      - servicemonitors.monitoring.coreos.com
+      - servicemonitors.monitoring.rhobs
+      description: Inject the monitoring opt-in label on ServiceMonitors in opted-in namespaces.
+    images:
+    - RELATED_IMAGE_KORREL8R_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_OBSERVABILITY_IMAGE
+    - RELATED_IMAGE_OSE_PROM_LABEL_PROXY_IMAGE
+    - RELATED_IMAGE_PERSES_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   ogx:
     dependencies: []
     consumes: []
+    components:
+    - name: root-operator
+      purpose: Run OGX server sites and their workloads per OGXServer.
+      provides:
+      - ogxservers.ogx.io
+      coverage:
+        provides: complete
+    provides:
+    - ogxs.components.platform.opendatahub.io
+    - ogxservers.ogx.io
+    webhooks:
+    - type: validating
+      intercepts:
+      - ogxservers.ogx.io
+      targets:
+      - ogxservers.ogx.io
+      description: Validate OGXServer on create/update, including its distribution name.
+    images:
+    - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+    - RELATED_IMAGE_ODH_OGX_K8S_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_OGX_MODULE_OPERATOR_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   ray:
     dependencies:
     - name: cert-manager
@@ -286,23 +953,196 @@ components:
     consumes:
     - certificates.cert-manager.io
     - issuers.cert-manager.io
+    components:
+    - name: kuberay-operator
+      purpose: Reconcile Ray clusters, jobs, cron jobs and services.
+      provides:
+      - rayclusters.ray.io
+      - raycronjobs.ray.io
+      - rayjobs.ray.io
+      - rayservices.ray.io
+      coverage:
+        provides: complete
+    provides:
+    - rayclusters.ray.io
+    - raycronjobs.ray.io
+    - rayjobs.ray.io
+    - rays.components.platform.opendatahub.io
+    - rayservices.ray.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_KUBERAY_OPERATOR_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_RAY_MODULE_OPERATOR_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   sparkoperator:
     dependencies:
     - name: cert-manager
       requirement: optional
       when: opt-in --enable-cert-manager webhook PKI
     consumes: []
+    components:
+    - name: spark-operator
+      purpose: Reconcile Spark applications, schedules and SparkConnect servers.
+      provides:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      - sparkapplications.sparkoperator.k8s.io
+      - sparkconnects.sparkoperator.k8s.io
+      coverage:
+        provides: complete
+    provides:
+    - scheduledsparkapplications.sparkoperator.k8s.io
+    - sparkapplications.sparkoperator.k8s.io
+    - sparkconnects.sparkoperator.k8s.io
+    - sparkoperators.components.platform.opendatahub.io
+    webhooks:
+    - type: conversion
+      intercepts:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      targets:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      description: Webhook conversion strategy configured while a single version is declared; no cross-version
+        transformation applies.
+    - type: conversion
+      intercepts:
+      - sparkapplications.sparkoperator.k8s.io
+      targets:
+      - sparkapplications.sparkoperator.k8s.io
+      description: Webhook conversion strategy configured while a single version is declared; no cross-version
+        transformation applies.
+    - type: conversion
+      intercepts:
+      - sparkconnects.sparkoperator.k8s.io
+      targets:
+      - sparkconnects.sparkoperator.k8s.io
+      description: Webhook conversion strategy configured while a single version is declared; no cross-version
+        transformation applies.
+    - type: mutating
+      intercepts:
+      - pods
+      targets:
+      - pods
+      description: Default Spark-launched pods.
+    - type: mutating
+      intercepts:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      targets:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      description: Set default values for a ScheduledSparkApplication.
+    - type: mutating
+      intercepts:
+      - sparkapplications.sparkoperator.k8s.io
+      targets:
+      - sparkapplications.sparkoperator.k8s.io
+      description: Set default values for a SparkApplication.
+    - type: mutating
+      intercepts:
+      - sparkconnects.sparkoperator.k8s.io
+      targets:
+      - sparkconnects.sparkoperator.k8s.io
+      description: Set default values for a SparkConnect.
+    - type: validating
+      intercepts:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      targets:
+      - scheduledsparkapplications.sparkoperator.k8s.io
+      description: Validate ScheduledSparkApplication on create/update.
+    - type: validating
+      intercepts:
+      - sparkapplications.sparkoperator.k8s.io
+      targets:
+      - sparkapplications.sparkoperator.k8s.io
+      description: Validate SparkApplication on create/update.
+    - type: validating
+      intercepts:
+      - sparkconnects.sparkoperator.k8s.io
+      targets:
+      - sparkconnects.sparkoperator.k8s.io
+      description: Validate SparkConnect on create/update.
+    images:
+    - RELATED_IMAGE_ODH_SPARK_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_SPARK_OPERATOR_MODULE_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   trainer:
     dependencies:
-    - name: job-set
-      requirement: required
-      when: TrainJob scheduling uses the JobSet API
     - name: cert-manager
       requirement: conditional
       when: chart-declared dependency path of the JobSet installation (trainer source relies on service
         CA/OLM certificate wiring)
+    - name: job-set
+      requirement: required
+      when: TrainJob scheduling uses the JobSet API
     consumes:
     - jobsets.jobset.x-k8s.io
+    components:
+    - name: trainer-operator
+      purpose: Reconcile TrainJobs and their runtime templates.
+      provides:
+      - clustertrainingruntimes.trainer.kubeflow.org
+      - optimizationjobs.trainer.kubeflow.org
+      - trainingruntimes.trainer.kubeflow.org
+      - trainjobs.trainer.kubeflow.org
+      coverage:
+        provides: complete
+    provides:
+    - clustertrainingruntimes.trainer.kubeflow.org
+    - optimizationjobs.trainer.kubeflow.org
+    - trainers.components.platform.opendatahub.io
+    - trainingruntimes.trainer.kubeflow.org
+    - trainjobs.trainer.kubeflow.org
+    webhooks:
+    - type: mutating
+      intercepts:
+      - trainjobs.trainer.kubeflow.org
+      targets:
+      - trainjobs.trainer.kubeflow.org
+      description: Default runtime-patch timestamps on TrainJobs.
+    - type: validating
+      intercepts:
+      - clustertrainingruntimes.trainer.kubeflow.org
+      targets:
+      - clustertrainingruntimes.trainer.kubeflow.org
+      description: Validate ClusterTrainingRuntime on create/update.
+    - type: validating
+      intercepts:
+      - optimizationjobs.trainer.kubeflow.org
+      targets:
+      - optimizationjobs.trainer.kubeflow.org
+      description: Validate OptimizationJob on create.
+    - type: validating
+      intercepts:
+      - trainingruntimes.trainer.kubeflow.org
+      targets:
+      - trainingruntimes.trainer.kubeflow.org
+      description: Validate TrainingRuntime on create/update, including replicated-job containers.
+    - type: validating
+      intercepts:
+      - trainjobs.trainer.kubeflow.org
+      targets:
+      - trainjobs.trainer.kubeflow.org
+      description: Validate TrainJob, rejecting DRA introduction without the feature gate, immutable trainer/initializer
+        fields and runtime mismatches.
+    images:
+    - RELATED_IMAGE_ODH_TH_TORCH_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_TH_TORCH_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_TH_TORCH_ROCM_PY312_IMAGE
+    - RELATED_IMAGE_ODH_TRAINER_IMAGE
+    - RELATED_IMAGE_ODH_TRAINER_OPERATOR_IMAGE
+    - RELATED_IMAGE_RHAII_MODEL_OPT_CUDA_IMAGE
+    - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   trustyai:
     dependencies:
     - name: mariadb-operator
@@ -318,6 +1158,56 @@ components:
     - destinationrules.networking.istio.io
     - inferenceservices.serving.kserve.io
     - virtualservices.networking.istio.io
+    components:
+    - name: eval-hub
+      purpose: Run the EvalHub model-evaluation service.
+      provides:
+      - evalhubs.trustyai.opendatahub.io
+      coverage:
+        provides: complete
+    - name: lmes
+      purpose: Run LMEval evaluation jobs.
+      provides:
+      - lmevaljobs.trustyai.opendatahub.io
+      coverage:
+        provides: complete
+    - name: nemo-guardrails
+      purpose: Serve guardrails for protected model serving.
+      provides:
+      - nemoguardrails.trustyai.opendatahub.io
+      coverage:
+        provides: complete
+    - name: trustyai-service
+      purpose: Serve the TrustyAI service and its explainability APIs.
+      provides:
+      - trustyaiservices.trustyai.opendatahub.io
+      coverage:
+        provides: complete
+    provides:
+    - evalhubs.trustyai.opendatahub.io
+    - lmevaljobs.trustyai.opendatahub.io
+    - nemoguardrails.trustyai.opendatahub.io
+    - trustyais.components.platform.opendatahub.io
+    - trustyaiservices.trustyai.opendatahub.io
+    webhooks: []
+    images:
+    - RELATED_IMAGE_ODH_EVAL_HUB_IMAGE
+    - RELATED_IMAGE_ODH_EVAL_HUB_INSPECTAI_IMAGE
+    - RELATED_IMAGE_ODH_EVAL_HUB_LIGHTEVAL_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+    - RELATED_IMAGE_ODH_TA_LMES_DRIVER_IMAGE
+    - RELATED_IMAGE_ODH_TA_LMES_JOB_IMAGE
+    - RELATED_IMAGE_ODH_TRUSTYAI_GARAK_LLS_PROVIDER_DSP_IMAGE
+    - RELATED_IMAGE_ODH_TRUSTYAI_MODULE_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_TRUSTYAI_NEMO_GUARDRAILS_SERVER_IMAGE
+    - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_PY_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: complete
+      images: complete
   workbenches:
     dependencies:
     - name: cert-manager
@@ -328,3 +1218,68 @@ components:
     - apiservers.config.openshift.io
     - hardwareprofiles.infrastructure.opendatahub.io
     - imagestreams.image.openshift.io
+    components:
+    - name: notebook-controller
+      purpose: Reconcile Notebook workbenches and their images.
+      provides:
+      - notebooks.kubeflow.org
+      coverage:
+        provides: complete
+    - name: workspaces-controller
+      purpose: Reconcile Workspace and WorkspaceKind resources.
+      provides:
+      - workspacekinds.kubeflow.org
+      - workspaces.kubeflow.org
+      coverage:
+        provides: complete
+      when: workbenchesV2 submodule Managed (default Removed; CRDs stay installed while disabled).
+    provides:
+    - notebooks.kubeflow.org
+    - workbenches.components.platform.opendatahub.io
+    - workspacekinds.kubeflow.org
+    - workspaces.kubeflow.org
+    webhooks:
+    - type: mutating
+      intercepts:
+      - notebooks.kubeflow.org
+      targets:
+      - notebooks.kubeflow.org
+      description: Apply annotation-selected hardware profiles and inject connection envFrom into Notebooks.
+    - type: validating
+      intercepts:
+      - workspacekinds.kubeflow.org
+      targets:
+      - workspacekinds.kubeflow.org
+      description: null
+    - type: validating
+      intercepts:
+      - workspaces.kubeflow.org
+      targets:
+      - workspaces.kubeflow.org
+      description: null
+    images:
+    - RELATED_IMAGE_ODH_KF_NOTEBOOK_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+    - RELATED_IMAGE_ODH_NOTEBOOK_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_DATASCIENCE_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_MINIMAL_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCHES_CONTROLLER_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCHES_OPERATOR_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_DATASCIENCE_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_MINIMAL_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_DATASCIENCE_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_ROCM_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_CUDA_PY312_IMAGE
+    - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_IMAGE
+    coverage:
+      components: complete
+      provides: complete
+      webhooks: partial
+      images: complete
