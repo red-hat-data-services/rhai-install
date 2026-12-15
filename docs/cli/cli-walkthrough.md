@@ -396,6 +396,38 @@ rhai upgrade --context demo-direct --disable optimized-inference --dry-run
 
 The preview shows affected workloads, retained model data, and remaining dependency consumers. Verify that model serving and providers it still consumes remain in place.
 
+#### Preview standalone OpenShell adoption
+
+In this proposed example, a customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The example assumes a 3.7 target qualifies adoption into the `agent-sandboxing` feature bundle. The target, context, and dependency ID below are illustrative. [OpenShell adoption proposal](https://github.com/red-hat-data-services/rhai-install/pull/22)
+
+```bash
+rhai upgrade --context demo-openshell --release 3.7.0 \
+  --enable agent-sandboxing --dry-run
+```
+
+Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action.
+
+| Cluster state | Guided preview |
+| --- | --- |
+| A compatible Agent Sandbox provider is present. | Show **Reuse** and its existing owner. |
+| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Install the required provider** or **Have an administrator install it**. If selected, show the Subscription creation and provider readiness gate in the plan. |
+| The provider is missing and provisioning is blocked. | Show the prerequisite, such as permission to create `subscriptions.operators.coreos.com` in the operator namespace. Keep the selection and offer **Retry checks** after the correction. |
+
+To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-sandboxing` flag adds the bundle to that selection.
+
+```yaml
+dependencyProvisioning:
+  agent-sandbox-api: allow-install
+```
+
+```bash
+rhai upgrade --context demo-openshell --release 3.7.0 \
+  --enable agent-sandboxing --config ./openshell-adoption.yaml \
+  --dry-run --output ./openshell-adoption-plan.json --format json
+```
+
+If policy and permissions allow provisioning, the saved plan records the exact provider, owner, and readiness gate alongside the Helm adoption. With the provider absent and the config entry omitted, the unattended preview exits `1` with `DEPENDENCY_PROVISIONING_REQUIRED` when the install would otherwise be allowed. Use `reuse-only` to require an administrator-provided dependency. All previews leave the cluster untouched. [Review and apply from CI](#review-and-apply-from-ci)
+
 #### Upgrade with an unavailable feature bundle
 
 On a separate fixture, select AI pipelines from the illustrative base catalog. Preview an upgrade to a candidate whose catalog omits AI pipelines.
