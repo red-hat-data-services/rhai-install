@@ -156,7 +156,16 @@ Migration remains required, but it is evaluated as movement from the current OLM
 
 During the 3.7 timeframe, the team should demonstrate as much of the three-bundle pilot as working evidence permits. In late January 2027, review that evidence and decide whether 3.7 needs a time-bounded Option A bridge that removes the RHAI Operator and RHAI's OLM installation path while temporarily retaining module operators. Option A is not the target and requires explicit exit criteria if selected.
 
-The first migration exercise should select one bundle and one pinned source installation, preserve its declared customer resources, data, configuration, and endpoint behavior, and prove recovery before commit. It must not claim migration coverage for bundles or source releases that were not exercised.
+The first migration exercise must select one bundle and one pinned source installation and satisfy the authoritative [`in_place` recovery contract](architecture/installer-architecture.md#16-rollback-and-recovery) and [migration rollback criteria](architecture/modular-operator-component-migration.md#17-rollback-and-commit-point). It passes only when all of the following are demonstrated:
+
+- Record the pinned source manager and recovery artifacts, then reversibly fence source reconciliation before target writes begin. Prove that no source and target manager write the same resource or field concurrently.
+- Preserve the migration contract's declared customer resources, data, configuration, stable endpoints, owner references, finalizers, and field ownership through handoff.
+- Use separate reset runs for target handoff and commit, and for pre-commit rollback. Run the bundle's independent workload probe before handoff, during target verification, after rollback, and after commit where the state permits it.
+- In the rollback run, stop target writes, restore source-compatible APIs and data state without restoring application data, return ownership to the pinned source manager, re-enable its reconciler, and prove it reconciles a controlled change before recording `rolled_back`.
+- Define the observation window, request rate, latency, error, timeout, and correctness thresholds from the source baseline before mutation. Run independent probes with automatic retries disabled so transient failures are not hidden.
+- Keep irreversible migration work after commit. Repeating rollback before commit must be idempotent and make no further changes.
+
+The pilot must not claim migration coverage for bundles or source releases that were not exercised. A path that cannot meet these gates is not a passing direct reversible migration; it must be classified and qualified separately as `restore` or `forward_only`.
 
 ## Expanded qualification
 
