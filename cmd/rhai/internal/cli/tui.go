@@ -130,10 +130,15 @@ func (m *ui) exitStatus() error {
 }
 
 func (m *ui) Init() tea.Cmd {
-	if m.welcome() && !m.noColor {
-		return tea.RequestImageSupport
+	if !m.welcome() || m.noColor {
+		return nil
 	}
-	return nil
+	// JediTerm can leave the Kitty image query on the shell prompt after
+	// the alternate screen closes. Use the Unicode hat without probing.
+	if strings.EqualFold(os.Getenv("TERMINAL_EMULATOR"), "JetBrains-JediTerm") {
+		return nil
+	}
+	return tea.RequestImageSupport
 }
 
 func (m *ui) set(s screen) {

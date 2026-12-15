@@ -363,7 +363,25 @@ func hasBlockGraphic(content string) bool {
 	return strings.IndexFunc(content, func(r rune) bool { return r >= 0x2580 && r <= 0x259f }) >= 0
 }
 
+func TestJetBrainsWelcomeSkipsImageProbe(t *testing.T) {
+	t.Setenv("TERMINAL_EMULATOR", "JetBrains-JediTerm")
+	m := taskUI(t, "", "manage")
+	m.color = true
+	if m.Init() != nil {
+		t.Fatal("JediTerm must not receive a graphics query")
+	}
+	view := m.View()
+	if len(view.Images) != 0 {
+		t.Fatal("native images would trigger automatic graphics detection")
+	}
+	requireContent(t, ansi.Strip(view.Content), largeHat[0], "Choose a demo cluster", "> demo-direct")
+	if m.key(tea.KeyPressMsg{Code: tea.KeyEsc}) == nil {
+		t.Fatal("Esc should exit the welcome screen")
+	}
+}
+
 func TestWelcomeGraphicsFallback(t *testing.T) {
+	t.Setenv("TERMINAL_EMULATOR", "")
 	m := taskUI(t, "", "manage")
 	requireContent(t, m.View().Content, "Missing Agent Sandbox", "Reuse Agent Sandbox", "Access denied", "Provider conflict")
 	m.color = true
