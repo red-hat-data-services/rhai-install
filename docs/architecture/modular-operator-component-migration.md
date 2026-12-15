@@ -7,7 +7,7 @@ role: migration design proposal
 
 # Migrating RHOAI Modular Operator Components to the New Installer
 
-> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The current [pilot](../pilot-proposal.md) begins with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
+> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The [pilot](../pilot-proposal.md) will be revised separately after the architecture review. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
 
 ## How to review this document
 
@@ -71,7 +71,7 @@ Each customer installation migration has one commit point. A supported direct OL
 
 ### 3.7 Migrate in product- and dependency-aware waves
 
-Model Serving, xKS Inference Serving, xKS Agent Sandboxing, and later products have different dependency and ownership boundaries. Source capabilities are not migrated in repository order or merely according to team readiness; each wave must reach a coherent target product outcome.
+Target products and feature bundles have different dependency and ownership boundaries. Source capabilities are not migrated in repository order or merely according to team readiness; each wave must reach a coherent target product outcome.
 
 ### 3.8 Bind execution to reviewed intent
 
@@ -122,9 +122,9 @@ Use when the component has no continuous domain reconciliation beyond Kubernetes
 
 Use when the component manages a domain API, external systems, long-running orchestration, or drift that cannot be represented safely as static resources. The controller has scoped RBAC and an independent release artifact.
 
-### 5.3 Existing standalone module operator
+### 5.3 Existing standalone component controller
 
-Retain the component-owned operator where it already provides the target ownership boundary. Replace meta-operator installation and platform injection with a chart, component contract, and explicit platform configuration contract.
+Retain an existing controller only when it directly reconciles product-domain resources and satisfies the target controller contract. A retained runtime identity cannot install or upgrade another controller, mutate its own RBAC, or perform installer-wide assembly. Charts and finite installer stages own CRDs, RBAC, controller installation, and platform integration. An existing module operator that still performs any of those administrative duties must be split or replaced before it can become a retained component controller.
 
 ### 5.4 Shared platform service
 
@@ -237,7 +237,7 @@ The installation migration uses these durable checkpoints:
 - `committed`: target ownership for the complete installation is final and source cleanup may proceed or be retried.
 - `rolled_back`: source ownership and workload behavior are restored and verified.
 
-A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. The earlier [RHOAI 3.7 hybrid proposal](rhoai-3.7-hybrid-management-decision.md) identified 3.7 as the first planned use of such a state, but [ADR 0004](../adr/0004-product-scoped-installation.md) supersedes that commitment pending the late-January 2027 checkpoint. If that checkpoint selects a hybrid bridge, the 3.7 release record must explicitly define and qualify its manager map for fresh and upgraded installations; the earlier proposal's map is not assumed.
+A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. The earlier [RHOAI 3.7 hybrid proposal](rhoai-3.7-hybrid-management-decision.md) identified 3.7 as the first planned use of such a state, but [ADR 0004](../adr/0004-product-scoped-installation.md) supersedes that commitment. If a separate release decision selects a hybrid bridge, that release record must explicitly define and qualify its manager map for fresh and upgraded installations; the earlier proposal's map is not assumed.
 
 ### 8.1 Saved-plan workflow
 
@@ -255,7 +255,7 @@ Guided CLI and TUI sessions may perform planning and initial execution together,
 
 Direct execution and GitOps use the same migration contract, canonical plan model, checkpoints, and postconditions. The direct executor acquires the required Leases and advances the journal through the shared core.
 
-For GitOps, `rhai apply` verifies the approved plan digest and emits immutable stage bundles. Each mutation or verification stage contains a finite, digest-pinned Job with only stage-scoped RBAC. The Job acquires the required Leases, checks fencing epochs, performs one idempotent stage, writes its durable result with `resourceVersion` compare-and-swap, and exits. A reviewed Git change advances or commits the installation only after its prerequisite journal results pass. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
+For GitOps, `rhai apply` verifies the approved plan digest and emits immutable, digest-pinned steady-state chart declarations plus finite lifecycle stages. The customer GitOps controller owns chart-rendered fields. Each mutation or verification stage contains a Job with only the namespaced and, when disclosed, cluster-scoped RBAC and field ownership declared for that stage. The Job uses an expiring projected service-account token, acquires the required Leases, checks fencing epochs, performs one idempotent action, writes its durable result with `resourceVersion` compare-and-swap, and exits. Every terminal outcome selects cleanup that removes every stage grant, binding, service account, and Job; a completed stage digest cannot be replayed without a new identity and fresh approval. A reviewed Git change advances or commits the installation only after its prerequisite journal results pass. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
 
@@ -351,7 +351,9 @@ Component, installer, QE, security, support, and product owners approve the evid
 
 ## 12. Live customer migration sequence
 
-One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it has one installation-level commit point. The approved plan can request a pause there for a separate decision.
+One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it has one source-installation commit point. The approved plan can request a pause there for a separate decision.
+
+When one source RHOAI installation maps to more than one target product, the plan contains an aggregate transition manifest: the pinned source identity; every target product release and installation identity; the responsibility mapping; all installation and provider Lease scopes; aggregate verification; and rollback actions for every target. Each target installation record remains pending under that transition until the aggregate journal commits. A failure restores every target and the source graph; no target closes its rollback window independently. Source cleanup begins only after aggregate commit. A release may instead qualify separate migrations only when the source manager can remain authoritative for the unmigrated responsibilities without overlapping target ownership.
 
 ### 12.1 Discover
 
@@ -368,6 +370,7 @@ Inventory:
 
 - Resolve the target release and component migration contract.
 - Check dependencies, platform capabilities, source versions, and unsupported settings.
+- Classify every continuous source duty as safe or unsafe to quiesce, name its tested maximum quiescence interval and failure response, and identify any atomic handoff or temporary narrowly scoped writer required when the duty cannot pause.
 - Verify backup, capacity, image availability, and required privileges.
 - Show the canonical plan digest, required Lease scopes, configuration mapping, ownership changes, commit point, and rollback plan.
 
@@ -375,6 +378,7 @@ No mutation occurs until validation succeeds.
 
 ### 12.3 Prepare recovery
 
+- Before the first cluster mutation or reviewed source Git change, establish the independent source-baseline workload probe with its predefined request rate, observation window, endpoint identity, correctness, latency, error, and timeout thresholds. Keep it running continuously through target preparation, fencing, handoff, verification, commit and cleanup, and through the complete separate rollback run.
 - Before the first cluster mutation, acquire every installation and shared-dependency Lease in deterministic name order and record its fencing epoch. If any scope is unavailable, release all acquired Leases and report `OPERATION_IN_PROGRESS` without changing ownership or workloads.
 - Back up irreconstructible data.
 - Export customer custom resources and effective configuration.
@@ -382,22 +386,24 @@ No mutation occurs until validation succeeds.
 - Verify the documented restore procedure.
 - Verify that the pinned source operator and all artifacts needed to resume OLM reconciliation are available by digest.
 - Rehearse or prove the component rollback steps that restore source-compatible ownership, APIs, and data state without a backup restore.
+- For every quiesced continuous duty, arm a runner-independent fail-safe before fencing. A source-side self-expiring fence may resume only while the target-active marker is provably false. Otherwise, a stage-scoped watchdog with its own expiring token and least-privileged RBAC uses compare-and-swap on the fencing epoch and writer-state marker to restore the source at the deadline only when target ownership is inactive. If neither design can prevent both an unbounded no-writer interval and dual writers after runner loss, classify the duty as unable to quiesce and require the qualified atomic-takeover or temporary-writer path before mutation.
 - Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
-### 12.4 Fence the old writer
-
-- Activate the supported per-component fence or atomic operator fence.
-- Prevent OLM or another mechanism from restarting an active old writer unexpectedly.
-- Verify that the source controller is no longer mutating the component.
-- Keep workloads and retained resources running.
-
-### 12.5 Prepare compatible APIs and the suspended target manager
+### 12.4 Prepare compatible APIs and the suspended target manager
 
 - Install and verify any conversion webhook before a CRD depends on it.
 - Apply additive, backward-compatible CRD versions required by both source and target managers before starting the target controller.
 - Install scoped RBAC, chart resources, and the target controller in a provably suspended state, such as zero replicas or an enforced observe-only migration mode.
 - Do not start a target controller merely because read-only or shadow behavior might be available; that behavior must be an explicit, tested component capability.
 - Verify the target image, configuration, RBAC, webhook prerequisites, and API compatibility while operand writes remain disabled.
+
+### 12.5 Fence the old writer
+
+- Confirm that the continuous probe and runner-independent quiescence fail-safe established before target preparation remain healthy.
+- For a GitOps-managed OLM source, advance the reviewed Git declaration that suspends or transfers source reconciliation and prevents the GitOps controller from recreating the old writer. For a directly managed source, activate the equivalent supported fence.
+- Prevent OLM or another mechanism from restarting an active old writer unexpectedly.
+- Verify that the source controller is no longer mutating the component.
+- Start the tested quiescence timer for every paused continuous duty. Exceeding a bound, losing the workload probe, runner loss, or observing a duty that cannot safely pause triggers the armed fail-safe or qualified temporary-writer or atomic-takeover path. The source may resume only after a fencing-epoch and writer-state check proves that target ownership is inactive.
 
 ### 12.6 Transfer ownership
 
@@ -501,7 +507,7 @@ Bring-your-own services are validated before migration and remain external. The 
 
 ## 16. Recommended product-engineering migration waves
 
-These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. If the late-January 2027 checkpoint selects a hybrid bridge for RHOAI 3.7, the selected component groups transfer within one planned installation-level transaction and commit into the manager graph qualified for that bridge. If the checkpoint selects Option A or a direct target instead, the 3.7 manager graph and migration transaction follow that decision. Later releases may transfer additional groups through their own installation-level upgrade and commit.
+These waves order component extraction, contract development, and qualification before release. They do not create per-component commit points in a customer's live migration. If a separate release decision selects a hybrid bridge, the selected component groups transfer within one planned installation-level transaction and commit into the manager graph qualified for that bridge. A direct target or another bridge follows the manager graph and migration contract qualified by its own release record. Later releases may transfer additional groups through their own installation-level upgrade and commit.
 
 ### Wave 0: contracts and migration infrastructure
 
@@ -511,9 +517,9 @@ Deliver the release record, component contract, installation record, migration j
 
 Select components with little persistent data, few shared writes, no critical webhooks, and clear workload ownership. Use them to validate artifact, configuration, adoption, support, and release processes.
 
-### Wave 2: existing standalone module operators
+### Wave 2: existing standalone component controllers
 
-Move installation and platform injection from the meta-operator to the new installer while retaining component-owned reconciliation.
+Move CRD, RBAC, controller installation, and platform integration from the meta-operator and module wrappers into charts and finite installer stages. Retain only direct product-domain reconciliation, under a scoped service account. The exit gate proves that no retained runtime identity can install or upgrade another controller, mutate its own RBAC, or exercise installer-wide privilege.
 
 ### Wave 3: embedded stateful component reconcilers
 
@@ -566,12 +572,13 @@ Every component migration is tested from:
 - Enabled, disabled, and removed component states where supported.
 - Default and customized DSC and DSCI configuration.
 - Direct and GitOps-managed target state.
+- Directly managed and GitOps-managed OLM source state, crossed with each supported target deployer.
 - Connected and disconnected clusters.
 - Supported Kubernetes or OpenShift versions, architectures, accelerators, proxy, FIPS, and custom certificates.
 
 Each lane verifies:
 
-- Workload and endpoint availability.
+- A customer-like workload probe running continuously from before the first cluster mutation or source Git change through target preparation, fencing, handoff, target verification, commit and cleanup and, in a separate reset run, through interruption and pre-commit rollback. The release contract predefines request rate, observation window, endpoint identity, correctness, latency, error, and timeout thresholds; a zero-downtime claim permits no failed requests or lost workload progress.
 - CRD, CR, Secret, PVC, Route or Ingress, certificate, and finalizer preservation.
 - API and data integrity.
 - Configuration fidelity.
@@ -579,9 +586,11 @@ Each lane verifies:
 - Competing-operation rejection for every required Lease scope.
 - Lease-renewal loss, fencing-epoch mismatch, and journal compare-and-swap failure stop a stale writer before its next mutation.
 - Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
+- Runner death immediately after fencing and during ownership transfer triggers the self-expiring fence, watchdog, qualified temporary writer, or atomic-takeover behavior within the declared maximum quiescence interval without creating dual writers.
 - Least-privileged target RBAC.
 - Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
 - In-place rollback from `prepared`, `adopted`, and `verified`, including source reconciliation without backup restoration, plus separately tested recovery after commit.
+- For a GitOps-managed source, rollback restores both its reviewed declarative configuration and the source operator, then proves that reconciliation restart cannot recreate a dual writer and that a controlled source change converges.
 - Health, diagnosis, and support-bundle output.
 - CLI and TUI presentation of the same plan and state.
 
@@ -634,6 +643,8 @@ Each component contributes the following evidence to its review:
 - Canonical plan digest and recorded approval mode, Lease and fencing-epoch traces, and durable journal transitions for the tested run. Include the independent approval digest or attestation for a separately approved plan.
 - Direct and staged GitOps results showing equivalent checkpoints, postconditions, and final supported state.
 - Data and endpoint fidelity report.
+- Timestamped continuous workload-probe evidence covering the interval before the first cluster mutation or source Git change, target preparation, fencing, handoff, target verification, interruption, rollback, restored source reconciliation, commit, and cleanup where applicable.
+- Runner-loss evidence immediately after fencing and during ownership transfer, including fail-safe deadline, fencing epoch, writer-state transitions, absence of dual writers, and bounded restoration or takeover.
 - Evidence that pre-commit rollback restored source reconciliation in place, including the controlled change and workload probe result.
 - Health and support-bundle examples.
 - Known limitations, blocked source states, and recovery instructions.

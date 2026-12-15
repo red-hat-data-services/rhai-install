@@ -66,7 +66,7 @@ An independently owned product building block with a versioned component contrac
 
 ### Component contract
 
-Versioned machine-readable metadata describing a component's artifacts, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact.
+Versioned machine-readable metadata describing a component's immutable build inputs and output slots, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact; the promoted variant binds output slots to exact executable OCI manifest digests.
 
 ### Configuration
 
@@ -108,6 +108,10 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, instantiation policy, and support level. A bundle has no derived Kubernetes scope and may compose cluster-scoped and namespace-scoped managed units together. Its contract separately declares whether it is selected once or supports multiple named instances. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing parent product release, not a Kubernetes custom resource.
 
+### Feature-bundle instance
+
+One named occurrence of a feature bundle whose contract permits multiple instances. The product installation record identifies its name and resolved managed units, including their namespaces when applicable, component releases, dependencies, data and endpoint boundaries, and recovery contract. Its lifecycle may be targeted independently only when the product release qualifies the resulting complete graph.
+
 ### Field manager
 
 The stable identity recorded by Kubernetes Server-Side Apply for ownership of resource fields. A component manager, installer stage, and GitOps controller must not compete for the same managed fields.
@@ -118,7 +122,7 @@ A tested recovery action that advances from a failure because returning to the s
 
 ### GitOps mode
 
-Execution in which `rhai` renders immutable, digest-pinned stages and a GitOps controller reconciles them. Finite stage Jobs perform gated lifecycle actions and write durable results; the CLI or TUI does not need to remain running.
+Execution in which `rhai` renders immutable, digest-pinned chart declarations and finite lifecycle stages for a customer-owned GitOps controller. The controller owns chart-rendered steady state; stage Jobs perform gated lifecycle actions and write durable results. The CLI or TUI does not need to remain running.
 
 ### Helm release
 
@@ -126,7 +130,7 @@ Helm's stored instance of a chart in a cluster, with a release name, namespace, 
 
 ### Hybrid component graph
 
-One qualified product installation in which different components have different declared managers. The [hybrid-management draft](architecture/rhoai-3.7-hybrid-management-decision.md) proposes a hybrid graph as the RHOAI 3.7 transition; the operator-migration options draft proposes a different 3.7 transition that supersedes it, subject to working-group ratification.
+One qualified product installation in which different components have different declared managers. Earlier 3.7 drafts explored such a transition, but ADR 0004 makes any bridge a separate release decision rather than a current commitment.
 
 ### Illustrative
 
@@ -135,6 +139,10 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 ### Installation
 
 One managed product composition on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
+
+### Independent lifecycle operation
+
+An install, upgrade, disablement, recovery, or removal targeted at one feature bundle, named bundle instance, or declared managed-unit closure without mutating unrelated peers. It does not create an independent release or support boundary: the complete committed graph must still satisfy one immutable product release.
 
 ### Managed unit
 
@@ -158,7 +166,7 @@ The controller or lifecycle mechanism responsible for the desired state of a com
 
 ### Module operator
 
-A component-owned operator that reconciles exactly one module, per the approved module onboarding direction, whether or not it is currently installable standalone. It is designed to run without the platform operator, owns its module custom resource, and reports status through its component contract. It may also serve as the integration shell for an upstream component, owning distribution-specific wiring the component itself cannot absorb.
+A source-state operator that reconciles one module under the earlier module-onboarding model. The target architecture does not retain the module-operator role. Reusable reconciliation code must first be split from CRD, RBAC, controller-installation, and platform-assembly duties, then reclassified as a scoped product-domain controller.
 
 ### OLM
 
@@ -216,6 +224,10 @@ The declared guarantee for one source-to-target transition:
 - `restore`: recovery requires a tested backup restore with stated recovery objectives and possible data loss.
 - `forward_only`: rollback is unsafe after the declared boundary and a tested forward action is required.
 
+### Recovery boundary
+
+The resources, data, endpoints, owners, and managers that one transition must restore or advance together after failure. Independently upgradable named instances require non-overlapping recovery boundaries unless the product release qualifies a coordinated transition.
+
 ### Release record
 
 An umbrella phrase for signed release metadata. Use the precise terms **parent product release**, **variant manifest**, and **promotion record** whenever identity or mutability matters.
@@ -240,6 +252,10 @@ The UI-independent application logic used by the CLI, TUI, tests, direct executo
 
 A product or customer-provided capability consumed by multiple components, such as identity, certificates, gateways, storage, or observability. It has one declared lifecycle owner and explicit consumer contracts.
 
+### Shared-provider record
+
+Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; engineering, release, signer, advisory, and cluster-lifecycle authority; exact component release and executable digests; deployer and desired-state owner; Lease and active run; deletion and support state; and recorded plus discovered consumers. It is not a runtime control plane. Customer-owned providers remain external and are referenced rather than adopted into this record.
+
 ### Source and target
 
 The source is the last committed product state from which an operation starts. The target is the pinned proposed state. During verification the source remains committed until an explicit commit point makes the target authoritative.
@@ -247,6 +263,10 @@ The source is the last committed product state from which an operation starts. T
 ### Support level
 
 The declared product status of an exact component or capability, such as Technology Preview or General Availability, together with the applicable support policy. Support level is recorded separately from health and compatibility.
+
+### Support boundary
+
+The complete product installation graph against which the installer evaluates qualification and support. A feature bundle or named instance can have an independent lifecycle operation, but it is not independently supported outside a product release that qualifies its exact artifact and coexistence combination.
 
 ### Technology Preview
 
@@ -266,7 +286,7 @@ An independent check that customer-visible behavior still works, such as deployi
 
 ### xKS
 
-A Kubernetes target that is not restricted to OpenShift. In pilot names, **on xKS** means the bundle must run on a qualified non-OpenShift Kubernetes environment as well as avoiding OpenShift-only assumptions. It does not waive version qualification: every release still declares and tests its supported Kubernetes versions and distributions.
+A Kubernetes target that is not restricted to OpenShift. **On xKS** means a capability must avoid OpenShift-only assumptions and run on each Kubernetes distribution and version that the applicable product release qualifies. It does not mean every Kubernetes version is supported without qualification.
 
 ### Z-stream
 

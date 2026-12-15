@@ -7,7 +7,7 @@ role: superseded transition proposal
 
 # Earlier RHOAI 3.7 hybrid management proposal
 
-> **Direction update, 2026-12-15:** This is no longer the current 3.7 proposal. [ADR 0004](../adr/0004-product-scoped-installation.md) sets a target with no RHAI Operator, module operators, or replacement meta-operator. The current [pilot](../pilot-proposal.md) starts with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing bundles. A late-January 2027 checkpoint will decide whether 3.7 needs a time-bounded Option A bridge that removes the RHAI Operator and RHAI's OLM installation path while temporarily retaining module operators. The analysis below is preserved because its ownership, qualification, recovery, and cleanup constraints remain useful if any hybrid bridge is reconsidered.
+> **Direction update, 2026-12-15:** This is no longer the current 3.7 proposal. [ADR 0004](../adr/0004-product-scoped-installation.md) sets a target with no RHAI Operator, module operators, or replacement meta-operator. Any time-bounded bridge now requires a separate release decision, qualified manager graph, and explicit exit criteria. The analysis below is preserved because its ownership, qualification, recovery, and cleanup constraints remain useful if a hybrid bridge is reconsidered.
 
 Project-wide terminology follows the [shared glossary](../glossary.md); this document's [Terminology](#terminology) section adds transition-specific terms.
 
@@ -233,12 +233,12 @@ A Kubernetes distribution without those capabilities cannot install the complete
 
 ## Transition beyond 3.7
 
-Each later product release publishes its manager map and may migrate another qualified component or atomic dependency group. For example:
+Under this earlier proposal, each later product release would have published its manager map and could have migrated another qualified component or atomic dependency group. The sequence was illustrative rather than a current release commitment:
 
 ```text
-3.7  first supported hybrid graph
-3.8  additional component groups move to rhai
-3.9  final legacy group moves; RHOAI-specific OLM cleanup becomes eligible
+bridge release       first supported hybrid graph
+following release    additional component groups move to rhai
+exit release         final legacy group moves; RHOAI-specific OLM cleanup becomes eligible
 ```
 
 The exact releases and component groups are planning inputs, not promises in this decision. The modular operator can be retired only when:

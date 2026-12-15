@@ -46,6 +46,7 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens the cluster picker when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and feature bundles. Review dependencies and confirm before installation. |
 | `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. The OLM example first hands off to `3.7.0`. |
+| `rhai remove --installation rhoai-default` | [Remove managed state](#rhai-remove) | Plans complete-product, named-instance, or unused-provider removal with retained data and shared resources disclosed before confirmation. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
 | `rhai rollback --context demo-olm --run mig-demo-01` | [Roll back](#rhai-resume-rhai-commit-and-rhai-rollback) | Restores and verifies the source while the rollback window is open. |
@@ -105,7 +106,7 @@ Planning checks platform, variant, dependency provider, entitlement, and cluster
 **Usage**
 
 ```text
-rhai status [--context NAME] [--product ID] [--installation ID] [--run ID] [--watch] [--timeout DURATION] [--format text|json]
+rhai status [--context NAME] [--product ID] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID] [--watch] [--timeout DURATION] [--format text|json]
 rhai status --evidence FILE [--format text|json]
 ```
 
@@ -113,6 +114,8 @@ rhai status --evidence FILE [--format text|json]
 | --- | --- | --- |
 | Current cluster | `rhai status` | Installations, owners, readiness, workload verification, and available actions. |
 | One installation | `rhai status --context demo-direct --installation rhoai-default` | Status and available actions for that installation. |
+| One named bundle instance | `rhai status --context demo-direct --installation rhoai-default --bundle-instance experiment-tracking/research` | Instance identity, resolved namespace and units, release, health, peers, and available actions. |
+| One shared provider | `rhai status --context demo-direct --provider provider-id` | Provider authority, deployer, exact artifacts, consumers, support, lock, health, and available actions. |
 | One upgrade or migration | `rhai status --context demo-direct --run upg-demo-01` | Source, target, committed release, recovery class and boundary, checkpoint, and eligible recovery commands. |
 | Watch one run | `rhai status --context demo-direct --run upg-demo-01 --watch --timeout 10m` | Follow the run and any background stage required before the next upgrade. |
 | Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
@@ -199,7 +202,7 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 
 **JSON fields**
 
-For each installation, include `selectedFeatureBundles`, `resolvedComponents`, and `resolvedDependencies`. Bundle entries identify the effective bundle, selection reasons, and readiness. Component entries identify the exact component release and artifact digests. Dependency entries identify the requirement, selected provider, management mode, and lifecycle owner. Include `productProfile` when a named profile is committed. Omit it for a release with no named profiles. For a legacy OLM source with unknown composition, report the source selection as unverified and present any proposed target selection only in the handoff preview.
+For each installation, include `selectedFeatureBundles`, `featureBundleInstances`, `managedUnits`, `resolvedComponents`, and `resolvedDependencies`. Named-instance entries include the stable installation ID, bundle ID, and instance name plus resolved namespace and unit identities; output includes the copyable selector. Bundle entries identify the effective bundle, selection reasons, and readiness. Component entries identify the exact component release and artifact digests. Dependency entries identify the requirement, selected provider, management mode, and lifecycle owner. A selected provider result includes its stable ID, engineering and release owner, signer namespace, advisory owner, cluster lifecycle manager, deployer and Helm release or GitOps application/source identity, exact digests, recorded and discovered consumers, active lock and run, deletion policy, support state, and eligible action. Include `productProfile` when a named profile is committed. Omit it for a release with no named profiles. For a legacy OLM source with unknown composition, report the source selection as unverified and present any proposed target selection only in the handoff preview.
 
 For a selected run, include `planDigest` and `approvalMode`. For an upgrade or migration run, also include:
 
@@ -233,7 +236,7 @@ Publication      amd64 published · arm64 pending
 
 ### rhai doctor
 
-**Usage** `rhai doctor [--context NAME] [--installation ID] [--run ID]`. Run read-only diagnostic checks on a cluster, installation, or run. `--installation` scopes installation checks. If both selectors are supplied, the run must belong to that installation. An unknown installation or mismatched run exits `1`.
+**Usage** `rhai doctor [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID]`. Run read-only diagnostic checks on a cluster, installation, named bundle instance, shared provider, or run. A bundle-instance selector requires its installation. If an instance name is omitted or ambiguous, list exact selectors and exit `1` without checks that imply a target. A provider selector remains valid after the originating product is removed and cannot be combined with installation or run selectors. If both installation and run selectors are supplied, the run must belong to that installation. An unknown or mismatched selector exits `1`.
 
 ```bash
 rhai doctor --context demo-olm-rollback --run mig-demo-03
@@ -325,7 +328,7 @@ Upgrade an existing installation or update its configuration. The CLI discovers 
 **Usage**
 
 ```text
-rhai upgrade [--context NAME] [--installation ID] [--profile ID] [--release REF]
+rhai upgrade [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--disable BUNDLE]... [--channel CHANNEL] [--advisory ID]
   [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
   [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
@@ -369,6 +372,7 @@ Add `--verbose` to the preview command to include the component and resource det
 - Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature bundle, a feature bundle required by another selected feature bundle, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature bundle is disabled.
 - Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
+- When targeting a named bundle instance, use its stable `BUNDLE/INSTANCE` selector with `--installation`. Namespace and managed units are resolved from the installation record. An omitted or ambiguous instance blocks before planning writes, and preview names the retained peers and their non-mutation checks.
 - Resolve a pinned target release for a version change or handoff. In non-interactive use, supply the target or an applicable release-discovery filter.
 
 For a GitOps-managed installation, save an upgrade plan:
@@ -530,13 +534,32 @@ For a plan saved with `--pause-before-commit`, `rhai apply migration.json --appr
 
 Exit `0` here means verification passed. The operator still decides whether to commit or roll back. Commit rechecks the evidence at execution time.
 
+<a id="rhai-remove"></a>
+
+### rhai remove
+
+Create an explicit removal plan. Exactly one target is required: a complete product installation, one named bundle instance within an installation, or one unused installer-managed provider. Customer data, PVCs, custom resources, CRDs, and shared providers are retained by default. Unknown consumers, ambiguous instance identity, or unresolved ownership block before mutation.
+
+**Usage**
+
+```text
+rhai remove --context NAME --installation ID [--bundle-instance BUNDLE/INSTANCE]
+  [--deployer direct|argocd] [--pause-before-commit]
+  [--yes | --dry-run [--output FILE] | --output PATH]
+rhai remove --context NAME --provider ID
+  [--deployer direct|argocd] [--pause-before-commit]
+  [--yes | --dry-run [--output FILE] | --output PATH]
+```
+
+Product removal requires `--installation`. Named-instance removal additionally requires its stable `BUNDLE/INSTANCE` selector; namespace is resolved rather than accepted as a substitute. Provider removal requires zero recorded and discovered consumers and cannot be combined with installation selectors. Preview classifies each resource and field as delete, retain, orphan to the customer, or transfer owner; shows data, endpoints, finalizers, shared consumers, Helm release or GitOps application changes, recovery class, and commit boundary; and prints the exact status or recovery command. GitOps output requires a reviewed application/source handoff and prune policy before the consumer declaration can disappear.
+
 <a id="work-with-a-saved-plan"></a>
 
 ### rhai apply
 
 `rhai apply` executes a direct plan against the cluster or writes a GitOps plan's stages locally for review and a later Argo CD sync. The plan determines the deployer.
 
-For a direct plan, `apply --context` selects the connection; otherwise it uses the current kubeconfig context. The planning context recorded in the plan is a display hint. A different context name is allowed when it reaches the same recorded OpenShift cluster ID. Apply reports the selected context and cluster ID and verifies the ID before cluster writes, including Lease acquisition. See [plan execution](cli-automation-and-recovery.md#execute-an-approved-plan).
+For a direct plan, `apply --context` selects the connection; otherwise it uses the current kubeconfig context. The planning context recorded in the plan is a display hint. A different context name is allowed when it reaches the same recorded canonical cluster identity. Apply reports the selected context plus identity provider, type, and value and verifies them before cluster writes, including Lease acquisition. OpenShift uses `ClusterVersion.spec.clusterID`; qualified xKS distributions use the `kube-system` Namespace UID unless their signed adapter declares another stable provider. See [plan execution](cli-automation-and-recovery.md#execute-an-approved-plan).
 
 Before confirmation, interactive `apply` validates the saved plan and displays its human-readable target, changes, recovery behavior, and full digest. Use `--verbose` for the same plan's redacted details. Confirmation authorizes that exact plan; `apply` does not generate a new one and rechecks live state before direct writes. Inspecting the JSON with `cat`, `jq`, or an editor is optional. Non-interactive or JSON execution requires `--approved-digest DIGEST` or a configured signed policy or CI attestation bound to the same digest. See the [saved-plan execution contract](cli-automation-and-recovery.md#contents-and-execution) for validation and recovery rules.
 
@@ -614,7 +637,7 @@ Source           pinned Operator active and verified managing the fixture
 Checkpoint       rolled_back
 ```
 
-The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. It verifies that the selected cluster ID matches the run's recorded ID before recovery writes. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) and [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints) define the actions available for each operation.
+The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. It verifies that the selected canonical cluster identity type and value match the run before recovery writes. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) and [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints) define the actions available for each operation.
 
 `resume` checks the saved plan digest, durable journal, and live ownership before continuing. For interactive `resume`, `commit`, or `rollback` without `--run`, search the current or selected context for runs with an actionable step for that command. Exclude completed runs, except when cleanup is pending. If exactly one matches, show its context, installation, run ID, and intended action and ask for confirmation. If several match, list them and require `--run`; if discovery is incomplete or none match, stop and explain. An explicit run ID can still be used to repeat a completed action. Non-interactive use requires both `--context` and `--run`. Status prints commands with both values filled in. See the [recovery execution rules](cli-automation-and-recovery.md#retry-or-resume).
 
@@ -719,7 +742,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Group | Option | Behavior |
 | --- | --- | --- |
 | Global | `--kubeconfig FILE` | Use only this kubeconfig file for cluster access. If omitted, merge the paths in `KUBECONFIG` or use `$HOME/.kube/config` when the variable is unset or empty. |
-| Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the cluster ID at execution. |
+| Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the canonical cluster identity type and value at execution. |
 | Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
 | Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
@@ -747,7 +770,7 @@ Combine requirements from all selected bundles and components. Resolve each depe
 
 #### Provision missing dependency providers
 
-These rules apply when a selected bundle requires a shared provider that the release can provision, such as an OLM Subscription for Agent Sandbox. Reuse a compatible, qualified provider automatically under its existing owner, including when the execution identity lacks permission to create a provider. If discovery is incomplete, report the failed check. If a provider exists but is incompatible or its ownership is ambiguous, report the conflict before proposing any install.
+These rules apply when a selected bundle requires a shared provider that the release can provision through its qualified Helm contract. Reuse a compatible, qualified provider under its existing owner, including when the execution identity lacks permission to create a provider. OLM-backed dependencies are customer-owned external providers in the target model: discover and validate their Subscription, OperatorGroup, install mode, target namespaces, CSV, CRDs, and owner, but do not create or upgrade them. If discovery is incomplete, report the failed check. If a provider exists but is incompatible or its ownership is ambiguous, report the conflict before proposing any install.
 
 When the provider is absent, use `dependencyProvisioning` in the `install` or `upgrade` config to record intent by release-declared dependency ID. Reject unknown IDs and values. This setting applies only to requirements in the resolved selection.
 
@@ -782,7 +805,7 @@ When a feature bundle reaches Technology Preview and becomes installer-managed, 
 
 ### Output and exit status
 
-Keep the default preview concise: identify the context, API server, cluster ID, product, optional named profile, release and variant. Show the installation ID when needed to distinguish targets and always include it in the detailed view. Summarize selected and transitive feature bundles, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
+Keep the default preview concise: identify the context, API server, canonical cluster identity, product, optional named profile, release and variant. Show the installation ID when needed to distinguish targets and always include it in the detailed view. For a named bundle-instance operation, show the bundle and instance name, resolved namespace and units, retained peers, and peer non-mutation checks. Summarize selected and transitive feature bundles, material changes, ownership, dependencies, blockers, recovery boundary, and whether commit is automatic or paused, as applicable. Show the full plan digest at approval. Show required stops, hop boundaries, and warnings when applicable; never hide destructive changes, data-loss risks, or required approvals in details. Use `--verbose` or the guided review's **Details** action to inspect the same plan's component graph, resource differences, retained versions and qualification, artifact digests, and lock scopes. The result shows platform readiness separately from workload verification.
 
 When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 
@@ -806,7 +829,7 @@ Reason codes describe the reported condition.
 | --- | --- | --- |
 | `PLAN_APPROVAL_REQUIRED` | Non-interactive execution has no acceptable approval binding. | Obtain approval for the reviewed plan digest. |
 | `PLAN_DIGEST_MISMATCH` | The supplied approval or saved envelope does not match the recomputed digest. | Use the reviewed plan and matching approval. Review and approve a new plan if it changed. |
-| `CLUSTER_ID_MISMATCH` | The selected cluster ID differs from the ID recorded in the plan or run. | Select a context for the recorded cluster, or create and approve a new plan for the intended cluster. |
+| `CLUSTER_ID_MISMATCH` | The selected canonical cluster identity type or value differs from the identity recorded in the plan or run. | Select a context for the recorded cluster, or create and approve a new plan for the intended cluster. |
 | `PLAN_STALE` | Live state invalidates the reviewed plan. | Create and review a new plan. |
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |

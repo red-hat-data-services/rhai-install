@@ -19,7 +19,7 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 1. [Product composition ADR](docs/adr/0004-product-scoped-installation.md) — current proposal: independent products composed from explicitly scoped lifecycle units, no shared RHAI platform control plane, customer-owned integrations, and product-specific status.
 2. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
 3. [Feature bundles and product composition](docs/architecture/feature-bundles-and-product-composition.md) — product boundaries, bundle instantiation, managed-unit scope and sharing, component resolution, and chart boundaries.
-4. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — earlier hybrid proposal retained as transition analysis; a late-January 2027 checkpoint will decide whether 3.7 needs a time-bounded bridge.
+4. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — earlier hybrid proposal retained as transition analysis; any bridge now requires a separate release decision.
 5. [Operator migration options](docs/architecture/operator-migration-options.md) — analysis of retained module operators, direct components, and runtime companions. The options remain transition input; ADR 0004 replaces Option C as the default target proposal.
 6. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
 7. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
@@ -33,7 +33,7 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 
 ### Delivery and validation
 
-12. [Product-scoped installer pilot](docs/pilot-proposal.md) — proposed validation scope for Model Serving, xKS Inference Serving, and xKS Agent Sandboxing bundles.
+12. [Helm transition pilot](docs/pilot-proposal.md) — current validation baseline; its bundle and environment scope will be revised in a follow-on PR after the architecture review.
 13. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
 14. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 

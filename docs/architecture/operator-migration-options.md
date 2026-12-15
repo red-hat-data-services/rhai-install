@@ -7,7 +7,7 @@ role: migration options proposal
 
 # Operator Migration Options
 
-> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independent products composed from explicitly scoped lifecycle units, without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated as a time-bounded 3.7 bridge at the late-January 2027 checkpoint; it is not an acceptable target end state.
+> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independent products composed from explicitly scoped lifecycle units, without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated only through a separate, time-bounded release decision; it is not an acceptable target end state.
 
 Today OLM installs the RHAI Operator. The RHAI Operator installs and supervises sixteen module operators, and those module operators in turn install the components that do the actual work. The target now sets a stronger security requirement: **RHAI must not require privileged assembly controllers, including module operators.** Operators that reconcile a product's own domain resources — serving, training, notebooks, pipelines, or databases — may remain only with narrowly scoped RBAC. The product's chain of OLM installing the RHAI Operator, which installs module operators, which install components, must go. Retiring it does not remove cluster OLM or forbid externally owned OLM-backed dependencies. This document assesses honestly what is lost if the module-operator layer is removed and preserves the three previously discussed implementation options. Terminology follows the [shared glossary](../glossary.md).
 
@@ -75,7 +75,7 @@ The installer installs every module operator through Helm. The module operators 
 - Whatever the RHAI Operator supplied — status aggregation, upgrade ordering, platform integration for modules that lack their own — must still be replaced by something else.
 - The double qualification questions of a later migration are deferred, not resolved.
 
-**Target adherence: None.** Module operators retain the privileged management layer the target requires RHAI to remove. Option A may be considered only as a time-bounded 3.7 bridge that removes the RHAI Operator and RHAI's OLM installation path while preserving module operators temporarily.
+**Target adherence: None.** Module operators retain the privileged management layer the target requires RHAI to remove. Option A may be considered only as a time-bounded bridge that removes the RHAI Operator and RHAI's OLM installation path while preserving module operators temporarily.
 
 ## Option B: install the individual components directly
 
@@ -129,4 +129,4 @@ Option C decomposes as B does, then gives displaced integration and status dutie
 
 The [module operator inventory](module-operator-inventory.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) governs the proposed product, ownership, and controller boundaries. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
 
-Migration is planned product by product: discover the current OLM-managed state, map it to one or more target products, preserve declared APIs, data, endpoints, and workloads, and transfer ownership with a verified recovery boundary. The 3.7 timeframe is used to demonstrate the new model. A late-January 2027 checkpoint decides whether direct progress is sufficient or a time-bounded Option A bridge is necessary. Selecting a bridge requires named exit criteria and does not relax the target security requirement.
+Migration is planned product by product: discover the current OLM-managed state, map it to one or more target products, preserve declared APIs, data, endpoints, and workloads, and transfer ownership with a verified recovery boundary. Selecting any bridge requires a separate release decision, a qualified manager graph, named exit criteria, and a final removal release; it does not relax the target security requirement.

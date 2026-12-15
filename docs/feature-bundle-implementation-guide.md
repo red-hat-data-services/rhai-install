@@ -27,10 +27,10 @@ Decisions requested from maintainers:
 
 1. Is **feature bundle** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
 2. Which feature bundles are one-time selections or support multiple named instances, and which cluster-scoped or namespace-scoped units do their components and dependencies contribute?
-3. What exact components distinguish the Model Serving and xKS Inference Serving pilot bundles?
-4. Which OpenShell and Agent Sandbox versions and customer-owned provider modes should the xKS Agent Sandboxing bundle qualify?
-5. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
-6. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
+3. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
+4. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
+5. Which exact version combinations and recovery contracts permit one named instance to upgrade while its peers remain unchanged?
+6. Which bundles and environments should the follow-on pilot use to validate these decisions?
 
 ## 2. Existing `rhai-install` foundations
 
@@ -45,7 +45,7 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
 | [Independent variant promotion](architecture/independent-variant-promotion-decision.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
-| [Pilot proposal](pilot-proposal.md) | First end-to-end validation path and acceptance evidence |
+| [Pilot proposal](pilot-proposal.md) | Current validation baseline; bundle and environment scope will be revised in a follow-on change |
 
 Two existing statements should remain invariant:
 
@@ -127,7 +127,7 @@ Boundaries to preserve:
 
 - Rendering does not install, adopt, migrate, verify, or recover a component.
 - A rendered object list does not establish manager or field ownership.
-- Helm release storage and upgrade semantics require a separate client/executor decision.
+- Rendering is executor-neutral: direct execution uses the Helm action client and native Helm release storage, while GitOps publishes pinned chart declarations and records the owning application rather than fabricating a Helm release.
 - CRD lifecycle and finite migration Jobs remain explicit plan stages.
 - Release metadata, not renderer source order, defines qualification and lifecycle intent.
 
@@ -149,13 +149,13 @@ Avoid one large schema that mixes product policy, component implementation, and 
 | Artifact | Owner | Contains | Must not contain |
 | --- | --- | --- | --- |
 | Parent product release | Product release assembly | Product composition, optional fully expanded profiles, feature bundle definitions, dependency definitions, compatibility, support, and transition policy | Mutable cluster state or credentials |
-| Promoted variant manifest | Platform/variant release pipeline | Exact chart, image, CRD, workflow, collector digests | Future or unqualified artifacts |
-| Component release | Component owner | Artifacts plus contract metadata for dependencies, owned APIs/resources, configuration, health, lifecycle, and recovery | Product-wide feature bundle policy |
+| Promoted variant manifest | Platform/variant release pipeline | Exact executable OCI manifest digests for charts, images, CRDs, workflows, and collectors | Future or unqualified artifacts |
+| Component release | Component owner | Immutable build-input identity, platform output slots, and contract metadata for dependencies, owned APIs/resources, configuration, health, lifecycle, and recovery | Exact platform output digests or product-wide feature bundle policy |
 | Dependency inventory | Research maintainers | Source-derived prerequisites, install refs, provides/consumes evidence | Qualified release or support claims |
 | Installation record | Shared installer core | Product, optional profile, selected feature bundles, resolved components, dependency choices, and committed state | Desired policy not present in the resolved release |
 | Run journal | Shared installer core/executor | Plan stages, checkpoints, postconditions, fencing and recovery state | Unbounded logs or Git-desired state |
 
-Feature bundle and dependency definitions are sections of the parent product release, not separately published artifacts. A named profile is another fully expanded selection map in that release and is needed only when one release supports multiple named compositions. Component contract metadata travels with each independently built component release instead of creating another artifact type.
+Feature bundle and dependency definitions are sections of the parent product release, not separately published artifacts. A named profile is another fully expanded selection map in that release and is needed only when one release supports multiple named compositions. Component contract metadata travels with each independently built component release instead of creating another artifact type. Provenance binds each promoted output manifest to that component-release digest and its build inputs; rebuilding or repacking creates a new candidate and cannot reuse qualification evidence.
 
 ## 5. Schema design guidance
 
@@ -214,12 +214,14 @@ Every resolved provider should have one mode:
 
 ```yaml
 management:
-  mode: installer-managed-helm | installer-managed-olm | adopt-existing | external
+  mode: installer-managed-helm | adopt-existing | external
   owner: <stable-manager-id>
   deletionPolicy: retain | remove-when-unused
 ```
 
 The product release constrains allowed modes for each dependency. Cluster policy can choose only among those qualified modes. A chart must not silently install a dependency provider because a CRD is absent.
+
+An OLM-installed dependency is `external` in the target model. Discovery records its package, channel, source, Subscription, OperatorGroup, install mode, target namespaces, CSV, CRDs, and lifecycle owner for compatibility and removal safety, but `rhai` does not create or upgrade those objects. Adding installer-managed OLM later would require a first-class provider contract and dedicated direct, GitOps, disconnected, reuse, manual-approval, upgrade, and removal qualification.
 
 ## 6. Resolver implementation
 
@@ -283,6 +285,7 @@ Human output should name the feature bundle and remediation. Machine output shou
 Each primary component chart should:
 
 - Have one accountable owner and semantic purpose.
+- Carry a strict `values.schema.json` aligned with the component contract, reject unknown keys before mutation, and exclude protected security, lifecycle, ownership, and recovery settings from customer overrides.
 - Render deterministically from an explicit supported values surface.
 - Pin images by digest in the promoted variant.
 - Avoid installing unrelated external operators as hidden dependencies.
@@ -349,10 +352,10 @@ selected feature bundles:
 
 resolved providers:
   leader-worker-set: existing OLM provider
-  job-set: installer-managed OLM provider
+  job-set: existing external OLM provider
   cert-manager: existing external provider, conformance passed
-  COO: installer-managed OLM provider
-  OpenTelemetry: installer-managed OLM provider
+  COO: existing external OLM provider
+  OpenTelemetry: existing external OLM provider
 ```
 
 The plan should show both the feature bundle reason and the provider ownership choice.
@@ -450,17 +453,18 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 - Disconnected inventory includes only the selected composition and feature bundle closure plus recovery artifacts.
 - Unsupported cross-product or cross-variant combinations fail with stable reason codes.
 
-## 12. Recommended pilot
+## 12. Requirements for the follow-on pilot
 
-Use three feature bundles in the [connected pilot](pilot-proposal.md):
+The [pilot proposal](pilot-proposal.md) will be revised separately after this architecture is accepted. It should select a small set of outcome-oriented bundles and environments that collectively prove:
 
-1. `model-serving` selects the complete qualified model-serving outcome. KServe is one component, not the bundle definition. A regular user deploys a versioned model and verifies a known prediction through the supported endpoint path.
-2. `inference-serving` proves a portable inference path on xKS, meaning Kubernetes generally rather than an OpenShift-only installation. Its release contract must explain how it differs from Model Serving.
-3. `agent-sandboxing` selects the sandbox API/controller provider, OpenShell or the chosen client, and policy integration on xKS. A regular user verifies an allowed workload and a controlled policy denial.
+- Resolution from signed product metadata without bundle-specific installer branches.
+- Real customer workloads rather than controller readiness alone.
+- Customer-owned provider discovery, wiring, ownership retention, and zero-write rejection of incompatible or unauthorized states.
+- A mixed-scope graph and compatible shared-provider reuse without deriving scope for the bundle.
+- Upgrade and pre-commit rollback of one named instance without changing its peer, followed by whole-product qualification before commit.
+- Direct and GitOps equivalence, then disconnected operation after the connected lanes pass.
 
-Exercise the bundles individually. Exercise Inference Serving and Agent Sandboxing together on xKS to prove provider ownership and dependency retention. Record the exact resolved artifacts and explain the path from each bundle to customer-owned providers. Verify compatible provider reuse under the existing owner and zero writes on incompatible or unauthorized provider states. For an incremental update, verify all relevant workload probes and compare retained revisions, pod UIDs, and managed fields.
-
-Use separate source fixtures for current-installation migration only after the fresh-install lanes pass. Run disconnected and GitOps checks after the connected milestone.
+The pilot PR owns the exact bundle names, component membership, platform matrix, workload probes, and migration fixtures. This implementation guide intentionally does not preselect them.
 
 ## 13. Suggested implementation sequence
 
@@ -477,7 +481,7 @@ Exit: fixtures parse, validate, and resolve deterministically; no cluster writes
 
 - Convert selected PR #6 facts into draft component requirements and dependency definitions.
 - Add provenance links and typed conditions.
-- Define adopt/external/Helm/OLM policy for the pilot providers.
+- Define adopt/external/Helm/OLM policy for the providers selected by the follow-on pilot.
 - Detect conflicts between inventory evidence and qualified contracts.
 
 Exit: KServe requirements resolve without embedding provider names in installer control flow.
@@ -504,8 +508,8 @@ Exit: clean install, no-op reapply, interruption resume, and recovery pass.
 
 - Render the same resolved graph into immutable GitOps stages.
 - Prove provider and component ordering without opaque cross-release hooks.
-- Change one pilot component and demonstrate the derived minimal closure.
-- Verify unchanged workloads and manager fields.
+- Change one named bundle instance and demonstrate the derived minimal closure.
+- Verify its peer and unrelated workloads, Helm revisions, data, and manager fields remain unchanged.
 
 Exit: direct and GitOps committed records match; unrelated resources remain unchanged.
 
@@ -525,18 +529,15 @@ The work can be reviewed in small, mostly independent changes:
 2. **Schema proposal:** parent-release and installation-record additions.
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Dependency policy:** existing, external, OLM, and Helm provider modes.
-5. **Inventory adapter:** seed pilot contracts from `dependencies.yaml` without treating it as qualified metadata.
-6. **Model Serving feature-bundle fixture:** complete model-serving selection and workload probe, not KServe alone.
-7. **Inference Serving xKS fixture:** portable inference composition, provider wiring, and workload probe.
-8. **Agent Sandboxing xKS fixture:** sandbox provider resolution, allowed workload, and controlled denial.
-9. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
-10. **Plan projection:** feature bundle/component/dependency changes and reason codes.
-11. **Installation-record projection:** committed selections and resolved graph.
-12. **Feature-bundle-scoped lifecycle test:** update isolation and provider retention.
-13. **GitOps stage projection:** equivalent component graph and health gates.
-14. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
-15. **Combined xKS pilot:** verify Inference Serving and Agent Sandboxing together, including both workload probes and a bundle-scoped upgrade.
-16. **Portfolio-composition review:** independent Red Hat AI products, bundle selection or named-instance policy, and the scope, cardinality, and sharing policy of each managed unit.
+5. **Inventory adapter:** seed component contracts from `dependencies.yaml` without treating it as qualified metadata.
+6. **Pilot bundle fixtures:** define the selected outcome bundles and real workload probes in the follow-on pilot PR.
+7. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
+8. **Plan projection:** feature bundle, named-instance, component, and dependency changes and reason codes.
+9. **Installation-record projection:** committed selections, exact per-instance releases, and resolved graph.
+10. **Named-instance lifecycle test:** update and rollback isolation, peer non-mutation, and provider retention.
+11. **GitOps stage projection:** equivalent component graph and health gates.
+12. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
+13. **Portfolio-composition review:** independent Red Hat AI products, bundle selection or named-instance policy, and the scope, cardinality, sharing policy, and recovery boundary of each managed unit.
 
 ## 15. Background tradeoffs
 

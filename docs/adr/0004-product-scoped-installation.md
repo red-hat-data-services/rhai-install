@@ -7,7 +7,7 @@ role: architecture decision record
 
 # ADR 0004: Compose products from independently scoped lifecycle units
 
-This record proposes the target architecture for the next installer proof of concept and the product model it is intended to validate. It replaces the assumption that the current RHAI platform, its shared services, or a uniform `FeatureBundle` runtime API must survive the transition. The required outcome is preserved product functionality with a smaller security surface, not preservation of today's assembly machinery.
+This record proposes the target installer architecture and product model. It replaces the assumption that the current RHAI platform, its shared services, or a uniform `FeatureBundle` runtime API must survive the transition. The required outcome is preserved product functionality with a smaller security surface, not preservation of today's assembly machinery.
 
 Like every decision record in this repository, this is a draft under broader review. The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
 
@@ -59,27 +59,21 @@ Multiple versions of namespace-scoped units may coexist only when their resource
 
 The schema is expressive enough to describe mixed-scope graphs; it does not make arbitrary combinations supported. Each immutable product release qualifies the exact bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints it supports.
 
-The installation record is keyed by product and cluster identity and contains the resolved identities of its cluster-scoped and namespace-scoped managed units. Status, diagnosis, upgrade, and removal can target the product composition or a declared unit instance and its dependency closure.
+The installation record is keyed by canonical cluster identity, product identity, and an installation identity and contains the resolved identities of its cluster-scoped and namespace-scoped managed units. A named bundle instance has one stable public selector tuple: installation ID, bundle ID, and instance name. Namespace and managed-unit identities are resolved details, not substitutes for that selector. Status, diagnosis, upgrade, and removal accept the tuple, reject an omitted or ambiguous instance before mutation, and target only its declared dependency closure.
 
-### Refocus the proof of concept on three bundles
+### Allow independently targeted lifecycle operations within the product boundary
 
-The next proof of concept validates portable product composition with:
+A feature bundle or named bundle instance may be installed, upgraded, disabled, recovered, or removed without changing unrelated units when its declared dependency and recovery boundaries permit that isolation. This is an independent lifecycle operation, not an independent release or support authority.
 
-1. **Model Serving bundle** — an outcome-oriented bundle rather than a KServe-only installation. It includes the components and integration contracts needed to deploy and exercise a model-serving workload.
-2. **Inference Serving bundle on xKS** — a portable inference composition for Kubernetes generally, not an OpenShift-only installation path.
-3. **Agent Sandboxing bundle on xKS** — a portable agent-sandboxing composition for Kubernetes generally, with a workload and policy check that proves the sandbox boundary.
+The immutable product release declares the default component release, every exact qualified alternative, permitted coexistence combinations, dependency constraints, and supported transitions for each affected instance. A plan targets the requested instance and its derived change closure, but it commits only when the complete observed product graph satisfies one qualified product release. The installation record stores the exact release and artifact identity of every instance.
 
-Here **xKS** means the Kubernetes target is not restricted to OpenShift. Each pilot release still records and tests the exact Kubernetes versions and distributions it qualifies; portability is an explicit matrix rather than an unbounded compatibility claim.
-
-The currently merged Model Serving plus Agent Ops fixture remains useful implementation evidence. The pilot must evolve Model Serving beyond a KServe-only interpretation, add the xKS Inference Serving path, and turn Agent Ops into an explicit xKS Agent Sandboxing bundle.
+For example, a product may qualify two named experiment-tracking instances on different component versions. Upgrading one instance is supported only when the target release qualifies the resulting mixed-version graph and the instances have independent data, endpoint, ownership, and recovery boundaries. The untouched instance must receive no chart revision, workload restart, data migration, or field-ownership change. If a newly published component version is not already in the immutable compatibility envelope, Red Hat must publish a new product release that qualifies it; a customer cannot create a supported combination by selecting an arbitrary component artifact.
 
 ### Treat migration as a product transition
 
 Migration asks how an existing RHOAI installation moves to the selected new products; it does not ask how to reproduce today's platform topology with Helm. The migration inventory still matters because APIs, data, endpoints, finalizers, and ownership must survive or have an explicit retirement path.
 
-This target is a major architectural transition even if an early demonstration occurs during the 3.7 timeframe. The 3.7 goal is to demonstrate credible product installations, security boundaries, and migration evidence, not to claim that the complete target architecture ships in 3.7.
-
-A late-January 2027 checkpoint will use working evidence to choose whether 3.7 needs an intermediate bridge. Option A from the operator-migration proposal — install retained module operators without the RHAI Operator or the RHAI OLM installation path — is one candidate bridge. It is not the target architecture, does not satisfy the long-term module-operator removal requirement, and must be time-bounded with explicit exit criteria if selected.
+This is a major architectural transition. A release plan may introduce an intermediate bridge only through a separate, explicit, time-bounded decision with qualified source and target manager graphs and named exit criteria. Such a bridge does not change the target architecture or satisfy the long-term module-operator removal requirement.
 
 ## Decision drivers
 
@@ -89,7 +83,7 @@ A late-January 2027 checkpoint will use working evidence to choose whether 3.7 n
 - Preserving capability and customer outcomes is more important than preserving RHAI-owned shared-service implementations.
 - Products need tailored status and operational models rather than one generic cluster-wide projection.
 - Namespace-scoped feature and component instances need independent identity, versioning, upgrade, and removal inside a product composition.
-- The proof of concept must test the highest-risk assumptions instead of reproducing the current component graph.
+- Validation must test the highest-risk architectural assumptions instead of reproducing the current component graph.
 
 ## Consequences
 
@@ -109,7 +103,7 @@ A late-January 2027 checkpoint will use working evidence to choose whether 3.7 n
 - Customers need clear administrator handoffs for infrastructure that RHAI no longer owns.
 - Removing wrappers exposes hidden reconciliation behavior that must be reassigned, redesigned, or deliberately retired.
 - Existing CLI fixtures, release schemas, and documents that assume one OpenShift AI platform require revision.
-- A direct move may exceed the 3.7 delivery window; an intermediate bridge would add temporary qualification and later removal work.
+- An intermediate bridge would add temporary qualification and later removal work.
 
 ## Alternatives considered
 
@@ -123,7 +117,7 @@ Withdrawn as the default proposed by [ADR 0001](0001-migration-options.md). A un
 
 ### Retain module operators permanently
 
-Rejected because module operators preserve privileged management surfaces and the operator-installs-operator chain. Retention may be evaluated only as a temporary 3.7 bridge at the late-January checkpoint.
+Rejected because module operators preserve privileged management surfaces and the operator-installs-operator chain. Temporary retention requires a separate release decision, qualification evidence, and explicit exit criteria.
 
 ### Make customers configure every integration manually
 
@@ -131,18 +125,18 @@ Rejected because external ownership does not remove product responsibility for d
 
 ## Required proof
 
-The proposal is ready for adoption only when the proof of concept shows:
+The proposal is ready for adoption only when validation shows:
 
 1. No RHAI Operator, module operator, or replacement meta-operator is required after installation.
 2. Runtime RBAC is attributable to one product duty and does not contain installer-wide privilege.
-3. The Model Serving bundle installs and passes a real model deployment and prediction probe; the plan describes the full bundle rather than presenting KServe as the complete customer outcome.
-4. The Inference Serving bundle installs on at least one non-OpenShift Kubernetes environment and passes its inference workload probe.
-5. The Agent Sandboxing bundle installs on at least one non-OpenShift Kubernetes environment and passes both an allowed-workload probe and a controlled policy-denial probe.
-6. Gateway or ingress integration works through customer-owned infrastructure and a CLI-generated or CLI-applied binding.
-7. Cluster-scoped resource conflicts and incompatible shared dependencies block before mutation.
-8. One feature bundle resolves to both a shared cluster-scoped unit and multiple namespace-scoped instances without assigning one scope to the bundle, and status and support output identify every unit without a required cluster-wide `FeatureBundle` custom resource.
-9. Two named bundle instances or namespace-scoped unit instances reuse one compatible cluster-scoped provider, while an incompatible requirement blocks before mutation and removing one consumer retains the provider for the other.
-10. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary.
+3. At least one outcome-oriented feature bundle installs and passes a real customer workload rather than only reporting controller readiness.
+4. A customer-owned infrastructure integration works through a CLI-generated or CLI-applied product-side binding without transferring provider lifecycle ownership; a real workload request succeeds through it, and provider rotation or restart recovers according to the integration contract while `rhai` is absent.
+5. Cluster-scoped resource conflicts and incompatible shared dependencies block before mutation.
+6. One feature bundle resolves to both a shared cluster-scoped unit and multiple namespace-scoped instances without assigning one scope to the bundle, and status and support output identify every unit without a required cluster-wide `FeatureBundle` custom resource.
+7. Two named bundle instances or namespace-scoped unit instances reuse one compatible cluster-scoped provider, while an incompatible requirement blocks before mutation and removing one consumer retains the provider for the other.
+8. One of two isolated named instances upgrades and rolls back without mutating the other, and the complete committed graph remains inside one product release's compatibility envelope.
+9. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary, with an independent customer-workload probe running continuously from before the first cluster mutation or source Git change through target preparation, handoff, commit and cleanup, and through a separate pre-commit rollback run; runner loss after fencing cannot exceed the declared quiescence bound or create dual writers.
+10. A cluster provider is reused across two products, then remains coherently owned and recorded when the product that first provisioned it is removed; later upgrade or removal from the surviving product either completes through a qualified handoff or blocks safely.
 
 ## Deferred decisions
 
@@ -150,5 +144,5 @@ The proposal is ready for adoption only when the proof of concept shows:
 - The exact release-metadata schema for bundle instantiation and managed-unit scope, cardinality, sharing policy, and instance identity.
 - Which infrastructure integrations `rhai` may apply versus only render.
 - Whether a specific product requires a scoped runtime controller for duties its existing domain controllers cannot own.
-- The source versions and products included in the first supported migration.
-- Whether 3.7 uses a bridge and, if so, its duration and exit release.
+- The exact bundles, environments, and source versions selected by the pilot.
+- Whether any release uses a migration bridge and, if so, its duration and exit release.

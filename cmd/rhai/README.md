@@ -91,7 +91,7 @@ rhai feature-bundle list --filter "Agent Ops" --format json
 
 ## Install and upgrade
 
-Run these commands from the repository root to rehearse the [current implementation baseline](../../docs/pilot-proposal.md#current-implementation-baseline). The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
+Run these commands from the repository root to rehearse the [two-bundle pilot](../../docs/pilot-proposal.md#rehearse-the-workflow-with-the-mock). The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
 rhai feature-bundle list
@@ -136,7 +136,7 @@ For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `-
 
 ## Preview OpenShell adoption
 
-The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both resolve to OpenShell directly in the [current pilot baseline](../../docs/pilot-proposal.md#current-implementation-baseline). Selecting both shares one Helm release and one Agent Sandbox provider decision. The release catalog determines which components appear in the plan and image inventory.
+The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both resolve to OpenShell directly in the [pilot fixtures](../../docs/pilot-proposal.md#test-direct-helm-installation-first). Selecting both shares one Helm release and one Agent Sandbox provider decision. The release catalog determines which components appear in the plan and image inventory.
 
 This scenario adopts a standalone OpenShell Helm release from `3.6.0` into `3.7.0`. Regenerate and review any saved OpenShell plans from older builds that included a companion. In-progress runs retain their original recovery journal.
 
