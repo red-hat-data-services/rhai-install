@@ -17,6 +17,10 @@ Like every decision record in this repository, this is a draft under broader rev
 
 `rhai` installs and manages independently releasable products, such as RHAI Inference, RHAI Training, and RHAI Agentic. A product release declares its components, dependencies, supported integrations, health model, recovery contract, and the lifecycle scope of every managed unit in its composition.
 
+A **component release** is an independently versioned and published component artifact with its own engineering lifecycle. Publication does not make it supported as part of an RHAI product. A **product release** is the customer-visible, qualified, tested, and supported assembly. It identifies the exact component releases and combinations it supports, together with their integration, migration, and recovery evidence.
+
+A component release may be upgraded independently only when the resulting complete installation remains qualified by the installed product release. Qualifying a newly published component release requires a new product release; product support metadata is never changed retroactively. Normative documents use **component release** or **product release**, rather than the unqualified term **release**, whenever the distinction matters.
+
 Products may reuse components, schemas, and installer services, but they do not depend on a permanently running, product-wide RHAI platform control plane. There is no requirement for one cluster-wide RHAI status resource or one common set of RHAI-owned shared services.
 
 Feature bundles remain reusable release-metadata and selection concepts. Two or more products may reference the same feature-bundle identity when they offer the same customer outcome, while each product release independently qualifies its components, providers, defaults, constraints, and support level. A feature bundle has no derived Kubernetes scope: it may resolve to cluster-scoped and namespace-scoped units together. Its contract separately declares whether it is selected once for a product composition or supports multiple named instances. Reuse does not create a shared runtime control plane. Feature bundles are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
@@ -65,15 +69,15 @@ The installation record is keyed by canonical cluster identity, product identity
 
 A feature bundle or named bundle instance may be installed, upgraded, disabled, recovered, or removed without changing unrelated units when its declared dependency and recovery boundaries permit that isolation. This is an independent lifecycle operation, not an independent release or support authority.
 
-The immutable product release declares the default component release, every exact qualified alternative, permitted coexistence combinations, dependency constraints, and supported transitions for each affected instance. A plan targets the requested instance and its derived change closure, but it commits only when the complete observed product graph satisfies one qualified product release. The installation record stores the exact release and artifact identity of every instance.
+The immutable product release declares the default component release, every exact qualified alternative, permitted coexistence combinations, dependency constraints, and supported transitions for each affected instance. A plan targets the requested instance and its derived change closure, but it commits only when the complete observed product graph satisfies one qualified product release. The installation record stores the exact component-release and artifact identity of every instance.
 
-For example, a product may qualify two named experiment-tracking instances on different component versions. Upgrading one instance is supported only when the target release qualifies the resulting mixed-version graph and the instances have independent data, endpoint, ownership, and recovery boundaries. The untouched instance must receive no chart revision, workload restart, data migration, or field-ownership change. If a newly published component version is not already in the immutable compatibility envelope, Red Hat must publish a new product release that qualifies it; a customer cannot create a supported combination by selecting an arbitrary component artifact.
+For example, a product may qualify two named experiment-tracking instances on different component releases. Upgrading one instance is supported only when the target product release qualifies the resulting mixed-version graph and the instances have independent data, endpoint, ownership, and recovery boundaries. The untouched instance must receive no chart revision, workload restart, data migration, or field-ownership change. If a newly published component release is not already in the immutable compatibility envelope, Red Hat must publish a new product release that qualifies it; a customer cannot create a supported combination by selecting an arbitrary component artifact.
 
 ### Treat migration as a product transition
 
 Migration asks how an existing RHOAI installation moves to the selected new products; it does not ask how to reproduce today's platform topology with Helm. The migration inventory still matters because APIs, data, endpoints, finalizers, and ownership must survive or have an explicit retirement path.
 
-This is a major architectural transition. A release plan may introduce an intermediate bridge only through a separate, explicit, time-bounded decision with qualified source and target manager graphs and named exit criteria. Such a bridge does not change the target architecture or satisfy the long-term module-operator removal requirement.
+This is a major architectural transition. A product release plan may introduce an intermediate bridge only through a separate, explicit, time-bounded decision with qualified source and target manager graphs and named exit criteria. Such a bridge does not change the target architecture or satisfy the long-term module-operator removal requirement.
 
 ## Decision drivers
 
@@ -117,7 +121,7 @@ Withdrawn as the default proposed by [ADR 0001](0001-migration-options.md). A un
 
 ### Retain module operators permanently
 
-Rejected because module operators preserve privileged management surfaces and the operator-installs-operator chain. Temporary retention requires a separate release decision, qualification evidence, and explicit exit criteria.
+Rejected because module operators preserve privileged management surfaces and the operator-installs-operator chain. Temporary retention requires a separate product release decision, qualification evidence, and explicit exit criteria.
 
 ### Make customers configure every integration manually
 
@@ -145,4 +149,4 @@ The proposal is ready for adoption only when validation shows:
 - Which infrastructure integrations `rhai` may apply versus only render.
 - Whether a specific product requires a scoped runtime controller for duties its existing domain controllers cannot own.
 - The exact bundles, environments, and source versions selected by the pilot.
-- Whether any release uses a migration bridge and, if so, its duration and exit release.
+- Whether any product release uses a migration bridge and, if so, its duration and exit product release.

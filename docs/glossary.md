@@ -12,6 +12,7 @@ This glossary defines terms used across the draft architecture, decision records
 ## Usage conventions
 
 - Use **parent product release**, **variant manifest**, or **promotion record** instead of the unqualified word *release* when artifact identity matters.
+- Use **component release** for an independently published component and **product release** for the qualified, tested, supported customer assembly. Do not use unqualified *release* when that distinction matters.
 - The **parent product release**, **variant manifest**, and **promotion record** are three separately pinned artifact kinds: each is immutable and signed with its own digest, each is resolved and verified independently, and none contains another — the promotion record binds digests by reference.
 - Use **product version** for the customer-visible version and a **digest** for immutable artifact identity.
 - Use **manager** for software that controls lifecycle state, **deployer** for the mechanism applying a plan, and **field manager** for Kubernetes Server-Side Apply ownership.
@@ -67,6 +68,10 @@ An independently owned product building block with a versioned component contrac
 ### Component contract
 
 Versioned machine-readable metadata describing a component's immutable build inputs and output slots, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact; the promoted variant binds output slots to exact executable OCI manifest digests.
+
+### Component release
+
+An independently versioned and published component artifact with its own engineering lifecycle. Publication does not make it supported as part of an RHAI product. It becomes eligible for product use only when an immutable product release qualifies its exact identity and the resulting complete graph.
 
 ### Configuration
 
@@ -203,6 +208,10 @@ An independently releasable and supportable Red Hat AI assembly presented to cus
 ### Product profile
 
 An optional named composition used only when one immutable parent product release offers multiple supported deployment shapes. A profile supplies a fully expanded required, default, and optional feature-bundle selection map plus product-specific constraints. It is release policy, not a mutable Helm values preset or an inheritance layer.
+
+### Product release
+
+The customer-visible, qualified, tested, and supported product assembly. It identifies the exact component releases and combinations, integrations, transitions, recovery contracts, and evidence it supports. In the artifact model, the parent product release defines common policy and a variant becomes installable only when its variant manifest is bound by a promotion record. Qualifying a newly published component release requires a new product release; support metadata is not added retroactively.
 
 ### Product version
 
