@@ -124,7 +124,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 		lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, right))))
 	}
 	top := 0
-	if len(lines) < room {
+	if len(lines) < room && (len(mark) > 0 || height > 16) {
 		lines = append([]string{""}, lines...)
 		top = 1
 	}

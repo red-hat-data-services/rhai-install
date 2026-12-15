@@ -522,6 +522,9 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 				t.Fatal("artwork crowds out cluster rows")
 			}
 		}
+		m.key(tea.KeyPressMsg{Code: '/', Text: "/"})
+		requireContent(t, ansi.Strip(m.View().Content), "Esc Clear", "demo-openshell-incompatible")
+		m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	}
 }
 

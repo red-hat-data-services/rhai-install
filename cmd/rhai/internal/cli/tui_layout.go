@@ -10,7 +10,10 @@ import (
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
-const contextColumns = 54
+const (
+	contextColumns = 54
+	scenarioColumn = 32 // Three cells for focus, then the context and a gutter.
+)
 
 func (m *ui) contextEscape() string {
 	if m.filter != "" || m.filtering {
@@ -64,9 +67,18 @@ func (m *ui) contextMenu() []menuItem {
 		search := c.Context + " · " + state
 		if inst := c.Installation; inst != nil {
 			search += " " + inst.Release + " " + deployerLabel(inst.Manager)
+		} else {
+			search += " empty"
+		}
+		if pendingRun(c) {
+			search += " " + c.Run.Checkpoint + " recovery"
 		}
 		if !m.matches(search) {
 			continue
+		}
+		// Keep the full release visible even for longer Early Access versions.
+		if m.width >= contextColumns && scenarioColumn+ansi.StringWidth(state) > m.width {
+			state = strings.TrimPrefix(state, "Manage ")
 		}
 		if len(items) != m.cursor {
 			style := secondaryStyle
@@ -77,7 +89,7 @@ func (m *ui) contextMenu() []menuItem {
 		}
 		label := c.Context + " · " + state
 		if m.width >= contextColumns {
-			label = fmt.Sprintf("%-28s %s", c.Context, state)
+			label = fmt.Sprintf("%-*s%s", scenarioColumn-3, c.Context, state)
 		} else if m.width > 0 {
 			label = c.Context
 		}
@@ -360,7 +372,13 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	lines = append(lines, heading)
 	if m.filtering || m.filter != "" {
-		lines = append(lines, " / "+m.filter)
+		query := " / " + m.filter
+		// Short panes can show all matches by sharing the heading row.
+		if m.atHome() && height <= 18 && ansi.StringWidth(heading+query)+2 <= width {
+			lines[titleLine] += "  " + query
+		} else {
+			lines = append(lines, query)
+		}
 	}
 	if m.filtering {
 		footer = "Enter Apply filter    Esc Clear"
