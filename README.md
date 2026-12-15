@@ -46,7 +46,7 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 
 ### Decision records
 
-16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions, and ADR 0002 proposes using this repository as the monorepo for the installer POC: the CLI, the project-maintained Helm charts, and the feature-bundle content.
+16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions, ADR 0002 proposes using this repository as the monorepo for the installer POC — the CLI, the project-maintained Helm charts, and the feature-bundle content — and ADR 0003 proposes the installation machinery those charts run through: one orchestrated Helm release per component, dependency-ordered by the CLI, with current status derived from the live cluster instead of the run journal and no `FeatureBundle` custom resource.
 
 ## Document roles
 

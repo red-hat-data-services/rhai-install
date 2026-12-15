@@ -76,4 +76,4 @@ This record decides only where the POC lives. It does not change [ADR 0001](0001
 
 ## Deferred design work
 
-The `FeatureBundle` custom resource proposed as a runtime-companion projection surface in [ADR 0001](0001-migration-options.md) is not decided or designed here; this record covers bundle content — the composition definitions — not a Kubernetes API. Repository layout, release model, versioning, distribution, and any productization of the POC remain open items for follow-up proposals.
+The `FeatureBundle` custom resource originally proposed as a runtime-companion projection surface no longer forms part of the direction under review: [ADR 0003](0003-helm-orchestration-and-journal.md) removes it, and this record's bundle content is composition metadata that selects components and dependencies — not a Kubernetes API. Repository layout, release model, versioning, distribution, and any productization of the POC remain open items for follow-up proposals.
