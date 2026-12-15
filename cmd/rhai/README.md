@@ -24,11 +24,13 @@ The Go module, executable source, internal packages, tests, and this guide live 
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
-The TUI opens directly on **Choose a cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --context demo-helm` to skip the picker.
+The TUI opens directly on **Choose a demo cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --context demo-helm` to skip the picker.
 
-Press **f** on the initial list to prepare an image inventory or inspect a saved support bundle without selecting a cluster. To collect a new support bundle, select the source cluster first.
+Press **f** on the initial list to prepare an image inventory or inspect a saved support bundle without selecting a cluster. To collect a new support bundle, select the source cluster first. Both interfaces validate the complete gzip stream and expect a single `evidence.json` entry in a regular archive file. The mock limits the JSON to 64 KiB and the archive to 128 KiB before and after decompression. Text views escape control characters. JSON output preserves the original field values.
 
-The welcome banner shrinks to fit the terminal. After you choose a cluster or open file tools, the artwork stays hidden for the rest of the session. Starting with `--context` skips the banner. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
+The welcome header shows **Local demo · No cluster connected**. At 80×24 it pairs the RHAI wordmark with a 19×7 red fedora. At 66×22 the fedora shrinks, and at 60×18 the header keeps only the compact fedora and product information. Smaller panes and monochrome sessions use text alone. The header adds a blank row above the artwork when all nine scenarios and keyboard hints still fit.
+
+Bubble Tea displays the embedded [Red Hat artwork](https://www.redhat.com/rhdc/managed-files/Logo-Red_Hat-Hat_icon-Standard-RGB.svg) on terminals with Kitty graphics, iTerm2 inline images, or Sixel. Other color terminals, including PyCharm, use Unicode blocks. Choosing a cluster or opening file tools hides the artwork for the rest of the session. Starting with `--context` skips the banner. Set `NO_COLOR=1` for monochrome mode.
 
 ## Get help in the terminal
 
@@ -55,6 +57,8 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 
 Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Upgrade or configure installation** to continue with the installed selection. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
 
+Recovery review identifies the cluster, run, and effect of the action. **Back** is selected by default. Press **d** for the full status and recovery evidence. After applying a plan, the mock replays the recorded steps. Press **Enter** to skip to the result.
+
 Status shows the product version and management method. Press **d** in status or plan review to show the installation ID, or run `rhai status --context demo-helm --verbose`. New mock installations use `rhoai-default`. Existing installations keep their ID through upgrades. For automation, read `installation.id` from `rhai status --format json` and pass it to `--installation` when needed.
 
 Unattended commands keep the requested operation and report a conflict if the cluster state prevents it.
@@ -74,7 +78,14 @@ The picker shows the number of bundles in each eligible release. `rhai feature-b
 
 A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
-Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. Filtering keeps selections outside the current view.
+Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. On the initial picker, **Esc** exits when there is no filter. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. The list shows how many rows remain above and below the visible range. Filtering preserves selections and counts the selected bundles outside the filter. The lower panel explains only the highlighted bundle. Preview the plan to see all dependencies and shared providers.
+
+Search by bundle ID, display name, or component. For example, type **/openshell** and press **Enter**. Both **Agent Ops** and **Agent sandboxing with OpenShell** use OpenShell. The CLI uses the same case-insensitive search.
+
+```bash
+rhai feature-bundle list --filter openshell
+rhai feature-bundle list --filter "Agent Ops" --format json
+```
 
 ## Install and upgrade
 
@@ -86,7 +97,7 @@ rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/ks
 rhai upgrade --context demo-direct --release 3.7.1
 ```
 
-Omit `--config` to explore the full picker. Model serving is already checked. For the two-bundle selection, also check Agent Ops and clear the other defaults. When prompted on `demo-direct`, choose **Install the required provider** to match the example. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
+Omit `--config` to explore the full picker. Model serving is already checked. For the two-bundle selection, also check Agent Ops and clear the other defaults. When prompted on `demo-direct`, choose **Add Agent Sandbox to the plan** to match the example. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
 
 ## Review and apply a saved plan
 
@@ -129,7 +140,7 @@ This scenario adopts [standalone OpenShell](https://github.com/red-hat-data-serv
 rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
 ```
 
-The missing Agent Sandbox provider triggers a guided choice. Select **Install the required provider** to add a Subscription and readiness gate to the plan, or **Have an administrator install it** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
+The missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
 
 For an unattended preview, pass a config containing the provisioning choice. `--yes` approves the resolved plan and still requires explicit provisioning intent for a missing provider.
 
@@ -137,6 +148,21 @@ For an unattended preview, pass a config containing the provisioning choice. `--
 dependencyProvisioning:
   agent-sandbox-api: allow-install
 ```
+
+### Recover from a blocked preview
+
+Try `rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops --dry-run`. Choose **I’ll ask my administrator** to rehearse a blocked preview.
+
+- **Retry checks** reloads the config and fixture state. A successful retry returns to review or finishes the preview for `--dry-run`.
+- **Edit config** opens the file supplied with `--config` using `VISUAL` or `EDITOR`. Use a terminal editor or a command that waits for the editor to close. If neither is available, edit the displayed path externally and retry. The mock keeps picker choices for unchanged fields.
+- **Save selection and exit** writes the requested bundles and any explicit provider choice to a new YAML file. The terminal prints a command to reopen it with the same context and preview mode. The blocked command still exits `1`. Reopening runs preflight again and requires a separate review before applying changes.
+- **Esc** returns to cluster actions. **d** shows the diagnostic reason and **Ctrl+C** exits without applying changes.
+
+### Review provider access
+
+For a provider installation, press **d** in review or use `--verbose` in the CLI. The plan shows who will create the Subscription, the required permission, the target name and namespace, and the readiness check. An Argo CD preview identifies the mock stage service account `rhai-dependency-provider`. Reusing a provider requires no create permission.
+
+The plan digest covers this access information. Regenerate and review older saved plans that install Agent Sandbox without recording it. Existing recovery journals continue to use their original digests.
 
 ## Prototype scope
 

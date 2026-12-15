@@ -412,7 +412,7 @@ Check that the preview identifies the standalone OpenShell release, settings and
 | Cluster state | Guided preview |
 | --- | --- |
 | A compatible Agent Sandbox provider is present. | Show **Reuse** and its existing owner. |
-| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Install the required provider** or **Have an administrator install it**. If selected, show the Subscription creation and provider readiness gate in the plan. |
+| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the Subscription creation and provider readiness gate in the plan. |
 | The provider is missing and provisioning is blocked. | Show the prerequisite, such as permission to create `subscriptions.operators.coreos.com` in the operator namespace. Keep the selection and offer **Retry checks** after the correction. |
 
 To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-sandboxing` flag adds the bundle to that selection.

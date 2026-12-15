@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -25,6 +26,7 @@ const (
 	screenReview
 	screenDeployer
 	screenOutput
+	screenSaveSelection
 	screenBlocked
 	screenStatus
 	screenRecovery
@@ -58,6 +60,10 @@ type ui struct {
 	releases         []string
 	plan             mock.Plan
 	problem          *mock.Problem
+	draft            *selection
+	editor           []string
+	feedback         string
+	reopen           string
 	preflightFailed  bool
 	details          bool
 	exitPreview      bool
@@ -72,6 +78,7 @@ type ui struct {
 	scroll           int
 	color            bool
 	noColor          bool
+	graphics         bool
 }
 
 type operationDone struct {
@@ -107,6 +114,11 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 	if m.exitPreview {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
+	if m.reopen != "" {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Selection saved. Preflight is still blocked.\nReopen with\n"+m.reopen); err != nil {
+			return err
+		}
+	}
 	return m.exitStatus()
 }
 
@@ -117,10 +129,16 @@ func (m *ui) exitStatus() error {
 	return nil
 }
 
-func (m *ui) Init() tea.Cmd { return nil }
+func (m *ui) Init() tea.Cmd {
+	if m.welcome() && !m.noColor {
+		return tea.RequestImageSupport
+	}
+	return nil
+}
 
 func (m *ui) set(s screen) {
 	m.screen, m.cursor, m.scroll = s, 0, 0
+	m.feedback = ""
 	switch s {
 	case screenRecovery, screenArtifact, screenResult:
 		m.preflightFailed, m.problem = false, nil
@@ -139,6 +157,7 @@ func (m *ui) set(s screen) {
 }
 
 func (m *ui) block(err error) {
+	m.draft = nil
 	if !errors.As(err, &m.problem) {
 		m.problem = mock.Block("MOCK_ERROR", err.Error(), "Correct the fixture inputs and retry.")
 	}
@@ -148,6 +167,10 @@ func (m *ui) block(err error) {
 	}
 	// Navigating back changes the displayed problem, but does not fix it.
 	m.preflightFailed = true
+	m.editor = nil
+	if m.flow.config != "" && m.flow.request.Operation != "" {
+		m.editor = configEditor()
+	}
 	m.set(screenBlocked)
 }
 
@@ -285,6 +308,7 @@ func (m *ui) prepare() {
 			err = mock.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
 		}
 		m.block(err)
+		m.draft = reusableSelection(c, r)
 		return
 	}
 	m.preflightFailed, m.problem = false, nil
@@ -343,6 +367,9 @@ func (m *ui) menu() []menuItem {
 		if m.plan.Payload.Deployer == "argocd" {
 			label = "Render GitOps stages"
 		}
+		if m.width > 0 && ansi.StringWidth(label)+3 > m.width {
+			label = strings.Split(label, " on ")[0]
+		}
 		items := []menuItem{{"Back", "back"}, {label, "approve"}}
 		if m.flow.action != "apply" {
 			p := m.plan.Payload
@@ -352,7 +379,7 @@ func (m *ui) menu() []menuItem {
 			if p.Operation == "upgrade" && p.Deployer == "direct" {
 				label := "Pause before commit"
 				if p.Pause {
-					label = "Commit automatically after verification"
+					label = "Auto-commit after verification"
 				}
 				items = append(items, menuItem{label, "pause"})
 			}
@@ -371,7 +398,7 @@ func (m *ui) menu() []menuItem {
 		}
 		return append(items, menuItem{"Cluster actions", "back"})
 	case screenRecovery:
-		return []menuItem{{"Back", "back"}, {recoveryLabel(m.flow.action), "recover"}}
+		return []menuItem{{"Back", "back"}, {recoveryAction(m.flow.action) + " " + m.cluster.Run.ID, "recover"}}
 	case screenFiles:
 		return []menuItem{{"Prepare an image inventory", "images"}, {"Inspect a support bundle", "analyze"}}
 	case screenArtifact:
@@ -407,9 +434,28 @@ func recoveryLabel(action string) string {
 
 func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.PasteMsg:
+		if m.editingPath() {
+			path := strings.TrimRight(msg.Content, "\r\n")
+			if strings.IndexFunc(path, unicode.IsControl) < 0 {
+				m.pathInput = append(m.pathInput, []rune(path)...)
+			}
+		}
+	case configEdited:
+		if msg.err != nil {
+			m.feedback = "Editor failed. Correct the file and retry checks. " + displayField(msg.err.Error())
+		} else {
+			m.retryChecks()
+			if m.exitPreview {
+				return m, tea.Quit
+			}
+		}
 	case tea.WindowSizeMsg:
 		m.height, m.width = msg.Height, msg.Width
 		m.clampCursor(len(m.menu()))
+	case tea.ImageSupportMsg:
+		// Keep the Unicode rendering unless the terminal supports inline images.
+		m.graphics = msg.Protocol == tea.ImageProtocolKitty || msg.Protocol == tea.ImageProtocolITerm2 || msg.Protocol == tea.ImageProtocolSixel
 	case tea.ColorProfileMsg:
 		m.color = !m.noColor && msg.Convert(ansi.Red) != nil
 	case advanceStep:
@@ -451,7 +497,7 @@ func (m *ui) finishResult(msg operationDone) {
 }
 
 func (m *ui) supportsDetails() bool {
-	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery
+	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
 
 func (m *ui) detailHint() string {
@@ -475,7 +521,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.screen == screenOutput {
+	if m.editingPath() {
 		return m.editOutput(msg)
 	}
 	if msg.String() == "ctrl+c" {
@@ -565,9 +611,17 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func (m *ui) editingPath() bool {
+	return m.screen == screenOutput || m.screen == screenSaveSelection
+}
+
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 	switch key.String() {
 	case "esc":
+		if m.screen == screenSaveSelection {
+			m.set(screenBlocked)
+			return nil
+		}
 		switch m.flow.action {
 		case "collect", "images":
 			m.set(screenArtifact)
@@ -584,6 +638,15 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		if len(m.pathInput) > 0 {
+			if m.screen == screenSaveSelection {
+				path := string(m.pathInput)
+				if err := m.draft.save(path); err != nil {
+					m.feedback = "Choose a new file. " + displayField(err.Error())
+					return nil
+				}
+				m.reopen = m.reopenCommand(path)
+				return tea.Quit
+			}
 			m.flow.output = string(m.pathInput)
 			if m.flow.action == "images" || m.flow.action == "collect" {
 				m.set(screenArtifact)
@@ -720,13 +783,14 @@ func (m *ui) activate(key string) tea.Cmd {
 			if key == "reconsider" {
 				m.flow.request.Provision = ""
 			}
-			if m.flow.context == "" {
-				m.set(screenContext)
-			} else if m.flow.request.Operation == "" || m.cluster.ID == "" {
-				m.loadContext()
-			} else {
-				m.prepare()
-			}
+			m.retryChecks()
+		case "edit-config":
+			return m.editConfig()
+		case "save-selection":
+			m.pathInput = []rune(m.flow.saveConfig)
+			m.set(screenSaveSelection)
+		case "exit":
+			return tea.Quit
 		case "edit":
 			m.editBundles()
 		case "release":
@@ -862,23 +926,35 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		title, header, body = m.clusterView()
 	case screenContext:
 		title = "Choose a cluster"
-		footer = "↑/↓ Move    / Filter    Enter Select    Esc Back"
+		footer = "↑↓ Move    / Filter    Enter Select"
 		if m.atHome() {
-			footer = "↑/↓ Move    / Filter    Enter Select    f Files    Esc Exit"
+			title = "Choose a demo cluster"
+			footer += "    f Files"
 		} else if m.flow.request.Operation != "" {
 			title += " for " + m.flow.request.Operation
 		}
+		footer += "    " + m.contextEscape()
 		if items := m.menu(); m.cursor < len(items) {
-			note = " " + m.styled(secondaryStyle, "API  ") + "https://api." + items[m.cursor].key + ".invalid"
+			key := items[m.cursor].key
+			note = " " + m.styled(secondaryStyle, "API  https://api."+key+".invalid")
+			if m.width > 0 && m.width < contextColumns {
+				note = " https://api." + key + ".invalid"
+				for _, c := range m.contexts {
+					if c.Context == key {
+						note = " " + m.styled(secondaryStyle, contextState(c)) + "\n" + note
+						break
+					}
+				}
+			}
 		}
 	case screenRelease:
 		title, body = "Choose a target release", m.flow.context
 	case screenBundles:
 		title = "Choose feature bundles"
-		header, body = m.bundleSummary()
 		footer = "↑/↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
 	case screenProvision:
-		title, header, body = "Resolve a missing provider", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", "), m.problem.Message+"\n\nInstallation adds an OLM Subscription to the plan for review."
+		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
+		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."
 	case screenReview:
 		title = "Review and approve the plan"
 		header, body = reviewView(m.plan, m.details)
@@ -897,16 +973,55 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			title = "Mock archive to inspect"
 		}
 		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"
+	case screenSaveSelection:
+		title, header = "Save selection and exit", "New YAML file · no installation changes"
+		body = "> " + string(m.pathInput)
+		if m.feedback != "" {
+			body += "\n" + m.feedback
+		}
+		body += "\n\nBundles  " + strings.Join(m.draft.Bundles, ", ")
+		if consent := m.draft.Provision[mock.AgentSandbox]; consent != "" {
+			body += "\nAgent Sandbox  " + consent
+		}
+		footer = "Enter Save and exit    Esc Back"
 	case screenBlocked:
 		title, header = "Preflight blocked", m.flow.context
-		if m.problem.Dependency != "" {
+		footer += "    " + m.detailHint()
+		if m.details && m.problem.Dependency != "" {
 			header += " · " + m.problem.Dependency
 		}
 		body = m.problem.Message + "\n\nNext step\n  " + m.problem.NextAction
-		if m.problem.Dependency == mock.AgentSandbox && (m.cluster.Provider == "denied" || m.cluster.Provider == "incompatible") {
-			body = m.problem.Message + "\n\nAdministrator action\n  Provide a compatible Agent Sandbox operator in openshift-operators and verify the Agent Sandbox API is ready."
+		if m.problem.Dependency == mock.AgentSandbox && !m.details && m.cluster.Provider == "" {
+			title = "Agent Sandbox is missing"
+			body = "You chose to reuse an existing provider. None was found.\nAsk an administrator to install Agent Sandbox, then retry."
 		}
-		note = m.problem.Reason + " · No fixture changes"
+		if m.problem.Dependency == mock.AgentSandbox && (m.cluster.Provider == "denied" || m.cluster.Provider == "incompatible") {
+			if !m.details {
+				title = "Agent Sandbox access denied"
+				if m.cluster.Provider == "incompatible" {
+					title = "Agent Sandbox conflict"
+				}
+				body = "Administrator action\n  Install a compatible Agent Sandbox operator in openshift-operators and verify API readiness."
+			} else {
+				body = m.problem.Message + "\n\nAdministrator action\n  Provide a compatible Agent Sandbox operator in openshift-operators and verify the Agent Sandbox API is ready."
+			}
+		}
+		if len(m.problem.Bundles) > 0 {
+			header += "\nRequired by  " + strings.Join(m.problem.Bundles, ", ")
+		}
+		if m.flow.config != "" && m.flow.request.Operation != "" {
+			body += "\nConfig  " + displayField(m.flow.config)
+			if len(m.editor) == 0 {
+				body += "\nEdit the file externally, then retry checks."
+			}
+		}
+		if m.feedback != "" {
+			body += "\n" + m.feedback
+		}
+		note = " No fixture changes"
+		if m.details {
+			note = " " + m.problem.Reason + " · No fixture changes"
+		}
 	case screenStatus:
 		title, body = "Installation status", statusView(m.cluster, m.details)
 		footer += "    " + m.detailHint()
@@ -919,7 +1034,11 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			header = finding + "\n" + next
 		}
 	case screenRecovery:
-		title, header, body = "Review recovery", recoveryLabel(m.flow.action), statusView(m.cluster, m.details)
+		title = "Review " + m.flow.action
+		header = recoverySummary(m.cluster, m.flow.action)
+		if m.details {
+			body = statusView(m.cluster, true)
+		}
 		footer += "    " + m.detailHint()
 	case screenFiles:
 		title = "File tools"
@@ -951,15 +1070,17 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 				}
 				events = append(events, mark+event)
 			}
-			header = m.flow.context
+			title = "Mock operation summary"
+			header = fmt.Sprintf("Step %d of %d · %s", m.progressIndex+1, len(events), m.flow.context)
 			body = strings.Join(events, "\n")
 			footer = "Enter Show result"
 		} else if body == "" {
 			body = "Preparing the local artifact."
 		}
 	case screenResult:
-		title, body = "Mock result", m.result
+		title, body = "✓ Mock operation complete", m.result
 		if m.runError != nil {
+			title = "Mock operation failed"
 			body = m.runError.Error()
 		}
 	}

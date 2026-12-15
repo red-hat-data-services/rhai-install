@@ -13,15 +13,28 @@ import (
 func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 	m := taskUI(t, "", "manage")
 	plain := m.View().Content
-	requireContent(t, plain, "Red Hat OpenShift AI", "██████▄", "Local fixture mode", "Choose a cluster", "> demo-direct", "demo-helm", "f Files")
+	requireContent(t, plain, "Red Hat OpenShift AI", "Local demo · No cluster connected", "Choose a demo cluster", "> demo-direct", "demo-helm", "f Files")
 	m.color = true
 	styled := m.View().Content
-	if styled == plain || ansi.Strip(styled) != plain {
-		t.Fatalf("expected color to preserve the same labels and focus marker")
+	_, plainMenu, _ := strings.Cut(plain, "Choose a demo cluster")
+	_, styledMenu, _ := strings.Cut(ansi.Strip(styled), "Choose a demo cluster")
+	if styled == plain || styledMenu == "" {
+		t.Fatal("missing styled picker")
 	}
+	normalize := func(menu string) string {
+		lines := strings.Split(menu, "\n")
+		for i, line := range lines {
+			lines[i] = strings.TrimRight(line, " ")
+		}
+		return strings.Join(lines, "\n")
+	}
+	if normalize(styledMenu) != normalize(plainMenu) {
+		t.Fatal("expected color to preserve the same labels and focus marker")
+	}
+	requireContent(t, ansi.Strip(styled), productName, version, "Local demo · No cluster connected")
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 14})
 	compact := ansi.Strip(m.View().Content)
-	requireContent(t, compact, "Red Hat OpenShift AI", "Choose a cluster", "f Files", "Esc Exit")
+	requireContent(t, compact, "Red Hat OpenShift AI", "Choose a demo cluster", "f Files", "Esc Exit")
 }
 
 func TestClusterPickerOpensBeforeActions(t *testing.T) {
@@ -30,7 +43,7 @@ func TestClusterPickerOpensBeforeActions(t *testing.T) {
 		m.Update(size)
 		assertFits(t, m)
 		view := m.View().Content
-		requireContent(t, view, "Choose a cluster", "> demo-direct", "f Files", "Esc Exit")
+		requireContent(t, view, "Choose a demo cluster", "> demo-direct", "f Files", "Esc Exit")
 		for _, label := range []string{"Choose a cluster to begin", "Manage a cluster", "Run diagnostics", "Start installation", "View installation status"} {
 			if strings.Contains(view, label) {
 				t.Fatalf("unexpected action or placeholder: %s", view)
@@ -90,13 +103,14 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 		m := taskUI(t, "", "manage")
 		m.color = true
 		m.Update(size)
-		if !strings.Contains(m.View().Content, "█") {
+		m.Update(tea.ImageSupportMsg{Protocol: tea.ImageProtocolKitty})
+		if len(m.View().Images) != 1 {
 			t.Fatalf("missing welcome artwork at %v", size)
 		}
 		checkPlain := func() {
 			t.Helper()
 			assertFits(t, m)
-			if strings.Contains(m.View().Content, "█") {
+			if len(m.View().Images) != 0 || hasBlockGraphic(m.View().Content) {
 				t.Fatalf("welcome artwork on screen %v", m.screen)
 			}
 		}
@@ -105,7 +119,7 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Upgrade and adopt OpenShell", "Switch cluster")
 		m.activate("switch")
 		checkPlain()
-		requireContent(t, m.View().Content, "Choose a cluster")
+		requireContent(t, m.View().Content, "Choose a demo cluster")
 		m.activate("demo-olm-rollback")
 		checkPlain()
 		m.back()
@@ -182,7 +196,7 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	if strings.Contains(view, m.plan.Payload.Installation) {
 		t.Fatal("review summary exposed the installation ID")
 	}
-	if strings.Contains(view, "█▀▀▀▄") {
+	if len(m.View().Images) != 0 || strings.Contains(view, "No cluster connected") {
 		t.Fatal("Home branding should stay out of the approval screen")
 	}
 	m.scroll = 5
@@ -341,6 +355,197 @@ func TestResponsiveReviewAndBundleFilter(t *testing.T) {
 		m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if m.plan.Digest != digest || m.screen != screenReview {
 			t.Fatal("help changed the plan")
+		}
+	}
+}
+
+func hasBlockGraphic(content string) bool {
+	return strings.IndexFunc(content, func(r rune) bool { return r >= 0x2580 && r <= 0x259f }) >= 0
+}
+
+func TestWelcomeGraphicsFallback(t *testing.T) {
+	m := taskUI(t, "", "manage")
+	requireContent(t, m.View().Content, "Missing Agent Sandbox", "Reuse Agent Sandbox", "Access denied", "Provider conflict")
+	m.color = true
+	if m.Init() == nil || len(m.View().Images) != 0 || !hasBlockGraphic(m.View().Content) {
+		t.Fatal("expected a Unicode hat before image detection")
+	}
+	for _, tc := range []struct {
+		width, height, cols, top int
+		mark                     []string
+	}{
+		{60, 18, 14, 0, smallHat}, {60, 19, 14, 1, smallHat},
+		{65, 24, 14, 1, smallHat}, {80, 21, 14, 1, smallHat},
+		{66, 22, 16, 1, mediumHat}, {79, 24, 16, 1, mediumHat},
+		{80, 24, 19, 1, largeHat},
+	} {
+		m.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
+		m.Update(tea.ImageSupportMsg{Protocol: tea.ImageProtocolHalfBlocks})
+		assertFits(t, m)
+		fallback := m.View()
+		text := ansi.Strip(fallback.Content)
+		if len(fallback.Images) != 0 || strings.Contains(text, "…") || strings.HasPrefix(text, "\n") != (tc.top == 1) {
+			t.Fatalf("unexpected image, spacing or truncation at %dx%d: %s", tc.width, tc.height, text)
+		}
+		if tc.width >= 66 && tc.height >= 22 {
+			requireContent(t, text, wordmark[0])
+		}
+		lines := strings.Split(text, "\n")
+		for i, row := range tc.mark {
+			if !strings.HasSuffix(lines[tc.top+i], row) {
+				t.Fatalf("missing hat row %d at %dx%d", i, tc.width, tc.height)
+			}
+		}
+		for _, protocol := range []tea.ImageProtocol{tea.ImageProtocolKitty, tea.ImageProtocolSixel, tea.ImageProtocolITerm2} {
+			m.Update(tea.ImageSupportMsg{Protocol: protocol})
+			v := m.View()
+			if len(v.Images) != 1 || v.Images[0].Image.Bounds().Empty() || v.Images[0].Height != len(tc.mark) || v.Images[0].Width != tc.cols || v.Images[0].Y != tc.top {
+				t.Fatalf("unexpected artwork at %dx%d for %s", tc.width, tc.height, protocol)
+			}
+			native := strings.Split(ansi.Strip(v.Content), "\n")
+			for i, row := range tc.mark {
+				j := i + tc.top
+				gap := v.Images[0].X - ansi.StringWidth(native[j])
+				if gap <= 0 || lines[j] != native[j]+strings.Repeat(" ", gap)+row {
+					t.Fatalf("overlapping or misaligned row %d at %dx%d", i, tc.width, tc.height)
+				}
+			}
+			end := tc.top + len(tc.mark)
+			if strings.Join(native[end:], "\n") != strings.Join(lines[end:], "\n") {
+				t.Fatal("detection displaced the picker")
+			}
+		}
+		m.noColor = true
+		if m.Init() != nil || len(m.View().Images) > 0 || hasBlockGraphic(m.View().Content) || strings.Contains(m.View().Content, "\x1b") {
+			t.Fatal("welcome art ignored NO_COLOR")
+		}
+		m.noColor = false
+	}
+	m.Update(tea.ImageSupportMsg{Protocol: tea.ImageProtocolHalfBlocks})
+	m.help = true
+	if hasBlockGraphic(m.View().Content) {
+		t.Fatal("graphic on help")
+	}
+	m.help = false
+	m.width = 36
+	if hasBlockGraphic(m.View().Content) {
+		t.Fatal("graphic on narrow screen")
+	}
+	m.width = 80
+	m.activate("demo-direct")
+	m.back()
+	if hasBlockGraphic(m.View().Content) {
+		t.Fatal("graphic returned after first selection")
+	}
+}
+
+func TestCriticalContentAtTerminalSizes(t *testing.T) {
+	for _, size := range []tea.WindowSizeMsg{{Width: 36, Height: 14}, {Width: 48, Height: 16}, {Width: 60, Height: 18}, {Width: 68, Height: 22}, {Width: 80, Height: 24}, {Width: 100, Height: 30}} {
+		m := taskUI(t, "demo-direct", "install")
+		m.Update(size)
+		m.activate(mock.LatestPatch)
+		assertFits(t, m)
+		requireContent(t, m.View().Content, "/ Find", "of 18", "Reuse Gateway API")
+		if size.Height < 30 {
+			requireContent(t, m.View().Content, "more")
+		}
+		m.filter = "OpenShell"
+		m.cursor = 1
+		assertFits(t, m)
+		view := m.View().Content
+		requireContent(t, view, "> [ ] Agent Ops", "3 selected outside this filter", "Requires Agent Sandbox")
+		if strings.Contains(view, "Gateway API") {
+			t.Fatal(view)
+		}
+		m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+		m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+		requireContent(t, m.View().Content, "Add Agent Sandbox to the plan", "I’ll ask my administrator", "OLM Subscription")
+		m.activate("reuse-only")
+		assertFits(t, m)
+		expectActions(t, m, "reconsider", "retry", "edit", "save-selection")
+		if len(m.menu()) != 4 {
+			t.Fatal(m.menu())
+		}
+		requireContent(t, m.View().Content, "Agent Sandbox is missing", "No fixture changes", "Save selection and exit")
+		m.key(tea.KeyPressMsg{Code: 'd', Text: "d"})
+		requireContent(t, m.View().Content, "DEPENDENCY_PROVISIONING_BLOCKED")
+		m.activate("reconsider")
+		m.activate("allow-install")
+		m.scroll = 999
+		assertFits(t, m)
+		view = strings.ReplaceAll(m.View().Content, "\n", "")
+		requireContent(t, view, "demo-direct", "Agent Sandbox OLM Subscription", m.plan.Digest, "> Back", "Install on demo-direct")
+		m.startTask("demo-olm-rollback", "manage")
+		m.activate("rollback")
+		for _, details := range []bool{false, true} {
+			m.details = details
+			m.scroll = 999
+			assertFits(t, m)
+			requireContent(t, m.View().Content, "demo-olm-rollback", "Run mig-demo-03", "Restore OLM on 3.6.0", "Cancel the handoff to 3.7.0", "> Back", "Roll back mig-demo-03")
+		}
+	}
+}
+
+func TestReplayShowsRecordedStepAndSkipsToResult(t *testing.T) {
+	m := taskUI(t, "demo-direct", "install")
+	m.activate(mock.GA)
+	m.activate("model-serving")
+	m.Update(m.activate("approve")())
+	requireContent(t, m.View().Content, "Step 1 of", ">   Apply reviewed actions")
+	m.Update(advanceStep{})
+	requireContent(t, m.View().Content, "Step 2 of", "[x] Apply reviewed actions")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireContent(t, m.View().Content, "✓ Mock operation complete", "committed")
+}
+
+func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
+	m := taskUI(t, "", "manage")
+	m.color = true
+	for _, size := range []tea.WindowSizeMsg{{Width: 53, Height: 16}, {Width: 54, Height: 16}, {Width: 56, Height: 16}, {Width: 60, Height: 18}, {Width: 66, Height: 22}, {Width: 80, Height: 24}} {
+		m.Update(size)
+		for _, index := range []int{0, len(m.contexts) - 1} {
+			m.cursor = index
+			assertFits(t, m)
+			view := m.View().Content
+			plain := ansi.Strip(view)
+			for _, c := range m.contexts {
+				requireContent(t, plain, " "+c.Context)
+			}
+			requireContent(t, plain, "9 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
+			if size.Width >= 54 {
+				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Migrate OLM · 3.6.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
+			}
+			if strings.Contains(plain, "…") || strings.Count(view, "48;2;") != 1 {
+				t.Fatalf("unexpected truncation or focus at %v: %s", size, plain)
+			}
+			if size.Height == 16 && hasBlockGraphic(plain) {
+				t.Fatal("artwork crowds out cluster rows")
+			}
+		}
+	}
+}
+
+func TestClusterFilterEscapeHint(t *testing.T) {
+	for _, width := range []int{36, 54, 60, 80} {
+		m := taskUI(t, "", "manage")
+		m.width = width
+		m.key(tea.KeyPressMsg{Code: '/', Text: "/"})
+		for _, c := range "openshell" {
+			m.key(tea.KeyPressMsg{Code: c, Text: string(c)})
+		}
+		requireContent(t, m.View().Content, "Esc Clear")
+		m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+		requireContent(t, m.View().Content, "Esc Clear", "/ openshell")
+		m.key(tea.KeyPressMsg{Code: '?', Text: "?"})
+		requireContent(t, m.View().Content, "Esc Clear")
+		esc := tea.KeyPressMsg{Code: tea.KeyEsc}
+		m.key(esc)
+		if m.key(esc) != nil || m.filter != "" {
+			t.Fatal("Esc should clear an applied filter")
+		}
+		requireContent(t, m.View().Content, "Esc Exit")
+		if m.key(esc) == nil {
+			t.Fatal("Esc should exit without a filter")
 		}
 	}
 }

@@ -89,7 +89,7 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 		"--enable", "agent-sandboxing", "--dry-run")
 	dependencies := reuse["dependencies"].([]any)
 	provider := dependencies[len(dependencies)-1].(map[string]any)
-	if provider["action"] != "reuse" || provider["owner"] != "external" {
+	if provider["action"] != "reuse" || provider["owner"] != "external" || provider["access"] != nil {
 		t.Fatalf("existing provider should retain its owner: %v", provider)
 	}
 	config := filepath.Join(dir, "selection.yaml")
@@ -113,6 +113,28 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	description, err := os.ReadFile(filepath.Join(renderedDir, "stage-preview.json"))
 	if err != nil || !strings.Contains(string(description), "verify-provider-ready") {
 		t.Fatalf("missing provider readiness stage: %v\n%s", err, description)
+	}
+	var stages struct{ Plan mock.Plan }
+	if err := json.Unmarshal(description, &stages); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.Verify(stages.Plan, preview["planDigest"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	var access *mock.ProvisioningAccess
+	for _, dep := range stages.Plan.Payload.Dependencies {
+		if dep.ID == mock.AgentSandbox {
+			access = dep.Access
+		}
+	}
+	if access == nil || access.ExecutionIdentity != "stage service account rhai-dependency-provider" ||
+		access.Verb != "create" || access.Namespace != "openshift-operators" ||
+		access.Resource != "subscriptions" || access.APIGroup != "operators.coreos.com" || access.Name != "agent-sandbox-operator" {
+		t.Fatalf("missing stage access details: %+v", access)
+	}
+	access.Verb = "update"
+	if mock.Verify(stages.Plan, stages.Plan.Digest) == nil {
+		t.Fatal("changing a permission must invalidate approval")
 	}
 	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
 		t.Fatalf("preview or render touched fixture state: %v", err)
@@ -200,5 +222,38 @@ func TestInstallationIDForAutomation(t *testing.T) {
 	}
 	if result := invoke(t, store, 1, "status", "--context", "demo-helm", "--installation", "unknown"); result["reason"] != "INSTALLATION_NOT_FOUND" {
 		t.Fatalf("unexpected selector result: %v", result)
+	}
+}
+
+func TestFeatureBundleDiscovery(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	for _, tc := range []struct {
+		filter string
+		count  int
+	}{{"", 18}, {"OpEnShElL", 2}, {"Agent Ops", 1}, {"agent-ops", 1}, {"missing", 0}} {
+		args := []string{"feature-bundle", "list", "--filter", tc.filter}
+		got := invoke(t, store, 0, args...)
+		matches, ok := got["featureBundles"].([]any)
+		if !ok || len(matches) != tc.count {
+			t.Fatalf("filter %q returned %v", tc.filter, got)
+		}
+		cmd := New(store, false)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		switch tc.count {
+		case 0:
+			requireContent(t, out.String(), "No matching bundles")
+		case 18:
+			requireContent(t, out.String(), "Requires model-serving", "Technology Preview")
+		default:
+			requireContent(t, out.String(), "agent-ops", "openshell, openshell-companion")
+			if strings.Contains(out.String(), "model-serving") {
+				t.Fatal(out.String())
+			}
+		}
 	}
 }

@@ -58,7 +58,7 @@ Upgrade and configuration flows start with the committed bundle selection and sh
 
 ### Resolve a missing provider
 
-If a qualified provider already exists, show its reuse and owner in the plan. When a provider is missing and provisioning is permitted, say which feature bundle needs it and offer **Install the required provider** or **Have an administrator install it**. The first choice adds the action to the preview. The second shows the prerequisite and offers **Retry checks** after the administrator completes it. If policy or permissions prevent installer provisioning, show the specific blocker and corrective action. Keep the current selection as the user retries.
+If a qualified provider already exists, show its reuse and owner in the plan. When a provider is missing and provisioning is permitted, say which feature bundle needs it and offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. The first choice adds the action to the preview. The second shows the prerequisite and offers **Retry checks** after the administrator completes it. If policy or permissions prevent installer provisioning, show the specific blocker and corrective action. Keep the current selection as the user retries.
 
 Show the provider action in the main review. Put implementation details such as the Subscription, operator namespace, and required access under **Details**. The provider choice feeds into the same final plan confirmation. [Dependency provisioning contract](cli-interface.md#provision-missing-dependency-providers)
 

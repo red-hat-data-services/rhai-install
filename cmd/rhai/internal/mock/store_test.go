@@ -69,3 +69,22 @@ func TestLegacyFixtureRecovery(t *testing.T) {
 		t.Fatalf("unexpected managed patch %s to %s", source, target)
 	}
 }
+
+func TestOldProvisioningPlanRequiresReview(t *testing.T) {
+	c, err := fixture("demo-openshell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Deployer: "argocd", Enable: []string{"agent-ops"}, Provision: "allow-install"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range plan.Payload.Dependencies {
+		plan.Payload.Dependencies[i].Access = nil
+	}
+	old := newPlan(plan.Payload)
+	var problem *Problem
+	if err := Verify(old, old.Digest); !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
+		t.Fatalf("legacy provider plan should require a new review: %v", err)
+	}
+}

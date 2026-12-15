@@ -2,12 +2,15 @@ package cli
 
 import (
 	"archive/tar"
+	"bufio"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
@@ -79,13 +82,19 @@ func inventoryData(release, registry string, images []mock.Image) map[string]any
 	return map[string]any{"schemaVersion": 1, "mock": true, "release": release, "registry": registry, "images": images}
 }
 
+// Keep archived fields on a single line in both text views. JSON keeps raw values.
+func displayField(value string) string {
+	quoted := strconv.Quote(value)
+	return quoted[1 : len(quoted)-1]
+}
+
 func evidenceText(e mock.Evidence) string {
-	lines := []string{"Context       " + e.Context}
+	lines := []string{"Context       " + displayField(e.Context)}
 	if e.RunID != "" {
-		lines = append(lines, "Run           "+e.RunID, "Checkpoint    "+e.Checkpoint, "Plan digest   "+e.PlanDigest)
+		lines = append(lines, "Run           "+displayField(e.RunID), "Checkpoint    "+displayField(e.Checkpoint), "Plan digest   "+displayField(e.PlanDigest))
 	}
 	if e.Reason != "" {
-		lines = append(lines, "Fault         "+e.Reason)
+		lines = append(lines, "Fault         "+displayField(e.Reason))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -127,7 +136,7 @@ func (a *app) support() *cobra.Command {
 	collect.Flags().StringVar(&output, "output", "", "new archive or dry-run JSON file")
 	collect.Flags().BoolVar(&dry, "dry-run", false, "preview evidence without collecting an archive")
 	analyze := &cobra.Command{
-		Use: "analyze FILE", Short: "Inspect a local mock support archive", Args: cobra.ExactArgs(1),
+		Use: "analyze FILE", Short: "Validate and inspect a local mock support archive", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			evidence, err := readSupport(args[0])
 			if err != nil {
@@ -162,24 +171,52 @@ func writeSupport(path string, evidence mock.Evidence) error {
 	return nil
 }
 
+const (
+	maxEvidenceSize = 64 << 10
+	maxArchiveSize  = 128 << 10
+)
+
 func readSupport(path string) (mock.Evidence, error) {
 	var evidence mock.Evidence
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return evidence, err
 	}
 	defer file.Close()
-	zip, err := gzip.NewReader(file)
+	info, err := file.Stat()
+	if err != nil {
+		return evidence, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxArchiveSize {
+		return evidence, fmt.Errorf("expected a regular mock support archive up to 128 KiB")
+	}
+
+	// Read through the gzip trailer before accepting any JSON. Bound both the
+	// compressed input and the expanded tar, including headers and padding.
+	input := bufio.NewReader(io.LimitReader(file, maxArchiveSize+1))
+	zip, err := gzip.NewReader(input)
 	if err != nil {
 		return evidence, err
 	}
 	defer zip.Close()
-	archive := tar.NewReader(zip)
+	zip.Multistream(false)
+	data, err := io.ReadAll(io.LimitReader(zip, maxArchiveSize+1))
+	if err != nil {
+		return evidence, err
+	}
+	if len(data) > maxArchiveSize {
+		return evidence, fmt.Errorf("expanded mock archive exceeds 128 KiB")
+	}
+	if _, err := input.Peek(1); err != io.EOF {
+		return evidence, fmt.Errorf("unexpected data after the mock gzip stream")
+	}
+	payload := bytes.NewReader(data)
+	archive := tar.NewReader(payload)
 	header, err := archive.Next()
 	if err != nil {
 		return evidence, err
 	}
-	if header.Name != "evidence.json" || header.Typeflag != tar.TypeReg || header.Size > 65536 {
+	if header.Name != "evidence.json" || header.Typeflag != tar.TypeReg || header.Size > maxEvidenceSize {
 		return evidence, fmt.Errorf("expected the mock evidence.json archive entry")
 	}
 	decoder := json.NewDecoder(archive)
@@ -189,6 +226,11 @@ func readSupport(path string) (mock.Evidence, error) {
 	}
 	if decoder.Decode(new(any)) != io.EOF || !evidence.Mock || evidence.SchemaVersion != 1 {
 		return evidence, fmt.Errorf("unsupported mock evidence format")
+	}
+	// The mock writer emits one entry followed by two zero blocks.
+	tail := data[len(data)-payload.Len():]
+	if _, err := archive.Next(); err != io.EOF || len(tail) < 1024 || len(data)%512 != 0 || len(bytes.Trim(tail, "\x00")) != 0 {
+		return evidence, fmt.Errorf("expected only evidence.json and a complete tar trailer")
 	}
 	return evidence, nil
 }

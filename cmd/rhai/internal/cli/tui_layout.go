@@ -10,25 +10,62 @@ import (
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
+const contextColumns = 54
+
+func (m *ui) contextEscape() string {
+	if m.filter != "" || m.filtering {
+		return "Esc Clear"
+	}
+	if m.atHome() {
+		return "Esc Exit"
+	}
+	return "Esc Back"
+}
+
 func contextState(c mock.Cluster) string {
-	state := "Empty · ready to install"
-	if c.Context == "demo-gitops" {
-		state = "Empty · GitOps rehearsal"
-	}
-	if inst := c.Installation; inst != nil {
-		state = inst.Release + " · " + deployerLabel(inst.Manager)
-	}
 	if pendingRun(c) {
-		state = c.Run.Checkpoint + " · recovery available"
+		if c.Run.Fault == "TARGET_APPLY_FAILED" && c.Run.Plan.Payload.SourceManager == "OLM" {
+			return "Recover OLM handoff"
+		}
+		return "Review " + c.Run.Checkpoint + " run"
 	}
-	return state
+	inst := c.Installation
+	if inst == nil {
+		if c.Context == "demo-gitops" {
+			return "Rehearse GitOps"
+		}
+		return "Fresh install"
+	}
+	switch inst.Manager {
+	case "direct":
+		return "Manage Helm · " + inst.Release
+	case "OLM":
+		return "Migrate OLM · " + inst.Release
+	case "standalone Helm":
+		switch c.Provider {
+		case "external", "installer":
+			return "Reuse Agent Sandbox"
+		case "denied":
+			return "Access denied"
+		case "incompatible":
+			return "Provider conflict"
+		default:
+			return "Missing Agent Sandbox"
+		}
+	default:
+		return deployerLabel(inst.Manager) + " · " + inst.Release
+	}
 }
 
 func (m *ui) contextMenu() []menuItem {
 	items := make([]menuItem, 0, len(m.contexts))
 	for _, c := range m.contexts {
 		state := contextState(c)
-		if !m.matches(c.Context + " · " + state) {
+		search := c.Context + " · " + state
+		if inst := c.Installation; inst != nil {
+			search += " " + inst.Release + " " + deployerLabel(inst.Manager)
+		}
+		if !m.matches(search) {
 			continue
 		}
 		if len(items) != m.cursor {
@@ -39,8 +76,10 @@ func (m *ui) contextMenu() []menuItem {
 			state = m.styled(style, state)
 		}
 		label := c.Context + " · " + state
-		if m.width >= 66 {
-			label = fmt.Sprintf("%-29s %s", c.Context, state)
+		if m.width >= contextColumns {
+			label = fmt.Sprintf("%-28s %s", c.Context, state)
+		} else if m.width > 0 {
+			label = c.Context
 		}
 		items = append(items, menuItem{label, c.Context})
 	}
@@ -85,11 +124,14 @@ func (m *ui) bundleMenu() []menuItem {
 	effective := mock.Expand(m.bundles, m.selectedIDs())
 	var items []menuItem
 	for _, b := range m.bundles {
-		if !m.matches(b.ID + " " + b.Label + " " + strings.Join(b.Components, " ")) {
+		if !matchesBundle(b, m.filter) {
 			continue
 		}
 		mark := "[ ]"
 		label := b.Label
+		if m.width > 0 && m.width < 39 && b.ID == "agent-sandboxing" {
+			label = "Agent sandboxing"
+		}
 		if m.selected[b.ID] {
 			mark = "[x]"
 		} else if slices.Contains(effective, b.ID) {
@@ -104,53 +146,141 @@ func (m *ui) bundleMenu() []menuItem {
 	return items
 }
 
-func (m *ui) bundleSummary() (string, string) {
+// Describe the focused row even before it is selected. The review screen
+// resolves the combined plan, including providers shared by other bundles.
+func (m *ui) bundlePreview(id string, width int) []string {
+	for _, b := range m.bundles {
+		if b.ID != id {
+			continue
+		}
+		support := b.SupportLevel
+		if width < 60 && support == "Technology Preview" {
+			support = "TP"
+		}
+		hint := b.ID + " · " + b.Selection + " · " + support
+		if ansi.StringWidth(hint)+1 > width {
+			hint = b.ID + " · " + support
+		}
+		components := strings.Join(b.Components, ", ")
+		if ansi.StringWidth(components)+14 <= width {
+			components = "Components · " + components
+		}
+		lines := []string{" " + m.styled(headingStyle, hint), " " + m.styled(secondaryStyle, components)}
+		requirement := ""
+		if len(b.Requires) > 0 {
+			requirement = "Requires " + strings.Join(b.Requires, ", ")
+		}
+		if m.flow.action != "images" {
+			switch {
+			case b.ID == "model-serving":
+				requirement = "Reuse Gateway API · platform"
+			case b.ID == "distributed-training":
+				requirement = "Reuse Kueue · external"
+			case slices.Contains(b.Components, "openshell"):
+				switch m.cluster.Provider {
+				case "external", "installer":
+					requirement = "Reuse Agent Sandbox · " + m.cluster.Provider
+				case "denied", "incompatible":
+					requirement = m.styled(warningStyle, "Agent Sandbox · admin required")
+				default:
+					requirement = "Requires Agent Sandbox"
+					if width >= 54 {
+						requirement += " · provider choice required"
+					}
+					requirement = m.styled(warningStyle, requirement)
+				}
+			}
+		}
+		if requirement != "" {
+			lines = append(lines, " "+requirement)
+		}
+		return lines
+	}
+	return nil
+}
+
+func (m *ui) bundlePanel(width, height int, title, footer string) string {
+	items := m.bundleMenu()
 	release := m.flow.request.Release
 	if release == "" {
 		release = mock.DefaultRelease(m.cluster, m.flow.request.Operation)
 	}
 	ids := m.selectedIDs()
-	effective := mock.Expand(m.bundles, ids)
-	summary := fmt.Sprintf("%s · %d selected · %d required", release, len(ids), len(effective)-len(ids))
-	if m.flow.context != "" {
-		summary = m.flow.context + " · " + summary
+	summary := fmt.Sprintf("%s · %d selected", release, len(ids))
+	if required := len(mock.Expand(m.bundles, ids)) - len(ids); required > 0 {
+		summary += fmt.Sprintf(" · %d required", required)
 	}
-	items := m.menu()
+	lines := []string{" " + m.styled(headingStyle, title) + m.styled(secondaryStyle, " · mock")}
+	if ctx := m.flow.context; ctx != "" {
+		if ansi.StringWidth(ctx+summary)+4 > width {
+			lines = append(lines, " "+ctx)
+		} else {
+			summary = ctx + " · " + summary
+		}
+	}
+	lines = append(lines, " "+m.styled(secondaryStyle, summary))
+	if height >= 18 {
+		lines = append(lines, "")
+	}
+	search := "/ Find a bundle or component"
+	if width >= 55 {
+		example := "kserve"
+		if slices.ContainsFunc(m.bundles, func(b mock.Bundle) bool { return matchesBundle(b, "openshell") }) {
+			example = "openshell"
+		}
+		search += "   ·   Try “" + example + "”"
+	}
+	outside := ""
+	if m.filtering || m.filter != "" {
+		search = "/ " + m.filter
+		hidden := len(ids)
+		for _, item := range items {
+			if m.selected[item.key] {
+				hidden--
+			}
+		}
+		if hidden > 0 {
+			outside = fmt.Sprintf("%d selected outside this filter", hidden)
+		}
+	}
+	lines = append(lines, " "+m.styled(focusStyle, search))
+	if outside != "" {
+		lines = append(lines, " "+m.styled(secondaryStyle, outside))
+	}
+	if m.filtering {
+		footer = "Enter Apply filter    Esc Clear"
+	} else {
+		if m.filter != "" {
+			footer = strings.Replace(footer, "Esc Back", "Esc Clear", 1)
+		}
+		footer += "    ? Help"
+	}
+	hint := m.hints(width, footer)
 	if m.cursor >= len(items) {
-		return summary, ""
+		return fitLines(append(lines, "", " No matches. Esc clears the filter.", "", hint), width, height)
 	}
-	id := items[m.cursor].key
-	for _, bundle := range m.bundles {
-		if bundle.ID != id {
-			continue
-		}
-		hint := bundle.ID + " · " + bundle.Selection + " · " + bundle.SupportLevel
-		if len(bundle.Requires) > 0 {
-			hint += " · requires " + strings.Join(bundle.Requires, ", ")
-		}
-		preview := []string{hint, "Components · " + strings.Join(bundle.Components, ", ")}
-		if slices.Contains(effective, "model-serving") && m.flow.action != "images" {
-			preview = append(preview, "Reuse Gateway API · platform")
-		}
-		if slices.Contains(effective, "distributed-training") && m.flow.action != "images" {
-			preview = append(preview, "Reuse Kueue · external")
-		}
-		if consumers := mock.OpenShellBundles(m.bundles, effective); len(consumers) > 0 && m.flow.action != "images" {
-			if len(consumers) > 1 {
-				preview = append(preview, "Shared OpenShell release · "+strings.Join(consumers, ", "))
-			}
-			switch m.cluster.Provider {
-			case "external", "installer":
-				preview = append(preview, "Reuse Agent Sandbox · "+m.cluster.Provider)
-			case "denied", "incompatible":
-				preview = append(preview, "Agent Sandbox · administrator action required")
-			default:
-				preview = append(preview, "Agent Sandbox · provider choice required")
-			}
-		}
-		return summary, strings.Join(preview, "\n")
+	preview := m.bundlePreview(items[m.cursor].key, width)
+	// Reserve the largest preview so moving the cursor doesn't shift the list.
+	rows := min(len(items), max(1, height-len(lines)-6))
+	first := max(0, min(m.cursor-rows/2, len(items)-rows))
+	end := first + rows
+	for i := first; i < end; i++ {
+		lines = append(lines, m.menuLine(items[i].label, i == m.cursor))
 	}
-	return summary, ""
+	count := fmt.Sprintf("%d–%d of %d", first+1, end, len(items))
+	if first > 0 {
+		count += fmt.Sprintf("  ↑ %d above", first)
+	}
+	if end < len(items) {
+		count += fmt.Sprintf("  ↓ %d more", len(items)-end)
+	}
+	lines = append(lines, " "+m.styled(secondaryStyle, count),
+		" "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth)))))
+	lines = append(lines, preview...)
+	if len(lines)+1 < height {
+		lines = append(lines, "")
+	}
+	return fitLines(append(lines, hint), width, height)
 }
 
 func fitLines(lines []string, width, height int) string {
@@ -175,6 +305,7 @@ func (m *ui) render(title, header, body, note, footer string) (tea.View, scrollB
 		height = 24
 	}
 	var content string
+	var images []tea.Image
 	switch {
 	case m.help:
 		shortcuts := strings.Split(footer, "    ")
@@ -188,30 +319,35 @@ func (m *ui) render(title, header, body, note, footer string) (tea.View, scrollB
 		}
 		lines = append(lines, "", " Esc Close")
 		content = fitLines(lines, width, height)
+	case m.screen == screenBundles:
+		content = m.bundlePanel(width, height, title, footer)
 	default:
-		content, bounds = m.panel(width, height, title, header, body, note, footer)
+		content, bounds, images = m.panel(width, height, title, header, body, note, footer)
 	}
 	view := tea.NewView(content)
 	view.AltScreen = true
+	view.Images = images
 	return view, bounds
 }
 
-func (m *ui) panel(width, height int, title, header, body, note, footer string) (string, scrollBounds) {
+func (m *ui) panel(width, height int, title, header, body, note, footer string) (string, scrollBounds, []tea.Image) {
 	var bounds scrollBounds
 	style := headingStyle
 	switch {
-	case m.screen == screenBlocked || (m.screen == screenResult && m.runError != nil):
+	case (m.screen == screenBlocked && m.problem.Dependency == "") || (m.screen == screenResult && m.runError != nil):
 		style = errorStyle
-	case m.screen == screenProvision:
+	case m.screen == screenProvision || (m.screen == screenBlocked && m.problem.Dependency != ""):
 		style = warningStyle
+	case m.screen == screenResult:
+		style = successStyle
 	}
-	var lines []string
-	if m.atHome() && !m.welcomeDismissed {
-		lines = m.pickerBanner(width, height)
-	}
+	lines, images := m.pickerBanner(width, height)
 	titleLine := len(lines)
+	if m.screen == screenReview && width < 48 {
+		title = "Review plan"
+	}
 	heading := " " + m.styled(style, title)
-	if titleLine == 0 {
+	if titleLine == 0 && m.screen != screenResult && m.screen != screenProgress {
 		heading += m.styled(secondaryStyle, "  · mock")
 	}
 	items := m.menu()
@@ -228,7 +364,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	if m.filtering {
 		footer = "Enter Apply filter    Esc Clear"
-	} else if m.screen != screenProgress && m.screen != screenOutput {
+	} else if m.screen != screenProgress && !m.editingPath() {
 		footer += "    ? Help"
 	}
 	if m.filter != "" && len(items) == 0 {
@@ -248,24 +384,24 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	bodyReserve := 5
 	if m.screen == screenContext {
 		bodyReserve = 0
-	} else if m.screen == screenBundles {
-		bodyReserve = 8
 	}
 	menuRows := min(len(items), max(1, height-len(lines)-len(tail)-bodyReserve))
 	available := height - len(lines) - len(tail) - menuRows
-	if available > 5 && len(items) > 0 && (header != "" || body != "") {
+	if available > 5 && height > 16 && len(items) > 0 && (header != "" || body != "") {
 		lines = append(lines, "")
 		available--
 	}
-	// Keep the approval target visible while the user scrolls through changes.
-	if m.screen == screenReview {
-		target, rest, _ := strings.Cut(header, "\n")
-		pinned := strings.Split(ansi.Wrap(target, max(1, width-1), ""), "\n")
-		if len(pinned)+2 <= available {
+	// Keep the target and consequences outside the scrollable evidence.
+	if m.screen == screenReview || m.screen == screenRecovery {
+		pinned := strings.Split(ansi.Wrap(header, max(1, width-1), ""), "\n")
+		if m.screen == screenReview && (width < 48 || len(pinned) >= available) {
+			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), max(1, width-1), ""), "\n")
+		}
+		if len(pinned) < available || (len(pinned) == available && body == "") {
 			for _, line := range pinned {
-				lines = append(lines, " "+line)
+				lines = append(lines, " "+m.bodyStyle(line))
 			}
-			header = rest
+			header = ""
 			available -= len(pinned)
 		}
 	}
@@ -280,14 +416,14 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			bounds = scrollBounds{rows: available, end: len(wrapped) - available}
 			offset := min(m.scroll, bounds.end)
 			indicator := fmt.Sprintf("  %d–%d/%d", offset+1, offset+available, len(wrapped))
-			if ansi.StringWidth(lines[titleLine])+len(indicator) <= width {
+			if ansi.StringWidth(lines[titleLine])+ansi.StringWidth(indicator) <= width {
 				lines[titleLine] += indicator
 			}
 			if footer != "" && !m.filtering {
 				hint := "PgUp/PgDn Scroll    Enter Select    ? Help"
 				if m.supportsDetails() {
 					hint = "PgUp/PgDn Scroll    " + m.detailHint() + "    Enter Select    Esc Back    ? Help"
-					if width < 60 {
+					if width < 66 {
 						hint = "PgUp/PgDn Scroll  " + m.detailHint() + "  ? Help"
 					}
 				}
@@ -300,7 +436,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		}
 	}
 	if len(items) > 0 {
-		if len(lines)+len(tail)+menuRows < height {
+		if !m.atHome() && len(lines)+len(tail)+menuRows < height {
 			lines = append(lines, "")
 		}
 		first := max(0, min(m.cursor-menuRows/2, len(items)-menuRows))
@@ -314,5 +450,5 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if len(lines)+len(tail) < height && len(tail) > 0 {
 		lines = append(lines, "")
 	}
-	return fitLines(append(lines, tail...), width, height), bounds
+	return fitLines(append(lines, tail...), width, height), bounds, images
 }
