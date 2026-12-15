@@ -94,6 +94,142 @@ def validate_inventory(path):
         )
 
 
+def validate_openshell_cases(path):
+    fixture = yaml.safe_load(path.read_text(encoding="utf-8"))
+    require(
+        isinstance(fixture, dict)
+        and set(fixture) == {"schemaVersion", "commonTarget", "cases"},
+        path,
+        "expected schemaVersion, commonTarget, and cases",
+    )
+    require(
+        fixture["schemaVersion"] == "openshell-agent-sandboxing-v1",
+        path,
+        "unsupported schemaVersion",
+    )
+
+    target = fixture["commonTarget"]
+    require(isinstance(target, dict), f"{path}.commonTarget", "expected a mapping")
+    require(
+        set(target)
+        == {
+            "productVersion",
+            "featureBundle",
+            "supportLevel",
+            "openshellVersion",
+            "agentSandbox",
+        },
+        f"{path}.commonTarget",
+        "unexpected target fields",
+    )
+    require(
+        target["featureBundle"] == "agent-sandboxing",
+        f"{path}.commonTarget.featureBundle",
+        "expected agent-sandboxing",
+    )
+    require(
+        target["supportLevel"] == "general-availability",
+        f"{path}.commonTarget.supportLevel",
+        "expected general-availability",
+    )
+    sandbox_target = target["agentSandbox"]
+    require(
+        isinstance(sandbox_target, dict)
+        and set(sandbox_target)
+        == {"requiredAPI", "requiredSupportLevel", "qualifiedVersion"},
+        f"{path}.commonTarget.agentSandbox",
+        "unexpected Agent Sandbox target fields",
+    )
+
+    cases = fixture["cases"]
+    require(isinstance(cases, list) and cases, f"{path}.cases", "expected case entries")
+    ids = set()
+    for index, case in enumerate(cases):
+        location = f"{path}.cases[{index}]"
+        require(
+            isinstance(case, dict) and set(case) == {"id", "input", "expected"},
+            location,
+            "expected id, input, and expected",
+        )
+        case_id = case["id"]
+        require(nonempty_text(case_id), location, "expected a case ID")
+        require(case_id not in ids, location, f"duplicate case ID {case_id}")
+        ids.add(case_id)
+        require(isinstance(case["input"], dict), f"{location}.input", "expected a mapping")
+
+        expected = case["expected"]
+        require(isinstance(expected, dict), f"{location}.expected", "expected a mapping")
+        result = expected.get("result")
+        require(result in {"ready", "blocked"}, f"{location}.expected.result", "invalid result")
+        required_fields = {
+            "result",
+            "featureBundle",
+            "openshell",
+            "agentSandbox",
+            "writesAllowed",
+        }
+        if result == "blocked":
+            required_fields.add("reason")
+        require(
+            set(expected) == required_fields,
+            f"{location}.expected",
+            "expected object must be complete and contain no extra fields",
+        )
+        require(
+            expected["writesAllowed"] is (result == "ready"),
+            f"{location}.expected.writesAllowed",
+            "writes are allowed only for ready decisions",
+        )
+        if result == "blocked":
+            require(nonempty_text(expected["reason"]), f"{location}.expected.reason", "expected a reason")
+
+        feature = expected["featureBundle"]
+        require(
+            isinstance(feature, dict) and set(feature) == {"selected", "supportLevel"},
+            f"{location}.expected.featureBundle",
+            "unexpected feature-bundle fields",
+        )
+        require(type(feature["selected"]) is bool, f"{location}.expected.featureBundle", "selected must be boolean")
+        require(
+            feature["supportLevel"] == target["supportLevel"],
+            f"{location}.expected.featureBundle.supportLevel",
+            "support level must match the common target",
+        )
+
+        openshell = expected["openshell"]
+        require(
+            isinstance(openshell, dict) and set(openshell) == {"action", "targetManager"},
+            f"{location}.expected.openshell",
+            "unexpected OpenShell fields",
+        )
+        require(
+            all(nonempty_text(value) for value in openshell.values()),
+            f"{location}.expected.openshell",
+            "OpenShell values must be non-empty strings",
+        )
+
+        sandbox = expected["agentSandbox"]
+        require(
+            isinstance(sandbox, dict)
+            and set(sandbox) == {"action", "provider", "lifecycleOwner", "consumersAfter"},
+            f"{location}.expected.agentSandbox",
+            "unexpected Agent Sandbox fields",
+        )
+        require(
+            all(nonempty_text(sandbox[field]) for field in ("action", "provider", "lifecycleOwner")),
+            f"{location}.expected.agentSandbox",
+            "Agent Sandbox action, provider, and owner must be non-empty strings",
+        )
+        consumers = sandbox["consumersAfter"]
+        require(
+            isinstance(consumers, list)
+            and len(consumers) == len(set(consumers))
+            and all(map(nonempty_text, consumers)),
+            f"{location}.expected.agentSandbox.consumersAfter",
+            "consumers must be unique non-empty strings",
+        )
+
+
 def validate_skill(path):
     opening, frontmatter, _ = path.read_text(encoding="utf-8").partition("\n---\n")
     require(opening.startswith("---\n") and frontmatter, path, "expected YAML frontmatter")
@@ -123,7 +259,13 @@ def validate_skill(path):
 
 
 def main():
-    checks = [(validate_inventory, Path("docs/inventory/dependencies.yaml"))]
+    checks = [
+        (validate_inventory, Path("docs/inventory/dependencies.yaml")),
+        (
+            validate_openshell_cases,
+            Path("docs/architecture/fixtures/openshell-agent-sandboxing.yaml"),
+        ),
+    ]
     skills = sorted(Path(".agents/skills").glob("*/SKILL.md"))
     checks.extend((validate_skill, path) for path in skills)
     failed = False

@@ -1,0 +1,370 @@
+# Illustrative normalized planner cases for the OpenShell feature-bundle proposal.
+# Merge commonTarget into each case input.target. Do not merge expected values:
+# expected is the complete decision object and tests must compare it exactly.
+schemaVersion: openshell-agent-sandboxing-v1
+commonTarget:
+  productVersion: "3.7.0"
+  featureBundle: agent-sandboxing
+  supportLevel: general-availability
+  openshellVersion: "1.0.0"
+  agentSandbox:
+    requiredAPI: agents.x-k8s.io/v1beta1
+    requiredSupportLevel: general-availability
+    qualifiedVersion: "0.10.0"
+
+cases:
+  - id: clean-install-provider-absent
+    input:
+      operation: install
+      source:
+        openshell: absent
+      observed:
+        agentSandbox: absent
+    expected:
+      result: ready
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: install
+        targetManager: rhai
+      agentSandbox:
+        action: install
+        provider: agent-sandbox-operator
+        lifecycleOwner: rhai
+        consumersAfter: [openshell]
+      writesAllowed: true
+
+  - id: clean-install-reuse-external-provider
+    input:
+      operation: install
+      source:
+        openshell: absent
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [another-product]
+    expected:
+      result: ready
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: install
+        targetManager: rhai
+      agentSandbox:
+        action: reuse
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [another-product, openshell]
+      writesAllowed: true
+
+  - id: upgrade-standalone-helm-reuse-external-provider
+    input:
+      operation: upgrade
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: qualified-standalone-helm
+          version: "0.1.2"
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: ready
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: adopt-and-upgrade
+        targetManager: rhai
+      agentSandbox:
+        action: reuse
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: true
+
+  - id: upgrade-standalone-helm-install-missing-provider
+    input:
+      operation: upgrade
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: qualified-standalone-helm
+          version: "0.1.2"
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        agentSandbox: absent
+    expected:
+      result: ready
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: adopt-and-upgrade
+        targetManager: rhai
+      agentSandbox:
+        action: install
+        provider: agent-sandbox-operator
+        lifecycleOwner: rhai
+        consumersAfter: [openshell]
+      writesAllowed: true
+
+  - id: block-incompatible-provider
+    input:
+      operation: upgrade
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: qualified-standalone-helm
+          version: "0.1.2"
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        agentSandbox:
+          state: incompatible
+          version: "0.8.0"
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: false
+      reason: incompatible-agent-sandbox-provider
+
+  - id: block-unknown-provider-owner
+    input:
+      operation: install
+      source:
+        openshell: absent
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: unknown
+          consumers: []
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: unknown
+        consumersAfter: []
+      writesAllowed: false
+      reason: unresolved-provider-ownership
+
+  - id: block-unqualified-standalone-helm-source
+    input:
+      operation: upgrade
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: unqualified-standalone-helm
+          version: custom
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: false
+      reason: unqualified-openshell-source
+
+  - id: block-ga-target-with-tp-provider
+    input:
+      operation: install
+      source:
+        openshell: absent
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: technology-preview
+          lifecycleOwner: cluster-admin
+          consumers: []
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: []
+      writesAllowed: false
+      reason: dependency-support-level-insufficient
+
+  - id: disable-retain-external-provider
+    input:
+      operation: disable
+      source:
+        openshell:
+          state: rhai-managed
+          version: "1.0.0"
+          namespace: openshell
+          lifecycleOwner: rhai
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: ready
+      featureBundle:
+        selected: false
+        supportLevel: general-availability
+      openshell:
+        action: remove-retain-data
+        targetManager: none
+      agentSandbox:
+        action: retain-external
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: []
+      writesAllowed: true
+
+  - id: disable-remove-exclusively-owned-provider
+    input:
+      operation: disable
+      source:
+        openshell:
+          state: rhai-managed
+          version: "1.0.0"
+          namespace: openshell
+          lifecycleOwner: rhai
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: rhai
+          consumers: [openshell]
+    expected:
+      result: ready
+      featureBundle:
+        selected: false
+        supportLevel: general-availability
+      openshell:
+        action: remove-retain-data
+        targetManager: none
+      agentSandbox:
+        action: remove
+        provider: agent-sandbox-operator
+        lifecycleOwner: rhai
+        consumersAfter: []
+      writesAllowed: true
+
+  - id: disable-retain-shared-installer-owned-provider
+    input:
+      operation: disable
+      source:
+        openshell:
+          state: rhai-managed
+          version: "1.0.0"
+          namespace: openshell
+          lifecycleOwner: rhai
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: rhai
+          consumers: [openshell, another-feature]
+    expected:
+      result: ready
+      featureBundle:
+        selected: false
+        supportLevel: general-availability
+      openshell:
+        action: remove-retain-data
+        targetManager: none
+      agentSandbox:
+        action: retain-shared
+        provider: agent-sandbox-operator
+        lifecycleOwner: rhai
+        consumersAfter: [another-feature]
+      writesAllowed: true
+
+  - id: block-source-drift-after-approval
+    input:
+      operation: upgrade-approved-plan
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: qualified-standalone-helm
+          version: "0.1.3"
+          approvedVersion: "0.1.2"
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: false
+      reason: source-changed-after-plan-approval

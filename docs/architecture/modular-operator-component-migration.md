@@ -88,8 +88,11 @@ The term “modular operator” spans multiple implementation forms. A component
 - A chart-like collection of manifests with lifecycle logic in the platform operator.
 - A platform service owned through DSCI rather than a DSC component.
 - An external or upstream operator integrated by RHOAI.
+- A standalone Helm release installed outside the RHOAI lifecycle.
 
 The migration process must identify the actual form. Repository layout alone does not establish runtime ownership.
+
+The [OpenShell agent-sandboxing example](openshell-agent-sandboxing-feature-bundle.md) applies the same inventory, ownership, dependency, and recovery rules to a standalone Helm source and a separately installed shared controller.
 
 The current platform operator may own or influence:
 
