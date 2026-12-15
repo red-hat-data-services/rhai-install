@@ -11,6 +11,15 @@ commonTarget:
     requiredAPI: agents.x-k8s.io/v1beta1
     requiredSupportLevel: general-availability
     qualifiedVersion: "0.10.0"
+  runtimeCompanion:
+    version: "1.0.0"
+    statusResource: FeatureBundle/agent-sandboxing
+    permittedWrites:
+      - feature-bundle-status
+      - declared-bundle-owned-integration
+    forbiddenWrites:
+      - component-lifecycle
+      - dependency-provider-lifecycle
 
 cases:
   - id: clean-install-provider-absent
@@ -28,6 +37,12 @@ cases:
       openshell:
         action: install
         targetManager: rhai
+      runtimeCompanion:
+        action: install
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: install
         provider: agent-sandbox-operator
@@ -55,6 +70,12 @@ cases:
       openshell:
         action: install
         targetManager: rhai
+      runtimeCompanion:
+        action: install
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: reuse
         provider: agent-sandbox-operator
@@ -87,6 +108,12 @@ cases:
       openshell:
         action: adopt-and-upgrade
         targetManager: rhai
+      runtimeCompanion:
+        action: install
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: reuse
         provider: agent-sandbox-operator
@@ -114,6 +141,12 @@ cases:
       openshell:
         action: adopt-and-upgrade
         targetManager: rhai
+      runtimeCompanion:
+        action: install
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: install
         provider: agent-sandbox-operator
@@ -145,6 +178,12 @@ cases:
       openshell:
         action: none
         targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: none
         provider: agent-sandbox-operator
@@ -173,6 +212,12 @@ cases:
       openshell:
         action: none
         targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: none
         provider: agent-sandbox-operator
@@ -206,6 +251,12 @@ cases:
       openshell:
         action: none
         targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: none
         provider: agent-sandbox-operator
@@ -234,6 +285,12 @@ cases:
       openshell:
         action: none
         targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: none
         provider: agent-sandbox-operator
@@ -241,6 +298,85 @@ cases:
         consumersAfter: []
       writesAllowed: false
       reason: dependency-support-level-insufficient
+
+  - id: block-overprivileged-companion
+    input:
+      operation: install
+      source:
+        openshell: absent
+      observed:
+        runtimeCompanion:
+          state: release-rbac-exceeds-contract
+          version: "1.0.0"
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: []
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: []
+      writesAllowed: false
+      reason: companion-rbac-exceeds-contract
+
+  - id: block-incompatible-companion-status-schema
+    input:
+      operation: upgrade
+      source:
+        productVersion: "3.6.0"
+        openshell:
+          state: qualified-standalone-helm
+          version: "0.1.2"
+          namespace: openshell
+          lifecycleOwner: standalone-helm
+      observed:
+        runtimeCompanion:
+          state: incompatible-status-schema
+          version: "1.0.0"
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: false
+      reason: incompatible-companion-status-schema
 
   - id: disable-retain-external-provider
     input:
@@ -266,6 +402,12 @@ cases:
       openshell:
         action: remove-retain-data
         targetManager: none
+      runtimeCompanion:
+        action: remove-after-disabled
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: retain-external
         provider: agent-sandbox-operator
@@ -297,6 +439,12 @@ cases:
       openshell:
         action: remove-retain-data
         targetManager: none
+      runtimeCompanion:
+        action: remove-after-disabled
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: remove
         provider: agent-sandbox-operator
@@ -328,6 +476,12 @@ cases:
       openshell:
         action: remove-retain-data
         targetManager: none
+      runtimeCompanion:
+        action: remove-after-disabled
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: retain-shared
         provider: agent-sandbox-operator
@@ -361,6 +515,12 @@ cases:
       openshell:
         action: none
         targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
       agentSandbox:
         action: none
         provider: agent-sandbox-operator

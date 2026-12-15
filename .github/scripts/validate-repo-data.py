@@ -118,6 +118,7 @@ def validate_openshell_cases(path):
             "supportLevel",
             "openshellVersion",
             "agentSandbox",
+            "runtimeCompanion",
         },
         f"{path}.commonTarget",
         "unexpected target fields",
@@ -139,6 +140,40 @@ def validate_openshell_cases(path):
         == {"requiredAPI", "requiredSupportLevel", "qualifiedVersion"},
         f"{path}.commonTarget.agentSandbox",
         "unexpected Agent Sandbox target fields",
+    )
+    companion_target = target["runtimeCompanion"]
+    require(
+        isinstance(companion_target, dict)
+        and set(companion_target)
+        == {
+            "version",
+            "statusResource",
+            "permittedWrites",
+            "forbiddenWrites",
+        },
+        f"{path}.commonTarget.runtimeCompanion",
+        "unexpected runtime-companion target fields",
+    )
+    require(
+        companion_target["statusResource"] == "FeatureBundle/agent-sandboxing",
+        f"{path}.commonTarget.runtimeCompanion.statusResource",
+        "expected the agent-sandboxing FeatureBundle status resource",
+    )
+    permitted_writes = companion_target["permittedWrites"]
+    require(
+        isinstance(permitted_writes, list)
+        and set(permitted_writes)
+        == {"feature-bundle-status", "declared-bundle-owned-integration"},
+        f"{path}.commonTarget.runtimeCompanion.permittedWrites",
+        "unexpected companion write authority",
+    )
+    forbidden_writes = companion_target["forbiddenWrites"]
+    require(
+        isinstance(forbidden_writes, list)
+        and set(forbidden_writes)
+        == {"component-lifecycle", "dependency-provider-lifecycle"},
+        f"{path}.commonTarget.runtimeCompanion.forbiddenWrites",
+        "expected component and dependency lifecycle writes to be forbidden",
     )
 
     cases = fixture["cases"]
@@ -165,6 +200,7 @@ def validate_openshell_cases(path):
             "result",
             "featureBundle",
             "openshell",
+            "runtimeCompanion",
             "agentSandbox",
             "writesAllowed",
         }
@@ -206,6 +242,40 @@ def validate_openshell_cases(path):
             all(nonempty_text(value) for value in openshell.values()),
             f"{location}.expected.openshell",
             "OpenShell values must be non-empty strings",
+        )
+
+        companion = expected["runtimeCompanion"]
+        require(
+            isinstance(companion, dict)
+            and set(companion)
+            == {
+                "action",
+                "targetManager",
+                "statusResource",
+                "componentLifecycleAuthority",
+                "dependencyLifecycleAuthority",
+            },
+            f"{location}.expected.runtimeCompanion",
+            "unexpected runtime-companion fields",
+        )
+        require(
+            all(
+                nonempty_text(companion[field])
+                for field in ("action", "targetManager", "statusResource")
+            ),
+            f"{location}.expected.runtimeCompanion",
+            "runtime-companion action, manager, and status resource must be non-empty strings",
+        )
+        require(
+            companion["statusResource"] == companion_target["statusResource"],
+            f"{location}.expected.runtimeCompanion.statusResource",
+            "status resource must match the common target",
+        )
+        require(
+            companion["componentLifecycleAuthority"] is False
+            and companion["dependencyLifecycleAuthority"] is False,
+            f"{location}.expected.runtimeCompanion",
+            "the companion must have no component or dependency lifecycle authority",
         )
 
         sandbox = expected["agentSandbox"]

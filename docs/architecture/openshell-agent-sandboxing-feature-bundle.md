@@ -9,7 +9,7 @@ role: illustrative feature-bundle and transition proposal
 
 ## Status and assumptions
 
-This document is an illustrative application of the proposed product-composition and migration models, not accepted OpenShell packaging or support policy. It assumes that OpenShell is Technology Preview in OpenShift AI 3.6, is installed through its standalone Helm chart, and becomes General Availability in OpenShift AI 3.7. Product management, OpenShell, Agent Sandbox, support, security, release engineering, and qualification owners must approve the actual contract.
+This document is an illustrative application of the proposed product-composition model and the selected [Option C runtime-companion design](operator-migration-options.md#option-c-direct-components-with-runtime-companions), not accepted OpenShell packaging or support policy. It assumes that OpenShell is Technology Preview in OpenShift AI 3.6, is installed through its standalone Helm chart, and becomes General Availability in OpenShift AI 3.7. Product management, OpenShell, Agent Sandbox, support, security, release engineering, and qualification owners must approve the actual contract.
 
 The proposal addresses [issue #21](https://github.com/red-hat-data-services/rhai-install/issues/21). Terminology follows the [shared glossary](../glossary.md) and [feature-bundle model](feature-bundles-and-product-composition.md).
 
@@ -20,14 +20,19 @@ Expose `agent-sandboxing` as an optional OpenShift AI feature bundle. The custom
 ```text
 feature bundle: agent-sandboxing
     component: OpenShell
-        dependency: Agent Sandbox API and controller
-            provider: reuse a qualified existing installation
-                   or install the qualified OLM bundle
+    runtime companion: agent-sandboxing companion controller
+        bounded integration reconciliation
+        observed status -> FeatureBundle/agent-sandboxing
+    dependency: Agent Sandbox API and controller
+        provider: reuse a qualified existing installation
+               or install the qualified OLM bundle
 ```
 
-OpenShell is an installer-managed Helm component. Agent Sandbox is a required cluster-scoped shared dependency, not another customer selection and not a subchart hidden inside the OpenShell release. The dependency provider keeps its own lifecycle and owner because another product or feature bundle may already consume it.
+OpenShell is an installer-managed Helm component. A separately identifiable companion-controller chart implements Option C for the bundle. Agent Sandbox is a required cluster-scoped shared dependency, not the companion controller, not another customer selection, and not a subchart hidden inside the OpenShell release. The dependency provider keeps its own lifecycle and owner because another product or feature bundle may already consume it.
 
 Selecting `agent-sandboxing` guarantees that the Agent Sandbox capability is satisfied. It does not guarantee that `rhai` owns the provider.
+
+The installer and its installation record are the sole installation authority. The companion never installs, upgrades, adopts, removes, or rolls back OpenShell or an Agent Sandbox provider.
 
 ## Why the boundary matters
 
@@ -40,6 +45,25 @@ OpenShell and Agent Sandbox have different lifecycle boundaries:
 - Upgrading OpenShell must not silently change another owner's OLM Subscription, channel, or approval policy.
 
 Putting both implementations in one chart would hide ownership, make shared-provider retention unsafe, and couple otherwise independent upgrades. Making customers select two feature bundles would expose an implementation prerequisite as product vocabulary. A required dependency with qualified provider choices preserves both concerns.
+
+The Agent Sandbox controller is a domain controller: it reconciles Sandbox resources that belong to its API. It is not the Option C companion. The companion represents the product bundle, observes OpenShell and its selected dependency provider, and owns only narrowly declared integration resources and the bundle's observed-status projection.
+
+## Option C companion contract
+
+The companion is shipped as a pinned chart artifact in the OpenShell component release and is installed, upgraded, and removed only by `rhai`. It has two responsibilities:
+
+1. Reconcile bundle-owned platform integration that must react between installer runs. Each writable resource kind, namespace, field, and owner must be enumerated in the release contract. If no such continuous integration duty is identified, the permitted integration-write set is empty.
+2. Observe OpenShell, the resolved Agent Sandbox provider, and declared platform integrations, then project conditions and release identities to `FeatureBundle/agent-sandboxing`.
+
+The `FeatureBundle` resource is observed state only. Product status, diagnostics, and support collection may read it. OpenShell, the Agent Sandbox controller, other components, and the installer planner must not watch it as desired state or use it to trigger lifecycle actions. The installation record remains authoritative for committed selection, artifacts, provider ownership, and recovery.
+
+The companion's RBAC permits reads of the declared health inputs, status writes to its one `FeatureBundle` resource, and only explicitly enumerated bundle-owned integration writes. It cannot mutate Helm-owned OpenShell resources, OLM Subscriptions, InstallPlans, Agent Sandbox CRDs or controller Deployments, installation records, or another bundle's status. Admission and qualification tests enforce that boundary.
+
+| Actor | Permitted lifecycle authority |
+| --- | --- |
+| `rhai` | Install and upgrade OpenShell and its companion; resolve, adopt when explicitly authorized, or install the Agent Sandbox provider; commit and recover the product operation. |
+| Agent-sandboxing companion | Reconcile declared bundle-owned integration and project observed conditions and releases; no component or dependency lifecycle authority. |
+| Agent Sandbox controller | Reconcile its own Sandbox API resources; no OpenShell, companion, or product lifecycle authority. |
 
 ## Illustrative release representation
 
@@ -60,6 +84,15 @@ components:
   openshell:
     release: sha256:<openshell-component-release>
     dependencies: [agent-sandbox-api]
+    runtimeCompanion:
+      chart: sha256:<agent-sandboxing-companion-chart>
+      statusResource: FeatureBundle/agent-sandboxing
+      permittedWrites:
+        - feature-bundle-status
+        - declared-bundle-owned-integration
+      forbiddenWrites:
+        - component-lifecycle
+        - dependency-provider-lifecycle
 
 dependencies:
   agent-sandbox-api:
@@ -77,7 +110,7 @@ dependencies:
         bundle: sha256:<qualified-agent-sandbox-bundle>
 ```
 
-The promoted variant pins the OpenShell chart, images, verification artifact, support collector, and exact Agent Sandbox provider versions and digests. The component contract declares the supported OpenShell configuration surface rather than exposing arbitrary Helm values.
+The promoted variant pins the OpenShell chart, companion chart and image, verification artifact, support collector, and exact Agent Sandbox provider versions and digests. The component contract declares the supported OpenShell configuration surface and the companion's exact read/write boundary rather than exposing arbitrary Helm values.
 
 OpenShell can resolve as General Availability only when the complete selected graph is GA-qualified. A Technology Preview Agent Sandbox provider makes the resolved outcome Technology Preview or blocks a release that promises GA; the feature-bundle label cannot override its weakest required dependency.
 
@@ -116,13 +149,15 @@ Planning proceeds as follows:
 2. Validate that the source release is a qualified 3.6 OpenShell source and that its configuration maps without loss to the 3.7 component contract.
 3. Inventory customer changes, retained data, cluster-scoped RBAC, endpoints, Sandbox resources, and active workloads.
 4. Resolve the Agent Sandbox dependency independently. Reuse a qualified provider without changing ownership, or install the qualified OLM provider when absent.
-5. Block incompatible, ambiguous, drifted, or unsupported source and provider states before mutation.
-6. Upgrade the existing Helm release in place under the reviewed `rhai` plan, preserving stable identities and data.
-7. Record OpenShell as installer-managed and record the selected Agent Sandbox provider and lifecycle owner.
-8. Verify the existing workload, create a new sandbox through the target APIs, verify authentication and policy enforcement, and check that the provider owner remains correct.
-9. Commit the complete product operation only after all selected components and shared dependencies pass.
+5. Validate that the companion chart, image, RBAC, watched resources, writable fields, and `FeatureBundle` status schema exactly match the qualified release contract.
+6. Block incompatible, ambiguous, drifted, unsupported, or over-privileged source, provider, and companion states before mutation.
+7. Install the companion chart through the installer in an observation-only transition phase. It projects the source release and transition condition but performs no adoption, integration mutation, or lifecycle step.
+8. Upgrade the existing OpenShell Helm release in place under the reviewed `rhai` plan, preserving stable identities and data. Enable only the integration writes declared for the target after their prerequisites are ready.
+9. Record OpenShell and the companion as installer-managed, and record the selected Agent Sandbox provider and lifecycle owner.
+10. Verify the existing workload, create a new sandbox through the target APIs, verify authentication and policy enforcement, check that the provider owner remains correct, and require the companion to project the expected release identities and reasoned conditions.
+11. Commit the complete product operation only after all selected components, shared dependencies, and companion evidence pass.
 
-Before commit, recovery restores the pinned standalone Helm release and removes only dependency resources created exclusively by the failed plan. It never removes an external provider. After commit, the 3.7 installation record is the source of truth for later OpenShell upgrades.
+Before commit, recovery restores the pinned standalone Helm release, removes a plan-created companion, and removes only dependency resources created exclusively by the failed plan. It never removes an external provider. The companion reports recovery progress but does not sequence it. After commit, the 3.7 installation record is the source of truth for later OpenShell and companion upgrades.
 
 An unqualified standalone Helm release is not silently converted into supported state. The plan reports the conflicting artifact or value and the supported corrective action.
 
@@ -148,6 +183,12 @@ Dependencies
   reuse    Agent Sandbox 0.10.0
            owner remains existing OLM Subscription
 
+Runtime companion
+  install  agent-sandboxing companion
+  observe  OpenShell and the selected Agent Sandbox provider
+  project  FeatureBundle/agent-sandboxing status
+  deny     component and dependency lifecycle writes
+
 Preserved
   namespace, endpoints, policies, Secrets, PVCs, and Sandbox resources
 ```
@@ -157,6 +198,8 @@ If Agent Sandbox is absent, the dependency section instead shows the exact OLM b
 ## Disablement and removal
 
 Disabling `agent-sandboxing` removes or stops OpenShell according to its component retention policy. Workspace data, customer policy, and protected configuration are retained by default unless the approved plan names their deletion explicitly.
+
+The companion remains running until it has projected the terminal disabled condition and `rhai` has verified the removal plan. The installer then removes the companion chart and its observed-state resource. The companion never removes itself or drives OpenShell teardown.
 
 Agent Sandbox is evaluated separately after recalculating all consumers:
 
@@ -175,8 +218,9 @@ The [fixture cases](fixtures/openshell-agent-sandboxing.yaml) define normalized 
 - Upgrade of a qualified standalone Helm release with an existing or missing provider.
 - Incompatible, ambiguous, drifted, and support-level-conflicting providers.
 - Disablement with external, exclusively owned, and shared providers.
+- Companion installation and removal, observed status, least-privileged RBAC, forbidden lifecycle writes, and status-schema compatibility.
 
-Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged RBAC, diagnostics, and redacted support collection.
+Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged RBAC, rejected out-of-contract companion writes, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
 
 ## Current implementation evidence
 
@@ -186,4 +230,4 @@ Qualification must additionally prove direct and GitOps parity, disconnected inv
 - The OpenShell chart requires the Agent Sandbox CRDs and controller and does not install that cluster-scoped dependency. [OpenShell chart prerequisites](https://github.com/red-hat-data-services/openshell/blob/480b6c7dda42702acae185e9878bb51601ca6d16/deploy/helm/openshell/README.md#L136-L153)
 - The RHOAI Helm configuration models `agent-sandbox-operator` as a separate OLM dependency. [RHOAI dependency configuration](https://github.com/red-hat-data-services/RHOAI-Build-Config/blob/beaaa814f30f92f42460f09fceb3c25312ede66d/helm/rhai-on-openshift-chart/values.yaml#L488-L497)
 
-These sources establish the current packaging boundary only. They do not establish the hypothetical 3.7 support policy or transition contract proposed here.
+These sources establish the current packaging boundary only. They do not establish an Option C companion, the hypothetical 3.7 support policy, or the transition contract proposed here.
