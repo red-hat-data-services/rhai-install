@@ -38,6 +38,8 @@ A blocked preview names the target, explains the problem, confirms the cluster w
 
 In a guided session, keep the current choices. Offer **Edit selection** for picker choices and, when a config file caused the blocker, **Edit config** to open that file in the configured editor. If no editor is available, show its path and correction. **Retry checks** reloads the config, rediscovers providers, and rebuilds the preview. Also offer **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format, retains explicit dependency provisioning choices, and prints the command to reopen it. It saves secret references only. A retry that passes returns to review before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
 
+For a missing shared provider, follow the [provisioning rules](cli-interface.md#provision-missing-dependency-providers). For a missing installer-managed dependency that is not shared, the CLI automatically adds the install action to the plan without requiring a `dependencyProvisioning` entry. Preflight makes no cluster changes. Installation occurs only when the approved plan runs.
+
 When a missing dependency blocks planning, report its ID, affected bundles, reason code, and next action. An administrator can install a qualified provider or, where policy permits, grant the execution identity the reported permissions. Retry after either correction. If the executable plan changes, such as when an administrator installs a provider the plan previously proposed to create, review and approve the new digest.
 
 ## Saved plans and CI workflow

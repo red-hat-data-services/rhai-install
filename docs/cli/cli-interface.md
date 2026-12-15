@@ -290,7 +290,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 | `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
 | `--enable BUNDLE` | Add a bundle to the effective default selection. Repeat the flag for multiple feature bundles. An explicit selection skips the feature bundle picker. |
 | `--config FILE` | Read the product, `productProfile`, `featureBundles`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
-| `--save-config FILE` | Export the product, any selected named profile, and the chosen feature bundles for reuse, including secret references. Omit secret values. |
+| `--save-config FILE` | Export the product, any selected named profile, the chosen feature bundles, and any explicit `dependencyProvisioning` choices for reuse. Include secret references and omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
 **Automation and results**
