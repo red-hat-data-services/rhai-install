@@ -40,6 +40,10 @@ All documents in this repository are **drafts under broader review**. Decision r
 
 15. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
 
+### Decision records
+
+16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions.
+
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.
