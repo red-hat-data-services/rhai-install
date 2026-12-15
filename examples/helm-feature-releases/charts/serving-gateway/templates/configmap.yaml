@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: serving-gateway
+data:
+  component: serving-gateway
+  marker: {{ .Values.marker | default "initial" | quote }}
