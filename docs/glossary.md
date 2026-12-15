@@ -1,7 +1,7 @@
 ---
 title: Shared Glossary
 status: draft
-date: 2026-12-12
+date: 2026-12-15
 role: shared terminology
 ---
 
@@ -72,6 +72,10 @@ Versioned machine-readable metadata describing a component's artifacts, dependen
 
 Versioned customer intent accepted by the supported product configuration surface. Explicit defaults are not automatically overridable. Unknown keys, protected settings, arbitrary chart values, and out-of-policy values are not supported configuration.
 
+### Customer-owned integration
+
+A product connection to infrastructure whose lifecycle remains under the cluster administrator or another declared owner. `rhai` may discover, validate, render, or apply the product-side binding with approval, but the product does not silently adopt the provider. Gateway API implementations, ingress, identity, storage, certificates, and observability are customer-owned by default.
+
 ### Context
 
 The kubeconfig context used to locate and authenticate to a target cluster. A saved plan records both the selected context and canonical cluster identity so execution can detect accidental retargeting.
@@ -102,7 +106,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, a module, or a controller. It is composition metadata in the parent product release, not a Kubernetes custom resource.
+A customer-selectable product outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in the parent product release, not a Kubernetes custom resource.
 
 ### Field manager
 
@@ -130,7 +134,11 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed instance of the product on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, and recovery state.
+One managed instance of a product on a cluster. Its installation record identifies its scope, instance name, namespace when applicable, committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, and recovery state.
+
+### Installation scope
+
+The lifecycle boundary declared by a product release. A cluster-scoped product permits one supported installation for the declared cluster scope. A namespace-scoped product has an instance name and namespace and may permit multiple coexisting installations. Scope is not inferred only from the Kubernetes resource kinds in a chart.
 
 ### Installation record
 
@@ -178,7 +186,7 @@ The operator that assembles the product on a cluster by installing and supervisi
 
 ### Product
 
-The supported Red Hat AI assembly presented to customers, rather than an individual component, chart, controller, operator, or feature bundle.
+An independently releasable and supportable Red Hat AI assembly presented to customers, rather than an individual component, chart, controller, operator, feature bundle, or required member of one shared RHAI platform.
 
 ### Product profile
 
@@ -251,6 +259,10 @@ A normalized architecture and accelerator coordinate permitted by a parent produ
 ### Workload verification
 
 An independent check that customer-visible behavior still works, such as deploying a model and receiving the expected prediction. It is reported separately from platform readiness and component health.
+
+### xKS
+
+A Kubernetes target that is not restricted to OpenShift. In pilot names, **on xKS** means the bundle must run on a qualified non-OpenShift Kubernetes environment as well as avoiding OpenShift-only assumptions. It does not waive version qualification: every release still declares and tests its supported Kubernetes versions and distributions.
 
 ### Z-stream
 

@@ -9,6 +9,8 @@ source_revision: AHj4eMRTT-PnXixmGHsOINrd5mDknsO9-wA-IYgfG2rNmjBWbACgBz6817VSL-8
 
 This brief summarizes the initiative at the Google Docs revision recorded above. It captures the outcomes and delivery commitments used in RHAI design reviews. The installer architecture and pilot describe proposed implementation and validation. [OpenShift AI Installation, Upgrade & Migration Reboot](https://docs.google.com/document/d/1dIbzrUv_nypNhCwtK6fJUavKLPMjmpmphyFueGSX9jo/edit) · [Installer architecture](architecture/installer-architecture.md) · [Pilot proposal](pilot-proposal.md)
 
+> **Direction after the recorded source review:** [ADR 0004](adr/0004-product-scoped-installation.md) proposes independently scoped products, removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations, and product-specific status. The refocused pilot validates Model Serving, xKS Inference Serving, and xKS Agent Sandboxing bundles. These updates do not rewrite the source commitments summarized below; they record the current proposal for satisfying or revisiting them.
+
 ## Customer outcomes and commitments
 
 - **Make it easier to stay current.** Reduce upgrade friction, support escalations, and the time it takes to ship fixes. Use one Helm-based install model across OpenShift and other Kubernetes environments. Keep service APIs and component contracts portable where possible.
@@ -34,6 +36,9 @@ Before integration, show an OLM migration with no workload downtime, a passing C
 
 ## Decisions to reconcile
 
-- **3.7 scope.** The initiative describes the move from OLM at the 3.7 upgrade. The draft transition retains OLM management for components that have yet to migrate. Confirm the customer promise and qualification scope for that hybrid target. [3.7 hybrid management decision](architecture/rhoai-3.7-hybrid-management-decision.md)
+- **3.7 scope.** The initiative describes the move from OLM at the 3.7 upgrade. The current proposal treats 3.7 as an aggressive demonstration window and defers any time-bounded Option A bridge decision to a late-January 2027 evidence checkpoint. Confirm the customer promise and qualification scope at that checkpoint. [Product-scoped installation ADR](adr/0004-product-scoped-installation.md) · [Earlier hybrid proposal](architecture/rhoai-3.7-hybrid-management-decision.md)
+- **Product boundary.** Confirm that RHAI Inference, Training, Agentic, and later offerings are independent lifecycle and support boundaries rather than mandatory members of one RHAI platform.
+- **Infrastructure ownership.** Confirm which provider-side resources remain customer-owned and which product-side bindings `rhai` may render or apply with approval.
+- **Pilot bundles.** Define the exact membership and distinct acceptance criteria for Model Serving, xKS Inference Serving, and xKS Agent Sandboxing.
 - **Developer Preview.** The initiative calls for independently delivered experimental components to use the same contracts and dependency checks. The draft keeps Developer Preview outside installer-managed contracts, planning, and visibility. Clarify who enforces compatibility for these external components. [Installer architecture, section 6.9](architecture/installer-architecture.md#69-keep-developer-preview-outside-the-installer)
 - **Overrides.** The initiative describes overridable defaults. The draft exposes a qualified set of configuration points and protects security and lifecycle settings. Confirm which defaults customers need to override and document those limits. [Installer architecture, section 6.10](architecture/installer-architecture.md#610-expose-explicit-configuration-not-universal-overrides)

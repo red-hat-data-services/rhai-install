@@ -1,7 +1,7 @@
 ---
 title: Feature Bundles and Product Composition
 status: draft
-date: 2026-12-11
+date: 2026-12-15
 role: product composition and packaging design proposal
 ---
 
@@ -11,24 +11,25 @@ role: product composition and packaging design proposal
 
 This is a draft design proposal, not accepted product or packaging policy. Review sections 1–5 for the proposed decision and terminology, sections 6–9 for chart boundaries and product examples, sections 10–13 for dependency resolution and lifecycle behavior, and sections 14–18 for consequences, adoption, and open decisions.
 
-The product and feature bundle groupings in sections 8 and 9 are **illustrative**. Product management, component owners, support, release engineering, and qualification must approve the exact names and membership before they become a supported contract. The primary proposal is a small composition model built from product releases, feature bundles, components, and dependencies.
+The product and feature bundle groupings in sections 8 and 9 are **illustrative**. Product management, component owners, support, release engineering, and qualification must approve the exact names and membership before they become a supported contract. [ADR 0004](../adr/0004-product-scoped-installation.md) makes the product installation, not a shared platform or feature-bundle custom resource, the lifecycle boundary. This document defines composition within that boundary.
 
 Use the [shared glossary](../glossary.md) for repository-wide terms. Read the [implementation and background companion](../feature-bundle-implementation-guide.md) for source pointers, schema guidance, reuse opportunities, and a proposed engineering sequence.
 
 ## 1. Executive summary
 
-Red Hat AI products should be assembled from independently owned component charts without exposing those charts as the primary customer model. Each product release should declare understandable **feature bundles** and whether each is required, enabled by default, or optional. A feature bundle maps directly to components and dependencies; the resolver derives the smallest safe change closure from component metadata and the observed installation.
+Red Hat AI should be delivered as independently scoped products rather than as one required RHAI platform. Each product release declares its installation scope, supported integrations, and composition from independently owned component charts. Products may expose understandable **feature bundles** as required, default, or optional selections, but a feature bundle is product-internal composition metadata rather than a required cluster custom resource or installation identity.
 
 The recommended model is:
 
 ```text
-product release composition
+scoped product installation
+    -> product release composition
     -> customer feature bundles
         -> component releases and lifecycle metadata
             -> dependencies with qualified provider choices
 ```
 
-A feature bundle is a customer outcome, not a synonym for a chart. It can select one component or several independently released components. Component-release metadata declares ownership, lifecycle, compatibility, and recovery behavior; release metadata qualifies the complete graph. No additional lifecycle-grouping artifact sits between the feature bundle and its components.
+A feature bundle is a selectable outcome within one product, not a synonym for a chart or a cross-product platform primitive. It can select one component or several independently released components. Component-release metadata declares ownership, lifecycle, compatibility, and recovery behavior; release metadata qualifies the complete graph. The product installation supplies lifecycle identity, scope, status, and support.
 
 The product should not use one authoritative umbrella chart. It should normally retain one independently versioned chart per component. A small umbrella or coordination chart is appropriate only when its children are genuinely inseparable: they have the same owner, release cadence, compatibility boundary, health boundary, and recovery boundary. Weakly coupled feature bundles remain separate so the installer can upgrade, diagnose, or disable them without changing unrelated workloads.
 
@@ -36,15 +37,15 @@ The component dependency inventory in [PR #6](https://github.com/red-hat-data-se
 
 ## 2. Problem statement
 
-OpenShift AI is neither one application nor an arbitrary catalog of charts. It contains:
+The current OpenShift AI assembly is neither one application nor an arbitrary catalog of charts. The target decomposes it into products such as Inference, Training, and Agentic, each of which may contain:
 
 - Components that must be qualified and sometimes upgraded together.
 - Components with separate owners and release cadences.
 - Optional product functions that customers should be able to select or omit.
-- Shared operators and services consumed by several components.
+- Infrastructure capabilities consumed through customer-owned integration contracts and, where justified, product-owned services.
 - Platform, architecture, and accelerator variants.
 - CRDs, persistent state, migrations, ownership transfers, and recovery boundaries that Helm alone cannot model safely.
-- Several Red Hat AI products that reuse implementation while presenting different supported outcomes.
+- Several Red Hat AI products that reuse implementation while retaining separate lifecycle, scope, and support boundaries.
 
 Two simple packaging choices both lose important information:
 
@@ -55,12 +56,13 @@ The missing abstraction is a supported composition layer above component charts 
 
 ## 3. Goals
 
-- Give customers a stable vocabulary based on outcomes rather than repositories or controllers.
+- Give customers a stable product vocabulary based on outcomes rather than repositories or controllers.
+- Declare whether each product is cluster-scoped or namespace-scoped and whether multiple instances may coexist.
 - Keep `rhai-install` declarative: resolve signed metadata rather than hard-code every product and component combination.
 - Preserve independent component ownership, builds, and release cadence where the architecture permits it.
 - Express tightly coupled groups explicitly without forcing the entire product into one chart or Helm release.
 - Reuse feature bundle definitions and component releases across Red Hat AI product assembly without duplicating charts.
-- Resolve each shared dependency once, with one lifecycle owner and explicit consumers.
+- Resolve each dependency with one lifecycle owner and explicit consumers without assuming RHAI owns the provider.
 - Permit incremental upgrades without creating unsupported combinations.
 - Keep the supported unit an immutable qualified product release.
 - Work with direct and GitOps execution, disconnected environments, and current OLM-to-Helm migration.
@@ -68,7 +70,8 @@ The missing abstraction is a supported composition layer above component charts 
 ## 4. Non-goals
 
 - Finalize commercial packaging, entitlement, support, or SKU names.
-- Guarantee that every feature bundle can be independently installed, upgraded, or removed in every product release.
+- Treat feature bundles as independently installed products or guarantee that every bundle can be upgraded or removed independently.
+- Define one cluster-wide RHAI platform status API.
 - Turn current DSC fields, `odh-gitops` values, repository names, or dependency-inventory component keys directly into a permanent public API.
 - Replace component contracts, parent product releases, promoted variant manifests, installation records, or migration contracts defined by the [installer architecture](installer-architecture.md).
 - Make Helm responsible for CRD upgrades, application-data migration, ownership transfer, or product rollback.
@@ -78,7 +81,7 @@ The missing abstraction is a supported composition layer above component charts 
 
 ### 5.1 Product composition
 
-The parent product release directly declares its required, default, and optional feature bundles. It also supplies product-specific defaults, constraints, and supported executor families. A separate product-profile object is unnecessary when the release represents one supported product composition.
+The parent product release directly declares its installation scope, required capabilities, customer-owned integration contracts, components, and any required, default, or optional feature bundles. It also supplies product-specific defaults, constraints, and supported executor families. A separate product-profile object is unnecessary when the release represents one supported product composition.
 
 A named product profile is optional. Introduce one only when the same product release must offer multiple independently supported deployment shapes. Published profiles must be fully expanded rather than inheriting from one another.
 
@@ -86,7 +89,7 @@ A named product profile is optional. Introduce one only when the same product re
 
 A feature bundle is a customer-selectable product outcome such as data science workspaces, AI pipelines, distributed training, model serving, or AI safety and evaluation.
 
-Feature bundle names should remain stable when implementation changes. A feature bundle can select several components, and one component can contribute to more than one feature bundle. Feature bundles may depend on other feature bundles or on internal dependencies, but customers should not have to select internal implementation services individually.
+Feature bundle names should remain stable when implementation changes. A feature bundle can select several components, and one component can contribute to more than one feature bundle within a product. Feature bundles may depend on other feature bundles or on internal dependencies, but customers should not have to select internal implementation services individually. A feature bundle does not require a `FeatureBundle` custom resource and is not the unit of installation identity.
 
 ### 5.3 Component
 
@@ -96,22 +99,35 @@ A component remains an independently owned product building block. Its versioned
 
 A dependency is a named implementation or environmental requirement of a feature bundle or component, such as certificate issuance, Gateway API, workload queueing, observability storage, object storage, or accelerator enablement. Its release definition lists the qualified ways to satisfy it: installer-managed through Helm or OLM, adopted from the platform, or customer-managed under a conformance contract.
 
-The requirement and its provider choices remain distinct fields in the data, but they form one dependency concept. The resolver selects one qualified provider mode and lifecycle owner for each dependency.
+The requirement and its provider choices remain distinct fields in the data, but they form one dependency concept. The resolver selects one qualified provider mode and lifecycle owner for each dependency. Customer-owned infrastructure is the default for Gateway API implementations, ingress, identity, storage, certificates, and observability unless a product release explicitly includes and scopes a provider.
 
-### 5.5 Packaging decision
+### 5.5 Installation scope
+
+Every product declares one lifecycle scope:
+
+- A **cluster-scoped product** has one supported installation for the declared cluster scope and may own disclosed cluster-scoped resources.
+- A **namespace-scoped product** has an instance name and namespace and may support multiple coexisting instances.
+
+Scope is product metadata, not a mechanical summary of Kubernetes resource kinds. A namespace-scoped product may consume cluster-scoped APIs only through compatible, separately owned dependencies. Mixed product versions are supported only when their shared APIs, webhooks, storage, and providers can coexist.
+
+### 5.6 Packaging decision
 
 The proposed default is:
 
 - One primary chart per independently owned component, applied as its own Helm release in dependency order by the installer ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 - No authoritative product-wide umbrella chart.
 - Product composition and feature bundles declared by signed release metadata.
-- Small coordination charts only for proven lockstep groups, as the rare exception the one-release-per-component rule admits.
+- Product installation identity and scope recorded independently for every instance.
+- Small coordination charts only for proven lockstep groups, as the rare exception to independent chart lifecycles.
 - One installer plan and product commit point for an operation, even when the plan applies several Helm releases.
 - Resolver-derived change closures for incremental upgrades, subject to complete product qualification.
 
 ## 6. Logical model
 
 ```text
+                   scoped product installation
+                              |
+                              v
                          resolved product release
                                       |
                                       v
@@ -141,7 +157,7 @@ The proposed default is:
        platform or managed     OLM or Helm choice     external or managed
 ```
 
-The existing parent release, variant, and promotion artifacts remain authoritative. This proposal uses the shorter phrase **resolved product release** when their internal distinction is not important. The feature bundle layer does not create a second release universe.
+The existing parent release, variant, and promotion artifacts remain authoritative. This proposal uses the shorter phrase **resolved product release** when their internal distinction is not important. The feature bundle layer does not create a second release universe or a shared cluster control plane.
 
 ## 7. Choosing chart and component boundaries
 
@@ -191,6 +207,7 @@ The following is an illustrative catalog for planning and ownership discussions.
 | Distributed training | Scheduled multi-node training | Trainer, Kueue integration, JobSet; optionally Ray | Several components whose constraints determine the safe change closure |
 | Data processing | Distributed data workloads | Spark Operator | Weakly coupled to workspaces and pipelines through contracts |
 | Model serving | Deploy and operate predictive and generative models | KServe, serving runtimes, gateway integration | Core serving components; platform adapters remain separate artifacts |
+| Inference serving | Run a portable inference-serving stack on xKS | Qualified inference runtimes and portable endpoint integration | Must avoid OpenShift-only APIs and document how it differs from Model serving |
 | Optimized inference | High-performance and distributed inference | KServe paths, LWS, JobSet, optimized runtimes, Model Express | Tighter qualification boundary than generic serving |
 | Managed model access | Governed shared model endpoints and consumption | AI Gateway, MaaS portal, batch gateway | Depends on serving and gateway/auth dependencies but may have separate lifecycle |
 | Model registry and catalog | Discover, govern, and promote model assets | AI Hub / Model Registry and catalog | May split later if ownership or lifecycle diverges |
@@ -198,6 +215,7 @@ The following is an illustrative catalog for planning and ownership discussions.
 | Experiment tracking | Record runs, metrics, and artifacts | MLflow operator and tracking server | Independently useful; requires external storage/database contracts |
 | AI safety and evaluation | Guardrails, evaluation, explainability, and risk evidence | TrustyAI, EvalHub and related workloads | Integrates with serving but should not force serving upgrades unnecessarily |
 | Agentic AI | Develop and operate agent, MCP, and retrieval workflows | MCP Lifecycle, Open GenAI Stack and related services | Emerging feature bundle; component boundaries should follow API and support maturity |
+| Agent sandboxing | Run policy-controlled agent workloads on xKS | Sandbox API/controller provider, OpenShell or selected client, policy integration | Bundle acceptance includes both an allowed workload and a controlled denial |
 | AI observability | Metrics, traces, logs, usage, and AI workload views | Monitoring component, COO, OpenTelemetry, Tempo/Loki integrations | Customer-visible feature bundle over internal shared services and providers |
 | Fleet and grid operations | Coordinate AI services across sites or clusters | AI Grid, enrollment, ingress/provider gateways, hub/spoke observability | Cross-cluster lifecycle likely requires coordinated components |
 | Model optimization | Quantize, compress, tune, or otherwise prepare models | Optimization toolchains and images | Shared logically across host and OpenShift products; executor-specific implementation |
@@ -210,19 +228,21 @@ These compositions show how one feature bundle catalog could support the portfol
 
 | Product | Required or characteristic feature bundles | Common optional feature bundles | Executor and platform notes |
 | --- | --- | --- | --- |
-| Red Hat OpenShift AI | Workspaces, model serving, registry/catalog | Pipelines, distributed compute/training, data processing, data/feature management, tracking, safety/evaluation, agentic AI, observability, grid operations | Kubernetes/Helm plus supported OLM transition paths on OpenShift; foundation and dashboard-shell components remain internal |
-| Red Hat AI Inference | Model serving, optimized inference, health and operational integration | Managed model access, safety/evaluation, observability, model optimization, grid operations | Narrow OpenShift/Kubernetes composition; should not pull workspaces or pipelines by default |
+| Red Hat AI Inference | Model serving, optimized inference, health and operational integration | Managed model access, safety/evaluation, observability, model optimization, grid operations | Cluster-scoped OpenShift/Kubernetes product; Gateway and ingress providers remain customer-owned integrations |
+| RHAI MLflow (working name) | Experiment tracking | Product-qualified storage and database integrations | Namespace-scoped product; multi-instance validation follows the initial bundle pilot |
+| Red Hat AI Training | Distributed training and related scheduling integration | Distributed compute, data processing, tracking | Separate product boundary; cluster capabilities are consumed through explicit contracts |
+| Red Hat AI Agentic | Agent and sandbox lifecycle experiences | Safety/evaluation and observability | Separate product boundary; exact membership remains illustrative |
 | Red Hat Enterprise Linux AI | Model optimization, local inference, model and runtime management | Hardware-specific acceleration and selected development workflows | Host executor rather than Helm; reuses feature bundle vocabulary and qualification concepts |
 | Red Hat AI Enterprise | Qualified enterprise composition spanning OpenShift and host AI outcomes | Product-approved combinations of OpenShift AI, inference, and RHEL AI feature bundles | Composition and entitlement policy must not duplicate component releases |
 | Red Hat AI Factory with NVIDIA | Enterprise AI composition plus NVIDIA-qualified acceleration, optimized inference, training, observability, and infrastructure integration | Product-approved workspaces, pipelines, agentic AI, safety/evaluation, and fleet operations | Accelerator variant and dependency choices; NVIDIA prerequisites attach conditionally to selected GPU workloads |
 
-### 9.1 OpenShift AI
+### 9.1 Red Hat AI Inference
 
-OpenShift AI should use the broadest composition, but broad does not mean monolithic. Workspaces, pipelines, distributed training, model serving, safety, and data functions remain separate feature bundles. The product release supplies selection defaults and compatibility constraints, while customers select optional outcomes rather than manipulating raw component toggles.
+The inference product release should resolve only the serving-oriented closure: model serving, optimized runtimes, required integration contracts, appropriate observability, and any selected managed-access or safety feature bundle. It should not inherit all current OpenShift AI charts or shared services merely because those artifacts share a repository or operator today. The product exposes supported Gateway API and route attachment points; the customer owns the provider, and `rhai` assists with discovery and wiring.
 
-### 9.2 Red Hat AI Inference
+### 9.2 RHAI MLflow (working name)
 
-The inference product release should resolve only the serving-oriented closure: model serving, optimized runtimes, required gateway and certificate dependencies, appropriate observability, and any selected managed-access or safety feature bundle. It should not inherit all OpenShift AI charts merely because those charts share a repository or operator today.
+The MLflow-oriented product is namespace-scoped. Each installation has an independent name, namespace, version, configuration, status, and removal boundary. The resolver permits two versions on one cluster only when shared CRDs, webhooks, storage, database providers, and other cluster-scoped dependencies are compatible.
 
 ### 9.3 Red Hat Enterprise Linux AI
 
@@ -274,6 +294,8 @@ The exact schema remains an implementation decision. The following excerpt is il
 product:
   id: red-hat-ai-inference
   version: 3.8.0
+  scope: Cluster
+  instancePolicy: Singleton
 
 featureBundles:
   model-serving:
@@ -322,9 +344,9 @@ components:
 dependencies:
   gateway-api:
     providers:
-      - mode: platform
-      - mode: installer-managed-helm
-        artifact: sha256:<chart>
+      - mode: external
+        ownership: customer
+        integration: sha256:<gateway-integration-contract>
   certificates:
     providers:
       - mode: external
@@ -339,15 +361,16 @@ The promoted variant replaces logical component artifacts with exact platform- a
 For an install or upgrade, the shared core should:
 
 1. Resolve the requested product version and promoted variant.
-2. Load the product's feature bundle selection policy and, when applicable, one named profile.
-3. Normalize requested feature bundle enablement and configuration.
-4. Add required feature bundles and reject conflicts or unsupported selections.
-5. Expand selected bundles into component releases and lifecycle metadata.
-6. Evaluate conditional dependencies against the selected paths and observed cluster.
-7. Union dependency requirements and select one qualified provider mode and owner for each. When competing requests admit different versions of one shared dependency, select the newest candidate that satisfies every consumer and whose complete resolved graph satisfies the release's exact qualification — a rule that takes precedence over the release default and the retention policy; block before planning advances if no candidate forms a qualified complete graph ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
-8. Calculate the smallest qualified change closure from component constraints.
-9. Order CRD, dependency, component, migration, and verification stages.
-10. Present the resulting plan, including unchanged feature bundles and components, before mutation.
+2. Validate the requested installation name, scope, namespace, and coexistence policy against observed installations.
+3. Load the product's feature bundle selection policy and, when applicable, one named profile.
+4. Normalize requested feature bundle enablement and configuration.
+5. Add required feature bundles and reject conflicts or unsupported selections.
+6. Expand selected bundles into component releases and lifecycle metadata.
+7. Evaluate conditional dependencies against the selected paths and observed cluster.
+8. Union dependency requirements and select one qualified provider mode and lifecycle owner for each, preferring compatible customer-owned infrastructure unless the product release says otherwise. When competing requests admit different versions of one shared dependency, select the newest candidate that satisfies every consumer and whose complete resolved graph satisfies the release's exact qualification; block before planning advances if no candidate forms a qualified complete graph ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
+9. Calculate the smallest qualified change closure from component constraints.
+10. Order CRD, dependency, integration, component, migration, and verification stages.
+11. Present the resulting plan, including cluster-scoped mutations, customer-owned wiring, and unchanged components, before mutation.
 
 The resolver must explain why every transitive item appears. A plan should be able to report, for example, that `leader-worker-set` is included because optimized inference selected a distributed-serving path, rather than exposing only a flattened operator list.
 
@@ -355,7 +378,7 @@ The resolver must explain why every transitive item appears. A plan should be ab
 
 ### 13.1 Installation
 
-The installation record stores the product identity, optional profile name, selected feature bundle identifiers, resolved component releases, dependency choices, and exact artifacts. The shared core installs each selected component chart as its own Helm release in dependency order — a prerequisite release's hooks and required checks complete before its dependents start ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)). Helm release metadata remains implementation state rather than product identity.
+Each installation record stores cluster identity, product identity, installation name, declared scope, namespace when applicable, optional profile name, selected feature bundle identifiers, resolved component releases, customer-owned integration bindings, dependency choices, and exact artifacts. In direct mode, the shared core installs independently targetable chart deployments as separate Helm releases in dependency order; prerequisite checks complete before dependents start ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)). Helm release metadata remains implementation state rather than product identity.
 
 ### 13.2 Upgrade
 
@@ -375,14 +398,15 @@ One product operation retains the installation-level checkpoint and recovery mod
 
 ## 14. User experience
 
-The public selection model should use products and feature bundles. A profile appears only when the selected product release offers multiple named compositions. Component and dependency details remain visible in plans, status, and diagnostics for administrators, but they are not the normal configuration surface.
+The public selection model should begin with a product and installation identity. A profile or feature-bundle choice appears only when that product offers it. Component and dependency details remain visible in plans, status, and diagnostics for administrators, but they are not the normal configuration surface.
 
 Illustrative commands follow the [draft CLI contract](../cli/cli-interface.md#rhai-feature-bundle-list):
 
 ```text
-rhai feature-bundle list --product openshift-ai
-rhai install --product openshift-ai --enable model-serving
-rhai upgrade --enable optimized-inference --dry-run
+rhai product list
+rhai install --product rhai-inference
+rhai install --product rhai-mlflow --instance research --namespace research-mlflow
+rhai upgrade --product rhai-mlflow --instance research --namespace research-mlflow --dry-run
 ```
 
 The CLI contract defines plan digest, approval, direct/GitOps parity, and immutable product resolution.
@@ -390,7 +414,9 @@ The CLI contract defines plan digest, approval, direct/GitOps parity, and immuta
 Status should show both views:
 
 ```text
-Product: red-hat-ai-inference 3.8.0
+Product installation: red-hat-ai-inference 3.8.0
+Scope: Cluster
+Instance: default
 Feature bundles:
   model-serving          Ready       components kserve, aigateway
   optimized-inference    Ready       component model-express
@@ -473,15 +499,15 @@ Rejected because it duplicates release metadata and weakens incremental lifecycl
 
 ## 17. Adoption sequence
 
-1. Approve the product release, feature bundle, component, and dependency terminology.
-2. Add feature-bundle selection, component references, and dependency choices to the parent-release and installation-record schema prototypes.
+1. Approve product installation, scope, feature bundle, component, dependency, and customer-owned integration terminology.
+2. Add scope, instance identity, feature-bundle selection, component references, integration contracts, and dependency choices to the parent-release and installation-record schema prototypes.
 3. Use the dependency inventory to seed component requirements, retaining evidence and conditional paths.
-4. Define pilot model-serving and optimized-inference feature bundles that select components directly.
-5. Resolve and plan the pilot through both direct and GitOps executors without adding feature-bundle-specific branches to the core.
-6. Prove one feature-bundle-scoped update leaves unrelated Helm revisions, workload templates, and managed fields unchanged.
-7. Add workspaces or pipelines as a weakly coupled second implementation group.
+4. Define the pilot Model Serving, xKS Inference Serving, and xKS Agent Sandboxing bundles and their customer-owned integration contracts.
+5. Resolve and plan all three bundles through direct and GitOps executors without adding bundle-specific branches to the shared core.
+6. Prove each bundle's independent workload acceptance criteria and exercise Inference Serving plus Agent Sandboxing together on xKS.
+7. Prove one bundle update leaves unrelated product installations, Helm revisions, workload templates, and managed fields unchanged.
 8. Add shared-dependency consumer calculation, provider ownership policy, and disablement behavior.
-9. Validate product compositions for OpenShift AI and AI Inference; add named profiles only where one release needs multiple supported shapes.
+9. Validate namespace-scoped multi-instance and compatible mixed-version products after the initial three-bundle milestone.
 10. Require qualification evidence before any illustrative composition becomes supported metadata.
 
 ## 18. Acceptance criteria and open decisions
@@ -489,12 +515,15 @@ Rejected because it duplicates release metadata and weakens incremental lifecycl
 The design is successful when:
 
 - A maintainer can add a feature bundle or change product composition through release metadata without editing installer control flow.
+- A maintainer can add a cluster- or namespace-scoped product through release metadata without editing installer control flow.
 - The resolver explains the complete selected and transitive graph.
-- Shared dependencies are installed or adopted once and are not removed while another selected feature bundle consumes them.
+- Customer-owned providers retain their owner while product-side bindings are planned explicitly.
+- Shared dependencies are not removed while another product installation consumes them.
 - One feature bundle's derived change closure can be upgraded without changing unrelated Helm revisions when the target product release qualifies that graph.
+- Multiple namespace-scoped instances retain independent identity, status, upgrade, and removal boundaries.
 - Tightly coupled components can coordinate several charts and one recovery boundary without requiring a product-wide umbrella chart.
 - Direct and GitOps modes produce equivalent resolved artifacts, stages, and installation records.
-- The public interface uses product and feature bundle language while plans and diagnostics retain component-level detail.
+- The public interface uses product and installation language while plans and diagnostics retain feature-bundle and component-level detail.
 
 Open decisions:
 
@@ -507,3 +536,5 @@ Open decisions:
 7. Which OpenShift AI groups are sufficiently coupled to justify a coordination chart.
 8. How RHEL AI and OpenShift executors share feature bundle identity while retaining different artifacts and lifecycle contracts.
 9. Which products, if any, need optional named profiles within one immutable release.
+10. The exact schema for `scope`, instance identity, singleton policy, and compatible mixed-version installations.
+11. Which customer-owned integrations `rhai` may apply with approval and which it may only render or validate.

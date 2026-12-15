@@ -1,30 +1,32 @@
 ---
 title: Migrating RHOAI Modular Operator Components to the New Installer
 status: draft
-date: 2026-12-08
+date: 2026-12-15
 role: migration design proposal
 ---
 
 # Migrating RHOAI Modular Operator Components to the New Installer
 
+> **Direction update, 2026-12-15:** Migration now targets independently scoped products and bundles rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The current [pilot](../pilot-proposal.md) begins with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, customer-owned integration, or explicit retirement decision.
+
 ## How to review this document
 
-Use the [shared glossary](../glossary.md) for project terminology. Sections 1–3 establish the outcome and migration principles; sections 4–10 define what must be inventoried, classified, contracted, and relinquished; sections 11–17 describe component engineering, live customer handoff, ownership, and rollback; and sections 18–23 define verification, exit criteria, evidence, risks, and open decisions. Read the [RHOAI 3.7 hybrid management proposal](rhoai-3.7-hybrid-management-decision.md) alongside this document for the first proposed supported mixed-management release.
+Use the [shared glossary](../glossary.md) for project terminology. Sections 1–3 establish the outcome and migration principles; sections 4–10 define what must be inventoried, classified, contracted, and relinquished; sections 11–17 describe component engineering, live customer handoff, ownership, and rollback; and sections 18–23 define verification, exit criteria, evidence, risks, and open decisions. The earlier [RHOAI 3.7 hybrid management proposal](rhoai-3.7-hybrid-management-decision.md) is retained as transition analysis, not the current release plan.
 
 ## 1. Purpose
 
-This document defines the considerations, engineering process, runtime handoff, verification, and completion criteria for moving existing components out of the RHOAI modular operator and into the architecture defined by [OpenShift AI Installer Architecture](installer-architecture.md).
+This document defines the considerations, engineering process, runtime handoff, verification, and completion criteria for moving an existing OLM-managed RHOAI installation into the product and bundle architecture defined by [OpenShift AI Installer Architecture](installer-architecture.md).
 
 It covers two related changes:
 
-1. **Product engineering migration:** extract component packaging, lifecycle, configuration, status, and ownership from the shared modular-operator boundary.
-2. **Customer installation migration:** transfer a live OLM-managed installation to the new installer without losing workloads, APIs, data, configuration, or stable endpoints.
+1. **Product engineering migration:** assign current packaging, lifecycle, configuration, status, and ownership responsibilities to independently scoped products, customer-owned integrations, or explicit retirement decisions.
+2. **Customer installation migration:** transfer a live OLM-managed installation to selected target products without losing the workloads, APIs, data, configuration, or stable endpoints that each migration contract promises to preserve.
 
 These are not ordinary chart conversions. The work must replace every responsibility currently performed by the modular operator and safely transfer ownership of live resources.
 
 ## 2. Target outcome
 
-After a component has migrated:
+After a source capability has migrated:
 
 - Its artifacts are independently built, signed, versioned, and pinned by a product release record.
 - Its component contract declares dependencies, capabilities, ownership, health, RBAC, lifecycle, and support behavior.
@@ -35,7 +37,9 @@ After a component has migrated:
 - DSC and DSCI compatibility behavior is defined rather than implicitly lost.
 - Direct and GitOps installation produce equivalent supported state.
 - The old modular operator can relinquish the component without deleting customer state.
-- Health, diagnosis, and support collection remain available through one product interface.
+- Health, diagnosis, and support collection are available through the owning product's interface.
+- No RHAI Operator, module operator, or replacement meta-operator is required in the target state.
+- Infrastructure not owned by the product remains under its customer or cluster owner, with explicit product-side bindings.
 
 The migration is complete only when product assembly and customer handoff both meet these conditions.
 
@@ -49,9 +53,9 @@ Moving manifests into a chart is insufficient. Version selection, dependency ord
 
 Finite operations such as CRD installation, adoption, data conversion, and ownership transfer belong in installer workflows. Continuous desired-state behavior belongs in a component-owned controller when it is needed.
 
-### 3.3 Preserve public behavior before redesigning it
+### 3.3 Classify public behavior before cutover
 
-The first migration should preserve supported APIs, configuration, names, endpoints, data, and feature behavior. API redesign can follow as a separate, versioned change. Combining extraction and redesign unnecessarily expands migration risk.
+For every supported API, configuration field, name, endpoint, data set, and behavior, the migration contract states whether the target preserves it, translates it, replaces it, or retires it. Preservation remains the default for customer workloads and data, but the new product boundary may intentionally replace platform-only APIs. Combining extraction and redesign expands risk and therefore requires explicit qualification and customer-facing consequences.
 
 ### 3.4 Enforce one writer
 
@@ -65,9 +69,9 @@ Every step must be idempotent and resumable. The migration journal and observed 
 
 Each customer installation migration has one commit point. A supported direct OLM-to-installer migration has an `in_place` recovery contract through `verified`: every component declares how its pre-commit steps restore the pinned OLM manager, ownership, source-compatible APIs, and data state without restoring application data. Irreversible work is deferred until the installation commit. After that point, recovery may require a forward migration or data restore.
 
-### 3.7 Migrate in dependency-aware waves
+### 3.7 Migrate in product- and dependency-aware waves
 
-Leaf components, embedded reconcilers, and shared platform services have different risk. Components are not migrated in repository order or merely according to team readiness.
+Model Serving, xKS Inference Serving, xKS Agent Sandboxing, and later products have different dependency and ownership boundaries. Source capabilities are not migrated in repository order or merely according to team readiness; each wave must reach a coherent target product outcome.
 
 ### 3.8 Bind execution to reviewed intent
 
@@ -601,12 +605,12 @@ A component is considered migrated only when:
 
 Chart availability alone does not satisfy these criteria.
 
-## 20. Platform exit criteria
+## 20. Legacy assembly exit criteria
 
 The RHOAI modular operator can be removed from the supported target installation only when:
 
-- Every supported component satisfies the component exit criteria.
-- Shared platform services have one owner and versioned contracts.
+- Every supported target product and migration path satisfies its exit criteria.
+- Every retained infrastructure capability has one owner and a versioned customer-owned integration or product contract.
 - Release selection, dependencies, configuration, status, upgrades, cleanup, and support have replacement implementations.
 - DSC and DSCI compatibility policy is implemented and documented.
 - OLM-to-new-installer migration passes all required source states.
@@ -614,7 +618,7 @@ The RHOAI modular operator can be removed from the supported target installation
 - OLM and operator cleanup cannot garbage-collect retained APIs, data, or workloads.
 - Direct and GitOps modes converge on equivalent supported state.
 - The reviewed cleanup is limited to unambiguously owned RHOAI resources; cluster OLM services and unrelated operator resources remain installed and unaffected.
-- The product-level rollback and recovery policy is approved.
+- Each target product's rollback and recovery policy is approved.
 
 ## 21. Required migration evidence
 

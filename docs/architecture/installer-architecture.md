@@ -1,7 +1,7 @@
 ---
 title: OpenShift AI Installer Architecture
 status: draft
-date: 2026-12-11
+date: 2026-12-15
 role: integrated architecture proposal
 ---
 
@@ -13,7 +13,7 @@ Use the [shared glossary](../glossary.md) for project terminology. Review sectio
 
 ## 1. Executive summary
 
-OpenShift AI will use independently releasable Helm charts and a shared installer core to install, upgrade, configure, diagnose, and support the product. Two user interfaces sit on that core:
+Red Hat AI products will use independently releasable Helm charts and a shared installer core to install, upgrade, configure, diagnose, and support independently scoped product installations. Two user interfaces sit on that core:
 
 - A command-line interface for people, agents, scripts, CI, and GitOps workflows.
 - A terminal user interface for interactive discovery, configuration, plan review, execution, progress monitoring, diagnosis, and support collection.
@@ -22,14 +22,16 @@ The CLI and TUI are thin front ends. They use the same release resolver, cluster
 
 Helm is the packaging layer, not the lifecycle architecture. The complete design also includes:
 
-- An immutable, signed parent release plus independently promoted architecture and accelerator manifests defining each installable OpenShift AI variant.
+- An immutable, signed parent release plus independently promoted architecture and accelerator manifests defining each installable product variant.
 - Versioned component contracts declaring dependencies, capabilities, ownership, health, and lifecycle behavior.
 - Explicit lifecycle management for CRDs, custom resources, persisted data, webhooks, and shared services.
 - Deterministic plans with durable checkpoints, rollback boundaries, and audit records.
-- A cluster installation record independent of Helm release metadata.
-- Unified compatibility, health, diagnosis, mirroring, and support-bundle functions.
+- An installation record, scoped to one product instance, independent of Helm release metadata.
+- Shared compatibility, planning, mirroring, and execution machinery with product-specific health, diagnosis, and support contracts.
 
-The design removes the large, permanently privileged platform operator as the required product assembler. It does not remove component controllers that provide useful runtime reconciliation. Component-specific runtime behavior remains with component-owned controllers; product assembly moves into the parent release, promoted variant, and shared installer core.
+The design removes the RHAI Operator, module operators, and any replacement privileged meta-operator from the target architecture. It does not remove narrowly scoped controllers that reconcile a product's own domain behavior. Product assembly moves into signed release metadata and the shared installer core, which runs only for finite operations.
+
+The target is not one decomposed RHAI platform. RHAI Inference, RHAI Training, RHAI Agentic, and other offerings are separate product lifecycle boundaries. They may reuse components and installer machinery without sharing a required runtime control plane, shared-service implementation, or cluster-wide status resource. Infrastructure such as ingress, Gateway API implementations, identity, storage, certificates, and observability is customer-owned by default; `rhai` discovers, validates, and helps wire supported providers.
 
 Migration of existing components and customer installations is defined separately in [OpenShift AI Modular Operator Component Migration](modular-operator-component-migration.md).
 
@@ -44,12 +46,13 @@ This document defines the target architecture for:
 - Helm, CRD, and migration artifact packaging.
 - Installation, upgrade, configuration, mirroring, diagnosis, and support workflows.
 - Security, portability, disconnected use, incremental releases, and verification.
+- Cluster-scoped and namespace-scoped product installations, including multiple instances where supported.
 
 It describes the destination architecture. The process for extracting components from the current RHOAI modular operator and transferring live ownership is covered by the companion migration document.
 
 ## 3. Context
 
-The current product couples several concerns:
+The current RHAI platform couples several concerns:
 
 - OLM packages and upgrades the RHOAI operator on OpenShift.
 - The platform operator initializes the cluster, selects components, owns shared services, coordinates component lifecycle, and reports status.
@@ -69,33 +72,37 @@ The assumptions behind a single assembly operator have weakened:
 - DSC and DSCI need not remain the only public control surface.
 - Source-to-target migrations can be modeled and tested as finite workflows outside a steady-state reconciler.
 
+The product discussion also invalidated a broader assumption: preserving today's customer outcomes does not require preserving one RHAI platform boundary or RHAI-owned implementations of every shared service. Cluster administrators and product administrators are separate personas. The target therefore treats products, not the current platform, as lifecycle and support boundaries.
+
 Other assumptions remain true:
 
 - Only tested combinations of component versions are supportable.
-- Platform-wide configuration and shared services require clear ownership.
+- Product configuration and every consumed infrastructure capability require clear ownership.
 - CRDs, stored objects, finalizers, webhooks, data, and field ownership need deliberate lifecycle handling.
-- Customers and support teams need one answer for what is installed, whether it is healthy, and whether it is supported.
+- Customers and support teams need one answer per product instance for what is installed, whether it is healthy, and whether it is supported.
 - Runtime reconciliation remains valuable where a component owns long-running desired state.
 
-The architecture therefore removes the shared process, not the product responsibilities.
+The architecture therefore preserves functions and explicit ownership, not the shared process or today's platform machinery.
 
 ## 4. Goals
 
 The system must:
 
-1. Provide one supported installation and lifecycle model for OpenShift and other conformant Kubernetes distributions.
+1. Provide one supported installer model for independently scoped Red Hat AI products on OpenShift and other conformant Kubernetes distributions.
 2. Give the CLI and TUI equivalent functionality through one shared implementation.
 3. Support people, automation, agents, CI, and GitOps through the same plan model.
-4. Install a minimal core plus any supported combination of optional components.
-5. Allow components to release independently while preserving one coherent product release.
+4. Install a selected product without requiring unrelated RHAI products or a shared runtime platform core.
+5. Allow products and components to release independently while preserving coherent qualified product releases.
 6. Use elevated installation privilege only while a change is being performed.
-7. Give runtime components only the permissions required for their domains.
+7. Eliminate privileged RHAI assembly controllers and give every remaining runtime controller only the permissions required for its product domain.
 8. Upgrade directly from each supported source state when a tested migration path exists.
 9. Make workflows idempotent, observable, interruptible, and resumable.
 10. Upgrade a qualified component or dependency closure without changing unrelated component revisions.
 11. Preserve a defined rollback path until an explicit commit point.
 12. Support connected, disconnected, proxy, FIPS, multi-architecture, and accelerator-specific environments.
-13. Produce one compatibility verdict, health report, diagnostic workflow, and support bundle.
+13. Produce a compatibility verdict, health report, diagnostic workflow, and support bundle for each product installation.
+14. Support declared cluster-scoped singletons and namespace-scoped multi-instance products, including compatible mixed versions.
+15. Discover and assist with customer-owned infrastructure integrations without silently adopting their lifecycle.
 
 ## 5. Non-goals
 
@@ -109,6 +116,9 @@ The initial design does not:
 - Deliver a non-Kubernetes runtime target in phase 1, although the contracts should not prevent one later.
 - Replace component-specific domain logic with generic installer logic.
 - Make a collection of uncoordinated independent charts the supported product model.
+- Preserve the current RHAI platform boundary, shared-service implementations, or aggregate status API merely because they exist today.
+- Require one cluster-wide `FeatureBundle` custom resource or uniform runtime companion.
+- Make the product own customer ingress, Gateway implementations, identity, storage, certificate, or observability infrastructure by default.
 - Put product lifecycle logic separately into the CLI and TUI.
 - Install, inventory, upgrade, diagnose, or report Developer Preview (Experimental) software. Developer Preview delivery remains outside `rhai` until the feature reaches Technology Preview and is deliberately integrated.
 
@@ -126,11 +136,11 @@ The TUI must not shell out to the CLI as its primary integration. Both front end
 
 ### 6.3 Separate product assembly from runtime reconciliation
 
-Installation, upgrade, and migration are finite administrative operations. The invoking administrator, CI identity, or GitOps controller supplies elevated privilege only while an operation is active. Long-running controllers remain only where they provide component runtime value and use scoped RBAC.
+Installation, upgrade, and migration are finite administrative operations. The invoking administrator, CI identity, or GitOps controller supplies elevated privilege only while an operation is active. The RHAI Operator, module operators, and a replacement meta-operator are absent from the target. Long-running controllers remain only where they reconcile a product's domain behavior, have a named continuous duty, and use scoped RBAC.
 
-### 6.4 Preserve one product without preserving one binary
+### 6.4 Preserve qualified products without preserving one platform
 
-OpenShift AI retains one product version and support contract. The parent release defines the default component policy, the exact additional artifacts qualified within its compatibility envelope, and the permitted variant slots. Each promoted child materializes one slot's exact artifacts. Unchanged component digests carry forward into later z-streams.
+Each Red Hat AI product retains its own product version and support contract. The parent release defines the default component policy, the exact additional artifacts qualified within its compatibility envelope, the installation scope, and the permitted variant slots. Each promoted child materializes one slot's exact artifacts. Products may reuse components without sharing one RHAI runtime control plane.
 
 ### 6.5 Treat compatibility and ownership as data
 
@@ -142,7 +152,7 @@ CRD conversion, data migration, controller handoff, certificate rotation, and fi
 
 ### 6.7 Prefer capability discovery to distribution detection
 
-The portable core uses stable Kubernetes APIs and discovers required capabilities. Small profiles and adapters handle differences in gateway or ingress, identity, certificates, storage, security policy, and accelerators.
+The portable core uses stable Kubernetes APIs and discovers required capabilities. Customer-owned integrations are the default for gateway or ingress, identity, certificates, storage, observability, security policy, and accelerators. Small product-side profiles and adapters validate and wire those capabilities without taking over their lifecycle.
 
 ### 6.8 Implement one Go application
 
@@ -170,12 +180,28 @@ Phase 1 may use AI-assisted documentation to accelerate implementation and rehea
 
 AI assistance does not establish product behavior or support policy. The implementation, versioned schemas, release artifacts, and reviewed architecture remain authoritative. Documentation ships with the build it describes, identifies illustrative values, and is regenerated or revalidated when commands or schemas change.
 
+### 6.12 Make installation scope explicit
+
+Every product release declares whether the product is cluster-scoped or namespace-scoped. A cluster-scoped product has one supported installation for its declared cluster scope. A namespace-scoped product has an instance name and namespace and may support multiple coexisting installations. The installation record, plan, status, and lifecycle commands use this identity explicitly.
+
+Scope is a product lifecycle property, not an inference from individual Kubernetes resource kinds. A namespace-scoped product may consume a separately owned cluster-scoped API only when the release declares compatible coexistence constraints. The resolver blocks conflicting CRDs, webhooks, cluster roles, fields, or dependency versions before mutation.
+
+### 6.13 Keep infrastructure customer-owned by default
+
+Products declare the capabilities and connection contracts they consume. `rhai` discovers existing providers, validates them, and can render or apply approved product-side bindings. It does not install or continuously manage cluster ingress, Gateway implementations, DNS, identity, storage, certificate, or observability infrastructure unless a product release explicitly includes a narrowly scoped provider.
+
+For RHAI Inference, the product may expose Services and supported `HTTPRoute` attachment points. The cluster administrator owns the Gateway implementation, Gateway, listeners, DNS, and policy. This is a **customer-owned integration**, not an unsupported manual setup.
+
+### 6.14 Tailor status to the product
+
+The shared core standardizes result models and support evidence, but every product defines its own health and readiness contract. A cluster-wide `FeatureBundle` custom resource and a uniform runtime companion are not required. A product may justify a narrowly scoped runtime controller only for a concrete continuous duty that existing domain controllers or customer-owned integrations cannot perform.
+
 ## 7. Logical architecture
 
 ```text
-                         Signed parent release
-                         + promoted variant
-                         + component contracts
+                    Product-scoped parent release
+                    + promoted variant
+                    + component and integration contracts
                                   |
                                   v
                     +---------------------------+
@@ -203,11 +229,12 @@ AI assistance does not establish product behavior or support policy. The impleme
           +----------------------+----------------------+
           |                      |                      |
           v                      v                      v
-   Platform core        Component charts       CRD and migration
-   and shared services  and runtime controllers lifecycle artifacts
+ Product installation   Customer-owned          CRD and migration
+ charts and scoped       integration bindings    lifecycle artifacts
+ domain controllers
 ```
 
-The shared core is an externalized product-assembly control plane. It is invoked when needed and does not run permanently. Durable runtime reconciliation remains in component controllers and the customer's selected GitOps system.
+The shared core is a finite product-installer application. It is invoked when needed and does not run permanently. Durable runtime reconciliation remains only in scoped product-domain controllers, customer-owned infrastructure, and the customer's selected GitOps system.
 
 ## 8. Shared core API and execution model
 
@@ -379,6 +406,7 @@ The parent product release is the source of truth for the common meaning of a pr
 It contains:
 
 - Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
+- Installation scope, instance policy, and coexistence constraints for cluster-scoped APIs and shared dependencies.
 - Customer-facing feature bundles with required, default, or optional selection, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
 - For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
@@ -388,13 +416,15 @@ It contains:
 - Feature gates and support levels.
 - Supported source releases and migration identifiers.
 - A recovery contract for every supported source-to-target transition, including the recovery class, rollback boundary, retained source artifacts, compatibility requirements, backup and restore requirements, and recovery procedure.
-- Platform-core and shared-service contracts.
+- Product-foundation and customer-owned integration contracts.
 - Health checks, support collectors, and conformance references.
 
 An illustrative component entry is:
 
 ```yaml
 productVersion: 3.8.0
+scope: Namespace
+instancePolicy: Multiple
 components:
   mlflow:
     default:
@@ -435,7 +465,7 @@ Every component release includes versioned machine-readable contract metadata de
 - Required and optional dependencies and capabilities.
 - Owned APIs, CRDs, fields, namespaces, webhooks, and cluster resources.
 - User-owned and retained resources.
-- Platform configuration consumed and conditions produced.
+- Product configuration, customer-owned integration contracts, and conditions produced.
 - Install, upgrade, rollback, adoption, and uninstall behavior.
 - Backup, restore, and irreversible migration behavior.
 - Health checks, endpoints, diagnostics, and support collectors.
@@ -444,7 +474,7 @@ Every component release includes versioned machine-readable contract metadata de
 
 ### 11.5 Saved plan
 
-A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product and installation identity, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, required mutation-lock scopes, proposed resource actions, verification criteria, recovery class and boundary, and its canonical digest.
+A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product, scope, instance name, namespace when applicable, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owner, customer-owned integration bindings, required mutation-lock scopes, proposed resource actions, verification criteria, recovery class and boundary, and its canonical digest.
 
 For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
 
@@ -454,9 +484,9 @@ Review the saved, redacted JSON locally. `rhai apply` validates the plan envelop
 
 ### 11.6 Installation record and migration journal
 
-The cluster contains three kinds of versioned state in a designated product-management namespace:
+The cluster contains three kinds of versioned state. Cluster-scoped product records use a designated management namespace; namespace-scoped product records use their product namespace unless the release declares a separate management namespace:
 
-- One installation-record ConfigMap containing the last committed product state.
+- One installation-record ConfigMap per product instance containing the last committed state.
 - One run-journal ConfigMap per operation containing the plan digest, approval mode, monotonic step sequence, checkpoints, postconditions, and current execution state. [Approval record](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 - One `coordination.k8s.io/v1` Lease per installation or shared-dependency scope, providing exclusive mutation rights.
 
@@ -467,7 +497,9 @@ A replacement process may take an expired Lease only after inventorying live sta
 It records:
 
 - Product version, release channel, applicable advisory identifiers, parent-release digest, normalized variant identifier, variant-manifest digest, and promotion-record digest.
+- Product identifier, installation scope, instance name, namespace when applicable, and canonical cluster identity.
 - Selected component versions, support levels, configuration checksums, and artifact digests.
+- Customer-owned provider identities and the product-side bindings managed by this installation.
 - Installation mode and GitOps ownership.
 - Current and last completed plan identifiers and canonical digests.
 - Operation checkpoint, recovery class, rollback boundary, and commit-point state. Migration uses `prepared`, `adopted`, `verified`, `committed`, and `rolled_back`; an in-place upgrade uses `prepared`, `applied`, `verified`, `committed`, and `rolled_back`.
@@ -484,33 +516,31 @@ The core applies CRD changes as explicit plan stages. It does not depend on Helm
 
 ## 12. Packaging and component model
 
-The product uses independent Helm charts assembled by the parent release and promoted variant:
+Each product uses independent Helm charts assembled by its parent release and promoted variant:
 
-- A platform-core chart provides the smallest common product resources.
-- Shared-service charts supply capabilities OpenShift AI owns.
+- A product-foundation chart may provide the smallest resources required by that product; no common RHAI runtime core is required.
+- Product-owned service charts are included only when that product intentionally owns their lifecycle.
 - Component charts install workloads and any component-owned runtime controllers.
-- Adapter charts integrate provider- or distribution-specific capabilities without forking portable components.
+- Adapter charts create product-side bindings to customer-owned providers without adopting those providers.
 
 The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. The installer orchestrates the selected charts as independent releases in dependency order; a product- or bundle-level umbrella chart, generated or handwritten, is not part of the proposed machinery ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 
-Customers select a product and feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases and dependencies, and the resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal, chart-boundary criteria, illustrative product compositions, and dependency-inventory relationship are defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
+Customers select a product and installation identity first, then optional product-defined feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases, dependencies, and customer-owned integration contracts. The resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal is defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
 
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
-## 13. Shared services and minimal core
+## 13. Product composition and customer-owned integrations
 
-The platform core owns only cross-component responsibilities that cannot be assigned cleanly to a component or external provider. Candidates include:
+No permanently running RHAI platform core is required. Finite installer state and product-scoped resources cover:
 
-- Product installation identity and release inventory.
-- Common namespaces, labels, and support metadata.
-- Platform configuration contracts.
-- Shared trust and certificate inputs.
-- Baseline network policy.
-- Common health and diagnostic registration.
+- Product installation identity, scope, and release inventory.
+- Product namespaces, labels, network policy, and support metadata.
+- Product configuration and integration contracts.
+- Product-specific health and diagnostic registration.
 
-Gateway, authentication, monitoring, certificate issuance, queueing, service mesh, and other shared capabilities are not assumed implicitly. Each has a versioned consumer contract, an optional supplied implementation, external-provider discovery and conformance, a single lifecycle owner, and required health information.
+Gateway, ingress, authentication, monitoring, certificate issuance, queueing, service mesh, storage, and other infrastructure capabilities are customer-owned by default. Each has a versioned consumer contract, provider discovery and conformance, a single lifecycle owner, and required health information. A product-supplied implementation is an explicit product choice, not a platform default.
 
-The exact minimal core is an early phase-1 decision. It must remain small enough that installing one optional component does not pull every product image or permission.
+An installation must not pull images, controllers, permissions, or shared services belonging only to another product.
 
 ## 14. Direct and GitOps modes
 
@@ -538,10 +568,10 @@ Both modes must converge on equivalent resources, installation records, field ow
 
 1. Resolve and verify the target parent release, variant manifest, and promotion record.
 2. Discover cluster version, APIs, architecture, security constraints, and capabilities.
-3. Resolve components and shared-service providers.
+3. Resolve components, customer-owned integrations, and any explicitly product-owned providers.
 4. Validate support, configuration, RBAC, storage, networking, certificates, images, and capacity.
 5. Present and approve a deterministic plan.
-6. Install or validate platform core and shared capabilities.
+6. Create the product installation record and validate or wire required customer-owned capabilities.
 7. Apply CRDs and verify webhook prerequisites.
 8. Install component charts and controllers in dependency order.
 9. Wait for contract-defined health and endpoints.
@@ -600,14 +630,16 @@ Helm history is useful for chart-managed resources but is insufficient for datab
 ## 18. Security
 
 - Install privilege comes from the invoking user, CI identity, or GitOps controller and exists only during a change.
-- Each runtime controller has its own service account and least-privileged RBAC.
-- Platform-core permissions are not a union of every optional component's permissions.
+- The target contains no RHAI Operator, module operator, or replacement meta-operator with assembly privileges.
+- Each permitted runtime controller has its own service account, one product-domain responsibility, and least-privileged RBAC.
+- One product installation's permissions are not a union of another product's permissions.
 - Privileged or host-level integrations are separate opt-in modules.
 - Release records, charts, images, and migration artifacts are verified by signature and digest.
 - Saved-plan approvals are bound to the canonical plan digest; edited or substituted plans cannot reuse an earlier approval.
 - Plans disclose cluster-scoped changes and exceptional privileges before execution.
 - Secrets are passed by reference and redacted from events, records, and bundles.
 - Network contracts support default-deny policy.
+- Customer-owned infrastructure remains under its existing lifecycle owner; product-side bindings do not grant the product permission to mutate the provider unless the reviewed plan names that mutation explicitly.
 
 ## 19. Portability
 
@@ -649,7 +681,7 @@ Independent builds do not permit unqualified combinations to be published. Produ
 
 ## 22. Health, diagnosis, and support
 
-The shared core provides one product view containing:
+The shared core provides one view per product installation containing:
 
 - Installed and desired releases.
 - Component versions, digests, support levels, and health.
@@ -660,7 +692,7 @@ The shared core provides one product view containing:
 - Endpoint and workload readiness.
 - Capability alignment, drift, and overrides.
 
-Reason codes and schemas are stable enough for automation. Support bundles are deterministic, redacted, and contain the exact plan and release metadata needed for reproduction.
+Reason codes and shared result envelopes are stable enough for automation, while readiness criteria remain product-specific. A cluster-wide `FeatureBundle` custom resource is not required. Support bundles are deterministic, redacted, scoped to the selected product instance, and contain the exact plan and release metadata needed for reproduction.
 
 ## 23. Verification strategy
 
@@ -690,20 +722,24 @@ Required lanes include:
 20. Default and non-default exact component versions and constrained dependent combinations from a release's qualified envelope, including whole-product validation before the release is committed.
 21. Installer-managed Technology Preview prereleases and security-advisory z-streams, including affected-path rollback and support-status reporting.
 22. A base installation with independently installed Developer Preview software present, proving that status, diagnosis, support bundles, planning, and installation records remain scoped to managed components and that the base support verdict is unchanged.
+23. Two namespace-scoped instances of one product, including different qualified versions where compatible, proving isolated records, status, upgrade, and removal.
+24. Rejection before mutation when two installations require incompatible cluster-scoped CRDs, webhooks, fields, or dependency versions.
+25. A customer-owned Gateway API provider, proving discovery, conformance, approved product-side wiring, and provider lifecycle isolation.
+26. Security inspection proving that no RHAI assembly controller or residual installer-wide credential remains after the operation.
 
 ## 24. Delivery sequence
 
 ### Phase 1: isolated working variant
 
-1. Finalize minimal-core, parent-release, variant-manifest, promotion-record, component-contract, and installation-record schemas.
+1. Finalize product-scope, parent-release, variant-manifest, promotion-record, component-contract, integration-contract, and installation-record schemas.
 2. Implement the shared core and its structured API and event model.
 3. Implement the CLI and automated contract tests.
 4. Implement the TUI over the same API and events.
-5. Package platform core and representative components as charts and CRD artifacts.
+5. Package the Model Serving, xKS Inference Serving, and xKS Agent Sandboxing pilot bundles as charts, contracts, and CRD artifacts.
 6. Implement direct and GitOps execution.
-7. Implement status, doctor, support-bundle, and image-inventory workflows.
-8. Demonstrate new-model upgrade and modular-operator migration.
-9. Demonstrate the verification matrix, component compatibility envelopes, and incremental z-stream releases.
+7. Implement product- and bundle-scoped status, doctor, support-bundle, and image-inventory workflows.
+8. Demonstrate customer-owned provider discovery and wiring without a persistent RHAI assembly controller.
+9. Demonstrate all three workload probes, an incremental update, and one current-installation migration with its declared recovery boundary.
 10. Generate or draft Phase 1 documentation with AI assistance where useful, assign an accountable reviewer, and execute every acceptance-path command and example against the referenced build.
 
 ### Phase 2: product integration
@@ -715,9 +751,7 @@ Required lanes include:
 5. Publish customer documentation and support policy.
 6. Retire old assembly paths only after parity and migration gates pass.
 
-The thin meta-operator plus independent module operators remains a valid transition architecture while component contracts and migration machinery mature.
-
-RHOAI 3.7 uses this transition architecture for both fresh installations and upgrades: migrated components use the new installer path while the RHOAI modular operator continues managing the remaining components. The implications and release gates are recorded in [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md).
+The target does not retain the RHAI Operator or module operators. During the 3.7 timeframe, the team will use pilot evidence to determine whether direct delivery is feasible. A late-January 2027 checkpoint may select a time-bounded Option A bridge that removes the RHAI Operator and RHAI's OLM installation path while temporarily retaining module operators. That bridge is not the target and requires explicit exit criteria. The earlier [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md) remains transition analysis rather than a committed release architecture.
 
 ## 25. Risks and mitigations
 
@@ -737,15 +771,17 @@ RHOAI 3.7 uses this transition architecture for both fresh installations and upg
 
 ## 26. Important open questions
 
-1. Exact resources and capabilities in the minimal platform core.
+1. Exact product-foundation resources, if any, required by each pilot bundle.
 2. Parent-release, variant-manifest, promotion-record, and component-contract schemas and signing authority.
 3. Accepted non-interactive approval attestations, trust roots, and the exact CLI syntax for supplying an expected plan digest.
 4. Installation-state retention, archival, and support-bundle limits after the ConfigMap and Lease schemas are prototyped.
 5. GitOps repository layout, approval integration, and garbage collection for completed stage Jobs and RBAC.
 6. Standard component conditions, health checks, and support collectors.
-7. Supported transition period for the thin meta-operator.
+7. Whether 3.7 requires an Option A bridge and, if selected, its exit criteria and final supported release.
 8. Which DSC and DSCI APIs remain as compatibility surfaces.
 9. Accessibility and minimum terminal requirements for the TUI.
+10. Final component boundaries and names for Model Serving, xKS Inference Serving, and xKS Agent Sandboxing.
+11. Product-scope and instance-policy schema, including compatible mixed-version rules.
 
 ## 27. Related documents and source material
 
@@ -753,7 +789,9 @@ This architecture relates to the repository documents below and consolidates fin
 
 - [OpenShift AI CLI interface](../cli/cli-interface.md)
 - [RHAI terminal UI proposal](../cli/cli-tui.md)
-- [OpenShift AI Helm transition pilot](../pilot-proposal.md)
+- [Red Hat AI product bundle pilot](../pilot-proposal.md)
+- [ADR 0004: Install independently scoped products without a shared platform control plane](../adr/0004-product-scoped-installation.md)
+- [Operator Migration Options](operator-migration-options.md)
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)
 - [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)

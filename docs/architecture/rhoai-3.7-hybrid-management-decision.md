@@ -1,15 +1,17 @@
 ---
-title: RHOAI 3.7 Hybrid Management Decision
-status: draft
+title: Earlier RHOAI 3.7 Hybrid Management Proposal
+status: historical draft
 date: 2026-12-08
-role: proposed decision record
+role: superseded transition proposal
 ---
 
-# RHOAI 3.7 Hybrid Management Decision
+# Earlier RHOAI 3.7 hybrid management proposal
+
+> **Direction update, 2026-12-15:** This is no longer the current 3.7 proposal. [ADR 0004](../adr/0004-product-scoped-installation.md) sets a target with no RHAI Operator, module operators, or replacement meta-operator. The current [pilot](../pilot-proposal.md) starts with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing bundles. A late-January 2027 checkpoint will decide whether 3.7 needs a time-bounded Option A bridge that removes the RHAI Operator and RHAI's OLM installation path while temporarily retaining module operators. The analysis below is preserved because its ownership, qualification, recovery, and cleanup constraints remain useful if any hybrid bridge is reconsidered.
 
 Project-wide terminology follows the [shared glossary](../glossary.md); this document's [Terminology](#terminology) section adds transition-specific terms.
 
-## Proposed decision
+## Earlier proposed decision
 
 Fresh RHOAI 3.7 installations and installations upgraded to 3.7 use the same supported hybrid component graph:
 

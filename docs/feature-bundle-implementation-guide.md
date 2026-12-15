@@ -1,7 +1,7 @@
 ---
 title: Feature Bundle Implementation Guide and Background
 status: draft
-date: 2026-12-11
+date: 2026-12-15
 role: implementation companion and source map
 ---
 
@@ -15,10 +15,10 @@ Start with sections 1–3 for the handoff summary and source map. Sections 4–9
 
 ## 1. Handoff summary
 
-The proposed direction is to keep independently owned component charts and add declarative composition above them:
+The proposed direction is to keep independently owned component charts, make the product installation the lifecycle boundary, and add declarative composition above the charts:
 
 ```text
-product release composition -> feature bundle -> component -> dependency
+scoped product installation -> product release composition -> feature bundle -> component -> dependency
 ```
 
 The main engineering implication is that `rhai` should not contain product-specific installation sequences. It should load signed release metadata, resolve a qualified graph, produce an explainable plan, and execute generic lifecycle stages.
@@ -26,10 +26,11 @@ The main engineering implication is that `rhai` should not contain product-speci
 Decisions requested from maintainers:
 
 1. Is **feature bundle** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
-2. Which products need more than one named composition, and therefore justify optional product profiles?
-3. Which OpenShell and Agent Sandbox versions and provider modes should the first pilot qualify?
-4. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
-5. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
+2. Which products are cluster-scoped or namespace-scoped, and which need more than one named composition?
+3. What exact components distinguish the Model Serving and xKS Inference Serving pilot bundles?
+4. Which OpenShell and Agent Sandbox versions and customer-owned provider modes should the xKS Agent Sandboxing bundle qualify?
+5. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
+6. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
 
 ## 2. Existing `rhai-install` foundations
 
@@ -449,14 +450,15 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 
 ## 12. Recommended pilot
 
-Use two feature bundles in the [connected pilot](pilot-proposal.md):
+Use three feature bundles in the [connected pilot](pilot-proposal.md):
 
-1. `model-serving` selects the CPU KServe path and its required dependencies. A regular user deploys a versioned ONNX model and verifies a known prediction.
-2. `agent-ops` selects OpenShell and resolves the shared Agent Sandbox provider. A regular user runs a sandboxed workload against an approved endpoint and verifies a policy denial against a controlled endpoint.
+1. `model-serving` selects the complete qualified model-serving outcome. KServe is one component, not the bundle definition. A regular user deploys a versioned model and verifies a known prediction through the supported endpoint path.
+2. `inference-serving` proves a portable inference path on xKS, meaning Kubernetes generally rather than an OpenShift-only installation. Its release contract must explain how it differs from Model Serving.
+3. `agent-sandboxing` selects the sandbox API/controller provider, OpenShell or the chosen client, and policy integration on xKS. A regular user verifies an allowed workload and a controlled policy denial.
 
-Exercise the bundles individually and together. Record the exact resolved artifacts and explain the path from each bundle to its providers. Verify explicit consent for provider installation, compatible provider reuse under the existing owner, and zero writes on incompatible or unauthorized provider states. For an incremental KServe update, verify both workload probes and compare retained OpenShell and foundation revisions and pod UIDs. Disable Agent Ops on a reset copy and verify that model serving and retained providers continue to work.
+Exercise the bundles individually. Exercise Inference Serving and Agent Sandboxing together on xKS to prove provider ownership and dependency retention. Record the exact resolved artifacts and explain the path from each bundle to customer-owned providers. Verify compatible provider reuse under the existing owner and zero writes on incompatible or unauthorized provider states. For an incremental update, verify all relevant workload probes and compare retained revisions, pod UIDs, and managed fields.
 
-Use separate source fixtures for the KServe OLM handoff and the standalone OpenShell Helm adoption. Run disconnected and GitOps checks after the connected milestone.
+Use separate source fixtures for current-installation migration only after the fresh-install lanes pass. Run disconnected and GitOps checks after the connected milestone.
 
 ## 13. Suggested implementation sequence
 
@@ -522,16 +524,17 @@ The work can be reviewed in small, mostly independent changes:
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Dependency policy:** existing, external, OLM, and Helm provider modes.
 5. **Inventory adapter:** seed pilot contracts from `dependencies.yaml` without treating it as qualified metadata.
-6. **KServe feature-bundle fixture:** minimum model-serving selection.
-7. **Agent Ops feature-bundle fixture:** OpenShell and shared Agent Sandbox provider resolution.
-8. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
-9. **Plan projection:** feature bundle/component/dependency changes and reason codes.
-10. **Installation-record projection:** committed selections and resolved graph.
-11. **Feature-bundle-scoped lifecycle test:** update isolation and provider retention.
-12. **GitOps stage projection:** equivalent component graph and health gates.
-13. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
-14. **Combined live pilot:** verify both workload probes and a component-scoped upgrade.
-15. **Portfolio-composition review:** OpenShift AI, AI Inference, RHEL AI, AI Enterprise, and AI Factory with NVIDIA.
+6. **Model Serving feature-bundle fixture:** complete model-serving selection and workload probe, not KServe alone.
+7. **Inference Serving xKS fixture:** portable inference composition, provider wiring, and workload probe.
+8. **Agent Sandboxing xKS fixture:** sandbox provider resolution, allowed workload, and controlled denial.
+9. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
+10. **Plan projection:** feature bundle/component/dependency changes and reason codes.
+11. **Installation-record projection:** committed selections and resolved graph.
+12. **Feature-bundle-scoped lifecycle test:** update isolation and provider retention.
+13. **GitOps stage projection:** equivalent component graph and health gates.
+14. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
+15. **Combined xKS pilot:** verify Inference Serving and Agent Sandboxing together, including both workload probes and a bundle-scoped upgrade.
+16. **Portfolio-composition review:** independently scoped Red Hat AI products and their bundle membership.
 
 ## 15. Background tradeoffs
 
