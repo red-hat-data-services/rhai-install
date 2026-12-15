@@ -146,7 +146,7 @@ func (m *ui) blockedMenu() []menuItem {
 		// For config-backed requests with all four actions available, edit
 		// the source selection directly in the configured editor.
 		adoption := m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm"
-		if !adoption && !(reconsider && len(m.editor) > 0) {
+		if !adoption && (!reconsider || len(m.editor) == 0) {
 			items = append(items, menuItem{"Edit selection", "edit"})
 		}
 	case "FEATURE_BUNDLE_UNAVAILABLE", "FEATURE_BUNDLE_REQUIRED", "SELECTION_CONFLICT":

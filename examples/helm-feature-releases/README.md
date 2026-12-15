@@ -6,13 +6,13 @@ This experiment tests how Helm packages several components as one feature and wh
 
 ## Run
 
-You need `make`, Bash, Helm 4, `kubectl`, `jq`, Kind, and a running Podman runtime. If the Kind node and OCI registry images are absent locally, Podman pulls them on the first run. Run the Make target from the repository root.
+You need `make`, Bash, Helm 4, `kubectl`, `jq`, Kind, and a running Podman runtime. If the Kind node and OCI registry images are absent locally, Podman pulls them on the first run. Run the Make targets from this directory, or prefix them with `-C examples/helm-feature-releases` from the repository root.
 
 ```bash
-make helm-feature-releases
+make run
 ```
 
-`make run` in this directory runs the same experiment. Both commands start Kind and the loopback-only OCI registry when needed. Later runs reuse them. The runner removes its test namespaces after each run. The cluster, registry, and published charts remain available until `make down`.
+The command starts Kind and the loopback-only OCI registry when needed. Later runs reuse them. The runner removes its test namespaces after each run. The cluster, registry, and published charts remain available until `make down`.
 
 | Target in this directory | What it does |
 | --- | --- |
@@ -23,9 +23,9 @@ make helm-feature-releases
 | `make run` | Publish the fixtures and run the Helm checks on the reusable lab. |
 | `make status` | Show the kubeconfig and context for Kind and the live OCI repository address. |
 | `make down` | Remove this lab's Kind cluster and registry. |
-| `make run-once` | Use a separate disposable lab and remove it when finished. From the repository root, use `make helm-feature-releases-once`. |
+| `make run-once` | Use a separate disposable lab and remove it when finished. |
 
-Run an individual experiment from this directory or the repository root. Each target uses a fresh namespace in the reusable lab.
+Run an individual experiment from this directory. Each target uses a fresh namespace in the reusable lab.
 
 | Target | Experiment |
 | --- | --- |
@@ -40,7 +40,7 @@ Run an individual experiment from this directory or the repository root. Each ta
 
 ### Render the combined chart
 
-Run this from the repository root or this directory to see the raw `helm template` YAML. It publishes the OCI fixtures using the local registry without starting Kind. [Helm template reference](https://helm.sh/docs/helm/helm_template/)
+Run this from this directory to see the raw `helm template` YAML. It publishes the OCI fixtures using the local registry without starting Kind. [Helm template reference](https://helm.sh/docs/helm/helm_template/)
 
 ```bash
 make --no-print-directory -s template/feature-combined
@@ -66,10 +66,10 @@ Helm creates `sh.helm.release.v1.combined.v1` on install to store release metada
 
 A successful run exits with status zero and prints `All Helm release checks passed.` The full suite includes three intentional Helm `INSTALLATION FAILED` messages. The runner checks that each failure is the expected ownership conflict before continuing.
 
-To save the full log in your temporary directory while preserving the Make exit status, run this from the repository root.
+To save the full log in your temporary directory while preserving the Make exit status, run this from this directory.
 
 ```bash
-bash -o pipefail -c 'make helm-feature-releases 2>&1 | tee "${TMPDIR:-/tmp}/helm-feature-releases.log"'
+bash -o pipefail -c 'make run 2>&1 | tee "${TMPDIR:-/tmp}/helm-feature-releases.log"'
 ```
 
 To run against an existing disposable cluster and local HTTP OCI registry, run this from this directory. The script creates and removes its own test namespaces and uses an isolated Helm cache.

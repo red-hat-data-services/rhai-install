@@ -64,7 +64,7 @@ Because every document is a draft, reviewers should report conflicts rather than
 
 ## Runnable examples
 
-- Run `make helm-feature-releases` for the full Helm packaging experiment or `make run/feature-same-base` to test two releases that share a base chart. Subsequent runs reuse the local Kind cluster and OCI registry. Use `make helm-feature-releases-once` for an isolated run with automatic cleanup. [Helm feature packaging experiment](examples/helm-feature-releases/README.md)
+- Run `make -C examples/helm-feature-releases run` for the full Helm packaging experiment or `make -C examples/helm-feature-releases run/feature-same-base` to test two releases that share a base chart. Subsequent runs reuse the local Kind cluster and OCI registry. Use `make -C examples/helm-feature-releases run-once` for an isolated run with automatic cleanup. [Helm feature packaging experiment](examples/helm-feature-releases/README.md)
 
 ## Current scope
 
