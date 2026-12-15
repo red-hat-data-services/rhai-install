@@ -8,6 +8,10 @@ This project is in its early architecture and prototyping stages. The current pr
 
 All documents in this repository are **drafts under broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
 
+## Run the CLI and TUI mock
+
+Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walkthrough](cmd/rhai/README.md) covers local installation, saved plans, provider decisions, and recovery. All actions use local fixtures.
+
 ## Recommended review path
 
 ### Core design

@@ -36,7 +36,11 @@ All forms use the same planner and redact secrets in terminals and CI. JSON prev
 
 A blocked preview names the target, explains the problem, confirms the cluster was untouched, and gives a specific correction. For invalid configuration, identify the file, key, and line when known, including in JSON. For missing permissions or customer inputs, identify the affected resource or check and the required action. For an incompatible dependency, identify the resource, its observed and supported versions, owner when known, and resolution.
 
-In a guided session, keep the current choices. Offer **Edit selection** for picker choices and, when a config file caused the blocker, **Edit config** to open that file in the configured editor; if no editor is available, show its path and correction. **Retry checks** reloads the config and rebuilds the preview. Also offer **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format and prints the command to reopen it. It saves secret references only. A missing installer-managed dependency is included in the plan, not installed during preflight. A retry that passes returns to review and still requires explicit confirmation before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
+In a guided session, keep the current choices. Offer **Edit selection** for picker choices and, when a config file caused the blocker, **Edit config** to open that file in the configured editor. If no editor is available, show its path and correction. **Retry checks** reloads the config, rediscovers providers, and rebuilds the preview. Also offer **Save selection and exit** when there are reusable choices, and **Exit**. Saving uses the existing config format, retains explicit dependency provisioning choices, and prints the command to reopen it. It saves secret references only. A retry that passes returns to review before cluster changes. On success, a dry run ends at the preview and saves the plan if `--output FILE` was supplied. In CI or JSON mode, report the correction and exit without prompting.
+
+For a missing shared provider, follow the [provisioning rules](cli-interface.md#provision-missing-dependency-providers). For a missing installer-managed dependency that is not shared, the CLI automatically adds the install action to the plan without requiring a `dependencyProvisioning` entry. Preflight makes no cluster changes. Installation occurs only when the approved plan runs.
+
+When a missing dependency blocks planning, report its ID, affected bundles, reason code, and next action. An administrator can install a qualified provider or, where policy permits, grant the execution identity the reported permissions. Retry after either correction. If the executable plan changes, such as when an administrator installs a provider the plan previously proposed to create, review and approve the new digest.
 
 ## Saved plans and CI workflow
 
@@ -55,6 +59,7 @@ A plan is a versioned `rhai` artifact. It records:
 - **Target and release.** The operation, deployer, product, named profile when applicable, installation, kubeconfig context, cluster identity, source and target product versions, normalized variants, release channel and reason, and advisory identifiers. For a transition path, record `requestedTargetRelease`, the one-based `currentHop`, and `transitionPath` with each hop's source, target, recovery class, and boundary.
 - **Artifacts and components.** Parent-release, variant-manifest, and promotion-record digests; requested and effective feature bundle IDs with inclusion reasons, including transitive bundles. Record exact component releases, artifact digests, qualification, and directly changed, transitively changed, and retained components.
 - **Changes and preconditions.** Normalized inputs, proposed resource actions, dependency requirements, inclusion reasons, resolved provider modes and lifecycle owners, install and reuse actions, remaining consumers, and retention decisions, customer inputs, current owner and relevant state, and required installation and shared-dependency lock scopes.
+- **Dependency provisioning.** Explicit provisioning choices for applicable dependencies and the resulting actions, including the exact provider to create or reuse, any installation permissions required of the execution identity, and readiness gates for consumers.
 - **Verification and recovery.** Declared stages, their dependencies, gates, verification criteria, automatic commit or pause choice, `recoveryClass`, `rollbackBoundary`, retained source artifacts, backup or forward-recovery requirements, and canonical `planDigest`. A migration plan also records the complete installation handoff, resources to preserve, component journal steps, checkpoints, and rollback prerequisites.
 
 Automation executes the original saved plan with an independent approval binding. Plans with blocked checks are ineligible for execution.
@@ -71,6 +76,8 @@ The approved digest authorizes the exact saved actions. The plan determines the 
 4. Rechecks cluster identity, current owner, permissions, artifacts, and relevant state. If the identity differs or cannot be verified, release the acquired Leases and stop before further mutations; report `CLUSTER_ID_MISMATCH` when it differs.
 
 Block a tampered or stale plan before workload or ownership writes and print the exact recovery or replan action. When Argo CD owns resources targeted by a direct plan, report `DEPLOYER_CONFLICT` and identify the owning application.
+
+Recheck provisioning policy, provider state, and the execution identity's permissions before dependency writes. If a provider appears after review and changes the planned action, report `PLAN_STALE` and require a new plan. Wait for a newly provisioned provider to pass its declared readiness checks before applying its consumers.
 
 If a conflicting operation holds a Lease, report `OPERATION_IN_PROGRESS` without starting another write. Identify the scope, active operation, holder, run ID, and expiry when available, and tell the administrator which `rhai status` command to run. Holders renew Leases while a stage runs. Lease-renewal failure, a changed fencing epoch, or a conflicting journal `resourceVersion` stops the core before its next Kubernetes mutation. A replacement process may take an expired Lease only after reconciling live state with the last durable journal step.
 
@@ -115,7 +122,7 @@ rhai apply upgrade.json --approved-digest sha256:6d316d316d316d316d316d316d316d3
 ```text
 Blocked          PLAN_STALE · model-serving configuration changed after review
 Cluster writes   0
-Next             rhai upgrade --context demo-direct --installation serving-a --release 0.1.0-demo.2 --dry-run --output upgrade.json
+Next             rhai upgrade --context demo-direct --installation rhoai-default --release 3.7.1 --dry-run --output upgrade.json
 ```
 
 ## GitOps execution
@@ -130,6 +137,8 @@ An approved GitOps plan is executed through Argo CD for installation, upgrade, a
 4. **Advance or recover.** Inspect the durable result and workload evidence. Advance, commit, or roll back through a reviewed Git change when the corresponding prerequisites pass.
 
 ### GitOps stages and recovery
+
+For a dependency provisioned by a stage Job, the plan identifies the Job's service account and required permissions. The Job checks those permissions and current provisioning policy before dependency writes, regardless of who planned or approved the operation. Use the declared readiness gate before advancing to a stage that applies consumers. Runtime companions retain their declared runtime permissions and cannot provision a provider.
 
 Each mutating or verifying stage uses a finite, digest-pinned Job with stage-scoped permissions. Before it acquires Leases or writes the journal or managed resources, the Job compares the live cluster ID with the approved plan. If it differs or is unavailable, the Job stops and reports the cause in its logs, using `CLUSTER_ID_MISMATCH` for a mismatch. It checks the run, plan digest, stage, and prerequisites; acquires the required Leases and fencing epochs; and rechecks live state and ownership. When the run starts, it records the plan digest and original approval mode before workload or ownership changes. It performs its declared work, verifies postconditions, writes a durable journal result using `resourceVersion` compare-and-swap, and exits. Imperative work uses explicit, signed, idempotent Jobs or component migration commands, not opaque Helm hooks. Remove each stage's RBAC when it advances. A background Job continuing after commit retains its own stage-scoped RBAC until its stage advances. No elevated installer permissions remain after the operation and its permitted background work finish.
 

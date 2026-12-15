@@ -1,0 +1,4 @@
+product: openshift-ai
+featureBundles:
+  - model-serving
+  - optimized-inference
