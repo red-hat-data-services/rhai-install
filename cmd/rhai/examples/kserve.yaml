@@ -1,4 +1,6 @@
 product: openshift-ai
 featureBundles:
   - model-serving
-  - optimized-inference
+  - agent-ops
+dependencyProvisioning:
+  agent-sandbox-api: allow-install

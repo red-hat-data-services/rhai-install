@@ -156,7 +156,7 @@ Leases, fencing epochs, and observed journal fields are live operational state, 
 
 Before each mutation, recheck the target cluster, ownership, permissions, artifact digests, and relevant live state. If ownership conflicts with a direct plan, report `DEPLOYER_CONFLICT`, identify the owning application, and make no workload or ownership writes. A stale or otherwise invalid plan requires a new review. Generated configuration and diagnostics include secret references only, not credential values.
 
-See the [pilot acceptance criteria](../pilot-proposal.md#deployment-and-release-acceptance-criteria) and [GitOps rehearsal](cli-walkthrough.md#gitops-ownership-test). The exact rendered directory layout and Argo CD configuration remain subject to pilot validation.
+See the [pilot qualification checks](../pilot-proposal.md#expanded-qualification) and [GitOps rehearsal](cli-walkthrough.md#gitops-ownership-test). The exact rendered directory layout and Argo CD configuration remain subject to pilot validation.
 
 ## Compatibility and recovery contracts
 

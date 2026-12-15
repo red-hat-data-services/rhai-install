@@ -179,7 +179,7 @@ func TestKServePatch(t *testing.T) {
 	invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA, "--config", "../../examples/kserve.yaml", "--yes")
 	preview := invoke(t, store, 0, "upgrade", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run")
 	if preview["sourceRelease"] != mock.GA || preview["targetRelease"] != mock.LatestPatch ||
-		!slices.Equal(preview["requestedFeatureBundles"].([]any), []any{"model-serving", "optimized-inference"}) ||
+		!slices.Equal(preview["requestedFeatureBundles"].([]any), []any{"agent-ops", "model-serving"}) ||
 		!slices.Equal(preview["changes"].([]any), []any{"Update KServe · retain other selected components"}) {
 		t.Fatalf("unexpected KServe patch plan: %v", preview)
 	}

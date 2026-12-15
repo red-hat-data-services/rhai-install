@@ -46,11 +46,11 @@ Run `rhai` in a terminal to choose a cluster, or start the install workflow dire
 rhai install
 ```
 
-Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. Once the platform is ready and elevated installer access has ended, verify the selected workload as a regular user.
+Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. In the mock, confirmation updates local fixture state. Follow the [live pilot](../pilot-proposal.md#run-the-connected-pilot) for cluster installation and regular-user verification.
 
 ### Preview or save a plan
 
-For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [KServe example](../../cmd/rhai/examples/kserve.yaml) to include Optimized inference as well.
+For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [two-bundle example](../../cmd/rhai/examples/kserve.yaml) to include Agent Ops and allow simulated provisioning of Agent Sandbox.
 
 ```bash
 rhai install --context demo-direct --product openshift-ai \
@@ -507,7 +507,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../pilot-proposal.md#demo-sequence). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [handoff experiment and probe setup](../pilot-proposal.md#follow-on-lifecycle-checks). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
 
@@ -786,7 +786,7 @@ rhai commit --context demo-olm --run "$run_id"
 
 ## Remaining Phase 1 coverage
 
-Use the [migration coverage](../pilot-proposal.md#migration-in-disconnected-and-gitops-environments) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+Use the [migration coverage](../pilot-proposal.md#expanded-qualification) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
 
 <details>
 <summary>Example previews and release evidence</summary>

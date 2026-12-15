@@ -78,7 +78,7 @@ Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Es
 
 ## Install and upgrade
 
-Run these commands from the repository root to rehearse the [KServe pilot](https://github.com/red-hat-data-services/rhai-install/pull/20). The [selection file](examples/kserve.yaml) requests only Model serving and Optimized inference from the full catalog. The patch updates KServe and retains the rest of the selection.
+Run these commands from the repository root to rehearse the [two-bundle pilot](../../docs/pilot-proposal.md#rehearse-the-workflow-with-the-mock). The [selection file](examples/kserve.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
 rhai feature-bundle list
@@ -86,7 +86,7 @@ rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/ks
 rhai upgrade --context demo-direct --release 3.7.1
 ```
 
-Omit `--config` to explore the full picker. Model serving is already checked. Selecting Optimized inference requires Model serving. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
+Omit `--config` to explore the full picker. Model serving is already checked. For the two-bundle selection, also check Agent Ops and clear the other defaults. When prompted on `demo-direct`, choose **Install the required provider** to match the example. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
 
 ## Review and apply a saved plan
 
