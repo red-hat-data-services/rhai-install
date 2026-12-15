@@ -58,6 +58,12 @@ The picker uses the signed parent release, promoted variant, and any selected na
 
 Upgrade and configuration flows start with the committed bundle selection and show additions, removals, affected workloads, and remaining consumers of shared providers. Migration maps the discovered source to the target composition, supported configuration, and dependency choices. Unresolved mappings block handoff. Each operation has one installation-level commit decision.
 
+### Resolve a missing provider
+
+If a qualified provider already exists, show its reuse and owner in the plan. When a provider is missing and provisioning is permitted, say which feature bundle needs it and offer **Install the required provider** or **Have an administrator install it**. The first choice adds the action to the preview. The second shows the prerequisite and offers **Retry checks** after the administrator completes it. If policy or permissions prevent installer provisioning, show the specific blocker and corrective action. Keep the current selection as the user retries.
+
+Show the provider action in the main review. Put implementation details such as the Subscription, operator namespace, and required access under **Details**. The provider choice feeds into the same final plan confirmation. [Dependency provisioning contract](cli-interface.md#provision-missing-dependency-providers)
+
 ## Review and approve a plan
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
@@ -85,6 +91,8 @@ For a failed or blocked run, the status view shows the recorded fault, affected 
 Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
 
 When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
+
+When the target qualifies standalone Helm adoption, show the discovered Helm release, settings and resources to preserve, and the new owner in the upgrade review. Show shared provider actions separately. [Standalone Helm adoption](cli-interface.md#adopt-a-standalone-helm-release)
 
 The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. For a direct `in_place` upgrade, show that successful verification automatically commits and closes the rollback window. Offer a choice to pause before commit; a paused run offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
