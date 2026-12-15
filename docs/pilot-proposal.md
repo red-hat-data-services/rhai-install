@@ -7,7 +7,7 @@ role: proposed validation plan
 
 # OpenShift AI Helm transition pilot proposal
 
-Phase 1 will test fresh installation, Helm-to-Helm upgrade, and migration from Operator Lifecycle Manager (OLM) on an existing OpenShift cluster. Deliver the shared installer core, CLI and TUI adapters, parent releases, variant manifests, promotion records, and deployable artifacts in isolated repositories or branches. Each demo uses a canonical, digest-bound plan, pinned artifacts, and a workload check with an observable result. Product integration and release qualification follow in Phase 2. [Forge practices for the Helm transition](forge-practices-for-helm-transition.md)
+Phase 1 will test fresh installation, Helm-to-Helm upgrade, and migration from Operator Lifecycle Manager (OLM) on an existing OpenShift cluster. Deliver the shared installer core, CLI and TUI adapters, parent releases, variant manifests, promotion records, and deployable artifacts in this repository — the installer POC monorepo proposed by [ADR 0002](adr/0002-poc-monorepo.md), where built artifacts are published to registries and pinned by digest — keeping in-progress work on isolated branches until it is ready for review. Each demo uses a canonical, digest-bound plan, pinned artifacts, and a workload check with an observable result. Product integration and release qualification follow in Phase 2. [Forge practices for the Helm transition](forge-practices-for-helm-transition.md)
 
 Terminology follows the [shared glossary](glossary.md). Fixture names and example values are illustrative; this document proposes validation scope and acceptance evidence rather than a normative product interface.
 

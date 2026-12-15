@@ -1,6 +1,6 @@
 # Red Hat AI Install
 
-Red Hat AI Install is the home for work on installation, upgrade, and migration experiences across Red Hat AI products.
+Red Hat AI Install is the home for work on installation, upgrade, and migration experiences across Red Hat AI products. Per [ADR 0002](docs/adr/0002-poc-monorepo.md), it is also the monorepo for the installer proof of concept (POC): the `rhai` CLI and its shared installer core, the Helm chart sources the installer project maintains, and the actual feature-bundle content. Component application code stays in its own repositories.
 
 ## Project status
 
@@ -46,7 +46,7 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 
 ### Decision records
 
-16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions.
+16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions, and ADR 0002 proposes using this repository as the monorepo for the installer POC: the CLI, the project-maintained Helm charts, and the feature-bundle content.
 
 ## Document roles
 
@@ -69,7 +69,7 @@ Use this repository to:
 - Report installation, upgrade, and migration use cases or problems.
 - Discuss requirements and proposed behavior.
 - Capture architectural proposals, decisions, and design notes.
-- Coordinate work that may later become part of a CLI or UI.
+- Develop the installer POC — the CLI and its shared core, the project-maintained Helm charts, and the feature-bundle content — per [ADR 0002](docs/adr/0002-poc-monorepo.md).
 
 ## Contributing
 
