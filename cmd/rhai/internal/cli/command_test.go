@@ -295,8 +295,8 @@ func TestFeatureBundleDiscovery(t *testing.T) {
 		case 18:
 			requireContent(t, out.String(), "Requires model-serving", "Technology Preview")
 		default:
-			requireContent(t, out.String(), "agent-ops", "openshell, openshell-companion")
-			if strings.Contains(out.String(), "model-serving") {
+			requireContent(t, out.String(), "agent-ops", "openshell")
+			if strings.Contains(out.String(), "model-serving") || strings.Contains(out.String(), "openshell-companion") {
 				t.Fatal(out.String())
 			}
 		}

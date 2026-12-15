@@ -63,10 +63,9 @@ func Catalog(release string) ([]Bundle, error) {
 		{ID: "model-optimization", Label: "Model optimization", Components: []string{"automl"}},
 	}
 	if release == GA || release == LatestPatch {
-		openShellComponents := []string{"openshell", "openshell-companion"}
 		bundles = append(bundles,
-			Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: openShellComponents},
-			Bundle{ID: "agent-ops", Label: "Agent Ops", Components: slices.Clone(openShellComponents)},
+			Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: []string{"openshell"}},
+			Bundle{ID: "agent-ops", Label: "Agent Ops", Components: []string{"openshell"}},
 		)
 	}
 	for i := range bundles {
@@ -78,6 +77,16 @@ func Catalog(release string) ([]Bundle, error) {
 		}
 	}
 	return bundles, nil
+}
+
+func bundleComponents(catalog []Bundle, effective []string) map[string][]string {
+	components := make(map[string][]string, len(effective))
+	for _, bundle := range catalog {
+		if slices.Contains(effective, bundle.ID) {
+			components[bundle.ID] = bundle.Components
+		}
+	}
+	return components
 }
 
 // OpenShellBundles identifies the consumers of a single shared OpenShell

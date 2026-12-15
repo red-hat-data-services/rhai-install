@@ -30,7 +30,9 @@ Press **f** on the initial list to prepare an image inventory or inspect a saved
 
 The welcome header shows **Local demo · No cluster connected**. At 80×24 it pairs the RHAI wordmark with a 19×7 red fedora. At 66×22 the fedora shrinks, and at 60×18 the header keeps only the compact fedora and product information. Smaller panes and monochrome sessions use text alone. The header adds a blank row above the artwork when all nine scenarios and keyboard hints still fit.
 
-Bubble Tea displays the embedded [Red Hat artwork](https://www.redhat.com/rhdc/managed-files/Logo-Red_Hat-Hat_icon-Standard-RGB.svg) on terminals with Kitty graphics, iTerm2 inline images, or Sixel. Other color terminals, including PyCharm, use Unicode blocks. Choosing a cluster or opening file tools hides the artwork for the rest of the session. Starting with `--context` skips the banner. Set `NO_COLOR=1` for monochrome mode.
+Bubble Tea displays the embedded [Red Hat artwork](https://www.redhat.com/rhdc/managed-files/Logo-Red_Hat-Hat_icon-Standard-RGB.svg) on terminals with Kitty graphics, iTerm2 inline images, or Sixel. Other color terminals, including PyCharm, use Unicode blocks. Choosing a cluster or opening file tools hides the artwork for the rest of the session. Starting with `--context` skips the artwork. Set `NO_COLOR=1` for monochrome mode.
+
+After selection, **Cluster actions** shows the selected fixture and its installation state. The same highlighted row and **>** marker follow you through release selection, bundle selection, and review. Wider panes show action descriptions. Short panes reduce the header to keep the plan digest and controls visible.
 
 ## Get help in the terminal
 
@@ -134,9 +136,9 @@ For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `-
 
 ## Preview OpenShell adoption
 
-The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both use OpenShell and its companion. Selecting both shares one Helm release and one Agent Sandbox provider decision.
+The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both resolve to OpenShell directly in the [pilot fixtures](../../docs/pilot-proposal.md#test-direct-helm-installation-first). Selecting both shares one Helm release and one Agent Sandbox provider decision. The release catalog determines which components appear in the plan and image inventory.
 
-This scenario adopts [standalone OpenShell](https://github.com/red-hat-data-services/rhai-install/pull/22) from `3.6.0` into `3.7.0` and rehearses the dependency choice proposed in [PR #23](https://github.com/red-hat-data-services/rhai-install/pull/23).
+This scenario adopts a standalone OpenShell Helm release from `3.6.0` into `3.7.0`. Regenerate and review any saved OpenShell plans from older builds that included a companion. In-progress runs retain their original recovery journal.
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops

@@ -108,10 +108,13 @@ func (m *ui) clusterMenu() []menuItem {
 
 func (m *ui) clusterView() (string, string, string) {
 	c := m.cluster
-	title := "Manage OpenShift AI"
+	title := "Cluster actions"
 	lines := []string{"No installation found."}
 	if inst := c.Installation; inst != nil {
 		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
+		if m.width > 0 && m.width < 48 {
+			lines = []string{inst.Release + " · " + deployerLabel(inst.Manager)}
+		}
 		if m.flow.request.Operation == "install" {
 			title = "Existing installation detected"
 		}
@@ -124,7 +127,7 @@ func (m *ui) clusterView() (string, string, string) {
 	if m.previewOnly() {
 		lines = append(lines, "Preview only")
 	}
-	return title, "Cluster        " + c.Context, strings.Join(lines, "\n")
+	return title, c.Context, strings.Join(lines, "\n")
 }
 
 func (m *ui) blockedMenu() []menuItem {

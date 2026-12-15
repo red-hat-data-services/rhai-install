@@ -98,6 +98,33 @@ func (m *ui) contextMenu() []menuItem {
 	return items
 }
 
+// Match the picker's two columns when the full set of hints fits.
+func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
+	const column = 40
+	if width < 66 {
+		return item.label
+	}
+	hint := map[string]string{
+		"install":   "Release and bundles",
+		"configure": "Change the selection",
+		"upgrade":   "Review target release",
+		"status":    "Health and ownership",
+		"doctor":    "Find the next step",
+		"collect":   "Save local evidence",
+		"switch":    "Back to demo clusters",
+		"commit":    "Close rollback window",
+		"rollback":  "Restore prior state",
+		"resume":    "Check the target again",
+	}[item.key]
+	if hint == "" {
+		return item.label
+	}
+	if !focused {
+		hint = m.styled(secondaryStyle, hint)
+	}
+	return fmt.Sprintf("%-*s%s", column-3, item.label, hint)
+}
+
 func (m *ui) matches(label string) bool {
 	return strings.Contains(strings.ToLower(label), strings.ToLower(m.filter))
 }
@@ -222,7 +249,12 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	if required := len(mock.Expand(m.bundles, ids)) - len(ids); required > 0 {
 		summary += fmt.Sprintf(" · %d required", required)
 	}
-	lines := []string{" " + m.styled(headingStyle, title) + m.styled(secondaryStyle, " · mock")}
+	lines := m.taskBanner(width, height)
+	heading := " " + m.styled(headingStyle, title)
+	if len(lines) == 0 {
+		heading += m.styled(secondaryStyle, " · mock")
+	}
+	lines = append(lines, heading)
 	if ctx := m.flow.context; ctx != "" {
 		if ansi.StringWidth(ctx+summary)+4 > width {
 			lines = append(lines, " "+ctx)
@@ -286,8 +318,7 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	if end < len(items) {
 		count += fmt.Sprintf("  ↓ %d more", len(items)-end)
 	}
-	lines = append(lines, " "+m.styled(secondaryStyle, count),
-		" "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth)))))
+	lines = append(lines, " "+m.styled(secondaryStyle, count), m.divider(width))
 	lines = append(lines, preview...)
 	if len(lines)+1 < height {
 		lines = append(lines, "")
@@ -354,6 +385,9 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		style = successStyle
 	}
 	lines, images := m.pickerBanner(width, height)
+	if !m.welcome() {
+		lines = m.taskBanner(width, height)
+	}
 	titleLine := len(lines)
 	if m.screen == screenReview && width < 48 {
 		title = "Review plan"
@@ -361,6 +395,16 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	heading := " " + m.styled(style, title)
 	if titleLine == 0 && m.screen != screenResult && m.screen != screenProgress {
 		heading += m.styled(secondaryStyle, "  · mock")
+	}
+	if (m.screen == screenCluster || m.screen == screenRelease) && header != "" {
+		context := "  ·  " + header
+		if ansi.StringWidth(heading+context) <= width-1 {
+			heading += m.styled(secondaryStyle, context)
+		} else {
+			lines = append(lines, heading)
+			heading = " " + m.styled(secondaryStyle, header)
+		}
+		header = ""
 	}
 	items := m.menu()
 	if m.atHome() && width >= 48 {
@@ -402,10 +446,12 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	bodyReserve := 5
 	if m.screen == screenContext {
 		bodyReserve = 0
+	} else if m.screen == screenCluster && !pendingRun(m.cluster) {
+		bodyReserve = 3
 	}
 	menuRows := min(len(items), max(1, height-len(lines)-len(tail)-bodyReserve))
 	available := height - len(lines) - len(tail) - menuRows
-	if available > 5 && height > 16 && len(items) > 0 && (header != "" || body != "") {
+	if available > 5 && height > 16 && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
 		lines = append(lines, "")
 		available--
 	}
@@ -442,7 +488,10 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 				if m.supportsDetails() {
 					hint = "PgUp/PgDn Scroll    " + m.detailHint() + "    Enter Select    Esc Back    ? Help"
 					if width < 66 {
-						hint = "PgUp/PgDn Scroll  " + m.detailHint() + "  ? Help"
+						hint = "PgUp/PgDn  " + m.detailHint() + "  Enter  Esc Back  ?"
+						if width < 45 {
+							hint = "PgUp/PgDn  " + m.detailHint() + "  Esc  ?"
+						}
 					}
 				}
 				tail[len(tail)-1] = m.hints(width, hint)
@@ -459,7 +508,12 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		}
 		first := max(0, min(m.cursor-menuRows/2, len(items)-menuRows))
 		for i, item := range items[first : first+menuRows] {
-			lines = append(lines, m.menuLine(item.label, i+first == m.cursor))
+			focused := i+first == m.cursor
+			label := item.label
+			if m.screen == screenCluster {
+				label = m.clusterActionLabel(item, focused, width)
+			}
+			lines = append(lines, m.menuLine(label, focused))
 		}
 		if menuRows < len(items) {
 			lines[titleLine] += fmt.Sprintf("  %d/%d", m.cursor+1, len(items))

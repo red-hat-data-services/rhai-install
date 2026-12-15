@@ -108,6 +108,11 @@ func TestOpenShellConsumersShareOneProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := plan.Payload
+		for _, id := range ids {
+			if !slices.Equal(p.BundleComponents[id], []string{"openshell"}) {
+				t.Fatalf("expected direct OpenShell for %s: %v", id, p.BundleComponents)
+			}
+		}
 		if !slices.Equal(p.Requested, ids) || !slices.Equal(p.Effective, ids) || len(p.Dependencies) != 1 ||
 			p.Dependencies[0].ID != AgentSandbox || p.Dependencies[0].Action != "install" {
 			t.Fatalf("unexpected adoption plan for %v: %+v", ids, p)
@@ -120,7 +125,10 @@ func TestOpenShellConsumersShareOneProvider(t *testing.T) {
 		for _, im := range images {
 			counts[im.Component]++
 		}
-		for _, component := range []string{"openshell", "openshell-companion", "agent-sandbox-operator"} {
+		if counts["openshell-companion"] != 0 {
+			t.Fatalf("direct installation included a companion for %v", ids)
+		}
+		for _, component := range []string{"openshell", "agent-sandbox-operator"} {
 			if counts[component] != 1 {
 				t.Fatalf("expected a single %s image for %v: %v", component, ids, counts)
 			}

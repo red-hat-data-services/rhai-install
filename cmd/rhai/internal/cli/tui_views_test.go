@@ -134,6 +134,44 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 	}
 }
 
+func TestWelcomeStyleContinuesAfterSelection(t *testing.T) {
+	for _, size := range []tea.WindowSizeMsg{{Width: 36, Height: 14}, {Width: 48, Height: 16}, {Width: 60, Height: 18}, {Width: 80, Height: 24}} {
+		m := taskUI(t, "", "manage")
+		m.Update(size)
+		m.color = true
+		check := func(label string) {
+			t.Helper()
+			assertFits(t, m)
+			v := m.View()
+			plain := ansi.Strip(v.Content)
+			requireContent(t, plain, label, "demo-direct")
+			if size.Height >= 16 || m.screen == screenCluster || m.screen == screenRelease {
+				requireContent(t, plain, productName, "Local demo", "────")
+			}
+			if len(v.Images) != 0 || hasBlockGraphic(plain) || strings.Count(v.Content, "48;2;") != 1 {
+				t.Fatalf("expected one focused row without artwork at %v: %s", size, plain)
+			}
+			m.noColor = true
+			if text := m.View().Content; strings.Contains(text, "\x1b") || !strings.Contains(text, label) {
+				t.Fatalf("missing plain focus at %v: %s", size, text)
+			}
+			m.noColor = false
+		}
+		m.activate("demo-direct")
+		check("> Start installation")
+		if size.Width >= 66 {
+			requireContent(t, ansi.Strip(m.View().Content), "Release and bundles", "Health and ownership")
+		}
+		m.activate("install")
+		check("> " + mock.LatestPatch)
+		m.activate(mock.GA)
+		check("> [x] Model serving")
+		m.activate("model-serving")
+		check("> Back")
+		requireContent(t, strings.ReplaceAll(ansi.Strip(m.View().Content), "\n", ""), m.plan.Digest)
+	}
+}
+
 func TestAgentOpsPickerAndConsent(t *testing.T) {
 	m := taskUI(t, "demo-direct", "install")
 	m.activate(mock.GA)
@@ -142,7 +180,7 @@ func TestAgentOpsPickerAndConsent(t *testing.T) {
 	m.filter = "agent ops"
 	expectActions(t, m, "agent-ops")
 	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
-	requireContent(t, m.View().Content, "[x] Agent Ops", "openshell, openshell-companion", "provider choice required")
+	requireContent(t, m.View().Content, "[x] Agent Ops", "Components · openshell", "provider choice required")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.screen != screenProvision {
 		t.Fatal(m.View().Content)

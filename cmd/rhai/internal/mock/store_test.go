@@ -105,6 +105,49 @@ func TestProviderRollbackRequiresExclusiveReviewedCreation(t *testing.T) {
 	}
 }
 
+func TestOpenShellComponentChangeRequiresReview(t *testing.T) {
+	c, err := fixture("demo-openshell-reuse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(plan, plan.Digest); err != nil {
+		t.Fatal(err)
+	}
+	for _, previous := range []map[string][]string{
+		nil,
+		{"model-serving": {"kserve"}, "agent-ops": {"openshell", "openshell-companion"}},
+	} {
+		payload := plan.Payload
+		payload.BundleComponents = previous
+		old := newPlan(payload)
+		var problem *Problem
+		if err := Verify(old, old.Digest); !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
+			t.Fatalf("expected a new review for previous components %v, got %v", previous, err)
+		}
+	}
+}
+
+func TestLegacyServingPlanStillApplies(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	c, err := store.Get("demo-direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Build(c, Request{Operation: "install", Release: GA, Bundles: []string{"model-serving"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Payload.BundleComponents = nil
+	old := newPlan(plan.Payload)
+	if _, err := store.Apply(c.Context, old, old.Digest, "external"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOldProvisioningPlanRequiresReview(t *testing.T) {
 	c, err := fixture("demo-openshell")
 	if err != nil {

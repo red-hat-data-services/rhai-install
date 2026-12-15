@@ -13,14 +13,14 @@ import (
 )
 
 var (
-	headingStyle      = ansi.NewStyle().Bold()
-	hatStyle          = ansi.NewStyle().ForegroundColor(ansi.TrueColor(0xee0000))
-	focusStyle        = headingStyle.ForegroundColor(ansi.Cyan)
-	clusterFocusStyle = headingStyle.ForegroundColor(ansi.TrueColor(0x59dbef)).BackgroundColor(ansi.TrueColor(0x163139))
-	successStyle      = ansi.NewStyle().ForegroundColor(ansi.Green)
-	warningStyle      = headingStyle.ForegroundColor(ansi.Yellow)
-	errorStyle        = headingStyle.ForegroundColor(ansi.Red)
-	secondaryStyle    = ansi.NewStyle().Faint()
+	headingStyle   = ansi.NewStyle().Bold()
+	hatStyle       = ansi.NewStyle().ForegroundColor(ansi.TrueColor(0xee0000))
+	focusStyle     = headingStyle.ForegroundColor(ansi.Cyan)
+	rowFocusStyle  = headingStyle.ForegroundColor(ansi.TrueColor(0x59dbef)).BackgroundColor(ansi.TrueColor(0x163139))
+	successStyle   = ansi.NewStyle().ForegroundColor(ansi.Green)
+	warningStyle   = headingStyle.ForegroundColor(ansi.Yellow)
+	errorStyle     = headingStyle.ForegroundColor(ansi.Red)
+	secondaryStyle = ansi.NewStyle().Faint()
 )
 
 const (
@@ -121,7 +121,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	}
 	right := min(width-2, headerWidth)
 	if height >= 16 {
-		lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, right))))
+		lines = append(lines, m.divider(width))
 	}
 	top := 0
 	if len(lines) < room && (len(mark) > 0 || height > 16) {
@@ -152,12 +152,37 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	return lines, nil
 }
 
+func (m *ui) divider(width int) string {
+	return " " + m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth))))
+}
+
+// Keep the welcome typography after selection without repeating the artwork.
+// Leave short panes room for the target, approval digest and keyboard hints.
+func (m *ui) taskBanner(width, height int) []string {
+	if width < 34 || height < 14 || (height < 16 && m.screen != screenCluster && m.screen != screenRelease) {
+		return nil
+	}
+	right := min(width-2, headerWidth)
+	title := m.styled(headingStyle, productName)
+	mode := "Local demo"
+	build := "   rhai " + version
+	if ansi.StringWidth(title+build+mode)+3 <= right {
+		title += m.styled(secondaryStyle, build)
+	}
+	gap := max(1, right-ansi.StringWidth(title+mode))
+	lines := []string{" " + title + strings.Repeat(" ", gap) + m.styled(secondaryStyle, mode), m.divider(width)}
+	if height >= 18 {
+		lines = append([]string{""}, lines...)
+	}
+	return lines
+}
+
 func (m *ui) menuLine(label string, focused bool) string {
 	if focused {
-		if m.screen == screenContext && m.color && !m.noColor {
+		if m.color && !m.noColor {
 			row := " > " + label
-			padding := max(0, min(m.width-2, headerWidth)-ansi.StringWidth(row))
-			return m.styled(clusterFocusStyle, row+strings.Repeat(" ", padding))
+			padding := max(0, min(m.width-2, headerWidth)+1-ansi.StringWidth(row))
+			return m.styled(rowFocusStyle, row+strings.Repeat(" ", padding))
 		}
 		return " " + m.styled(focusStyle, "> "+label)
 	}
@@ -197,7 +222,7 @@ func (m *ui) hints(width int, footer string) string {
 	if width < ansi.StringWidth(footer)+1 {
 		footer = strings.ReplaceAll(footer, "    ", "  ")
 		if ansi.StringWidth(footer)+1 > width {
-			footer = "↑↓ Move  Enter Select  ? Help"
+			footer = "↑↓ Move  Enter Select  Esc Back  ?"
 			if m.screen == screenContext {
 				footer = "/ Find  Enter Select  " + m.contextEscape() + "  ?"
 				if m.atHome() {

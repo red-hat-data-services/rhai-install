@@ -219,6 +219,11 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 		rebuilt, err := Build(*c, Request{Operation: p.Operation, Release: p.TargetRelease,
 			Deployer: p.Deployer, Bundles: p.Requested, Provision: p.Provision,
 			Registry: p.Registry, OLMSource: p.OLMSource, Pause: p.Pause})
+		// Verify has already excluded legacy plans affected by catalog changes.
+		if err == nil && p.BundleComponents == nil {
+			rebuilt.Payload.BundleComponents = nil
+			rebuilt = newPlan(rebuilt.Payload)
+		}
 		if err != nil || rebuilt.Digest != plan.Digest {
 			return false, Block("PLAN_STALE", "The reviewed actions cannot be reproduced.", "Generate and review a new plan.")
 		}

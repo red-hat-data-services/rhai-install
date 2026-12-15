@@ -201,6 +201,9 @@ func preview(plan mock.Plan, details bool) string {
 	}
 	catalog, _ := mock.Catalog(p.TargetRelease)
 	for _, id := range p.Effective {
+		if details && len(p.BundleComponents[id]) > 0 {
+			lines = append(lines, "Components    "+id+" · "+strings.Join(p.BundleComponents[id], ", "))
+		}
 		if !slices.Contains(p.Requested, id) {
 			lines = append(lines, "Required      "+id+" · required by "+mock.RequiredBy(catalog, p.Effective, id))
 		}
@@ -244,7 +247,8 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
 		"sourceRelease": p.SourceRelease, "targetRelease": p.TargetRelease, "deployer": p.Deployer,
 		"requestedFeatureBundles": p.Requested, "effectiveFeatureBundles": p.Effective,
-		"dependencies": p.Dependencies, "planDigest": plan.Digest, "result": "preview",
+		"bundleComponents": p.BundleComponents,
+		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {

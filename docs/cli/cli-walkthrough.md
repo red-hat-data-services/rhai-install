@@ -400,7 +400,7 @@ The preview shows affected workloads, retained model data, and remaining depende
 
 #### Preview standalone OpenShell adoption
 
-In this proposed example, a customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The example assumes a 3.7 target qualifies adoption into the `agent-ops` feature bundle. The target, context, and dependency ID below are illustrative. [OpenShell adoption proposal](https://github.com/red-hat-data-services/rhai-install/pull/22)
+A customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. In this [pilot scenario](../pilot-proposal.md#test-direct-helm-installation-first), the 3.7 fixture adopts that release directly into Agent Ops (`agent-ops`). The user selects the bundle and reviews the components supplied by the target release. The same selection applies if a future release adds a runtime companion.
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \

@@ -115,9 +115,9 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 				lines = append(lines, providerDetails(dep, "  ")...)
 			}
 		}
-		for _, bundle := range catalog {
-			if slices.Contains(p.Effective, bundle.ID) {
-				lines = append(lines, "  "+bundle.ID+" · "+strings.Join(bundle.Components, ", "))
+		for _, id := range p.Effective {
+			if components := p.BundleComponents[id]; len(components) > 0 {
+				lines = append(lines, "  "+id+" · "+strings.Join(components, ", "))
 			}
 		}
 	}

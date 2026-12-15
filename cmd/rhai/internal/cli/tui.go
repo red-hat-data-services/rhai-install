@@ -925,7 +925,7 @@ func (m *ui) View() tea.View {
 
 func (m *ui) layout() (tea.View, scrollBounds) {
 	var title, header, body, note, footer string
-	footer = "↑/↓ Move    Enter Select    Esc Back"
+	footer = "↑↓ Move    Enter Select    Esc Back"
 	switch m.screen {
 	case screenCluster:
 		title, header, body = m.clusterView()
@@ -953,10 +953,10 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			}
 		}
 	case screenRelease:
-		title, body = "Choose a target release", m.flow.context
+		title, header = "Choose a target release", m.flow.context
 	case screenBundles:
 		title = "Choose feature bundles"
-		footer = "↑/↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
+		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
 	case screenProvision:
 		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
 		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."
@@ -967,7 +967,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if m.flow.output != "" {
 			body += "\nOutput        " + m.flow.output
 		}
-		footer = "↑/↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
+		footer = "↑↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:
 		title = "Choose a deployer"
 	case screenOutput:

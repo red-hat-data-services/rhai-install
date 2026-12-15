@@ -413,8 +413,8 @@ The selections and support levels below describe mock data only.
 | `ai-observability` | optional | GA |  | monitoring |
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
-| `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
-| `agent-ops` | optional | GA |  | openshell, openshell-companion |
+| `agent-sandboxing` | optional | GA |  | openshell |
+| `agent-ops` | optional | GA |  | openshell |
 
 ### 3.7.0
 
@@ -436,8 +436,8 @@ The selections and support levels below describe mock data only.
 | `ai-observability` | optional | GA |  | monitoring |
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
-| `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
-| `agent-ops` | optional | GA |  | openshell, openshell-companion |
+| `agent-sandboxing` | optional | GA |  | openshell |
+| `agent-ops` | optional | GA |  | openshell |
 
 ### 3.7.0-ea.1
 

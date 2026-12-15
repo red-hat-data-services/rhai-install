@@ -31,7 +31,7 @@ rhai
 
 Home opens the cluster picker. Check the highlighted cluster and its API address, then press **Enter** to see available actions. Use **/** to filter the list. Press **f** for file tools that need no cluster, including image inventory preparation and inspection of a saved support bundle.
 
-The selected cluster determines the next step.
+After selection, the welcome artwork disappears. The mock keeps a compact product header where space permits and uses the same focus marker and keyboard hints throughout the workflow. The selected cluster determines the next step.
 
 - On an empty cluster, choose **Start installation**.
 - On an installed cluster, manage feature bundles or choose an available upgrade or handoff.

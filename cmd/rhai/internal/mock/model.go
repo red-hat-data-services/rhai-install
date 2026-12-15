@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -118,25 +119,26 @@ type Provider struct {
 }
 
 type Payload struct {
-	Context       string     `json:"context"`
-	ClusterID     string     `json:"clusterId"`
-	SourceState   string     `json:"sourceState"`
-	Product       string     `json:"product"`
-	Installation  string     `json:"installation"`
-	Operation     string     `json:"operation"`
-	SourceRelease string     `json:"sourceRelease,omitempty"`
-	SourceManager string     `json:"sourceManager,omitempty"`
-	TargetRelease string     `json:"targetRelease"`
-	Deployer      string     `json:"deployer"`
-	Requested     []string   `json:"requestedFeatureBundles"`
-	Effective     []string   `json:"effectiveFeatureBundles"`
-	Provision     string     `json:"agentSandboxProvisioning,omitempty"`
-	Registry      string     `json:"registry,omitempty"`
-	OLMSource     bool       `json:"olmSourceInventory,omitempty"`
-	Dependencies  []Provider `json:"dependencies"`
-	Changes       []string   `json:"changes"`
-	RecoveryClass string     `json:"recoveryClass"`
-	Pause         bool       `json:"pauseBeforeCommit"`
+	Context          string              `json:"context"`
+	ClusterID        string              `json:"clusterId"`
+	SourceState      string              `json:"sourceState"`
+	Product          string              `json:"product"`
+	Installation     string              `json:"installation"`
+	Operation        string              `json:"operation"`
+	SourceRelease    string              `json:"sourceRelease,omitempty"`
+	SourceManager    string              `json:"sourceManager,omitempty"`
+	TargetRelease    string              `json:"targetRelease"`
+	Deployer         string              `json:"deployer"`
+	Requested        []string            `json:"requestedFeatureBundles"`
+	Effective        []string            `json:"effectiveFeatureBundles"`
+	BundleComponents map[string][]string `json:"bundleComponents,omitempty"`
+	Provision        string              `json:"agentSandboxProvisioning,omitempty"`
+	Registry         string              `json:"registry,omitempty"`
+	OLMSource        bool                `json:"olmSourceInventory,omitempty"`
+	Dependencies     []Provider          `json:"dependencies"`
+	Changes          []string            `json:"changes"`
+	RecoveryClass    string              `json:"recoveryClass"`
+	Pause            bool                `json:"pauseBeforeCommit"`
 }
 
 type Plan struct {
@@ -178,6 +180,19 @@ func Verify(plan Plan, approval string) error {
 	p := plan.Payload
 	if source, target := p.ProductVersions(); source != p.SourceRelease || target != p.TargetRelease {
 		return Block("PLAN_STALE", "This saved plan uses retired pilot versions.", "Generate and review a new plan for a supported product release.")
+	}
+	catalog, err := Catalog(p.TargetRelease)
+	if err != nil {
+		return err
+	}
+	// The earlier OpenShell fixtures included a companion under the same
+	// release IDs. An unpinned approval cannot authorize that change.
+	changed := len(OpenShellBundles(catalog, p.Effective)) > 0
+	if p.BundleComponents != nil {
+		changed = !maps.EqualFunc(p.BundleComponents, bundleComponents(catalog, p.Effective), slices.Equal[[]string])
+	}
+	if changed {
+		return Block("PLAN_STALE", "The selected bundle components have changed.", "Generate and review a new plan.")
 	}
 	for _, dep := range p.Dependencies {
 		if dep.ID == AgentSandbox && dep.Action == "install" && (dep.Access == nil || *dep.Access != agentSandboxAccess(p.Deployer)) {
@@ -323,6 +338,7 @@ func Build(c Cluster, r Request) (Plan, error) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")
 	}
 	p.Effective = Expand(bundles, p.Requested)
+	p.BundleComponents = bundleComponents(bundles, p.Effective)
 	consumers := OpenShellBundles(bundles, p.Effective)
 	if p.SourceManager == "standalone Helm" && len(consumers) == 0 {
 		return Plan{}, Block("FEATURE_BUNDLE_UNAVAILABLE", "OpenShell adoption requires an OpenShell feature bundle.", "Select agent-ops or agent-sandboxing and preview again.")
