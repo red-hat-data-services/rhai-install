@@ -272,5 +272,8 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if len(lines)+len(tail) < height && len(tail) > 0 {
 		lines = append(lines, "")
 	}
+	if m.screen == screenCluster && height >= 16 && !pendingRun(m.cluster) && bounds.end == 0 {
+		m.watermark(lines, width)
+	}
 	return fitLines(append(lines, tail...), width, height), bounds
 }

@@ -24,7 +24,7 @@ The Go module, executable source, internal packages, tests, and this guide live 
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
-The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. Choose **Manage a cluster** to see available actions, or start with `rhai --context demo-helm` to open a specific cluster directly. Wide terminals include an explanation alongside each action. Smaller terminals use a compact heading when needed. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
+The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. Choose **Manage a cluster** to see available actions, or start with `rhai --context demo-helm` to open a specific cluster directly. Wide terminals include an explanation alongside each action. The home and cluster menus show a two-tone RHAI wordmark when the heading has room. It disappears on small terminals and during plan review or recovery. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
 
 ## Get help in the terminal
 

@@ -13,7 +13,7 @@ import (
 func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 	m := ui{screen: screenHome, width: 80, height: 24, baseContext: "demo-olm"}
 	plain := m.View().Content
-	requireContent(t, plain, "▌ Red Hat OpenShift AI", "Local fixture mode", "Context   demo-olm", "Manage installation",
+	requireContent(t, plain, "Red Hat OpenShift AI", "█▀▀▀▄", "Local fixture mode", "Context   demo-olm", "Manage installation",
 		"> Manage a cluster", "Inspect and recover", "Work with files")
 	m.color = true
 	styled := m.View().Content
@@ -24,6 +24,35 @@ func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 	compact := ansi.Strip(m.View().Content)
 	requireContent(t, compact, "Red Hat OpenShift AI", "Collect or inspect", "Esc Exit")
 }
+
+func TestWatermarkFitsUnusedHeaderSpace(t *testing.T) {
+	m := taskUI(t, "demo-openshell-incompatible", "manage")
+	m.color = true
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 60, Height: 24}, {Width: 80, Height: 14}, {Width: 100, Height: 24}} {
+		m.Update(size)
+		assertFits(t, m)
+		content := ansi.Strip(m.View().Content)
+		requireContent(t, content, m.cluster.Context, "Upgrade and adopt OpenShell", "Switch cluster", "Esc Back")
+		visible := size.Width >= 80 && size.Height >= 16
+		for _, row := range []string{"█▀▀▀▄", "█▄▄▄▀", "█  ▀▄"} {
+			if strings.Contains(content, row) != visible {
+				t.Fatalf("partial or misplaced wordmark at %v:\n%s", size, content)
+			}
+		}
+	}
+	m.startTask("demo-olm-rollback", "manage")
+	if strings.Contains(m.View().Content, "█▀▀▀▄") {
+		t.Fatal("recovery actions should stay free of artwork")
+	}
+	m.set(screenHome)
+	m.baseContext = strings.Repeat("x", 48)
+	content := ansi.Strip(m.View().Content)
+	requireContent(t, content, m.baseContext)
+	if strings.Contains(content, "█▀▀▀▄") {
+		t.Fatal("wordmark crowds long context")
+	}
+}
+
 func assertFits(t *testing.T, m *ui) {
 	t.Helper()
 	lines := strings.Split(m.View().Content, "\n")
@@ -51,7 +80,7 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	requireContent(t, view, "demo-olm · serving-a", "OLM → rhai direct (Helm)",
 		"Pause after verification for commit or rollback", "Preserve CRDs", m.plan.Digest,
 		"Start handoff on demo-olm")
-	if strings.Contains(view, "▌") {
+	if strings.Contains(view, "█▀▀▀▄") {
 		t.Fatal("Home branding should stay out of the approval screen")
 	}
 	m.scroll = 5

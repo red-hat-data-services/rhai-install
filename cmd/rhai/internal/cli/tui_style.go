@@ -16,7 +16,10 @@ var (
 	secondaryStyle = ansi.NewStyle().Faint()
 )
 
-const homeProductName = "Red Hat OpenShift AI"
+const (
+	homeProductName = "Red Hat OpenShift AI"
+	headerWidth     = 76
+)
 
 func (m *ui) styled(style ansi.Style, text string) string {
 	if !m.color || text == "" {
@@ -25,19 +28,46 @@ func (m *ui) styled(style ansi.Style, text string) string {
 	return style.Styled(text)
 }
 
+// Place a two-tone RHAI wordmark in unused space. Never move the menu or
+// truncate the heading, context or shortcuts to make the artwork fit.
+func (m *ui) watermark(lines []string, width int) {
+	mark := [...]struct{ rh, ai string }{
+		{"█▀▀▀▄  █   █", "▄▀▀▀▄  ▀▀█▀▀"},
+		{"█▄▄▄▀  █▄▄▄█", "█▄▄▄█    █"},
+		{"█  ▀▄  █   █", "█   █  ▄▄█▄▄"},
+	}
+	if len(lines) < len(mark) {
+		return
+	}
+	start := min(headerWidth, width-2) - ansi.StringWidth(mark[0].rh+"  "+mark[0].ai)
+	for i := range mark {
+		if ansi.StringWidth(lines[i])+4 > start {
+			return
+		}
+	}
+	for i, row := range mark {
+		space := strings.Repeat(" ", start-ansi.StringWidth(lines[i]))
+		lines[i] += space + m.styled(brandStyle, row.rh) + "  " + m.styled(secondaryStyle, row.ai)
+	}
+}
+
 func (m *ui) homeView(width, height int) string {
-	product := m.styled(headingStyle, homeProductName)
 	context := m.baseContext
 	if context == "" {
 		context = "Choose a cluster to begin"
 	}
-	title := " " + m.styled(brandStyle, "▌") + " " + product
-	if width >= 50 {
-		title += m.styled(secondaryStyle, "    rhai "+version)
+	title := " " + m.styled(headingStyle, homeProductName)
+	mode := " Local fixture mode"
+	if width >= 42 {
+		mode = " rhai " + version + m.styled(secondaryStyle, " · Local fixture mode")
+	} else if width >= 26 {
+		mode = " " + m.styled(brandStyle, "rhai") + " · Local fixture mode"
 	}
-	lines := []string{title, "   Local fixture mode"}
+	lines := []string{title, mode}
 	if height >= 16 {
-		lines = append(lines, "   Context   "+context, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, 68)))))
+		lines = append(lines, " "+m.styled(secondaryStyle, "Context   ")+context)
+		m.watermark(lines, width)
+		lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth-1)))))
 	}
 	sections := map[string]string{"manage": "Manage installation", "status": "Inspect and recover", "images": "Work with files"}
 	descriptions := map[string]string{"manage": "Install, upgrade or configure", "status": "Health and ownership", "doctor": "Troubleshooting", "images": "Disconnected environments", "support": "Local diagnostics"}
