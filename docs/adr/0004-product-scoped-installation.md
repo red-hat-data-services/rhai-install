@@ -19,7 +19,7 @@ Like every decision record in this repository, this is a draft under broader rev
 
 Products may reuse components, schemas, and installer services, but they do not depend on a permanently running, product-wide RHAI platform control plane. There is no requirement for one cluster-wide RHAI status resource or one common set of RHAI-owned shared services.
 
-Feature bundles may remain a release-metadata and selection concept inside a product. They are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
+Feature bundles remain reusable release-metadata and selection concepts. Two or more products may reference the same feature-bundle identity when they offer the same customer outcome, while each product release independently qualifies its components, providers, defaults, constraints, and support level. Reuse does not create a shared runtime control plane. Feature bundles are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
 
 ### Remove privileged RHAI assembly controllers from the target
 

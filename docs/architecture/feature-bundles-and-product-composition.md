@@ -29,7 +29,7 @@ scoped product installation
             -> dependencies with qualified provider choices
 ```
 
-A feature bundle is a selectable outcome within one product, not a synonym for a chart or a cross-product platform primitive. It can select one component or several independently released components. Component-release metadata declares ownership, lifecycle, compatibility, and recovery behavior; release metadata qualifies the complete graph. The product installation supplies lifecycle identity, scope, status, and support.
+A feature bundle is a selectable customer outcome that one or more products may reuse. It is not a synonym for a chart or a cross-product runtime platform primitive. It can select one component or several independently released components. Each product release independently qualifies the bundle's exact component releases, providers, defaults, constraints, and lifecycle behavior. The product installation supplies lifecycle identity, scope, status, and support.
 
 The product should not use one authoritative umbrella chart. It should normally retain one independently versioned chart per component. A small umbrella or coordination chart is appropriate only when its children are genuinely inseparable: they have the same owner, release cadence, compatibility boundary, health boundary, and recovery boundary. Weakly coupled feature bundles remain separate so the installer can upgrade, diagnose, or disable them without changing unrelated workloads.
 
@@ -87,9 +87,9 @@ A named product profile is optional. Introduce one only when the same product re
 
 ### 5.2 Feature bundle
 
-A feature bundle is a customer-selectable product outcome such as data science workspaces, AI pipelines, distributed training, model serving, or AI safety and evaluation.
+A feature bundle is a reusable customer-selectable outcome such as data science workspaces, AI pipelines, distributed training, model serving, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity when they offer the same outcome.
 
-Feature bundle names should remain stable when implementation changes. A feature bundle can select several components, and one component can contribute to more than one feature bundle within a product. Feature bundles may depend on other feature bundles or on internal dependencies, but customers should not have to select internal implementation services individually. A feature bundle does not require a `FeatureBundle` custom resource and is not the unit of installation identity.
+Feature bundle names should remain stable when implementation changes. A feature bundle can select several components, and one component can contribute to more than one feature bundle. Reuse does not require every product to use identical artifacts: each product release declares whether the bundle is required, default, or optional and qualifies its exact components, versions, provider choices, configuration, and support level. Feature bundles may depend on other feature bundles or on internal dependencies, but customers should not have to select internal implementation services individually. A shared feature-bundle identity does not create cross-product lifecycle coupling, a shared runtime controller, or a `FeatureBundle` custom resource, and it is not the unit of installation identity.
 
 ### 5.3 Component
 

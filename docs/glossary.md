@@ -106,7 +106,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A customer-selectable product outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in the parent product release, not a Kubernetes custom resource.
+A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, and support level. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing parent product release, not a Kubernetes custom resource.
 
 ### Field manager
 
