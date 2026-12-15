@@ -1,7 +1,9 @@
-# Inputs and expected results for the draft mapping. Field keys below are
-# dotted JSON paths. Merge each case's input overrides into the baseline.
-# Replace lists and scalar values rather than appending to the baseline.
-mappingRevision: kserve-cpu-olm-v1
+# See ../olm-configuration-mapping.md for qualification and comparison rules.
+# Deep-merge input into baseline and targetOverride into target independently.
+# Replace lists and scalars. Apply omit last. Dotted spec keys are literal.
+# Compare the complete normalized result to expected, with no inherited fields.
+# Aliases share expected fragments only. Never derive observations from policy.
+mappingRevision: kserve-cpu-olm-v2
 source:
   productVersion: "3.6.0"
   operatorSourceRevision: 03c2e873cc7d8f1d6c485dd81d6ab47731864348
@@ -31,6 +33,33 @@ target:
   componentDefaults:
     kserve:
       rawDeploymentServiceConfig: Headed
+  # Every entry is an indivisible compatibility tuple. Digests are synthetic.
+  providerAllowlists:
+    gateway:
+      - provider: openshift-gateway
+        mode: platform
+        owner: openshift-gateway-controller
+        version: "1.2.0"
+        digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - provider: openshift-gateway
+        mode: platform
+        owner: openshift-gateway-controller
+        version: "1.2.1"
+        digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    trust:
+      Managed:
+        - provider: rhoai-trust-distributor
+          mode: source-managed
+          owner: source-rhoai-operator
+          version: "3.6.0"
+          digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      Unmanaged:
+        - provider: customer-trust-sync
+          mode: external
+          owner: cluster-admin
+          version: "1.0.0"
+          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+
 baseline:
   dsc:
     spec.components.kserve.managementState: Managed
@@ -45,32 +74,49 @@ baseline:
       provider: openshift-gateway
       mode: platform
       owner: openshift-gateway-controller
-      qualified: true
+      version: "1.2.0"
+      digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     trust:
+      provider: rhoai-trust-distributor
+      mode: source-managed
       owner: source-rhoai-operator
+      version: "3.6.0"
+      digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
       customCABundle: ""
-      qualified: true
 
 cases:
   - id: preserve-managed-serving-and-default
     expected:
       result: ready
       featureBundles: [model-serving]
-      componentConfig:
+      excludedFeatureBundles: []
+      componentConfig: &headless
         kserve:
           rawDeploymentServiceConfig: Headless
       applicationsNamespace: redhat-ods-applications
       dependencyChoices:
-        gateway:
+        gateway: &gateway
           action: reuse
           provider: openshift-gateway
           mode: platform
           owner: openshift-gateway-controller
-        trust:
+          version: "1.2.0"
+          digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        trust: &managedTrust
           action: reuse
+          provider: rhoai-trust-distributor
+          mode: source-managed
           owner: source-rhoai-operator
-      mappingOrigins:
+          version: "3.6.0"
+          digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          managementState: Managed
+          customCABundle: ""
+      mappingOrigins: &defaultServiceOrigins
+        dsc.spec.components.kserve.managementState: explicit
         dsc.spec.components.kserve.rawDeploymentServiceConfig: source-default
+        dsci.spec.applicationsNamespace: explicit
+        dsci.spec.trustedCABundle.managementState: explicit
+        dsci.spec.trustedCABundle.customCABundle: explicit
 
   - id: preserve-explicit-headed-serving
     input:
@@ -79,9 +125,20 @@ cases:
     expected:
       result: ready
       featureBundles: [model-serving]
+      excludedFeatureBundles: []
       componentConfig:
         kserve:
           rawDeploymentServiceConfig: Headed
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        gateway: *gateway
+        trust: *managedTrust
+      mappingOrigins:
+        dsc.spec.components.kserve.managementState: explicit
+        dsc.spec.components.kserve.rawDeploymentServiceConfig: explicit
+        dsci.spec.applicationsNamespace: explicit
+        dsci.spec.trustedCABundle.managementState: explicit
+        dsci.spec.trustedCABundle.customCABundle: explicit
 
   - id: preserve-disabled-serving
     input:
@@ -91,16 +148,31 @@ cases:
       result: ready
       featureBundles: []
       excludedFeatureBundles: [model-serving, optimized-inference]
+      componentConfig: {}
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        trust: *managedTrust
+      mappingOrigins:
+        dsc.spec.components.kserve.managementState: explicit
+        dsci.spec.applicationsNamespace: explicit
+        dsci.spec.trustedCABundle.managementState: explicit
+        dsci.spec.trustedCABundle.customCABundle: explicit
 
   - id: preserve-omitted-management-state
-    # Apply omit after merging the input overrides. The source default is Removed.
     omit: [dsc.spec.components.kserve.managementState]
     expected:
       result: ready
       featureBundles: []
       excludedFeatureBundles: [model-serving, optimized-inference]
+      componentConfig: {}
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        trust: *managedTrust
       mappingOrigins:
         dsc.spec.components.kserve.managementState: source-default
+        dsci.spec.applicationsNamespace: explicit
+        dsci.spec.trustedCABundle.managementState: explicit
+        dsci.spec.trustedCABundle.customCABundle: explicit
 
   - id: block-target-required-bundle-conflict
     # Counterfactual target policy for the negative case, not a published release.
@@ -116,6 +188,7 @@ cases:
       fields: [dsc.spec.components.kserve.managementState]
       reason: target-requires-disabled-bundle
       ownershipChanges: 0
+      workloadChanges: 0
 
   - id: retain-custom-ca-and-live-producer
     # The CA identity is a symbolic fixture value, not a PEM certificate.
@@ -128,11 +201,21 @@ cases:
     expected:
       result: ready
       featureBundles: [model-serving]
-      trust:
-        managementState: Managed
-        customCABundle: fixture-ca
-        owner: source-rhoai-operator
-        action: reuse
+      excludedFeatureBundles: []
+      componentConfig: *headless
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        gateway: *gateway
+        trust:
+          action: reuse
+          provider: rhoai-trust-distributor
+          mode: source-managed
+          owner: source-rhoai-operator
+          version: "3.6.0"
+          digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          managementState: Managed
+          customCABundle: fixture-ca
+      mappingOrigins: *defaultServiceOrigins
 
   - id: retain-unmanaged-ca
     input:
@@ -140,15 +223,35 @@ cases:
         spec.trustedCABundle.managementState: Unmanaged
       observed:
         trust:
+          provider: customer-trust-sync
+          mode: external
           owner: cluster-admin
+          version: "1.0.0"
+          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
           customCABundle: fixture-ca
     expected:
       result: ready
       featureBundles: [model-serving]
-      trust:
-        managementState: Unmanaged
-        owner: cluster-admin
-        action: retain-external
+      excludedFeatureBundles: []
+      componentConfig: *headless
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        gateway: *gateway
+        trust:
+          action: retain-external
+          provider: customer-trust-sync
+          mode: external
+          owner: cluster-admin
+          version: "1.0.0"
+          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+          managementState: Unmanaged
+          customCABundle: fixture-ca
+      mappingOrigins:
+        dsc.spec.components.kserve.managementState: explicit
+        dsc.spec.components.kserve.rawDeploymentServiceConfig: source-default
+        dsci.spec.applicationsNamespace: explicit
+        dsci.spec.trustedCABundle.managementState: explicit
+        observed.trust.customCABundle: observed
 
   - id: block-conflicting-managed-ca
     input:
@@ -162,6 +265,7 @@ cases:
       fields: [dsci.spec.trustedCABundle.customCABundle]
       reason: source-trust-does-not-match-observed-trust
       ownershipChanges: 0
+      workloadChanges: 0
 
   - id: block-unmapped-nim-integration
     input:
@@ -172,17 +276,123 @@ cases:
       fields: [dsc.spec.components.kserve.nim.managementState]
       reason: no-qualified-target-equivalent
       ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: reuse-second-allowed-gateway
+    input:
+      observed:
+        gateway:
+          version: "1.2.1"
+          digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    expected:
+      result: ready
+      featureBundles: [model-serving]
+      excludedFeatureBundles: []
+      componentConfig: *headless
+      applicationsNamespace: redhat-ods-applications
+      dependencyChoices:
+        gateway:
+          action: reuse
+          provider: openshift-gateway
+          mode: platform
+          owner: openshift-gateway-controller
+          version: "1.2.1"
+          digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        trust: *managedTrust
+      mappingOrigins: *defaultServiceOrigins
 
   - id: block-incompatible-gateway
     input:
       observed:
         gateway:
-          qualified: false
+          version: "9.0.0"
+    expected:
+      result: blocked
+      fields: [observed.gateway.version]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-mixed-gateway-artifacts
+    # The baseline version and this digest are allowed only in different entries.
+    input:
+      observed:
+        gateway:
+          digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     expected:
       result: blocked
       fields: [observed.gateway]
       reason: no-qualified-dependency-provider
       ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-unknown-gateway
+    input:
+      observed:
+        gateway:
+          provider: another-gateway
+    expected:
+      result: blocked
+      fields: [observed.gateway.provider]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-unexpected-gateway-mode
+    input:
+      observed:
+        gateway:
+          mode: external
+    expected:
+      result: blocked
+      fields: [observed.gateway.mode]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-unexpected-gateway-owner
+    input:
+      observed:
+        gateway:
+          owner: another-controller
+    expected:
+      result: blocked
+      fields: [observed.gateway.owner]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-missing-gateway-digest
+    omit: [observed.gateway.digest]
+    expected:
+      result: blocked
+      fields: [observed.gateway.digest]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-gateway-excluded-by-target
+    targetOverride:
+      providerAllowlists:
+        gateway: []
+    expected:
+      result: blocked
+      fields: [observed.gateway]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
+
+  - id: block-unqualified-trust-producer
+    input:
+      observed:
+        trust:
+          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+    expected:
+      result: blocked
+      fields: [observed.trust.digest]
+      reason: no-qualified-dependency-provider
+      ownershipChanges: 0
+      workloadChanges: 0
 
   - id: block-drift-before-apply
     approvedCase: preserve-managed-serving-and-default
@@ -194,3 +404,4 @@ cases:
       fields: [dsc.spec.components.kserve.rawDeploymentServiceConfig]
       reason: mapped-input-changed-after-review
       ownershipChanges: 0
+      workloadChanges: 0

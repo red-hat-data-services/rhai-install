@@ -7,7 +7,7 @@ role: proposed pilot migration contract
 
 # OLM configuration mapping for the KServe pilot
 
-For an OLM handoff, translate the effective source configuration into an explicit target selection before approving the plan. The first mapping covers one CPU model-serving path and its shared dependencies. It preserves the customer's serving behavior while changing which manager owns it. [Issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19) · [DSC and DSCI compatibility](../architecture/modular-operator-component-migration.md#9-dsc-and-dsci-compatibility)
+For an OLM handoff, translate the effective source configuration into an explicit target selection before approving the plan. This pilot covers one CPU model-serving path and its shared dependencies. The handoff must preserve serving behavior while changing which manager owns it. [Issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19) tracks the remaining KServe settings and other components. See [DSC and DSCI compatibility](../architecture/modular-operator-component-migration.md#9-dsc-and-dsci-compatibility).
 
 ## Scope and release identity
 
@@ -32,6 +32,28 @@ Target fields below describe normalized plan values. The released component cont
 | DSCI `spec.applicationsNamespace` | Preserve the effective namespace and existing workload references. Block if the target requires relocation outside the qualified transition. [Source DSCI sample](https://github.com/red-hat-data-services/rhods-operator/blob/03c2e873cc7d8f1d6c485dd81d6ab47731864348/config/rhoai/samples/dscinitialization_v2_dscinitialization.yaml#L12-L15) |
 | DSCI `spec.trustedCABundle.managementState` and `customCABundle` | Preserve the trust distribution mode and effective bundle. For `Managed`, keep the existing producer while it remains qualified, including future CA updates. Transfer it only with a separate qualified owner and consumer handoff. For `Unmanaged`, do not start managing or removing retained ConfigMaps. Verify any externally maintained bundle required by the workload. For `Removed`, leave distribution disabled and block if a required trust path has no qualified provider. An empty custom bundle means no custom CA contribution. [Source trust fields](https://github.com/red-hat-data-services/rhods-operator/blob/03c2e873cc7d8f1d6c485dd81d6ab47731864348/api/dscinitialization/v2/dscinitialization_types.go#L34-L43) · [Documented CA management](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5/html/installing_and_uninstalling_openshift_ai_self-managed_in_a_disconnected_environment/working-with-certificates_certs) |
 | Observed gateway, certificate, and other shared providers | Reuse the qualified provider and its existing owner. Treat provider availability and adoption permission as separate facts. Block an incompatible, unknown, or conflicting owner when a required dependency cannot be satisfied safely. Show any required provider change explicitly before approval. [Dependency policy](../architecture/feature-bundles-and-product-composition.md#54-dependency) |
+
+## Provider qualification
+
+For each required dependency, compare the observed `provider`, `mode`, `owner`, `version`, and `digest` with a **single** entry in `target.providerAllowlists`. All five values must match exactly. The fixture uses synthetic provider versions and artifact digests. The digest identifies the provider artifact, independently of the CA content it distributes.
+
+- When model serving is enabled, check `gateway`. Reuse the matching platform provider under its current owner. When serving is disabled, omit the KServe configuration and gateway choice. Preserve the shared namespace and trust settings in both cases.
+- Select `trust.Managed` or `trust.Unmanaged` using the effective DSCI management state. For `Managed`, also require the observed custom CA to match the effective DSCI value, including an explicit empty string. For `Unmanaged`, retain the external producer and its observed CA without taking ownership.
+- Missing evidence, an empty allowlist, or no matching entry blocks preflight with `no-qualified-dependency-provider`. Report the missing or unlisted field. Report the dependency path itself if the allowlist is empty or the values are individually allowed but come from different entries. For example, `block-mixed-gateway-artifacts` pairs version `1.2.0` with the digest allowed only for `1.2.1`.
+- Record the matched provider identity, owner, mode, version, and digest in the reviewed choice. Recheck that evidence before changing ownership. A match permits reuse only.
+
+## How to check the fixtures
+
+Start each case from fresh copies of `baseline` and `target`. Recursively merge `input` into the first and `targetOverride` into the second. Replace lists and scalars. Then delete the input paths in `omit` before resolving source defaults. Under `dsc` and `dsci`, the entire `spec.*` suffix is one literal key. Under `observed`, follow nested keys. For `approvedCase`, first plan and approve the referenced ready case, then recheck that plan against the current case's inputs.
+
+Compare the pilot mapping result with `expected` by **exact structural equality** after expanding YAML aliases. Map order is irrelevant. List order and scalar types are significant. Missing, extra, empty, and null values are distinct. The comparison covers the following output fields, separate from run IDs, timestamps, and other plan metadata.
+
+| Result | Required fields and assertions |
+| --- | --- |
+| `ready` | `result`, `featureBundles`, `excludedFeatureBundles`, `componentConfig`, `applicationsNamespace`, `dependencyChoices`, and `mappingOrigins`. Compare every nested value, including unchanged settings. An empty configuration means no KServe settings. An absent gateway means no gateway action. |
+| `blocked` | `result`, `fields`, `reason`, `ownershipChanges`, and `workloadChanges`. Compare the field paths and reason exactly. Count attempted ownership and workload changes in the test harness and require both counts to be zero. |
+
+Each dependency choice contains the five matched fields and an `action`. The trust choice also includes `managementState` and the effective `customCABundle`. `mappingOrigins` records each mapped input as `explicit`, `source-default`, or `observed`. Record the live CA path for externally maintained trust. Omit the service-mode origin when serving is disabled. For example, `preserve-explicit-headed-serving` must keep the namespace, gateway, and trust choices even though only the service mode and its origin differ from the baseline case.
 
 ## Acceptance evidence
 
