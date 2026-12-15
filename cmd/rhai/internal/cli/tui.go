@@ -1,0 +1,959 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/spf13/cobra"
+)
+
+type screen int
+
+const (
+	screenHome screen = iota
+	screenContext
+	screenRelease
+	screenBundles
+	screenProvision
+	screenReview
+	screenDeployer
+	screenOutput
+	screenBlocked
+	screenStatus
+	screenRecovery
+	screenSupport
+	screenArtifact
+	screenProgress
+	screenResult
+)
+
+type menuItem struct {
+	label string
+	key   string
+}
+
+var home = []menuItem{
+	{"Install a product", "install"},
+	{"Upgrade or configure an installation", "upgrade"},
+	{"View installation status", "status"},
+	{"Diagnose or recover a run", "doctor"},
+	{"Prepare an image inventory", "images"},
+	{"Collect or inspect a support bundle", "support"},
+}
+
+type ui struct {
+	store         mock.Store
+	screen        screen
+	flow          flow
+	baseContext   string
+	initial       mock.Request
+	contexts      []mock.Cluster
+	filter        string
+	filtering     bool
+	help          bool
+	progressIndex int
+	completed     *operationDone
+	cursor        int
+	cluster       mock.Cluster
+	bundles       []mock.Bundle
+	selected      map[string]bool
+	releases      []string
+	plan          mock.Plan
+	problem       *mock.Problem
+	details       bool
+	exitPreview   bool
+	result        string
+	runError      error
+	progress      string
+	pathInput     []rune
+	images        []mock.Image
+	evidence      mock.Evidence
+	height        int
+	width         int
+	scroll        int
+	color         bool
+	noColor       bool
+}
+
+type operationDone struct {
+	text    string
+	err     error
+	cluster *mock.Cluster
+	steps   []string
+}
+
+func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
+	_, noColor := os.LookupEnv("NO_COLOR")
+	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, baseContext: a.context, details: a.verbose, noColor: noColor}
+	switch initial {
+	case screenContext:
+		if f.context != "" {
+			m.loadContext()
+		} else {
+			m.set(screenContext)
+		}
+	case screenReview:
+		m.plan = saved[0]
+	case screenRecovery:
+		m.loadContext()
+		if m.screen == screenStatus && (m.cluster.Run == nil || !slices.Contains(mock.Actions(m.cluster.Run), f.action)) {
+			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+f.action, "Inspect the current checkpoint with rhai status."))
+		}
+	}
+	if m.exitPreview {
+		return a.finish(cmd, m.flow, m.plan, false, "")
+	}
+	p := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
+	if _, err := p.Run(); err != nil {
+		return a.fail(cmd, err)
+	}
+	if m.exitPreview {
+		return a.finish(cmd, m.flow, m.plan, false, "")
+	}
+	if m.runError != nil {
+		return Exit(1)
+	}
+	return nil
+}
+
+func (m *ui) Init() tea.Cmd { return nil }
+
+func (m *ui) set(s screen) {
+	m.screen, m.cursor, m.scroll = s, 0, 0
+	m.filter, m.filtering, m.help = "", false, false
+	if s == screenContext {
+		var err error
+		m.contexts, err = m.store.Clusters()
+		if err != nil {
+			m.block(err)
+		}
+	}
+}
+
+func (m *ui) block(err error) {
+	if !errors.As(err, &m.problem) {
+		m.problem = mock.Block("MOCK_ERROR", err.Error(), "Correct the fixture inputs and retry.")
+	}
+	if len(m.problem.Choices) > 0 && m.flow.request.Provision == "" {
+		m.set(screenProvision)
+		return
+	}
+	m.set(screenBlocked)
+}
+
+func (m *ui) loadContext() {
+	var err error
+	m.cluster, err = m.store.Get(m.flow.context)
+	if err != nil {
+		m.block(err)
+		return
+	}
+	if err := checkSelectors(m.cluster, m.flow.installation, m.flow.run, ""); err != nil {
+		m.block(err)
+		return
+	}
+	if m.flow.request.Operation == "" {
+		if m.flow.action == "collect" {
+			m.evidence = mock.SupportEvidence(m.cluster)
+			m.set(screenArtifact)
+			return
+		}
+		if m.flow.action != "" && m.cluster.Run != nil && slices.Contains(mock.Actions(m.cluster.Run), m.flow.action) {
+			m.set(screenRecovery)
+			return
+		}
+		m.set(screenStatus)
+		return
+	}
+	m.releases = nil
+	r := m.flow.request
+	if r.Operation == "install" && m.cluster.Installation != nil || r.Operation == "upgrade" && m.cluster.Installation == nil || m.cluster.Run != nil && len(mock.Actions(m.cluster.Run)) > 0 {
+		m.prepare()
+		return
+	}
+	if r.Release == "" && (r.Operation == "install" || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
+		switch {
+		case r.Operation == "install":
+			m.releases = []string{mock.OpenShell, mock.Base, mock.Next, mock.EarlyAccess}
+		case m.cluster.Installation.Manager == "standalone Helm":
+			m.releases = []string{mock.OpenShell}
+		case m.cluster.Installation.Manager == "OLM":
+			m.releases = []string{mock.Next}
+		default:
+			releases := mock.Releases()
+			i := slices.Index(releases, m.cluster.Installation.Release)
+			if i >= 0 {
+				m.releases = append(releases[i+1:], m.cluster.Installation.Release)
+			}
+		}
+		if len(m.releases) > 0 {
+			m.set(screenRelease)
+			return
+		}
+	}
+	m.chooseBundles()
+}
+
+func (m *ui) chooseBundles() {
+	r, err := m.flow.inputs()
+	if err != nil {
+		m.block(err)
+		return
+	}
+	if r.Bundles != nil || len(r.Enable)+len(r.Disable) > 0 {
+		m.prepare()
+		return
+	}
+	m.editBundles()
+}
+
+func (m *ui) editBundles() {
+	release := m.flow.request.Release
+	if release == "" {
+		release = mock.DefaultRelease(m.cluster, m.flow.request.Operation)
+	}
+	bundles, err := mock.Catalog(release)
+	if err != nil {
+		m.block(err)
+		return
+	}
+	m.bundles = bundles
+	r, err := m.flow.inputs()
+	if err != nil {
+		m.block(err)
+		return
+	}
+	m.selected = map[string]bool{}
+	current := r.Bundles
+	if current == nil && m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil {
+		current = m.cluster.Installation.Bundles
+	}
+	if current == nil && m.flow.request.Operation != "upgrade" {
+		current = mock.Defaults(bundles)
+	}
+	for _, id := range append(append([]string{}, current...), r.Enable...) {
+		m.selected[id] = true
+	}
+	for _, id := range r.Disable {
+		delete(m.selected, id)
+	}
+	if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm" && r.Bundles == nil {
+		m.selected["agent-sandboxing"] = true
+	}
+	m.set(screenBundles)
+}
+
+func (m *ui) prepare() {
+	c, err := m.store.Get(m.flow.context)
+	if err != nil {
+		m.block(err)
+		return
+	}
+	if err := checkSelectors(c, m.flow.installation, "", ""); err != nil {
+		m.block(err)
+		return
+	}
+	m.cluster = c
+	r, err := m.flow.inputs()
+	if err != nil {
+		m.block(err)
+		return
+	}
+	m.plan, err = mock.Build(c, r)
+	if err != nil {
+		m.block(err)
+		return
+	}
+	if m.flow.dryRun || (m.flow.output != "" && m.plan.Payload.Deployer == "direct") {
+		m.exitPreview = true
+		return
+	}
+	m.set(screenReview)
+}
+
+func (m *ui) menu() []menuItem {
+	switch m.screen {
+	case screenHome:
+		return home
+	case screenContext:
+		items := []menuItem{}
+		for _, c := range m.contexts {
+			label := contextLabel(c, m.width)
+			if m.matches(label) {
+				items = append(items, menuItem{label, c.Context})
+			}
+		}
+		return items
+	case screenRelease:
+		items := []menuItem{}
+		for _, release := range m.releases {
+			label := release + " · KServe pilot"
+			switch release {
+			case mock.OpenShell:
+				label = release + " · Full catalog with OpenShell"
+			case mock.EarlyAccess:
+				label = release + " · Early access"
+			}
+			if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && release == m.cluster.Installation.Release {
+				label = release + " · Configure installed release"
+			}
+			items = append(items, menuItem{label, release})
+		}
+		return items
+	case screenBundles:
+		return m.bundleMenu()
+	case screenProvision:
+		return []menuItem{{m.problem.Choices[0], "allow-install"}, {m.problem.Choices[1], "reuse-only"}}
+	case screenReview:
+		label := "Install on " + m.plan.Payload.Context
+		if m.plan.Payload.Operation == "upgrade" {
+			label = "Upgrade on " + m.plan.Payload.Context
+		}
+		if m.plan.Payload.SourceManager == "OLM" {
+			label = "Start handoff on " + m.plan.Payload.Context
+		}
+		if m.plan.Payload.SourceManager == "standalone Helm" {
+			label = "Adopt OpenShell on " + m.plan.Payload.Context
+		}
+		if m.plan.Payload.Deployer == "argocd" {
+			label = "Render GitOps stages"
+		}
+		items := []menuItem{{"Back", "back"}, {label, "approve"}}
+		if m.flow.action != "apply" {
+			p := m.plan.Payload
+			if p.Operation == "install" || p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
+				items = append(items, menuItem{"Change deployer", "deployer"})
+			}
+			if p.Operation == "upgrade" && p.Deployer == "direct" {
+				label := "Pause before commit"
+				if p.Pause {
+					label = "Commit automatically after verification"
+				}
+				items = append(items, menuItem{label, "pause"})
+			}
+		}
+		return items
+	case screenDeployer:
+		return []menuItem{{"Direct · update fixture state", "direct"}, {"Argo CD · render stage descriptions", "argocd"}}
+	case screenBlocked:
+		items := []menuItem{{"Retry checks", "retry"}}
+		if m.flow.request.Operation != "" && m.cluster.ID != "" && (len(m.bundles) > 0 || m.problem.Dependency != "" || m.problem.Reason == "FEATURE_BUNDLE_REQUIRED") {
+			items = append(items, menuItem{"Edit selection", "edit"})
+			if m.flow.request.Provision == "reuse-only" {
+				items = append(items, menuItem{"Revisit provider choice", "reconsider"})
+			}
+		}
+		return append(items, menuItem{"Home", "home"})
+	case screenStatus:
+		items := []menuItem{}
+		if m.cluster.Run != nil {
+			for _, action := range mock.Actions(m.cluster.Run) {
+				items = append(items, menuItem{recoveryLabel(action), action})
+			}
+		}
+		return append(items, menuItem{"Back", "back"})
+	case screenRecovery:
+		return []menuItem{{"Back", "back"}, {recoveryLabel(m.flow.action), "recover"}}
+	case screenSupport:
+		return []menuItem{{"Collect fixture evidence", "collect"}, {"Inspect a saved mock archive", "analyze"}}
+	case screenArtifact:
+		label := "Save fixture inventory"
+		if m.flow.action == "collect" {
+			label = "Collect mock support archive"
+		}
+		return []menuItem{{"Back", "back"}, {label, "save"}}
+	case screenResult:
+		items := []menuItem{{"Home", "home"}, {"Exit", "exit"}}
+		if m.runError == nil && m.cluster.Run != nil && m.progress != "" {
+			for _, action := range mock.Actions(m.cluster.Run) {
+				items = append(items, menuItem{recoveryLabel(action), action})
+			}
+		}
+		return items
+	default:
+		return nil
+	}
+}
+
+func recoveryLabel(action string) string {
+	switch action {
+	case "commit":
+		return "Commit installation"
+	case "rollback":
+		return "Roll back installation"
+	default:
+		return "Resume or refresh verification"
+	}
+}
+
+func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.height, m.width = msg.Height, msg.Width
+	case tea.ColorProfileMsg:
+		m.color = !m.noColor && msg.Convert(ansi.Red) != nil
+	case advanceStep:
+		if m.completed != nil {
+			m.progressIndex++
+			if m.progressIndex < len(m.completed.steps) {
+				return m, nextStep()
+			}
+			m.finishResult(*m.completed)
+		}
+	case operationDone:
+		if len(msg.steps) > 0 && msg.err == nil {
+			m.completed = &msg
+			m.progressIndex = 0
+			return m, nextStep()
+		}
+		m.finishResult(msg)
+	case tea.KeyPressMsg:
+		return m, m.key(msg)
+	}
+	return m, nil
+}
+
+type advanceStep struct{}
+
+func nextStep() tea.Cmd {
+	return tea.Tick(180*time.Millisecond, func(time.Time) tea.Msg { return advanceStep{} })
+}
+
+func (m *ui) finishResult(msg operationDone) {
+	m.completed = nil
+	m.result, m.runError = msg.text, msg.err
+	if msg.cluster != nil {
+		m.cluster = *msg.cluster
+	} else {
+		m.progress = ""
+	}
+	m.set(screenResult)
+}
+
+func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
+	if m.screen == screenProgress {
+		if msg.String() == "ctrl+c" && m.completed != nil {
+			return tea.Quit
+		}
+		if m.completed != nil && msg.String() == "enter" {
+			m.finishResult(*m.completed)
+		}
+		return nil
+	}
+	if m.screen == screenOutput {
+		return m.editOutput(msg)
+	}
+	if msg.String() == "ctrl+c" {
+		return tea.Quit
+	}
+	if m.help {
+		if msg.String() == "?" || msg.String() == "esc" {
+			m.help = false
+		}
+		return nil
+	}
+	if m.filtering {
+		return m.editFilter(msg)
+	}
+	if msg.String() == "?" {
+		m.help = true
+		return nil
+	}
+	if m.screen == screenContext || m.screen == screenBundles {
+		if msg.String() == "/" {
+			m.scroll = 0
+			m.filtering = true
+			return nil
+		}
+		if msg.String() == "esc" && m.filter != "" {
+			m.filter = ""
+			m.cursor = 0
+			return nil
+		}
+	}
+	items := m.menu()
+	switch msg.String() {
+	case "p":
+		if m.screen == screenReview && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
+			return m.activate("pause")
+		}
+	case "esc":
+		if m.screen == screenHome {
+			return tea.Quit
+		}
+		m.back()
+	case "up", "k", "shift+tab":
+		if m.cursor > 0 {
+			m.cursor--
+		}
+	case "down", "j", "tab":
+		if m.cursor+1 < len(items) {
+			m.cursor++
+		}
+	case "d":
+		if m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery {
+			m.details = !m.details
+			m.scroll = 0
+		}
+	case "pgup", "pgdown":
+		_, bounds := m.layout()
+		delta := min(5, bounds.rows)
+		if msg.String() == "pgup" {
+			delta = -delta
+		}
+		m.scroll = max(0, min(bounds.end, min(m.scroll, bounds.end)+delta))
+	case "space":
+		if m.screen == screenBundles && len(items) > 0 {
+			key := items[m.cursor].key
+			m.selected[key] = !m.selected[key]
+			if key == "agent-sandboxing" {
+				m.flow.request.Provision = ""
+			}
+		}
+	case "enter":
+		if len(items) > 0 {
+			cmd := m.activate(items[m.cursor].key)
+			if m.exitPreview {
+				cmd = tea.Quit
+			}
+			return cmd
+		}
+	}
+	return nil
+}
+
+func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
+	switch key.String() {
+	case "esc":
+		switch m.flow.action {
+		case "collect", "images":
+			m.set(screenArtifact)
+		case "analyze":
+			m.set(screenSupport)
+		default:
+			m.set(screenReview)
+		}
+	case "ctrl+c":
+		return tea.Quit
+	case "backspace":
+		if len(m.pathInput) > 0 {
+			m.pathInput = m.pathInput[:len(m.pathInput)-1]
+		}
+	case "enter":
+		if len(m.pathInput) > 0 {
+			m.flow.output = string(m.pathInput)
+			if m.flow.action == "images" || m.flow.action == "collect" {
+				m.set(screenArtifact)
+				m.cursor = 1
+				return nil
+			}
+			if m.flow.action == "analyze" {
+				m.set(screenProgress)
+				return m.runArtifact
+			}
+			m.set(screenReview)
+			m.cursor = 1
+		}
+	default:
+		m.pathInput = append(m.pathInput, []rune(key.Text)...)
+	}
+	return nil
+}
+
+func (m *ui) back() {
+	switch m.screen {
+	case screenReview, screenProvision:
+		if m.flow.action == "apply" {
+			m.set(screenHome)
+		} else {
+			m.editBundles()
+		}
+	case screenRecovery:
+		m.set(screenStatus)
+	case screenDeployer:
+		m.set(screenReview)
+	case screenArtifact:
+		if m.flow.action == "images" {
+			m.set(screenBundles)
+		} else {
+			m.set(screenContext)
+		}
+	case screenBlocked:
+		if m.flow.request.Operation != "" && len(m.bundles) > 0 {
+			m.editBundles()
+		} else if m.flow.context != "" && m.baseContext == "" {
+			m.set(screenContext)
+		} else {
+			m.set(screenHome)
+		}
+	case screenBundles, screenRelease, screenStatus:
+		if m.screen == screenBundles && len(m.releases) > 0 {
+			release := m.flow.request.Release
+			m.set(screenRelease)
+			m.cursor = max(0, slices.Index(m.releases, release))
+			return
+		}
+		if m.flow.action == "images" {
+			m.set(screenHome)
+			return
+		}
+		if m.baseContext != "" {
+			m.set(screenHome)
+			return
+		}
+		m.flow.run = ""
+		if m.flow.action != "doctor" {
+			m.flow.action = ""
+		}
+		m.set(screenContext)
+	default:
+		m.set(screenHome)
+	}
+}
+
+func (m *ui) activate(key string) tea.Cmd {
+	switch m.screen {
+	case screenHome:
+		m.flow = flow{context: m.baseContext}
+		m.cluster = mock.Cluster{}
+		m.releases, m.bundles = nil, nil
+		m.runError = nil
+		m.progress = ""
+		m.details = false
+		if key == "images" {
+			m.flow.action = key
+			m.initial = mock.Request{}
+			m.releases = mock.Releases()
+			m.set(screenRelease)
+			return nil
+		}
+		if key == "support" {
+			m.set(screenSupport)
+			return nil
+		}
+		if key == "install" || key == "upgrade" {
+			m.flow.request.Operation = key
+		} else if key == "doctor" {
+			m.flow.action = key
+		}
+		m.initial = m.flow.request
+		if m.flow.context != "" {
+			m.loadContext()
+		} else {
+			m.set(screenContext)
+		}
+	case screenContext:
+		if key != m.flow.context {
+			m.flow.request = m.initial
+			m.bundles, m.releases = nil, nil
+			m.cluster = mock.Cluster{}
+		} else if len(m.releases) > 0 {
+			m.set(screenRelease)
+			m.cursor = max(0, slices.Index(m.releases, m.flow.request.Release))
+			return nil
+		}
+		m.flow.context = key
+		m.loadContext()
+	case screenRelease:
+		if m.flow.request.Release != key {
+			m.flow.request = m.initial
+			m.bundles = nil
+		}
+		m.flow.request.Release = key
+		if m.flow.action == "images" {
+			m.editBundles()
+			return nil
+		}
+		if len(m.bundles) > 0 {
+			m.set(screenBundles)
+		} else {
+			m.chooseBundles()
+		}
+	case screenBundles:
+		m.flow.request.Bundles = m.selectedIDs()
+		m.flow.request.Enable, m.flow.request.Disable = nil, nil
+		if m.flow.action == "images" {
+			var err error
+			m.images, err = mock.Images(m.flow.request.Release, "mirror.demo.invalid", m.flow.request.Bundles, false)
+			if err != nil {
+				m.block(err)
+				return nil
+			}
+			m.set(screenArtifact)
+			return nil
+		}
+		m.prepare()
+	case screenProvision:
+		m.flow.request.Provision = key
+		m.prepare()
+	case screenReview:
+		switch key {
+		case "approve":
+			if m.plan.Payload.Deployer == "argocd" && m.flow.output == "" {
+				m.pathInput = nil
+				m.set(screenOutput)
+				break
+			}
+			m.progress = runChecklist(m.plan, "")
+			m.set(screenProgress)
+			return m.execute
+		case "deployer":
+			m.set(screenDeployer)
+		case "pause":
+			m.flow.request.Pause = !m.plan.Payload.Pause
+			m.prepare()
+		default:
+			m.back()
+		}
+	case screenDeployer:
+		if m.flow.request.Deployer != key {
+			m.flow.output = ""
+			m.flow.request.Provision = ""
+		}
+		m.flow.request.Deployer = key
+		if key == "argocd" {
+			m.flow.request.Pause = false
+		}
+		m.prepare()
+	case screenBlocked:
+		switch key {
+		case "retry", "reconsider":
+			if key == "reconsider" {
+				m.flow.request.Provision = ""
+			}
+			if m.flow.context == "" {
+				m.set(screenContext)
+			} else if m.flow.request.Operation == "" || m.cluster.ID == "" {
+				m.loadContext()
+			} else {
+				m.prepare()
+			}
+		case "edit":
+			m.editBundles()
+		case "home":
+			m.set(screenHome)
+		default:
+			m.back()
+		}
+	case screenStatus:
+		if key == "back" {
+			m.back()
+		} else {
+			m.flow.action, m.flow.run = key, m.cluster.Run.ID
+			m.set(screenRecovery)
+		}
+	case screenRecovery:
+		if key == "recover" {
+			if m.flow.run == "" {
+				m.flow.run = m.cluster.Run.ID
+			}
+			m.progress = recoveryLabel(m.flow.action) + " · " + m.flow.run
+			m.set(screenProgress)
+			return m.recover
+		}
+		m.back()
+	case screenSupport:
+		m.flow.action = key
+		m.initial = mock.Request{}
+		if key == "analyze" {
+			m.pathInput = nil
+			m.set(screenOutput)
+		} else {
+			m.set(screenContext)
+			if m.flow.context != "" {
+				m.loadContext()
+			}
+		}
+	case screenArtifact:
+		if key == "back" {
+			m.back()
+		} else if m.flow.output == "" {
+			m.pathInput = nil
+			m.set(screenOutput)
+		} else {
+			m.set(screenProgress)
+			return m.runArtifact
+		}
+	case screenResult:
+		switch key {
+		case "exit":
+			return tea.Quit
+		case "home":
+			m.back()
+		default:
+			m.flow.action, m.flow.run = key, m.cluster.Run.ID
+			m.set(screenRecovery)
+		}
+	}
+	return nil
+}
+
+func (m *ui) runArtifact() tea.Msg {
+	path := m.flow.output
+	switch m.flow.action {
+	case "images":
+		err := writeJSON(path, inventoryData(m.flow.request.Release, "mirror.demo.invalid", m.images))
+		return operationDone{text: "Saved mock image inventory to " + path, err: err}
+	case "collect":
+		err := writeSupport(path, m.evidence)
+		return operationDone{text: "Saved mock support archive to " + path, err: err}
+	default:
+		evidence, err := readSupport(path)
+		return operationDone{text: evidenceText(evidence), err: err}
+	}
+}
+
+func (m *ui) execute() tea.Msg {
+	if path := m.flow.saveConfig; path != "" {
+		if err := writeSelection(path, m.plan); err != nil {
+			return operationDone{err: err}
+		}
+	}
+	if m.plan.Payload.Deployer == "argocd" {
+		dir := m.flow.output
+		if dir == "" {
+			return operationDone{err: fmt.Errorf("run install or upgrade with --deployer argocd --output DIR to render mock stages")}
+		}
+		err := renderStages(dir, m.plan, m.plan.Digest, "interactive")
+		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
+	}
+	result, err := m.store.Apply(m.flow.context, m.plan, m.plan.Digest, "interactive")
+	if err != nil {
+		return operationDone{err: err}
+	}
+	c := result.Cluster
+	if c.Run == nil || c.Run.Plan.Digest != m.plan.Digest {
+		return operationDone{text: strings.Join(result.Events, "\n")}
+	}
+	text := "Run " + c.Run.ID + " · " + c.Run.Checkpoint + "\n\n" + runChecklist(c.Run.Plan, c.Run.Checkpoint)
+	return operationDone{text: text, cluster: &c, steps: result.Events}
+}
+
+func (m *ui) recover() tea.Msg {
+	result, err := m.store.Recover(m.flow.context, m.flow.run, m.flow.action)
+	if err != nil {
+		return operationDone{err: err}
+	}
+	c := result.Cluster
+	text := statusView(c, false)
+	if c.Run.Checkpoint == "verified" || c.Run.Checkpoint == "committed" {
+		text = "Run " + c.Run.ID + " · " + c.Run.Checkpoint + "\n\n" + runChecklist(c.Run.Plan, c.Run.Checkpoint)
+	}
+	return operationDone{text: text, cluster: &c}
+}
+
+func (m *ui) View() tea.View {
+	view, _ := m.layout()
+	return view
+}
+
+func (m *ui) layout() (tea.View, scrollBounds) {
+	var title, header, body, note, footer string
+	footer = "↑/↓ Move    Enter Select    Esc Back"
+	switch m.screen {
+	case screenHome:
+		footer = "↑/↓ Move    Enter Select    Esc Exit"
+	case screenContext:
+		title = "Choose a cluster"
+		footer = "↑/↓ Move    / Filter    Enter Select    Esc Back"
+		if items := m.menu(); m.cursor < len(items) {
+			header = "https://api." + items[m.cursor].key + ".invalid"
+		}
+	case screenRelease:
+		title, body = "Choose a target release", m.flow.context
+	case screenBundles:
+		title = "Choose feature bundles"
+		header, body = m.bundleSummary()
+		footer = "↑/↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
+	case screenProvision:
+		title, header, body = "Resolve a missing provider", m.flow.context, m.problem.Message+"\n\nInstallation adds an OLM Subscription to the plan for review."
+	case screenReview:
+		title = "Review and approve the plan"
+		header, body = reviewView(m.plan, m.details)
+		note = "Plan digest " + m.plan.Digest
+		if m.flow.output != "" {
+			body += "\nOutput        " + m.flow.output
+		}
+		footer = "↑/↓ Move    Enter Select    d Details    Esc Back"
+		if m.details {
+			footer = "↑/↓ Move    Enter Select    d Summary    Esc Back"
+		}
+	case screenDeployer:
+		title = "Choose a deployer"
+	case screenOutput:
+		title = "GitOps output directory"
+		if m.flow.action == "collect" || m.flow.action == "images" {
+			title = "Output file"
+		} else if m.flow.action == "analyze" {
+			title = "Mock archive to inspect"
+		}
+		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"
+	case screenBlocked:
+		title, header = "Preflight blocked", m.flow.context
+		if m.problem.Dependency != "" {
+			header += " · " + m.problem.Dependency
+		}
+		body = m.problem.Message + "\n\nNext step\n  " + m.problem.NextAction
+		note = m.problem.Reason + " · No fixture changes"
+	case screenStatus:
+		title, body = "Installation status", statusView(m.cluster, m.details)
+		footer += "    d Details"
+		if m.flow.action == "doctor" {
+			title = "Diagnose or recover a run"
+			finding, next := diagnosis(m.cluster)
+			header = finding + "\n" + next
+		}
+	case screenRecovery:
+		title, header, body = "Review recovery", recoveryLabel(m.flow.action), statusView(m.cluster, m.details)
+		footer += "    d Details"
+	case screenSupport:
+		title = "Support bundle"
+	case screenArtifact:
+		if m.flow.action == "collect" {
+			title, body = "Review fixture evidence", evidenceText(m.evidence)
+		} else {
+			title = "Review mock image inventory"
+			lines := []string{m.flow.request.Release + " · mirror.demo.invalid"}
+			for _, image := range m.images {
+				lines = append(lines, image.Component+" · "+image.Purpose)
+			}
+			body = strings.Join(lines, "\n")
+		}
+		if m.flow.output != "" {
+			body += "\nOutput        " + m.flow.output
+		}
+	case screenProgress:
+		title, body, footer = "Mock operation in progress", m.progress, ""
+		if m.completed != nil {
+			var events []string
+			for i, event := range m.completed.steps {
+				mark := "[ ] "
+				if i < m.progressIndex {
+					mark = "[x] "
+				}
+				if i == m.progressIndex {
+					mark = ">   "
+				}
+				events = append(events, mark+event)
+			}
+			header = m.flow.context
+			body = strings.Join(events, "\n")
+			footer = "Enter Show result"
+		} else if body == "" {
+			body = "Preparing the local artifact."
+		}
+	case screenResult:
+		title, body = "Mock result", m.result
+		if m.runError != nil {
+			body = m.runError.Error()
+		}
+	}
+	return m.render(title, header, body, note, footer)
+}

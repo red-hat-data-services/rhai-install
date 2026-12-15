@@ -1,0 +1,351 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
+)
+
+type selection struct {
+	Product   string            `yaml:"product,omitempty"`
+	Bundles   []string          `yaml:"featureBundles"`
+	Provision map[string]string `yaml:"dependencyProvisioning,omitempty"`
+}
+
+func readSelection(path string) (selection, error) {
+	if path == "" {
+		return selection{}, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return selection{}, err
+	}
+	defer file.Close()
+	decoder := yaml.NewDecoder(file)
+	decoder.KnownFields(true)
+	var config selection
+	if err := decoder.Decode(&config); err != nil {
+		return selection{}, err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return selection{}, fmt.Errorf("expected one selection document")
+	}
+	if config.Product != "" && config.Product != mock.Product {
+		return selection{}, fmt.Errorf("unknown product %q", config.Product)
+	}
+	for id, value := range config.Provision {
+		if id != mock.AgentSandbox || (value != "allow-install" && value != "reuse-only") {
+			return selection{}, fmt.Errorf("unsupported dependencyProvisioning entry %s: %s", id, value)
+		}
+	}
+	return config, nil
+}
+
+type flow struct {
+	request      mock.Request
+	context      string
+	installation string
+	config       string
+	olmSource    string
+	output       string
+	saveConfig   string
+	dryRun       bool
+	action       string
+	run          string
+}
+
+func (f flow) inputs() (mock.Request, error) {
+	r := f.request
+	config, err := readSelection(f.config)
+	if err != nil {
+		return r, mock.Block("CONFIG_INVALID", f.config+": "+err.Error(), "Correct the selection file and retry checks.")
+	}
+	if r.Bundles == nil {
+		r.Bundles = config.Bundles
+	}
+	if r.Provision == "" {
+		r.Provision = config.Provision[mock.AgentSandbox]
+	}
+	if f.olmSource != "" {
+		if err := readOLMSource(f.olmSource); err != nil {
+			return r, err
+		}
+		r.OLMSource = true
+	}
+	return r, nil
+}
+
+func (a *app) lifecycle(operation string) *cobra.Command {
+	f := flow{request: mock.Request{Operation: operation}}
+	var product string
+	var yes bool
+	cmd := &cobra.Command{
+		Use: operation, Short: "Preview or simulate " + operation + " for a local fixture", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if product != mock.Product {
+				return fmt.Errorf("unknown mock product %q", product)
+			}
+			if yes && (f.dryRun || f.output != "" || f.request.Deployer == "argocd") {
+				return fmt.Errorf("--yes requires a direct operation without --dry-run or --output")
+			}
+			f.context = a.context
+			if a.guided() && !yes {
+				return a.runUI(cmd, screenContext, f)
+			}
+			if f.context == "" {
+				return fmt.Errorf("unattended planning requires --context")
+			}
+			if f.request.Release == "" && (operation == "install" ||
+				(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
+				return fmt.Errorf("supply --release or choose a same-release configuration change")
+			}
+			c, err := a.store.Get(f.context)
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			if err := checkSelectors(c, f.installation, "", ""); err != nil {
+				return a.fail(cmd, err)
+			}
+			r, err := f.inputs()
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			plan, err := mock.Build(c, r)
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			if yes && plan.Payload.Deployer != "direct" {
+				return fmt.Errorf("--yes requires a direct plan")
+			}
+			return a.finish(cmd, f, plan, yes, "cli-yes")
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringVar(&f.request.Release, "release", "", "target fixture release")
+	flags.StringVar(&f.request.Deployer, "deployer", "", "deployment owner (direct or argocd)")
+	flags.StringArrayVar(&f.request.Enable, "enable", nil, "add this feature bundle (repeatable)")
+	flags.StringVar(&f.config, "config", "", "read selection and dependency intent from YAML")
+	flags.StringVar(&f.request.Registry, "registry", "", "fixture mirror prefix")
+	flags.BoolVar(&f.dryRun, "dry-run", false, "preview without changing fixture state")
+	flags.StringVar(&f.output, "output", "", "plan file or mock GitOps output directory")
+	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
+	if operation == "install" {
+		flags.StringVar(&product, "product", mock.Product, "product ID")
+		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
+	} else {
+		product = mock.Product
+		flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
+		flags.StringVar(&f.installation, "installation", "", "fixture installation ID")
+		flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
+		flags.BoolVar(&f.request.Pause, "pause-before-commit", false, "leave the run verified for a separate commit")
+	}
+	return cmd
+}
+
+func preview(plan mock.Plan, details bool) string {
+	p := plan.Payload
+	target := p.TargetRelease
+	if p.SourceRelease != "" {
+		target = p.SourceRelease + " → " + target
+	}
+	lines := []string{
+		"Target        OpenShift AI · " + p.Context + " · " + p.Installation,
+		"Cluster ID    " + p.ClusterID,
+		"Release       " + target,
+		"Deployer      " + p.Deployer,
+		"Bundles       " + strings.Join(p.Effective, ", "),
+	}
+	if p.Registry != "" {
+		lines = append(lines, "Mirror        "+p.Registry+" · fixture reference")
+	}
+	catalog, _ := mock.Catalog(p.TargetRelease)
+	for _, id := range p.Effective {
+		if !slices.Contains(p.Requested, id) {
+			lines = append(lines, "Required      "+id+" · required by "+mock.RequiredBy(catalog, p.Effective, id))
+		}
+	}
+	for _, dep := range p.Dependencies {
+		lines = append(lines, fmt.Sprintf("Dependency    %s · %s · owner %s", dep.ID, dep.Action, dep.Owner))
+		if details {
+			lines = append(lines, "              "+dep.Resource)
+			if dep.Readiness != "" {
+				lines = append(lines, "              Wait for "+dep.Readiness)
+			}
+		}
+	}
+	if len(p.Changes) == 0 {
+		lines = append(lines, "Changes       none")
+	}
+	for _, change := range p.Changes {
+		lines = append(lines, "Change        "+change)
+	}
+	if p.Operation == "upgrade" {
+		boundary := "automatic after verification · closes rollback window"
+		if p.Pause {
+			boundary = "pause at verified · commit or roll back"
+		}
+		if p.Deployer == "argocd" {
+			boundary = "advance stages through reviewed Git changes"
+		}
+		lines = append(lines, "Recovery      "+p.RecoveryClass+" · "+boundary)
+	}
+	return strings.Join(append(lines, "Blockers      none", "Plan digest   "+plan.Digest), "\n")
+}
+
+func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, mode string) error {
+	p := plan.Payload
+	if p.Deployer == "argocd" && f.output == "" && !f.dryRun {
+		return fmt.Errorf("mock GitOps rendering requires --output DIR")
+	}
+	savePlan := f.output != "" && (f.dryRun || p.Deployer == "direct")
+	render := f.output != "" && !savePlan
+	if !approved && !f.dryRun && !savePlan {
+		return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a plan using --dry-run --output FILE, then run rhai apply with its reviewed digest."))
+	}
+	fields := map[string]any{
+		"target": p.Context, "clusterId": p.ClusterID, "changes": p.Changes,
+		"sourceRelease": p.SourceRelease, "targetRelease": p.TargetRelease, "deployer": p.Deployer,
+		"requestedFeatureBundles": p.Requested, "effectiveFeatureBundles": p.Effective,
+		"dependencies": p.Dependencies, "planDigest": plan.Digest, "result": "preview",
+	}
+	text := preview(plan, a.verbose)
+	if f.saveConfig != "" {
+		if err := writeSelection(f.saveConfig, plan); err != nil {
+			return a.fail(cmd, err)
+		}
+		text += "\nSelection     " + f.saveConfig
+	}
+	switch {
+	case savePlan:
+		if err := writeJSON(f.output, plan); err != nil {
+			return a.fail(cmd, err)
+		}
+		text += "\nSaved plan    " + f.output
+		fields["output"] = f.output
+	case render:
+		if err := renderStages(f.output, plan, plan.Digest, mode); err != nil {
+			return a.fail(cmd, err)
+		}
+		text += "\nRendered      " + f.output
+		fields["result"], fields["output"] = "rendered", f.output
+	case approved && !f.dryRun:
+		if a.format == "text" {
+			fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
+		}
+		return a.applyDirect(cmd, f.context, plan, plan.Digest, mode)
+	}
+	return a.output(cmd, text, fields)
+}
+
+func writeSelection(path string, plan mock.Plan) error {
+	p := plan.Payload
+	config := selection{Product: p.Product, Bundles: p.Requested}
+	if p.Provision != "" {
+		config.Provision = map[string]string{mock.AgentSandbox: p.Provision}
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	data, err := yaml.Marshal(config)
+	if err == nil {
+		_, err = file.Write(data)
+	}
+	if err := errors.Join(err, file.Close()); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+func (a *app) applyCommand() *cobra.Command {
+	var approved, output string
+	cmd := &cobra.Command{
+		Use: "apply PLAN", Short: "Apply or render an approved mock plan", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var plan mock.Plan
+			if err := decodeJSON(args[0], &plan); err != nil {
+				return a.fail(cmd, err)
+			}
+			if approved == "" && !a.guided() {
+				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", "Pass --approved-digest with the reviewed mock plan digest."))
+			}
+			if (plan.Payload.Deployer == "argocd") != (output != "") {
+				return fmt.Errorf("argocd plans require --output DIR and direct plans execute without --output")
+			}
+			context := a.contextOrDefault()
+			if approved == "" {
+				if err := mock.Verify(plan, plan.Digest); err != nil {
+					return a.fail(cmd, err)
+				}
+				if output == "" {
+					cluster, err := a.store.Get(context)
+					if err != nil {
+						return a.fail(cmd, err)
+					}
+					if cluster.ID != plan.Payload.ClusterID {
+						return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The plan targets "+plan.Payload.Context+" rather than "+context, "Select the plan's fixture context using --context."))
+					}
+				}
+				return a.runUI(cmd, screenReview, flow{context: context, output: output, action: "apply", request: mock.Request{
+					Operation: plan.Payload.Operation,
+				}}, plan)
+			}
+			if output != "" {
+				if err := renderStages(output, plan, approved, "external"); err != nil {
+					return a.fail(cmd, err)
+				}
+				return a.output(cmd, "Rendered      "+output, map[string]any{"result": "rendered", "output": output, "planDigest": plan.Digest})
+			}
+			return a.applyDirect(cmd, context, plan, approved, "external")
+		},
+	}
+	cmd.Flags().StringVar(&approved, "approved-digest", "", "full digest from plan review")
+	cmd.Flags().StringVar(&output, "output", "", "new directory for mock GitOps stage descriptions")
+	return cmd
+}
+
+func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, approved, mode string) error {
+	result, err := a.store.Apply(context, plan, approved, mode)
+	if err != nil {
+		return a.fail(cmd, err)
+	}
+	for _, event := range result.Events {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)
+	}
+	return a.clusterResult(cmd, result.Cluster)
+}
+
+func renderStages(dir string, plan mock.Plan, approved, mode string) error {
+	if err := mock.Verify(plan, approved); err != nil {
+		return err
+	}
+	if plan.Payload.Deployer != "argocd" {
+		return fmt.Errorf("stage previews require an argocd plan")
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	stages := []string{"preflight", "apply", "verify", "commit"}
+	for _, dep := range plan.Payload.Dependencies {
+		if dep.Action == "install" {
+			stages = []string{"preflight", "provision-provider", "verify-provider-ready", "apply", "verify", "commit"}
+			break
+		}
+	}
+	data := map[string]any{"schemaVersion": 1, "mock": true, "deployable": false,
+		"plan": plan, "approvalMode": mode, "desiredStage": "preflight", "stages": stages}
+	if err := writeJSON(filepath.Join(dir, "stage-preview.json"), data); err != nil {
+		os.Remove(dir)
+		return err
+	}
+	return nil
+}
