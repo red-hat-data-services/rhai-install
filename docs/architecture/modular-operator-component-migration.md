@@ -92,7 +92,7 @@ The term “modular operator” spans multiple implementation forms. A component
 
 The migration process must identify the actual form. Repository layout alone does not establish runtime ownership.
 
-The [OpenShell agent-sandboxing example](openshell-agent-sandboxing-feature-bundle.md) applies the same inventory, ownership, dependency, and recovery rules to a standalone Helm source and a separately installed shared controller. It uses the selected [Option C runtime-companion design](operator-migration-options.md#option-c-direct-components-with-runtime-companions): the companion reconciles bounded integration and observed status but has no installation or upgrade authority.
+The [Agent Ops example with OpenShell](openshell-agent-sandboxing-feature-bundle.md) applies the same inventory, ownership, dependency, and recovery rules to a standalone Helm source and a separately installed shared controller. It uses the selected [Option C runtime-companion design](operator-migration-options.md#option-c-direct-components-with-runtime-companions): the companion reconciles bounded integration and observed status but has no installation or upgrade authority.
 
 The current platform operator may own or influence:
 

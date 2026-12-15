@@ -1,11 +1,11 @@
 ---
-title: OpenShell Agent Sandboxing Feature Bundle
+title: Agent Ops Feature Bundle with OpenShell
 status: draft
 date: 2026-12-14
 role: illustrative feature-bundle and transition proposal
 ---
 
-# OpenShell Agent Sandboxing Feature Bundle
+# Agent Ops Feature Bundle with OpenShell
 
 ## Status and assumptions
 
@@ -15,14 +15,14 @@ The proposal addresses [issue #21](https://github.com/red-hat-data-services/rhai
 
 ## Proposed decision
 
-Expose `agent-sandboxing` as an optional OpenShift AI feature bundle. The customer selects that outcome; the installer resolves its implementation:
+Expose **Agent Ops** (`agent-ops`) as an optional OpenShift AI feature bundle. The customer selects that outcome; the installer resolves its implementation:
 
 ```text
-feature bundle: agent-sandboxing
+feature bundle: agent-ops
     component: OpenShell
-    runtime companion: agent-sandboxing companion controller
+    runtime companion: Agent Ops companion controller
         bounded integration reconciliation
-        observed status -> FeatureBundle/agent-sandboxing
+        observed status -> FeatureBundle/agent-ops
     dependency: Agent Sandbox API and controller
         provider: reuse a qualified existing installation
                or install the qualified OLM bundle
@@ -30,7 +30,7 @@ feature bundle: agent-sandboxing
 
 OpenShell is an installer-managed Helm component. A separately identifiable companion-controller chart implements Option C for the bundle. Agent Sandbox is a required cluster-scoped shared dependency, not the companion controller, not another customer selection, and not a subchart hidden inside the OpenShell release. The dependency provider keeps its own lifecycle and owner because another product or feature bundle may already consume it.
 
-Selecting `agent-sandboxing` guarantees that the Agent Sandbox capability is satisfied. It does not guarantee that `rhai` owns the provider.
+Selecting `agent-ops` guarantees that the Agent Sandbox capability is satisfied. It does not guarantee that `rhai` owns the provider.
 
 The installer and its installation record are the sole installation authority. The companion never installs, upgrades, adopts, removes, or rolls back OpenShell or an Agent Sandbox provider.
 
@@ -53,7 +53,7 @@ The Agent Sandbox controller is a domain controller: it reconciles Sandbox resou
 The companion is shipped as a pinned chart artifact in the OpenShell component release and is installed, upgraded, and removed only by `rhai`. It has two responsibilities:
 
 1. Reconcile bundle-owned platform integration that must react between installer runs. Each writable resource kind, namespace, field, and owner must be enumerated in the release contract. If no such continuous integration duty is identified, the permitted integration-write set is empty.
-2. Observe OpenShell, the resolved Agent Sandbox provider, and declared platform integrations, then project conditions and release identities to `FeatureBundle/agent-sandboxing`.
+2. Observe OpenShell, the resolved Agent Sandbox provider, and declared platform integrations, then project conditions and release identities to `FeatureBundle/agent-ops`.
 
 The `FeatureBundle` resource is observed state only. Product status, diagnostics, and support collection may read it. OpenShell, the Agent Sandbox controller, other components, and the installer planner must not watch it as desired state or use it to trigger lifecycle actions. The installation record remains authoritative for committed selection, artifacts, provider ownership, and recovery.
 
@@ -62,12 +62,12 @@ The companion uses a dedicated service account and namespaced Roles. It requires
 | Actor | Permitted lifecycle authority |
 | --- | --- |
 | `rhai` | Install and upgrade OpenShell and its companion; resolve, adopt when explicitly authorized, or install the Agent Sandbox provider; commit and recover the product operation. |
-| Agent-sandboxing companion | Reconcile declared bundle-owned integration and project observed conditions and releases; no component or dependency lifecycle authority. |
+| Agent Ops companion | Reconcile declared bundle-owned integration and project observed conditions and releases; no component or dependency lifecycle authority. |
 | Agent Sandbox controller | Reconcile its own Sandbox API resources; no OpenShell, companion, or product lifecycle authority. |
 
 ## User authorization
 
-The release publishes an `rhai-agent-sandboxing-admin` authorization profile for a person or automation identity that plans and applies this feature bundle. It is a convenient way to grant the required permissions. It is separate from the companion service account and does not grant permissions to the companion.
+The release publishes an `rhai-agent-ops-admin` authorization profile for a person or automation identity that plans and applies this feature bundle. It is a convenient way to grant the required permissions. It is separate from the companion service account and does not grant permissions to the companion.
 
 The profile is delivered as a reusable ClusterRole plus RoleBindings in only the product namespace, the designated Agent Sandbox operator namespace, and workload namespaces explicitly enrolled for management. A separate read-only discovery rule may be bound cluster-wide when the platform requires it; the profile grants no general cluster-scoped mutation. Namespace creation and OperatorGroup creation remain bootstrap operations for a broader administrator.
 
@@ -81,7 +81,7 @@ The profile is delivered as a reusable ClusterRole plus RoleBindings in only the
 
 The installer never creates an arbitrary Subscription. Release metadata pins the `agent-sandbox-operator` package, catalog source, channel, version, namespace, and approval policy, and the approved plan shows that exact object. Cluster admission policy may constrain OLM installation further, but this design does not require a new installer-specific admission guard.
 
-`rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, API group, resource, resource name when known, namespace, and subresource. Role and group names are never inputs to the authorization decision and there is no role-name allowlist. A subject may receive the permissions from `rhai-agent-sandboxing-admin`, `cluster-admin`, `dedicated-admin`, another custom role, or several bindings combined. The plan proceeds whenever all required checks pass and blocks whenever any check fails. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
+`rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, API group, resource, resource name when known, namespace, and subresource. Role and group names are never inputs to the authorization decision and there is no role-name allowlist. A subject may receive the permissions from `rhai-agent-ops-admin`, `cluster-admin`, `dedicated-admin`, another custom role, or several bindings combined. The plan proceeds whenever all required checks pass and blocks whenever any check fails. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
 
 The published feature role is a convenience superset for install, upgrade, migration, disablement, recovery, and status work. Each command checks only its actual operation: status and planning require reads, provider reuse does not require OLM mutation, and provider installation adds the exact Subscription and, when applicable, InstallPlan permissions. A user with narrower custom bindings can therefore run a read-only or provider-reuse operation without receiving the full feature role.
 
@@ -97,7 +97,7 @@ product:
   version: 3.7.0
 
 featureBundles:
-  agent-sandboxing:
+  agent-ops:
     selection: optional
     supportLevel: general-availability
     components: [openshell]
@@ -107,8 +107,8 @@ components:
     release: sha256:<openshell-component-release>
     dependencies: [agent-sandbox-api]
     runtimeCompanion:
-      chart: sha256:<agent-sandboxing-companion-chart>
-      statusResource: FeatureBundle/agent-sandboxing
+      chart: sha256:<agent-ops-companion-chart>
+      statusResource: FeatureBundle/agent-ops
       serviceAccountScope: namespaced
       clusterRoleBindingRequired: false
       clusterScopedWrites: []
@@ -120,7 +120,7 @@ components:
         - dependency-provider-lifecycle
 
 authorization:
-  publishedRole: rhai-agent-sandboxing-admin
+  publishedRole: rhai-agent-ops-admin
   decision: subject-access-review
   roleNameMatching: false
   permissionsDerivedFromPlan: true
@@ -203,13 +203,13 @@ The user selects one outcome:
 
 ```bash
 rhai upgrade --context production --release 3.7.0 \
-  --enable agent-sandboxing --dry-run --output upgrade.json
+  --enable agent-ops --dry-run --output upgrade.json
 ```
 
 A representative preview is:
 
 ```text
-Feature bundle  agent-sandboxing (General Availability)
+Feature bundle  agent-ops (General Availability)
 
 Authorization
   allow    exact plan checks passed
@@ -223,9 +223,9 @@ Dependencies
            owner remains existing OLM Subscription
 
 Runtime companion
-  install  agent-sandboxing companion
+  install  Agent Ops companion
   observe  OpenShell and the selected Agent Sandbox provider
-  project  FeatureBundle/agent-sandboxing status
+  project  FeatureBundle/agent-ops status
   RBAC     namespaced Roles and explicit RoleBindings
   deny     ClusterRoleBinding, cluster-scoped writes, and lifecycle writes
 
@@ -249,7 +249,7 @@ Cluster changes  none
 
 ## Disablement and removal
 
-Disabling `agent-sandboxing` removes or stops OpenShell according to its component retention policy. Workspace data, customer policy, and protected configuration are retained by default unless the approved plan names their deletion explicitly.
+Disabling `agent-ops` removes or stops OpenShell according to its component retention policy. Workspace data, customer policy, and protected configuration are retained by default unless the approved plan names their deletion explicitly.
 
 The companion remains running until it has projected the terminal disabled condition and `rhai` has verified the removal plan. The installer then removes the companion chart and its observed-state resource. The companion never removes itself or drives OpenShell teardown.
 

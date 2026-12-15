@@ -246,9 +246,9 @@ def validate_openshell_cases(path):
         "unexpected target fields",
     )
     require(
-        target["featureBundle"] == "agent-sandboxing",
+        target["featureBundle"] == "agent-ops",
         f"{path}.commonTarget.featureBundle",
-        "expected agent-sandboxing",
+        "expected agent-ops",
     )
     require(
         target["supportLevel"] == "general-availability",
@@ -280,9 +280,9 @@ def validate_openshell_cases(path):
         "unexpected runtime-companion target fields",
     )
     require(
-        companion_target["statusResource"] == "FeatureBundle/agent-sandboxing",
+        companion_target["statusResource"] == "FeatureBundle/agent-ops",
         f"{path}.commonTarget.runtimeCompanion.statusResource",
-        "expected the agent-sandboxing FeatureBundle status resource",
+        "expected the agent-ops FeatureBundle status resource",
     )
     require(
         companion_target["serviceAccountScope"] == "namespaced"
@@ -323,7 +323,7 @@ def validate_openshell_cases(path):
         "unexpected authorization fields",
     )
     require(
-        authorization["publishedRole"] == "rhai-agent-sandboxing-admin"
+        authorization["publishedRole"] == "rhai-agent-ops-admin"
         and authorization["decision"] == "subject-access-review"
         and authorization["roleNameMatching"] is False
         and authorization["permissionsDerivedFromPlan"] is True,

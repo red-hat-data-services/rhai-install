@@ -4,7 +4,7 @@
 schemaVersion: openshell-agent-sandboxing-v1
 commonTarget:
   productVersion: "3.7.0"
-  featureBundle: agent-sandboxing
+  featureBundle: agent-ops
   supportLevel: general-availability
   openshellVersion: "1.0.0"
   agentSandbox:
@@ -13,7 +13,7 @@ commonTarget:
     qualifiedVersion: "0.10.0"
   runtimeCompanion:
     version: "1.0.0"
-    statusResource: FeatureBundle/agent-sandboxing
+    statusResource: FeatureBundle/agent-ops
     serviceAccountScope: namespaced
     clusterRoleBindingRequired: false
     clusterScopedWrites: []
@@ -24,7 +24,7 @@ commonTarget:
       - component-lifecycle
       - dependency-provider-lifecycle
   authorization:
-    publishedRole: rhai-agent-sandboxing-admin
+    publishedRole: rhai-agent-ops-admin
     decision: subject-access-review
     roleNameMatching: false
     permissionsDerivedFromPlan: true
@@ -56,7 +56,7 @@ cases:
       runtimeCompanion:
         action: install
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -93,7 +93,7 @@ cases:
       runtimeCompanion:
         action: install
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -121,7 +121,7 @@ cases:
         runtimeCompanion:
           state: ready
           version: "1.0.0"
-          statusResource: FeatureBundle/agent-sandboxing
+          statusResource: FeatureBundle/agent-ops
         agentSandbox:
           state: compatible
           version: "0.10.0"
@@ -139,7 +139,7 @@ cases:
       runtimeCompanion:
         action: observe
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -181,7 +181,7 @@ cases:
       runtimeCompanion:
         action: install
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -214,7 +214,7 @@ cases:
       runtimeCompanion:
         action: install
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -251,7 +251,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -285,7 +285,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -324,7 +324,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -358,7 +358,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -395,7 +395,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -437,7 +437,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -477,7 +477,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -486,7 +486,7 @@ cases:
         lifecycleOwner: cluster-admin
         consumersAfter: []
       writesAllowed: false
-      reason: insufficient-agent-sandboxing-permissions
+      reason: insufficient-agent-ops-permissions
 
   - id: wait-for-agent-sandbox-subscription-authorization
     input:
@@ -512,7 +512,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -551,7 +551,7 @@ cases:
       runtimeCompanion:
         action: remove-after-disabled
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -588,7 +588,7 @@ cases:
       runtimeCompanion:
         action: remove-after-disabled
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -625,7 +625,7 @@ cases:
       runtimeCompanion:
         action: remove-after-disabled
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
@@ -664,7 +664,7 @@ cases:
       runtimeCompanion:
         action: none
         targetManager: rhai
-        statusResource: FeatureBundle/agent-sandboxing
+        statusResource: FeatureBundle/agent-ops
         componentLifecycleAuthority: false
         dependencyLifecycleAuthority: false
       agentSandbox:
