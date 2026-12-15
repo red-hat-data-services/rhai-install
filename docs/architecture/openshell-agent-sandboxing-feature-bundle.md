@@ -57,13 +57,31 @@ The companion is shipped as a pinned chart artifact in the OpenShell component r
 
 The `FeatureBundle` resource is observed state only. Product status, diagnostics, and support collection may read it. OpenShell, the Agent Sandbox controller, other components, and the installer planner must not watch it as desired state or use it to trigger lifecycle actions. The installation record remains authoritative for committed selection, artifacts, provider ownership, and recovery.
 
-The companion's RBAC permits reads of the declared health inputs, status writes to its one `FeatureBundle` resource, and only explicitly enumerated bundle-owned integration writes. It cannot mutate Helm-owned OpenShell resources, OLM Subscriptions, InstallPlans, Agent Sandbox CRDs or controller Deployments, installation records, or another bundle's status. Admission and qualification tests enforce that boundary.
+The companion uses a dedicated service account and namespaced Roles. It requires no ClusterRoleBinding and has no cluster-scoped writes. RoleBindings in the product namespace, the Agent Sandbox operator namespace, and explicitly enrolled workload namespaces grant only the reads needed there. Its RBAC permits reads of declared health inputs, status writes to its one namespaced `FeatureBundle` resource, and explicitly enumerated namespaced bundle-owned integration writes. It cannot mutate Helm-owned OpenShell resources, OLM Subscriptions, InstallPlans, Agent Sandbox CRDs or controller Deployments, installation records, or another bundle's status. Admission and qualification tests enforce that boundary.
 
 | Actor | Permitted lifecycle authority |
 | --- | --- |
 | `rhai` | Install and upgrade OpenShell and its companion; resolve, adopt when explicitly authorized, or install the Agent Sandbox provider; commit and recover the product operation. |
 | Agent-sandboxing companion | Reconcile declared bundle-owned integration and project observed conditions and releases; no component or dependency lifecycle authority. |
 | Agent Sandbox controller | Reconcile its own Sandbox API resources; no OpenShell, companion, or product lifecycle authority. |
+
+## User authorization
+
+The release defines an `rhai-agent-sandboxing-admin` authorization profile for a person or automation identity that plans and applies this feature bundle. It is separate from the companion service account and does not grant permissions to the companion.
+
+The profile is delivered as a reusable ClusterRole plus RoleBindings in only the product namespace, the designated Agent Sandbox operator namespace, and workload namespaces explicitly enrolled for management. A separate read-only discovery rule may be bound cluster-wide when the platform requires it; the profile grants no general cluster-scoped mutation. Namespace creation and OperatorGroup creation remain bootstrap operations for a broader administrator.
+
+| Scope | Required user capabilities |
+| --- | --- |
+| Product namespace | Manage the OpenShell and companion Helm resources, their service accounts and namespaced RBAC, the namespaced `FeatureBundle` object, configuration references, network policy, Jobs, PVCs, and installation coordination objects declared by the plan. |
+| Agent Sandbox operator namespace | Read provider state; when the plan installs the provider, manage only the qualified `agent-sandbox-operator` Subscription and its InstallPlan approval. |
+| Enrolled workload namespaces | Manage only the bundle-owned bindings, policies, and Sandbox resources declared by the component contract. |
+| Cluster scope | Read API availability, provider identity, and ownership evidence required for planning; no CRD, ClusterRole, ClusterRoleBinding, SCC, node, namespace, or cluster-operator mutation. |
+| Explicit denials | No `escalate`, `bind`, or `impersonate`; no unrestricted Secret reads; no access to unrelated feature bundles or providers. |
+
+Standard RBAC cannot constrain `create` on a Subscription by its requested package field. Provider provisioning through the feature role therefore also requires a validating admission policy that permits only the pinned `agent-sandbox-operator` package, catalog source, channel, namespace, and approval policy. Without that guard, the feature role is valid only when a qualified provider already exists; provider installation requires a broader administrator or a pre-provisioned provider.
+
+`rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, resource, namespace, and subresource. It does not infer authorization from a role name. A subject granted `rhai-agent-sandboxing-admin`, `cluster-admin`, or `dedicated-admin` can manage the bundle only when all checks for that plan pass. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
 
 ## Illustrative release representation
 
@@ -87,12 +105,26 @@ components:
     runtimeCompanion:
       chart: sha256:<agent-sandboxing-companion-chart>
       statusResource: FeatureBundle/agent-sandboxing
+      serviceAccountScope: namespaced
+      clusterRoleBindingRequired: false
+      clusterScopedWrites: []
       permittedWrites:
         - feature-bundle-status
         - declared-bundle-owned-integration
       forbiddenWrites:
         - component-lifecycle
         - dependency-provider-lifecycle
+
+authorization:
+  managementProfile: rhai-agent-sandboxing-admin
+  decision: subject-access-review
+  acceptedWhenChecksPass:
+    - rhai-agent-sandboxing-admin
+    - cluster-admin
+    - dedicated-admin
+  providerProvisioning:
+    package: agent-sandbox-operator
+    admissionGuardRequired: true
 
 dependencies:
   agent-sandbox-api:
@@ -149,13 +181,14 @@ Planning proceeds as follows:
 2. Validate that the source release is a qualified 3.6 OpenShell source and that its configuration maps without loss to the 3.7 component contract.
 3. Inventory customer changes, retained data, cluster-scoped RBAC, endpoints, Sandbox resources, and active workloads.
 4. Resolve the Agent Sandbox dependency independently. Reuse a qualified provider without changing ownership, or install the qualified OLM provider when absent.
-5. Validate that the companion chart, image, RBAC, watched resources, writable fields, and `FeatureBundle` status schema exactly match the qualified release contract.
-6. Block incompatible, ambiguous, drifted, unsupported, or over-privileged source, provider, and companion states before mutation.
-7. Install the companion chart through the installer in an observation-only transition phase. It projects the source release and transition condition but performs no adoption, integration mutation, or lifecycle step.
-8. Upgrade the existing OpenShell Helm release in place under the reviewed `rhai` plan, preserving stable identities and data. Enable only the integration writes declared for the target after their prerequisites are ready.
-9. Record OpenShell and the companion as installer-managed, and record the selected Agent Sandbox provider and lifecycle owner.
-10. Verify the existing workload, create a new sandbox through the target APIs, verify authentication and policy enforcement, check that the provider owner remains correct, and require the companion to project the expected release identities and reasoned conditions.
-11. Commit the complete product operation only after all selected components, shared dependencies, and companion evidence pass.
+5. Evaluate the invoking subject against every permission required by the exact plan. Do not treat a known role name as proof. If the plan installs Agent Sandbox, also require the package-constraining admission guard or a separately authorized provider stage.
+6. Validate that the companion chart, image, namespaced RBAC, watched resources, writable fields, and `FeatureBundle` status schema exactly match the qualified release contract and require no ClusterRoleBinding or cluster-scoped write.
+7. Block incompatible, ambiguous, drifted, unsupported, unauthorized, or over-privileged source, provider, and companion states before mutation.
+8. Install the companion chart through the installer in an observation-only transition phase. It projects the source release and transition condition but performs no adoption, integration mutation, or lifecycle step.
+9. Upgrade the existing OpenShell Helm release in place under the reviewed `rhai` plan, preserving stable identities and data. Enable only the integration writes declared for the target after their prerequisites are ready.
+10. Record OpenShell and the companion as installer-managed, and record the selected Agent Sandbox provider and lifecycle owner.
+11. Verify the existing workload, create a new sandbox through the target APIs, verify authentication and policy enforcement, check that the provider owner remains correct, and require the companion to project the expected release identities and reasoned conditions.
+12. Commit the complete product operation only after all selected components, shared dependencies, and companion evidence pass.
 
 Before commit, recovery restores the pinned standalone Helm release, removes a plan-created companion, and removes only dependency resources created exclusively by the failed plan. It never removes an external provider. The companion reports recovery progress but does not sequence it. After commit, the 3.7 installation record is the source of truth for later OpenShell and companion upgrades.
 
@@ -175,6 +208,10 @@ A representative preview is:
 ```text
 Feature bundle  agent-sandboxing (General Availability)
 
+Authorization
+  allow    exact plan checks passed
+  role     rhai-agent-sandboxing-admin
+
 Components
   adopt    existing OpenShell Helm release
   upgrade  OpenShell 0.1.x -> 1.0.0
@@ -187,13 +224,16 @@ Runtime companion
   install  agent-sandboxing companion
   observe  OpenShell and the selected Agent Sandbox provider
   project  FeatureBundle/agent-sandboxing status
-  deny     component and dependency lifecycle writes
+  RBAC     namespaced Roles and explicit RoleBindings
+  deny     ClusterRoleBinding, cluster-scoped writes, and lifecycle writes
 
 Preserved
   namespace, endpoints, policies, Secrets, PVCs, and Sandbox resources
 ```
 
 If Agent Sandbox is absent, the dependency section instead shows the exact OLM bundle to install, cluster-scoped changes, lifecycle owner, and removal policy. Plans disclose Technology Preview or unsupported providers as blockers rather than silently lowering the 3.7 support verdict.
+
+The preview also lists the permission checks for the invoking subject. A missing permission blocks before mutation and identifies the resource, verb, namespace, and either the `rhai-agent-sandboxing-admin` binding or broader administrative action required. A missing provider-provisioning guard cannot be bypassed merely because the subject can create arbitrary Subscriptions.
 
 ## Disablement and removal
 
@@ -219,8 +259,9 @@ The [fixture cases](fixtures/openshell-agent-sandboxing.yaml) define normalized 
 - Incompatible, ambiguous, drifted, and support-level-conflicting providers.
 - Disablement with external, exclusively owned, and shared providers.
 - Companion installation and removal, observed status, least-privileged RBAC, forbidden lifecycle writes, and status-schema compatibility.
+- Management through the feature-specific role, `cluster-admin`, and `dedicated-admin`; missing permissions; and guarded versus unguarded provider provisioning.
 
-Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged RBAC, rejected out-of-contract companion writes, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
+Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged user and runtime RBAC, zero companion cluster-scoped writes, rejected out-of-contract companion writes, permission checks against the exact plan, OLM package admission enforcement, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
 
 ## Current implementation evidence
 
@@ -229,5 +270,6 @@ Qualification must additionally prove direct and GitOps parity, disconnected inv
 - The RHOAI 3.6 build configuration lists OpenShell CLI, dashboard, gateway, sandbox, and supervisor images as related images. [RHOAI bundle CSV](https://github.com/red-hat-data-services/RHOAI-Build-Config/blob/beaaa814f30f92f42460f09fceb3c25312ede66d/bundle/manifests/rhods-operator.clusterserviceversion.yaml#L1639-L1648)
 - The OpenShell chart requires the Agent Sandbox CRDs and controller and does not install that cluster-scoped dependency. [OpenShell chart prerequisites](https://github.com/red-hat-data-services/openshell/blob/480b6c7dda42702acae185e9878bb51601ca6d16/deploy/helm/openshell/README.md#L136-L153)
 - The RHOAI Helm configuration models `agent-sandbox-operator` as a separate OLM dependency. [RHOAI dependency configuration](https://github.com/red-hat-data-services/RHOAI-Build-Config/blob/beaaa814f30f92f42460f09fceb3c25312ede66d/helm/rhai-on-openshift-chart/values.yaml#L488-L497)
+- OpenShift Dedicated documents that `dedicated-admin` users can install catalog Operators and receive broad `operators.coreos.com` permissions, but the plan must still verify the exact operations allowed on the target cluster. [OpenShift Dedicated service definition](https://docs.redhat.com/en/documentation/openshift_dedicated/4/html/introduction_to_openshift_dedicated/policies-and-service-definition)
 
 These sources establish the current packaging boundary only. They do not establish an Option C companion, the hypothetical 3.7 support policy, or the transition contract proposed here.

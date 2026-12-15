@@ -119,6 +119,7 @@ def validate_openshell_cases(path):
             "openshellVersion",
             "agentSandbox",
             "runtimeCompanion",
+            "authorization",
         },
         f"{path}.commonTarget",
         "unexpected target fields",
@@ -148,6 +149,9 @@ def validate_openshell_cases(path):
         == {
             "version",
             "statusResource",
+            "serviceAccountScope",
+            "clusterRoleBindingRequired",
+            "clusterScopedWrites",
             "permittedWrites",
             "forbiddenWrites",
         },
@@ -158,6 +162,13 @@ def validate_openshell_cases(path):
         companion_target["statusResource"] == "FeatureBundle/agent-sandboxing",
         f"{path}.commonTarget.runtimeCompanion.statusResource",
         "expected the agent-sandboxing FeatureBundle status resource",
+    )
+    require(
+        companion_target["serviceAccountScope"] == "namespaced"
+        and companion_target["clusterRoleBindingRequired"] is False
+        and companion_target["clusterScopedWrites"] == [],
+        f"{path}.commonTarget.runtimeCompanion",
+        "the companion must use namespaced RBAC with no cluster-scoped writes",
     )
     permitted_writes = companion_target["permittedWrites"]
     require(
@@ -174,6 +185,45 @@ def validate_openshell_cases(path):
         == {"component-lifecycle", "dependency-provider-lifecycle"},
         f"{path}.commonTarget.runtimeCompanion.forbiddenWrites",
         "expected component and dependency lifecycle writes to be forbidden",
+    )
+
+    authorization = target["authorization"]
+    require(
+        isinstance(authorization, dict)
+        and set(authorization)
+        == {
+            "managementProfile",
+            "decision",
+            "acceptedWhenChecksPass",
+            "providerProvisioning",
+        },
+        f"{path}.commonTarget.authorization",
+        "unexpected authorization fields",
+    )
+    require(
+        authorization["managementProfile"] == "rhai-agent-sandboxing-admin"
+        and authorization["decision"] == "subject-access-review",
+        f"{path}.commonTarget.authorization",
+        "expected the feature role and subject-access-review decision",
+    )
+    accepted_roles = authorization["acceptedWhenChecksPass"]
+    require(
+        isinstance(accepted_roles, list)
+        and set(accepted_roles)
+        == {"rhai-agent-sandboxing-admin", "cluster-admin", "dedicated-admin"},
+        f"{path}.commonTarget.authorization.acceptedWhenChecksPass",
+        "unexpected administrative roles",
+    )
+    provisioning = authorization["providerProvisioning"]
+    require(
+        isinstance(provisioning, dict)
+        and provisioning
+        == {
+            "package": "agent-sandbox-operator",
+            "admissionGuardRequired": True,
+        },
+        f"{path}.commonTarget.authorization.providerProvisioning",
+        "provider provisioning must be restricted to the qualified package",
     )
 
     cases = fixture["cases"]

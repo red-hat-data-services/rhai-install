@@ -14,17 +14,34 @@ commonTarget:
   runtimeCompanion:
     version: "1.0.0"
     statusResource: FeatureBundle/agent-sandboxing
+    serviceAccountScope: namespaced
+    clusterRoleBindingRequired: false
+    clusterScopedWrites: []
     permittedWrites:
       - feature-bundle-status
       - declared-bundle-owned-integration
     forbiddenWrites:
       - component-lifecycle
       - dependency-provider-lifecycle
+  authorization:
+    managementProfile: rhai-agent-sandboxing-admin
+    decision: subject-access-review
+    acceptedWhenChecksPass:
+      - rhai-agent-sandboxing-admin
+      - cluster-admin
+      - dedicated-admin
+    providerProvisioning:
+      package: agent-sandbox-operator
+      admissionGuardRequired: true
 
 cases:
   - id: clean-install-provider-absent
     input:
       operation: install
+      authorization:
+        subjectRole: cluster-admin
+        requiredChecks: allowed
+        providerProvisioningGuard: present
       source:
         openshell: absent
       observed:
@@ -53,6 +70,10 @@ cases:
   - id: clean-install-reuse-external-provider
     input:
       operation: install
+      authorization:
+        subjectRole: rhai-agent-sandboxing-admin
+        requiredChecks: allowed
+        providerProvisioningGuard: not-required
       source:
         openshell: absent
       observed:
@@ -86,6 +107,10 @@ cases:
   - id: upgrade-standalone-helm-reuse-external-provider
     input:
       operation: upgrade
+      authorization:
+        subjectRole: dedicated-admin
+        requiredChecks: allowed
+        providerProvisioningGuard: not-required
       source:
         productVersion: "3.6.0"
         openshell:
@@ -377,6 +402,79 @@ cases:
         consumersAfter: [openshell]
       writesAllowed: false
       reason: incompatible-companion-status-schema
+
+  - id: block-insufficient-user-permissions
+    input:
+      operation: install
+      authorization:
+        subjectRole: edit
+        requiredChecks: denied
+        missing:
+          - create:deployments:openshell
+          - update:featurebundles/status:openshell
+      source:
+        openshell: absent
+      observed:
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: []
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: []
+      writesAllowed: false
+      reason: insufficient-agent-sandboxing-permissions
+
+  - id: block-unguarded-provider-provisioning
+    input:
+      operation: install
+      authorization:
+        subjectRole: rhai-agent-sandboxing-admin
+        requiredChecks: allowed
+        providerProvisioningGuard: missing
+      source:
+        openshell: absent
+      observed:
+        agentSandbox: absent
+    expected:
+      result: blocked
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: none
+        targetManager: rhai
+      runtimeCompanion:
+        action: none
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
+      agentSandbox:
+        action: none
+        provider: agent-sandbox-operator
+        lifecycleOwner: none
+        consumersAfter: []
+      writesAllowed: false
+      reason: unguarded-agent-sandbox-provider-provisioning
 
   - id: disable-retain-external-provider
     input:
