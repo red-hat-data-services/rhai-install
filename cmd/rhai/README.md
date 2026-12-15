@@ -89,13 +89,15 @@ rhai feature-bundle list --filter "Agent Ops" --format json
 
 ## Install and upgrade
 
-Run these commands from the repository root to rehearse the [two-bundle pilot](../../docs/pilot-proposal.md#rehearse-the-workflow-with-the-mock). The [selection file](examples/kserve.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
+Run these commands from the repository root to rehearse the [two-bundle pilot](../../docs/pilot-proposal.md#rehearse-the-workflow-with-the-mock). The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
 rhai feature-bundle list
-rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/kserve.yaml
+rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/two-bundle-pilot.yaml
 rhai upgrade --context demo-direct --release 3.7.1
 ```
+
+For the original KServe example with Model serving and Optimized inference, use [`kserve.yaml`](examples/kserve.yaml) instead. It requires no Agent Sandbox provisioning.
 
 Omit `--config` to explore the full picker. Model serving is already checked. For the two-bundle selection, also check Agent Ops and clear the other defaults. When prompted on `demo-direct`, choose **Add Agent Sandbox to the plan** to match the example. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
 
@@ -105,7 +107,7 @@ Use a fresh state path or a fixture that still has no installation.
 
 ```bash
 rhai install --context demo-direct --release 3.7.0 \
-  --config cmd/rhai/examples/kserve.yaml --dry-run --output ./install-plan.json
+  --config cmd/rhai/examples/two-bundle-pilot.yaml --dry-run --output ./install-plan.json
 rhai apply ./install-plan.json --context demo-direct
 rhai status --context demo-direct --format json
 ```
@@ -132,7 +134,7 @@ For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `-
 
 ## Preview OpenShell adoption
 
-In both `3.7.0` and `3.7.1`, **Agent Ops** (`agent-ops`) and **Agent sandboxing with OpenShell** (`agent-sandboxing`) can be selected independently. Both use OpenShell and its companion. Selecting both shares one Helm release and one Agent Sandbox provider decision.
+The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both use OpenShell and its companion. Selecting both shares one Helm release and one Agent Sandbox provider decision.
 
 This scenario adopts [standalone OpenShell](https://github.com/red-hat-data-services/rhai-install/pull/22) from `3.6.0` into `3.7.0` and rehearses the dependency choice proposed in [PR #23](https://github.com/red-hat-data-services/rhai-install/pull/23).
 
@@ -141,6 +143,8 @@ rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
 ```
 
 The missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
+
+To rehearse recovery, add `--pause-before-commit` and choose rollback after verification. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
 
 For an unattended preview, pass a config containing the provisioning choice. `--yes` approves the resolved plan and still requires explicit provisioning intent for a missing provider.
 

@@ -158,7 +158,12 @@ func recoverySummary(c mock.Cluster, action string) string {
 			lines = append(lines, "Cancel the upgrade to "+target+".")
 		}
 		for _, dep := range p.Dependencies {
-			if dep.ID == mock.AgentSandbox && dep.Action == "install" {
+			if dep.ID != mock.AgentSandbox {
+				continue
+			}
+			if c.RollbackRemovesAgentSandbox() {
+				lines = append(lines, "Remove Agent Sandbox created by this run.")
+			} else {
 				lines = append(lines, "Keep Agent Sandbox installed.")
 			}
 		}

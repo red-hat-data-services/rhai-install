@@ -108,12 +108,13 @@ func (a ProvisioningAccess) Target() string {
 }
 
 type Provider struct {
-	ID        string              `json:"id"`
-	Action    string              `json:"action"`
-	Owner     string              `json:"owner"`
-	Resource  string              `json:"resource"`
-	Readiness string              `json:"readiness,omitempty"`
-	Access    *ProvisioningAccess `json:"access,omitempty"`
+	ID               string              `json:"id"`
+	Action           string              `json:"action"`
+	Owner            string              `json:"owner"`
+	Resource         string              `json:"resource"`
+	Readiness        string              `json:"readiness,omitempty"`
+	Access           *ProvisioningAccess `json:"access,omitempty"`
+	RemoveOnRollback bool                `json:"removeOnRollback,omitempty"`
 }
 
 type Payload struct {
@@ -362,10 +363,13 @@ func Build(c Cluster, r Request) (Plan, error) {
 			}
 			return Plan{}, err
 		}
-		p.Dependencies = append(p.Dependencies, provider)
 		if provider.Action == "install" {
+			// Each fixture has one installation. Restoring a selection that still
+			// uses OpenShell must retain its provider.
+			provider.RemoveOnRollback = p.Pause && len(OpenShellBundles(bundles, previous)) == 0
 			p.Changes = append(p.Changes, "Create Agent Sandbox Subscription and wait for readiness")
 		}
+		p.Dependencies = append(p.Dependencies, provider)
 	}
 	return newPlan(p), nil
 }

@@ -279,7 +279,7 @@ func (m *ui) editBundles() {
 		delete(m.selected, id)
 	}
 	if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm" && r.Bundles == nil && len(r.Enable) == 0 && len(r.Disable) == 0 {
-		m.selected["agent-sandboxing"] = true
+		m.selected["agent-ops"] = true
 	}
 	m.set(screenBundles)
 }

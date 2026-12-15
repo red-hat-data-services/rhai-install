@@ -174,6 +174,9 @@ func providerDetails(dep mock.Provider, indent string) []string {
 	if dep.Readiness != "" {
 		lines = append(lines, indent+"Readiness    "+dep.Readiness)
 	}
+	if dep.RemoveOnRollback {
+		lines = append(lines, indent+"Rollback     Remove provider created by this run")
+	}
 	return lines
 }
 

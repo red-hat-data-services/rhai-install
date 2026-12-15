@@ -165,7 +165,7 @@ func TestGuidedRemediation(t *testing.T) {
 	}
 	m.startTask("demo-openshell-denied", "upgrade")
 	m.activate(mock.GA)
-	m.activate("agent-sandboxing")
+	m.activate("agent-ops")
 	requireContent(t, m.View().Content, "Administrator action", "openshift-operators", "Retry after administrator action")
 	m.startTask("demo-helm", "upgrade")
 	m.flow.request.Deployer = "argocd"
@@ -191,7 +191,7 @@ func TestGuidedReleaseChoices(t *testing.T) {
 func TestGuidedPreflightExitStatus(t *testing.T) {
 	m := taskUI(t, "demo-openshell", "upgrade")
 	m.activate(mock.GA)
-	m.activate("agent-sandboxing")
+	m.activate("agent-ops")
 	if m.screen != screenProvision || m.exitStatus() != nil {
 		t.Fatal("a normal provider prompt should allow cancellation")
 	}

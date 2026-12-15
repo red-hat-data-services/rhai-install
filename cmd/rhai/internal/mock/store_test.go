@@ -70,6 +70,41 @@ func TestLegacyFixtureRecovery(t *testing.T) {
 	}
 }
 
+func TestProviderRollbackRequiresExclusiveReviewedCreation(t *testing.T) {
+	c, err := fixture("demo-openshell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}, Provision: "allow-install", Pause: true}
+	plan, err := Build(c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied := Cluster{Run: &Run{Plan: plan}, Provider: "external"}
+	if applied.RollbackRemovesAgentSandbox() {
+		t.Fatal("rollback must respect an ownership change")
+	}
+	applied.Provider = "installer"
+	for i := range plan.Payload.Dependencies {
+		plan.Payload.Dependencies[i].RemoveOnRollback = false
+	}
+	applied.Run.Plan = newPlan(plan.Payload)
+	if applied.RollbackRemovesAgentSandbox() {
+		t.Fatal("a journal without reviewed cleanup must retain the provider")
+	}
+
+	// The restored selection also needs the missing provider.
+	c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"agent-sandboxing"}}
+	plan, err = Build(c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied.Run.Plan = plan
+	if applied.RollbackRemovesAgentSandbox() {
+		t.Fatal("rollback would leave a restored bundle without its provider")
+	}
+}
+
 func TestOldProvisioningPlanRequiresReview(t *testing.T) {
 	c, err := fixture("demo-openshell")
 	if err != nil {

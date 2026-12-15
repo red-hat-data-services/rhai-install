@@ -50,7 +50,7 @@ Choose **demo-direct**, check its API server, and select **Start installation** 
 
 ### Preview or save a plan
 
-For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [two-bundle example](../../cmd/rhai/examples/kserve.yaml) to include Agent Ops and allow simulated provisioning of Agent Sandbox.
+For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [two-bundle example](../../cmd/rhai/examples/two-bundle-pilot.yaml) to include Agent Ops and allow simulated provisioning of Agent Sandbox.
 
 ```bash
 rhai install --context demo-direct --product openshift-ai \
@@ -400,11 +400,11 @@ The preview shows affected workloads, retained model data, and remaining depende
 
 #### Preview standalone OpenShell adoption
 
-In this proposed example, a customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The example assumes a 3.7 target qualifies adoption into the `agent-sandboxing` feature bundle. The target, context, and dependency ID below are illustrative. [OpenShell adoption proposal](https://github.com/red-hat-data-services/rhai-install/pull/22)
+In this proposed example, a customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The example assumes a 3.7 target qualifies adoption into the `agent-ops` feature bundle. The target, context, and dependency ID below are illustrative. [OpenShell adoption proposal](https://github.com/red-hat-data-services/rhai-install/pull/22)
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \
-  --enable agent-sandboxing --dry-run
+  --enable agent-ops --dry-run
 ```
 
 Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action.
@@ -415,7 +415,7 @@ Check that the preview identifies the standalone OpenShell release, settings and
 | The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the Subscription creation and provider readiness gate in the plan. |
 | The provider is missing and provisioning is blocked. | Show the prerequisite, such as permission to create `subscriptions.operators.coreos.com` in the operator namespace. Keep the selection and offer **Retry checks** after the correction. |
 
-To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-sandboxing` flag adds the bundle to that selection.
+To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-ops` flag adds the bundle to that selection.
 
 ```yaml
 dependencyProvisioning:
@@ -424,7 +424,7 @@ dependencyProvisioning:
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \
-  --enable agent-sandboxing --config ./openshell-adoption.yaml \
+  --enable agent-ops --config ./openshell-adoption.yaml \
   --dry-run --output ./openshell-adoption-plan.json --format json
 ```
 

@@ -287,6 +287,14 @@ func Actions(run *Run) []string {
 	}
 }
 
+// RollbackRemovesAgentSandbox follows the reviewed action. Older journals
+// without a cleanup decision retain the provider.
+func (c Cluster) RollbackRemovesAgentSandbox() bool {
+	return c.Provider == "installer" && c.Run != nil && slices.ContainsFunc(c.Run.Plan.Payload.Dependencies, func(dep Provider) bool {
+		return dep.ID == AgentSandbox && dep.Action == "install" && dep.Owner == "installer" && dep.RemoveOnRollback
+	})
+}
+
 func (s Store) Recover(context, id, action string) (Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
@@ -317,6 +325,9 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		case "commit":
 			commit(c)
 		case "rollback":
+			if c.RollbackRemovesAgentSandbox() {
+				c.Provider = ""
+			}
 			c.Installation = run.Source
 			c.Observed = run.SourceObserved
 			run.Fault = ""
