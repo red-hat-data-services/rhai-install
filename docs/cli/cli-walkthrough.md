@@ -46,7 +46,7 @@ Run `rhai` in a terminal to choose a cluster, or start the install workflow dire
 rhai install
 ```
 
-Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. In the mock, confirmation updates local fixture state. Follow the [live pilot](../pilot-proposal.md#run-the-connected-pilot) for cluster installation and regular-user verification.
+Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. In the mock, confirmation updates local fixture state. Follow the [pilot execution sequence](../pilot-proposal.md#execution-sequence) for cluster installation and regular-user verification.
 
 ### Preview or save a plan
 
@@ -507,7 +507,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../pilot-proposal.md#follow-on-lifecycle-checks). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [migration exercise and probe setup](../pilot-proposal.md#migration-and-37-checkpoint). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
 
