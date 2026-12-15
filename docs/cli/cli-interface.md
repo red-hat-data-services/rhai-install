@@ -289,7 +289,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
 | `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
 | `--enable BUNDLE` | Add a bundle to the effective default selection. Repeat the flag for multiple feature bundles. An explicit selection skips the feature bundle picker. |
-| `--config FILE` | Read the product, `productProfile`, `featureBundles`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
+| `--config FILE` | Read the product, `productProfile`, `featureBundles`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
 | `--save-config FILE` | Export the product, any selected named profile, and the chosen feature bundles for reuse, including secret references. Omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
@@ -345,7 +345,7 @@ Add `--verbose` to the preview command to include the component and resource det
 | Invocation | Target selection and result |
 | --- | --- |
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
-| `rhai upgrade --config FILE` | Change settings on an installer-managed release, or supply mappings for an OLM handoff. Add a target release to upgrade and change settings together. |
+| `rhai upgrade --config FILE` | Change settings or supply transition inputs, including dependency provisioning choices. Add a target release to upgrade and change settings together. |
 | `rhai upgrade --enable BUNDLE` | Add an allowed feature bundle to the installed selection on the current release, or on the selected target release if one is supplied. |
 | `rhai upgrade --disable BUNDLE` | Remove an installed bundle that the target policy permits disabling. Repeat the flag to remove multiple feature bundles; combine it with `--release` to remove them during an upgrade. |
 | `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed feature bundles unless the administrator changes them. |
@@ -409,6 +409,12 @@ Next              rhai upgrade --context demo-direct --installation serving-a --
 For same-release configuration updates, see [image override rules](#image-overrides-and-hardware-profiles) and the [worked configuration example](cli-walkthrough.md#devops-example-with-custom-component-images). For drift after review, see the [stale plan example](cli-automation-and-recovery.md#stale-plan-example).
 
 The [component compatibility envelope](cli-automation-and-recovery.md#component-compatibility-envelope) and [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) define supported versions and recovery.
+
+#### Adopt a standalone Helm release
+
+Use `rhai upgrade` when the target release declares a qualified path for adopting a standalone Helm release into a managed feature bundle. Discover the source chart, version, namespace, and owner. Ask the operator to select the source if several qualify. Require the source to be unambiguous in automation. The plan shows the values and resources to preserve, the ownership transfer, any required verification, and the recovery boundary. Block adoption before writes if the source or its ownership cannot be verified, or if the target lacks a qualified path.
+
+Resolve shared dependencies independently of the Helm adoption. For example, a plan can adopt an existing OpenShell release and reuse an existing Agent Sandbox provider under its current owner. See the [worked example](cli-walkthrough.md#preview-standalone-openshell-adoption).
 
 #### OLM handoff
 
@@ -714,7 +720,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Release selection | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
 | Preview and approval | `--dry-run` | Preview a lifecycle change or support-bundle contents without applying changes or collecting the archive. Add `--output FILE` to save the corresponding preview. |
 | Preview and approval | `--output PATH` | For lifecycle commands, save a direct plan, or confirm and generate a GitOps directory. With `--dry-run`, save a plan for either deployer. |
-| Preview and approval | `--yes` | Authorize the resolved direct-operation plan without a prompt. Supply all required inputs; checks and recovery boundaries still apply. |
+| Preview and approval | `--yes` | Authorize the resolved direct-operation plan without a prompt. Supply all required inputs, including any required dependency provisioning choice. Checks and recovery boundaries still apply. |
 | Preview and approval | `--pause-before-commit` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
 | Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
 
@@ -725,6 +731,20 @@ For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan;
 For install, the parent composition or selected profile supplies required and default bundles. `--enable` adds to that selection. An explicit `featureBundles` list replaces the non-required selection, and `featureBundles: []` starts with required bundles alone. For upgrade, start with the committed requested selection unless config supplies a complete list. For OLM, map the source before applying requested changes. Reject unknown IDs and conflicting flags. If config and flags both specify a product or profile, they must agree. If config supplies a bundle list, enabled IDs must be listed or required, and disabled IDs must be absent. Resolve required and transitive bundles in all cases. Show their inclusion reasons and export the chosen non-required bundles, including accepted defaults. Keep bundles included solely through dependency resolution out of the exported user selection.
 
 Combine requirements from all selected bundles and components. Resolve each dependency to one qualified provider mode and lifecycle owner. Show why each dependency is needed and whether the plan installs, adopts, reuses, or relies on a customer-managed provider. Reuse preserves the existing owner. Recalculate consumers before changing or removing a shared provider and apply retention policy. Block incompatible providers or unknown ownership before writes.
+
+#### Provision missing dependency providers
+
+These rules apply when a selected bundle requires a shared provider that the release can provision, such as an OLM Subscription for Agent Sandbox. Reuse a compatible, qualified provider automatically under its existing owner, including when the execution identity lacks permission to create a provider. If discovery is incomplete, report the failed check. If a provider exists but is incompatible or its ownership is ambiguous, report the conflict before proposing any install.
+
+When the provider is absent, use `dependencyProvisioning` in the `install` or `upgrade` config to record intent by release-declared dependency ID. Reject unknown IDs and values. This setting applies only to requirements in the resolved selection.
+
+| Config entry | Behavior when the provider is missing |
+| --- | --- |
+| `allow-install` | Include the qualified install action if the release and cluster policy allow it and the execution identity has the required permissions. Otherwise, block with the specific correction. |
+| `reuse-only` | Require a compatible provider to be installed by its administrator. |
+| Omitted | In a guided session, ask whether to install the provider when provisioning is permitted. In unattended operation, require an explicit config entry to plan the install. If provisioning is unavailable, report the prerequisite instead. |
+
+Report the selected provider, intended owner, install action, and readiness gate in the plan. For access denied, name the execution identity and the required verb, API group, resource, resource name when applicable, and namespace or cluster scope. An approved plan includes the resolved choice, which `rhai apply` uses as saved. `--yes` approves the resolved plan after input resolution. A dry run never creates a Subscription or other cluster resources.
 
 #### Image overrides and hardware profiles
 
@@ -780,6 +800,8 @@ Reason codes describe the reported condition.
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
 | `FEATURE_BUNDLE_UNAVAILABLE` | A requested or retained feature bundle is not supported by the target composition or variant. | Choose a supported selection or target and preview again. |
 | `PROVIDER_CONFLICT` | A dependency has no permitted compatible provider or its ownership cannot be resolved. | Supply a qualified provider or resolve ownership, then preview again. |
+| `DEPENDENCY_PROVISIONING_REQUIRED` | A qualified provider is absent and an unattended run needs an explicit choice to plan its installation. | Set `dependencyProvisioning` for that dependency or have an administrator install the provider, then preview again. |
+| `DEPENDENCY_PROVISIONING_BLOCKED` | A qualified provider is absent and installation is blocked by the selected policy, release or cluster policy, or execution permissions. | Follow the reported correction, then preview again. |
 | `TARGET_APPLY_FAILED` | Applying the target release failed during migration. | Inspect the run and follow its reported recovery action. |
 | `STAGE_BLOCKED` | A required stage has not passed or cannot be verified, blocking an operation or the next upgrade. | Inspect the stage; wait if it is running or follow its reported recovery action. |
 | `TRANSITION_PATH_UNAVAILABLE` | No qualified path or required transition metadata is available for the requested target. | Choose a supported target or provide the required release metadata, then replan. |
