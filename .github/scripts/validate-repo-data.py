@@ -27,6 +27,7 @@ def validate_dependencies(group, location, platform_names=None, *, require_requi
         require(nonempty_text(name), entry, "expected a dependency name")
         entry = f"{entry} ({name})"
         require(name not in names, entry, "duplicate dependency")
+        require(name > max(names, default=""), entry, "dependencies must be lexically ordered by name")
         names.add(name)
 
         if platform_names is None or "refs" in dependency or "provides" in dependency:
@@ -55,6 +56,11 @@ def validate_dependencies(group, location, platform_names=None, *, require_requi
                 entry,
                 "provides must be a list of API names",
             )
+            require(
+                provides == sorted(provides),
+                f"{entry}.provides",
+                "provides must be a lexically ordered list of API names",
+            )
         else:
             require(name in platform_names, entry, "undefined platform dependency")
 
@@ -70,28 +76,143 @@ def validate_dependencies(group, location, platform_names=None, *, require_requi
     return names
 
 
+COVERAGE_STATES = ("complete", "partial", "unknown")
+WEBHOOK_TYPES = ("mutating", "validating", "conversion")
+
+
+def api_name(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def api_list(value, entry):
+    require(isinstance(value, list) and all(map(api_name, value)), entry, "expected a list of API names")
+    require(value == sorted(value), entry, "expected a sorted, unique list of API names (duplicates are never merged)")
+
+
+def webhook_sort_key(webhook):
+    return (
+        webhook["type"],
+        tuple(webhook["intercepts"] or [""]),
+        tuple(webhook["targets"] or [""]),
+    )
+
+
+def validate_modules(modules, platform, path):
+    require(isinstance(modules, dict), path, "modules must be a mapping")
+    for name, module in modules.items():
+        location = f"{path}.modules.{name}"
+        require(
+            set(module) == {"dependencies", "consumes", "components", "provides", "webhooks", "images", "coverage"},
+            location,
+            "expected dependencies, consumes, components, provides, webhooks, images, and coverage",
+        )
+        validate_dependencies(module, location, platform)
+        api_list(module["consumes"], f"{location}.consumes")
+
+        components = module["components"]
+        require(isinstance(components, list), f"{location}.components", "components must be a list")
+        child_names = set()
+        child_apis = set()
+        require(
+            [component["name"] for component in components]
+            == sorted({component["name"] for component in components}),
+            f"{location}.components",
+            "component names must be sorted",
+        )
+        for index, component in enumerate(components):
+            entry = f"{location}.components[{index}]"
+            require(isinstance(component, dict), entry, "expected a mapping")
+            require(
+                set(component) <= {"name", "purpose", "provides", "coverage", "when"},
+                entry,
+                "unexpected component fields",
+            )
+            require(api_name(component.get("name")), entry, "expected a component name")
+            entry = f"{entry} ({component['name']})"
+            require(component["name"] not in child_names, entry, "duplicate component name in module")
+            child_names.add(component["name"])
+            if "when" in component:
+                require(nonempty_text(component["when"]), entry, "component needs a condition or no when field")
+            provides = component.get("provides")
+            api_list(provides, f"{entry}.provides")
+            child_apis.update(provides)
+            coverage = component.get("coverage")
+            require(
+                isinstance(coverage, dict) and coverage.get("provides") in COVERAGE_STATES,
+                f"{entry}.coverage",
+                "expected provides coverage: complete, partial, or unknown",
+            )
+
+        api_list(module["provides"], f"{location}.provides")
+        require(
+            child_apis <= set(module["provides"]),
+            location,
+            "module provides is missing APIs provided by its components",
+        )
+
+        webhooks = module["webhooks"]
+        require(isinstance(webhooks, list), f"{location}.webhooks", "webhooks must be a list")
+        for index, webhook in enumerate(webhooks):
+            entry = f"{location}.webhooks[{index}]"
+            require(isinstance(webhook, dict), entry, "expected a mapping")
+            require(
+                set(webhook) == {"type", "intercepts", "targets", "description"},
+                entry,
+                "expected exactly type, intercepts, targets, and description",
+            )
+            entry = f"{entry} ({webhook['type']})"
+            require(webhook["type"] in WEBHOOK_TYPES, entry, "type must be mutating, validating, or conversion")
+            for field in ("intercepts", "targets"):
+                value = webhook[field]
+                if value is None:
+                    continue
+                require(isinstance(value, list) and value, entry, f"{field} must be a non-empty list or null")
+                require(
+                    all(isinstance(item, str) and item.strip() for item in value),
+                    entry,
+                    f"{field} must be a list of resource identifiers",
+                )
+            description = webhook["description"]
+            require(
+                description is None or nonempty_text(description),
+                entry,
+                "description must be a non-empty sentence or null",
+            )
+        require(
+            webhooks == sorted(webhooks, key=webhook_sort_key),
+            f"{location}.webhooks",
+            "webhook records must be lexically ordered by (type, intercepts, targets)",
+        )
+
+        images = module["images"]
+        require(
+            isinstance(images, list) and all(map(nonempty_text, images)) and images == sorted(images),
+            f"{location}.images",
+            "images must be a sorted list of RELATED_IMAGE_* names",
+        )
+
+        coverage = module["coverage"]
+        require(
+            isinstance(coverage, dict)
+            and set(coverage) == {"components", "provides", "webhooks", "images"}
+            and all(state in COVERAGE_STATES for state in coverage.values()),
+            f"{location}.coverage",
+            "expected components, provides, webhooks, and images coverage states",
+        )
+
+
 def validate_inventory(path):
     inventory = yaml.safe_load(path.read_text(encoding="utf-8"))
     require(
-        isinstance(inventory, dict) and set(inventory) == {"platform", "accelerators", "components"},
+        isinstance(inventory, dict) and set(inventory) == {"platform", "accelerators", "modules"},
         path,
-        "expected platform, accelerators, and components sections",
+        "expected platform, accelerators, and modules sections",
     )
     platform = validate_dependencies(
         inventory["platform"], f"{path}.platform", require_requirement=False
     )
     validate_dependencies(inventory["accelerators"], f"{path}.accelerators")
-    components = inventory["components"]
-    require(isinstance(components, dict), path, "components must be a mapping")
-    for name, component in components.items():
-        location = f"{path}.components.{name}"
-        validate_dependencies(component, location, platform)
-        consumes = component.get("consumes")
-        require(
-            isinstance(consumes, list) and all(map(nonempty_text, consumes)),
-            location,
-            "consumes must be a list of API names",
-        )
+    validate_modules(inventory["modules"], platform, f"{path}")
 
 
 def validate_openshell_cases(path):
