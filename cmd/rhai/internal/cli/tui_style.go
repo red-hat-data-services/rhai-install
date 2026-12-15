@@ -1,18 +1,25 @@
 package cli
 
 import (
+	"bytes"
+	_ "embed"
+	"image"
+	"image/png"
 	"strings"
+	"sync"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 var (
 	headingStyle   = ansi.NewStyle().Bold()
-	brandStyle     = ansi.NewStyle().ForegroundColor(ansi.TrueColor(0xee0000))
+	hatStyle       = ansi.NewStyle().ForegroundColor(ansi.TrueColor(0xee0000))
 	focusStyle     = headingStyle.ForegroundColor(ansi.Cyan)
+	rowFocusStyle  = headingStyle.ForegroundColor(ansi.TrueColor(0x59dbef)).BackgroundColor(ansi.TrueColor(0x163139))
 	successStyle   = ansi.NewStyle().ForegroundColor(ansi.Green)
 	warningStyle   = headingStyle.ForegroundColor(ansi.Yellow)
-	errorStyle     = headingStyle.ForegroundColor(ansi.TrueColor(0xf0561d))
+	errorStyle     = headingStyle.ForegroundColor(ansi.Red)
 	secondaryStyle = ansi.NewStyle().Faint()
 )
 
@@ -22,78 +29,161 @@ const (
 )
 
 func (m *ui) styled(style ansi.Style, text string) string {
-	if !m.color || text == "" {
+	if !m.color || m.noColor || text == "" {
 		return text
 	}
 	return style.Styled(text)
 }
 
-// Place a two-tone RHAI wordmark in unused space. Never move the menu or
-// truncate the heading, context or shortcuts to make the artwork fit.
-func (m *ui) watermark(lines []string, width int) {
-	mark := [...]struct{ rh, ai string }{
-		{"█▀▀▀▄  █   █", "▄▀▀▀▄  ▀▀█▀▀"},
-		{"█▄▄▄▀  █▄▄▄█", "█▄▄▄█    █"},
-		{"█  ▀▄  █   █", "█   █  ▄▄█▄▄"},
+// PNG rendered from the official artwork, embedded for offline use.
+// https://www.redhat.com/rhdc/managed-files/Logo-Red_Hat-Hat_icon-Standard-RGB.svg
+//
+//go:embed red-hat.png
+var hatPNG []byte
+
+var welcomeHat = sync.OnceValue(func() image.Image {
+	img, _ := png.Decode(bytes.NewReader(hatPNG))
+	return img
+})
+
+func (m *ui) welcome() bool {
+	return m.atHome() && !m.welcomeDismissed && !m.help
+}
+
+// Each row uses Unicode block elements available in JetBrains Mono.
+// The masks sample the embedded fedora at the terminal cell aspect ratio.
+var (
+	wordmark = []string{
+		"█████▄  ██  ██   ▄███▄   ██████",
+		"██  ██  ██▄▄██  ██   ██    ██",
+		"█████▀  ██▀▀██  ███████    ██",
+		"██ ▀█▄  ██  ██  ██   ██  ██████",
 	}
-	if len(lines) < len(mark) {
-		return
+	smallHat = []string{
+		"   ▗▇▆▇█▆▅▃",
+		" ▁▂▐███████▎",
+		"▇██▃▔▀▀████▘▂",
+		"▝▀███▆▅▄▃▃▄▟█▙",
+		"   ▔▀▀▜█████▛▘",
 	}
-	start := min(headerWidth, width-2) - ansi.StringWidth(mark[0].rh+"  "+mark[0].ai)
-	for i := range mark {
-		if ansi.StringWidth(lines[i])+4 > start {
-			return
+	mediumHat = []string{
+		"    ▗▇▆▆█▆▅▃",
+		"   ▗████████▋",
+		"▄▆▇▎▀▜███████▏",
+		"▜███▅▃▁▔▀▀▀▀▔▐▅▖",
+		" ▝▀████▇▆▆▆▆▇██▉",
+		"    ▔▀▀▜██████▀▘",
+	}
+	largeHat = []string{
+		"     ▅▇▆▅█▇▆▄▂",
+		"    ▗█████████▙",
+		" ▃▄▄▝██████████▍",
+		"████▃ ▔▀▀██████▘▃",
+		"▝▜████▆▄▂▁    ▁▄██▖",
+		"  ▔▀██████████████▊",
+		"     ▔▔▀▀▜██████▛▀",
+	}
+)
+
+// Size the banner against the whole catalog, so typing a filter never
+// expands the artwork. Reserve the heading, API address and key hints.
+func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image) {
+	if !m.welcome() || height < 10 {
+		return nil, nil
+	}
+	room := height - len(m.contexts) - 3
+	if width < contextColumns {
+		room-- // The highlighted scenario gets its own line.
+	}
+	title := " " + m.styled(headingStyle, productName)
+	build := m.styled(secondaryStyle, "rhai "+version)
+	mode := " " + m.styled(secondaryStyle, "Local demo · No cluster connected")
+	color := m.color && !m.noColor
+	var mark []string
+	switch {
+	case color && width >= 66 && height >= 22 && room >= 8:
+		mark = mediumHat
+		if width >= 80 && height >= 24 {
+			mark = largeHat
+		}
+		for _, row := range wordmark {
+			lines = append(lines, " "+row)
+		}
+		lines = append(lines, "", title+"   "+build, mode)
+	case color && width >= 60 && height >= 18 && room >= 6:
+		mark = smallHat
+		lines = []string{"", title, " " + build, mode, ""}
+	default:
+		if width >= 42 {
+			title += "   " + build
+		}
+		lines = []string{title, mode}
+	}
+	right := min(width-2, headerWidth)
+	if height >= 16 {
+		lines = append(lines, m.divider(width))
+	}
+	top := 0
+	if len(lines) < room && (len(mark) > 0 || height > 16) {
+		lines = append([]string{""}, lines...)
+		top = 1
+	}
+	if len(mark) == 0 {
+		return lines, nil
+	}
+
+	// Use one rectangle for the native image and Unicode fallback, including
+	// the top margin. Detection must not move the picker or cover its text.
+	cols := 0
+	for _, row := range mark {
+		cols = max(cols, ansi.StringWidth(row))
+	}
+	x := right - cols
+	if m.graphics {
+		if img := welcomeHat(); img != nil {
+			return lines, []tea.Image{{Image: img, X: x, Y: top, Width: cols, Height: len(mark)}}
 		}
 	}
 	for i, row := range mark {
-		space := strings.Repeat(" ", start-ansi.StringWidth(lines[i]))
-		lines[i] += space + m.styled(brandStyle, row.rh) + "  " + m.styled(secondaryStyle, row.ai)
+		line := lines[top+i]
+		padding := max(0, x-ansi.StringWidth(line))
+		lines[top+i] = line + strings.Repeat(" ", padding) + m.styled(hatStyle, row)
 	}
+	return lines, nil
 }
 
-// The welcome art shares the first screen with the cluster picker. There
-// is no timed splash, so the first keypress always reaches the picker.
-func (m *ui) pickerBanner(width, height int) []string {
-	if height < 10 {
+func (m *ui) divider(width int) string {
+	return " " + m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth))))
+}
+
+// Keep the welcome typography after selection without repeating the artwork.
+// Leave short panes room for the target, approval digest and keyboard hints.
+func (m *ui) taskBanner(width, height int) []string {
+	if width < 34 || height < 14 || (height < 16 && m.screen != screenCluster && m.screen != screenRelease) {
 		return nil
 	}
+	right := min(width-2, headerWidth)
 	title := m.styled(headingStyle, productName)
-	mode := "Local fixture mode"
-	if width < 68 || height < 22 {
-		lines := []string{" " + title, " " + mode}
-		if height >= 16 && width >= 54 {
-			lines = []string{" " + title, " " + m.styled(secondaryStyle, "rhai "+version), " " + mode}
-			m.watermark(lines, width)
-		} else if width >= 42 {
-			lines[1] = " rhai " + version + m.styled(secondaryStyle, " · "+mode)
-		}
-		if height >= 16 {
-			lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth-1)))))
-		}
-		return lines
+	mode := "Local demo"
+	build := "   rhai " + version
+	if ansi.StringWidth(title+build+mode)+3 <= right {
+		title += m.styled(secondaryStyle, build)
 	}
-	art := []struct {
-		rh, ai, info string
-		color        ansi.TrueColor
-	}{
-		{"██████▄  ██   ██", "▄█████▄  ██████", title, 0xff695e},
-		{"██   ██  ██▄▄▄██", "██   ██    ██  ", m.styled(secondaryStyle, "rhai "+version), 0xff3935},
-		{"█████▀   ██▀▀▀██", "███████    ██  ", "", 0xee0000},
-		{"██  ▀██  ██   ██", "██   ██  ██████", m.styled(brandStyle, "●") + " " + mode, 0xc9190b},
+	gap := max(1, right-ansi.StringWidth(title+mode))
+	lines := []string{" " + title + strings.Repeat(" ", gap) + m.styled(secondaryStyle, mode), m.divider(width)}
+	if height >= 18 {
+		lines = append([]string{""}, lines...)
 	}
-	edge := func(s string) string { return m.styled(secondaryStyle, s) }
-	inner := min(width-4, headerWidth-3)
-	rule := strings.Repeat("─", inner)
-	lines := []string{" " + edge("╭"+rule+"╮")}
-	for _, row := range art {
-		line := "   " + m.styled(ansi.NewStyle().ForegroundColor(row.color), row.rh) + "  " + row.ai + "    " + row.info
-		lines = append(lines, " "+edge("│")+line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line)))+edge("│"))
-	}
-	return append(lines, " "+edge("╰"+rule+"╯"), "")
+	return lines
 }
 
 func (m *ui) menuLine(label string, focused bool) string {
 	if focused {
+		if m.color && !m.noColor {
+			row := " > " + label
+			padding := max(0, min(m.width-2, headerWidth)+1-ansi.StringWidth(row))
+			return m.styled(rowFocusStyle, row+strings.Repeat(" ", padding))
+		}
 		return " " + m.styled(focusStyle, "> "+label)
 	}
 	if after, ok := strings.CutPrefix(label, "[x]"); ok {
@@ -106,13 +196,15 @@ func (m *ui) bodyStyle(body string) string {
 	lines := strings.Split(body, "\n")
 	for i, line := range lines {
 		switch {
+		case strings.HasPrefix(line, "> "):
+			lines[i] = m.styled(focusStyle, line)
 		case strings.HasPrefix(line, "+ "):
 			lines[i] = m.styled(successStyle, "+") + line[1:]
 		case strings.HasPrefix(line, "− "):
 			lines[i] = m.styled(errorStyle, line)
 		case strings.HasPrefix(line, "[x] "):
 			lines[i] = m.styled(successStyle, "[x]") + line[3:]
-		case strings.HasPrefix(line, "Rollback available"):
+		case strings.HasPrefix(line, "Rollback available"), strings.HasPrefix(line, "Rollback closes"), strings.HasPrefix(line, "Target apply failed"):
 			lines[i] = m.styled(warningStyle, line)
 		case strings.HasPrefix(line, "  Fault "):
 			lines[i] = m.styled(errorStyle, line)
@@ -130,18 +222,26 @@ func (m *ui) hints(width int, footer string) string {
 	if width < ansi.StringWidth(footer)+1 {
 		footer = strings.ReplaceAll(footer, "    ", "  ")
 		if ansi.StringWidth(footer)+1 > width {
-			footer = "↑↓ Move  Enter Select  ? Help"
-			if m.atHome() {
-				footer = "/ Filter  Enter  f Files  Esc Exit  ?"
-				if width < 38 {
-					footer = "/ Find  Enter  f Files  Esc Exit  ?"
+			footer = "↑↓ Move  Enter Select  Esc Back  ?"
+			if m.screen == screenContext {
+				footer = "/ Find  Enter Select  " + m.contextEscape() + "  ?"
+				if m.atHome() {
+					footer = "/ Find  Enter  f Files  " + m.contextEscape() + "  ?"
+					if width >= 54 {
+						footer = "↑↓ Move  / Find  Enter Select  f Files  " + m.contextEscape() + "  ?"
+					} else if ansi.StringWidth(footer)+1 > width {
+						footer = "/ Find  Enter  f Files  " + m.contextEscape()
+					}
 				}
 			}
 			if m.screen == screenBundles {
-				footer = "Space Toggle  Enter Preview  ? Help"
+				footer = "/ Find  Space Toggle  Enter Preview"
+				if m.filter != "" {
+					footer = "Space Toggle  Enter Next  Esc Clear"
+				}
 			}
 			if m.supportsDetails() {
-				footer = "Enter Select  " + m.detailHint() + "  ? Help"
+				footer = "Enter Select  " + m.detailHint() + "  Esc Back"
 			}
 			if m.filtering {
 				footer = "Enter Apply  Esc Clear"

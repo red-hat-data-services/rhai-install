@@ -27,28 +27,43 @@ func releaseLine(p mock.Payload) string {
 	return source + " → " + target
 }
 
+// Keep the decision visible alongside the full digest and scrollable changes.
+func approvalSummary(p mock.Payload, compact bool) string {
+	owner := deployerLabel(p.Deployer)
+	if p.SourceManager != "" && p.SourceManager != p.Deployer {
+		owner = deployerLabel(p.SourceManager) + " → " + owner
+	}
+	lines := []string{p.Context + " · " + productName + " " + releaseLine(p), "Management   " + owner}
+	if compact {
+		lines = []string{p.Context, releaseLine(p) + " · " + owner}
+	}
+	switch {
+	case p.Deployer == "argocd":
+		lines = append(lines, "Render GitOps stages only.")
+	case p.Operation == "upgrade":
+		effect := "Commit after verification closes the rollback window"
+		if compact {
+			effect = "Auto-commit closes rollback."
+		}
+		if p.Pause {
+			effect = "Pause after verification for commit or rollback"
+			if compact {
+				effect = "Pause before commit."
+			}
+		}
+		lines = append(lines, effect)
+	}
+	for _, dep := range p.Dependencies {
+		if dep.ID == mock.AgentSandbox && dep.Action == "install" {
+			lines = append(lines, "+ Agent Sandbox OLM Subscription")
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func reviewView(plan mock.Plan, details bool) (header, body string) {
 	p := plan.Payload
-	targetOwner := deployerLabel(p.Deployer)
-	if p.SourceManager != "" && p.SourceManager != p.Deployer {
-		targetOwner = deployerLabel(p.SourceManager) + " → " + targetOwner
-	}
-	headerLines := []string{
-		p.Context + " · " + productName + " " + releaseLine(p),
-		"Management   " + targetOwner,
-	}
-	if p.Operation == "upgrade" {
-		recovery := "Commit after verification closes the rollback window"
-		switch {
-		case p.Deployer == "argocd":
-			recovery = "Reviewed Git changes advance stages and commit"
-		case p.Pause:
-			recovery = "Pause after verification for commit or rollback"
-		}
-		headerLines = append(headerLines, recovery)
-	}
-	header = strings.Join(headerLines, "\n")
-
+	header = approvalSummary(p, false)
 	var lines []string
 	action, preserves := p.Handoff()
 	if action != "" {
@@ -56,7 +71,10 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	}
 	for _, dep := range p.Dependencies {
 		if dep.Action == "install" {
-			lines = append(lines, "+ Install "+dep.ID+" · owner "+dep.Owner, "  Create Agent Sandbox Subscription and wait for API readiness")
+			lines = append(lines, "+ Install "+dep.ID+" · owner "+dep.Owner, "  Wait for Agent Sandbox API readiness")
+			if details {
+				lines = append(lines, providerDetails(dep, "  ")...)
+			}
 		} else {
 			lines = append(lines, "= Reuse "+dep.ID+" · owner "+dep.Owner)
 		}
@@ -79,6 +97,9 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	}
 	_, target := p.ProductVersions()
 	catalog, _ := mock.Catalog(target)
+	if consumers := mock.OpenShellBundles(catalog, p.Effective); len(consumers) > 1 {
+		lines = append(lines, "Shared OpenShell release · "+strings.Join(consumers, ", "))
+	}
 	for _, id := range p.Effective {
 		if !slices.Contains(p.Requested, id) {
 			lines = append(lines, "  "+id+" required by "+mock.RequiredBy(catalog, p.Effective, id))
@@ -90,15 +111,73 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 			lines = append(lines, "  Mirror "+p.Registry)
 		}
 		for _, dep := range p.Dependencies {
-			lines = append(lines, "  "+dep.Resource)
+			if dep.Action != "install" {
+				lines = append(lines, providerDetails(dep, "  ")...)
+			}
 		}
-		for _, bundle := range catalog {
-			if slices.Contains(p.Effective, bundle.ID) {
-				lines = append(lines, "  "+bundle.ID+" · "+strings.Join(bundle.Components, ", "))
+		for _, id := range p.Effective {
+			if components := p.BundleComponents[id]; len(components) > 0 {
+				lines = append(lines, "  "+id+" · "+strings.Join(components, ", "))
 			}
 		}
 	}
 	return header, strings.Join(lines, "\n")
+}
+
+func recoveryAction(action string) string {
+	switch action {
+	case "rollback":
+		return "Roll back"
+	case "commit":
+		return "Commit"
+	default:
+		return "Resume"
+	}
+}
+
+func recoverySummary(c mock.Cluster, action string) string {
+	run := c.Run
+	p := run.Plan.Payload
+	source, target := p.ProductVersions()
+	lines := []string{c.Context, "Run " + run.ID + " · " + run.Checkpoint}
+	if run.Completed(action) {
+		return strings.Join(append(lines, "Already completed. No changes."), "\n")
+	}
+	if run.Fault == "TARGET_APPLY_FAILED" {
+		lines = append(lines, "Target apply failed.")
+	}
+	switch action {
+	case "rollback":
+		lines = append(lines, "Restore "+deployerLabel(p.SourceManager)+" on "+source+".")
+		switch {
+		case p.SourceManager != p.Deployer:
+			lines = append(lines, "Cancel the handoff to "+target+".")
+		case source == target:
+			lines = append(lines, "Restore the previous selection.")
+		default:
+			lines = append(lines, "Cancel the upgrade to "+target+".")
+		}
+		for _, dep := range p.Dependencies {
+			if dep.ID != mock.AgentSandbox {
+				continue
+			}
+			if c.RollbackRemovesAgentSandbox() {
+				lines = append(lines, "Remove Agent Sandbox created by this run.")
+			} else {
+				lines = append(lines, "Keep Agent Sandbox installed.")
+			}
+		}
+	case "commit":
+		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.Deployer), "Rollback closes on commit.")
+	case "resume":
+		lines = append(lines, "Verify "+target+" · "+deployerLabel(p.Deployer))
+		if p.Pause {
+			lines = append(lines, "Pause before commit.")
+		} else {
+			lines = append(lines, "Commit on success.", "Rollback closes on commit.")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func statusView(c mock.Cluster, details bool) string {

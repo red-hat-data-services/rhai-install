@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
@@ -34,7 +35,7 @@ func (m *ui) recoveryMenu() []menuItem {
 func (m *ui) startTask(context, task string) {
 	m.flow = flow{context: context, dryRun: m.previewOnly()}
 	m.bundles, m.releases, m.selected = nil, nil, nil
-	m.plan, m.problem = mock.Plan{}, nil
+	m.plan, m.problem, m.draft = mock.Plan{}, nil, nil
 	m.progress, m.runError = "", nil
 	m.details = false
 	switch task {
@@ -107,10 +108,13 @@ func (m *ui) clusterMenu() []menuItem {
 
 func (m *ui) clusterView() (string, string, string) {
 	c := m.cluster
-	title := "Manage OpenShift AI"
+	title := "Cluster actions"
 	lines := []string{"No installation found."}
 	if inst := c.Installation; inst != nil {
 		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
+		if m.width > 0 && m.width < 48 {
+			lines = []string{inst.Release + " · " + deployerLabel(inst.Manager)}
+		}
 		if m.flow.request.Operation == "install" {
 			title = "Existing installation detected"
 		}
@@ -123,18 +127,26 @@ func (m *ui) clusterView() (string, string, string) {
 	if m.previewOnly() {
 		lines = append(lines, "Preview only")
 	}
-	return title, "Cluster        " + c.Context, strings.Join(lines, "\n")
+	return title, c.Context, strings.Join(lines, "\n")
 }
 
 func (m *ui) blockedMenu() []menuItem {
 	var items []menuItem
 	switch m.problem.Reason {
 	case "DEPENDENCY_PROVISIONING_BLOCKED", "PROVIDER_CONFLICT":
-		if m.flow.request.Provision == "reuse-only" && m.cluster.Provider != "denied" {
+		reconsider := m.flow.request.Provision == "reuse-only" && m.cluster.Provider == ""
+		if reconsider {
 			items = append(items, menuItem{"Revisit provider choice", "reconsider"})
 		}
-		items = append(items, menuItem{"Retry after administrator action", "retry"})
-		if m.cluster.Installation == nil || m.cluster.Installation.Manager != "standalone Helm" {
+		retry := "Retry after administrator action"
+		if m.flow.config != "" {
+			retry = "Retry checks"
+		}
+		items = append(items, menuItem{retry, "retry"})
+		// For config-backed requests with all four actions available, edit
+		// the source selection directly in the configured editor.
+		adoption := m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm"
+		if !adoption && !(reconsider && len(m.editor) > 0) {
 			items = append(items, menuItem{"Edit selection", "edit"})
 		}
 	case "FEATURE_BUNDLE_UNAVAILABLE", "FEATURE_BUNDLE_REQUIRED", "SELECTION_CONFLICT":
@@ -160,10 +172,29 @@ func (m *ui) blockedMenu() []menuItem {
 	default:
 		items = append(items, menuItem{"Retry checks", "retry"})
 	}
-	if m.cluster.ID != "" {
-		items = append(items, menuItem{"Review cluster actions", "manage"})
+	if m.flow.config != "" && m.flow.request.Operation != "" {
+		if len(m.editor) > 0 {
+			items = append(items, menuItem{"Edit config", "edit-config"})
+		}
+		if !slices.ContainsFunc(items, func(item menuItem) bool { return item.key == "retry" }) {
+			items = append(items, menuItem{"Retry checks", "retry"})
+		}
 	}
-	return append(items, menuItem{"Choose a cluster", "switch"}, menuItem{"File tools", "files"})
+	if m.draft != nil {
+		items = append(items, menuItem{"Save selection and exit", "save-selection"})
+	}
+	if len(items) == 0 {
+		if m.cluster.ID != "" {
+			items = append(items, menuItem{"Review cluster actions", "manage"})
+		} else {
+			items = append(items, menuItem{"Choose a cluster", "switch"})
+		}
+	}
+	// Esc always returns to navigation. Keep the primary choices about the blocker.
+	if len(items) < 4 {
+		items = append(items, menuItem{"Exit", "exit"})
+	}
+	return items
 }
 
 func (m *ui) clusterAction(key string) {

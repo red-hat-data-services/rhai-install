@@ -80,16 +80,16 @@ func TestSavedPlanLifecycle(t *testing.T) {
 func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	args := []string{"upgrade", "--context", "demo-openshell", "--release", mock.GA, "--enable", "agent-sandboxing"}
+	args := []string{"upgrade", "--context", "demo-openshell", "--release", mock.GA, "--enable", "agent-ops"}
 	blocked := invoke(t, store, 1, append(args, "--yes")...)
 	if blocked["reason"] != "DEPENDENCY_PROVISIONING_REQUIRED" {
 		t.Fatalf("--yes bypassed dependency choice: %v", blocked)
 	}
 	reuse := invoke(t, store, 0, "upgrade", "--context", "demo-openshell-reuse", "--release", mock.GA,
-		"--enable", "agent-sandboxing", "--dry-run")
+		"--enable", "agent-ops", "--dry-run")
 	dependencies := reuse["dependencies"].([]any)
 	provider := dependencies[len(dependencies)-1].(map[string]any)
-	if provider["action"] != "reuse" || provider["owner"] != "external" {
+	if provider["action"] != "reuse" || provider["owner"] != "external" || provider["access"] != nil {
 		t.Fatalf("existing provider should retain its owner: %v", provider)
 	}
 	config := filepath.Join(dir, "selection.yaml")
@@ -101,7 +101,7 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 		"demo-openshell-incompatible": "PROVIDER_CONFLICT",
 	} {
 		result := invoke(t, store, 1, "upgrade", "--context", context, "--release", mock.GA,
-			"--enable", "agent-sandboxing", "--config", config, "--dry-run")
+			"--enable", "agent-ops", "--config", config, "--dry-run")
 		if result["reason"] != reason {
 			t.Fatalf("%s: %v", context, result)
 		}
@@ -114,16 +114,40 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	if err != nil || !strings.Contains(string(description), "verify-provider-ready") {
 		t.Fatalf("missing provider readiness stage: %v\n%s", err, description)
 	}
+	var stages struct{ Plan mock.Plan }
+	if err := json.Unmarshal(description, &stages); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.Verify(stages.Plan, preview["planDigest"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	var access *mock.ProvisioningAccess
+	for _, dep := range stages.Plan.Payload.Dependencies {
+		if dep.ID == mock.AgentSandbox {
+			access = dep.Access
+		}
+	}
+	if access == nil || access.ExecutionIdentity != "stage service account rhai-dependency-provider" ||
+		access.Verb != "create" || access.Namespace != "openshift-operators" ||
+		access.Resource != "subscriptions" || access.APIGroup != "operators.coreos.com" || access.Name != "agent-sandbox-operator" {
+		t.Fatalf("missing stage access details: %+v", access)
+	}
+	access.Verb = "update"
+	if mock.Verify(stages.Plan, stages.Plan.Digest) == nil {
+		t.Fatal("changing a permission must invalidate approval")
+	}
 	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
 		t.Fatalf("preview or render touched fixture state: %v", err)
 	}
 }
 
 func TestGuidedProvisioningMatchesHeadlessPlan(t *testing.T) {
-	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
-	request := mock.Request{Operation: "upgrade", Release: mock.GA, Enable: []string{"agent-sandboxing"}}
-	m := ui{store: store, flow: flow{context: "demo-openshell", request: request}}
-	m.loadContext()
+	m := taskUI(t, "demo-openshell", "upgrade")
+	m.activate(mock.GA)
+	if !m.selected["agent-ops"] || m.selected["agent-sandboxing"] {
+		t.Fatalf("unexpected adoption defaults: %v", m.selected)
+	}
+	m.activate("agent-ops")
 	if m.screen != screenProvision {
 		t.Fatalf("expected the provider choice, got screen %v", m.screen)
 	}
@@ -136,13 +160,46 @@ func TestGuidedProvisioningMatchesHeadlessPlan(t *testing.T) {
 	if m.screen != screenReview {
 		t.Fatalf("expected plan review, got screen %v", m.screen)
 	}
-	request.Provision = "allow-install"
-	plan, err := mock.Build(m.cluster, request)
-	if err != nil || plan.Digest != m.plan.Digest {
-		t.Fatalf("headless and guided plan differ: %v", err)
+	config := filepath.Join(t.TempDir(), "adoption.yaml")
+	if err := os.WriteFile(config, []byte("dependencyProvisioning:\n  agent-sandbox-api: allow-install\n"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
-		t.Fatalf("guided planning touched fixture state: %v", err)
+	preview := invoke(t, m.store, 0, "upgrade", "--context", "demo-openshell", "--release", mock.GA,
+		"--enable", "agent-ops", "--config", config, "--dry-run")
+	if preview["planDigest"] != m.plan.Digest {
+		t.Fatalf("headless and guided plans differ: %v vs %s", preview, m.plan.Digest)
+	}
+	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+		t.Fatal("planning touched fixture state")
+	}
+}
+
+func TestOpenShellRollback(t *testing.T) {
+	for _, tc := range []struct{ context, summary, owner string }{
+		{"demo-openshell", "Remove Agent Sandbox created by this run", ""},
+		{"demo-openshell-reuse", "Keep Agent Sandbox installed", "external"},
+	} {
+		t.Run(tc.context, func(t *testing.T) {
+			store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+			paused := invoke(t, store, 0, "upgrade", "--context", tc.context, "--release", mock.GA,
+				"--config", "../../examples/two-bundle-pilot.yaml", "--pause-before-commit", "--yes")
+			c, err := store.Get(tc.context)
+			if err != nil || c.Provider == "" || paused["checkpoint"] != "verified" {
+				t.Fatalf("expected verified adoption with provider: %+v %v", c, err)
+			}
+			requireContent(t, recoverySummary(c, "rollback"), tc.summary)
+			invoke(t, store, 0, "rollback", "--context", tc.context, "--run", paused["runId"].(string))
+			c, err = store.Get(tc.context)
+			if err != nil || c.Provider != tc.owner || c.Installation == nil || c.Installation.Manager != "standalone Helm" {
+				t.Fatalf("unexpected state after rollback: %+v %v", c, err)
+			}
+			if tc.owner == "" {
+				retry := invoke(t, store, 1, "upgrade", "--context", tc.context, "--enable", "agent-ops", "--dry-run")
+				if retry["reason"] != "DEPENDENCY_PROVISIONING_REQUIRED" {
+					t.Fatalf("retry should require provisioning consent: %v", retry)
+				}
+			}
+		})
 	}
 }
 
@@ -175,13 +232,23 @@ func TestOLMHandoffRecovery(t *testing.T) {
 }
 
 func TestKServePatch(t *testing.T) {
-	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
-	invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA, "--config", "../../examples/kserve.yaml", "--yes")
-	preview := invoke(t, store, 0, "upgrade", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run")
-	if preview["sourceRelease"] != mock.GA || preview["targetRelease"] != mock.LatestPatch ||
-		!slices.Equal(preview["requestedFeatureBundles"].([]any), []any{"model-serving", "optimized-inference"}) ||
-		!slices.Equal(preview["changes"].([]any), []any{"Update KServe · retain other selected components"}) {
-		t.Fatalf("unexpected KServe patch plan: %v", preview)
+	for _, tc := range []struct {
+		name string
+		want []any
+	}{
+		{"kserve.yaml", []any{"model-serving", "optimized-inference"}},
+		{"two-bundle-pilot.yaml", []any{"agent-ops", "model-serving"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+			invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA, "--config", "../../examples/"+tc.name, "--yes")
+			preview := invoke(t, store, 0, "upgrade", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run")
+			if preview["sourceRelease"] != mock.GA || preview["targetRelease"] != mock.LatestPatch ||
+				!slices.Equal(preview["requestedFeatureBundles"].([]any), tc.want) ||
+				!slices.Equal(preview["changes"].([]any), []any{"Update KServe · retain other selected components"}) {
+				t.Fatalf("unexpected KServe patch plan: %v", preview)
+			}
+		})
 	}
 }
 
@@ -200,5 +267,38 @@ func TestInstallationIDForAutomation(t *testing.T) {
 	}
 	if result := invoke(t, store, 1, "status", "--context", "demo-helm", "--installation", "unknown"); result["reason"] != "INSTALLATION_NOT_FOUND" {
 		t.Fatalf("unexpected selector result: %v", result)
+	}
+}
+
+func TestFeatureBundleDiscovery(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	for _, tc := range []struct {
+		filter string
+		count  int
+	}{{"", 18}, {"OpEnShElL", 2}, {"Agent Ops", 1}, {"agent-ops", 1}, {"missing", 0}} {
+		args := []string{"feature-bundle", "list", "--filter", tc.filter}
+		got := invoke(t, store, 0, args...)
+		matches, ok := got["featureBundles"].([]any)
+		if !ok || len(matches) != tc.count {
+			t.Fatalf("filter %q returned %v", tc.filter, got)
+		}
+		cmd := New(store, false)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		switch tc.count {
+		case 0:
+			requireContent(t, out.String(), "No matching bundles")
+		case 18:
+			requireContent(t, out.String(), "Requires model-serving", "Technology Preview")
+		default:
+			requireContent(t, out.String(), "agent-ops", "openshell")
+			if strings.Contains(out.String(), "model-serving") || strings.Contains(out.String(), "openshell-companion") {
+				t.Fatal(out.String())
+			}
+		}
 	}
 }

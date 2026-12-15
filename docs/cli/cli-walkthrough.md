@@ -46,11 +46,11 @@ Run `rhai` in a terminal to choose a cluster, or start the install workflow dire
 rhai install
 ```
 
-Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. Once the platform is ready and elevated installer access has ended, verify the selected workload as a regular user.
+Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. In the mock, confirmation updates local fixture state. Follow the [live pilot](../pilot-proposal.md#run-the-connected-pilot) for cluster installation and regular-user verification.
 
 ### Preview or save a plan
 
-For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [KServe example](../../cmd/rhai/examples/kserve.yaml) to include Optimized inference as well.
+For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [two-bundle example](../../cmd/rhai/examples/two-bundle-pilot.yaml) to include Agent Ops and allow simulated provisioning of Agent Sandbox.
 
 ```bash
 rhai install --context demo-direct --product openshift-ai \
@@ -400,11 +400,11 @@ The preview shows affected workloads, retained model data, and remaining depende
 
 #### Preview standalone OpenShell adoption
 
-In this proposed example, a customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The example assumes a 3.7 target qualifies adoption into the `agent-sandboxing` feature bundle. The target, context, and dependency ID below are illustrative. [OpenShell adoption proposal](https://github.com/red-hat-data-services/rhai-install/pull/22)
+A customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. In this [pilot scenario](../pilot-proposal.md#test-direct-helm-installation-first), the 3.7 fixture adopts that release directly into Agent Ops (`agent-ops`). The user selects the bundle and reviews the components supplied by the target release. The same selection applies if a future release adds a runtime companion.
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \
-  --enable agent-sandboxing --dry-run
+  --enable agent-ops --dry-run
 ```
 
 Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action.
@@ -412,10 +412,10 @@ Check that the preview identifies the standalone OpenShell release, settings and
 | Cluster state | Guided preview |
 | --- | --- |
 | A compatible Agent Sandbox provider is present. | Show **Reuse** and its existing owner. |
-| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Install the required provider** or **Have an administrator install it**. If selected, show the Subscription creation and provider readiness gate in the plan. |
+| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the Subscription creation and provider readiness gate in the plan. |
 | The provider is missing and provisioning is blocked. | Show the prerequisite, such as permission to create `subscriptions.operators.coreos.com` in the operator namespace. Keep the selection and offer **Retry checks** after the correction. |
 
-To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-sandboxing` flag adds the bundle to that selection.
+To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-ops` flag adds the bundle to that selection.
 
 ```yaml
 dependencyProvisioning:
@@ -424,7 +424,7 @@ dependencyProvisioning:
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \
-  --enable agent-sandboxing --config ./openshell-adoption.yaml \
+  --enable agent-ops --config ./openshell-adoption.yaml \
   --dry-run --output ./openshell-adoption-plan.json --format json
 ```
 
@@ -507,7 +507,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../pilot-proposal.md#demo-sequence). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [handoff experiment and probe setup](../pilot-proposal.md#follow-on-lifecycle-checks). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
 
@@ -786,7 +786,7 @@ rhai commit --context demo-olm --run "$run_id"
 
 ## Remaining Phase 1 coverage
 
-Use the [migration coverage](../pilot-proposal.md#migration-in-disconnected-and-gitops-environments) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+Use the [migration coverage](../pilot-proposal.md#expanded-qualification) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
 
 <details>
 <summary>Example previews and release evidence</summary>

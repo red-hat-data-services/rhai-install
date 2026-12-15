@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
@@ -70,9 +71,16 @@ func (a *app) contextOrDefault() string {
 	return "demo-direct"
 }
 
+func matchesBundle(b mock.Bundle, query string) bool {
+	query = strings.ToLower(query)
+	return strings.Contains(strings.ToLower(b.ID), query) ||
+		strings.Contains(strings.ToLower(b.Label), query) ||
+		strings.Contains(strings.ToLower(strings.Join(b.Components, " ")), query)
+}
+
 func (a *app) catalog() *cobra.Command {
 	group := &cobra.Command{Use: "feature-bundle", Short: "Discover feature bundles"}
-	var release, product string
+	var release, product, filter string
 	list := &cobra.Command{
 		Use: "list", Short: "List the bundles in a fixture release", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -83,15 +91,35 @@ func (a *app) catalog() *cobra.Command {
 			if err != nil {
 				return a.fail(cmd, err)
 			}
-			lines := []string{"OpenShift AI · " + release, fmt.Sprintf("%-26s %-10s %-20s %s", "Bundle", "Selection", "Support", "Requires")}
+			const row = "%-26s %-10s %-8s %s"
+			lines := []string{"OpenShift AI · " + release, fmt.Sprintf(row, "Bundle", "Selection", "Support", "Components")}
+			matches := make([]mock.Bundle, 0, len(bundles))
 			for _, b := range bundles {
-				lines = append(lines, strings.TrimRight(fmt.Sprintf("%-26s %-10s %-20s %s", b.ID, b.Selection, b.SupportLevel, strings.Join(b.Requires, ", ")), " "))
+				if !matchesBundle(b, filter) {
+					continue
+				}
+				matches = append(matches, b)
+				support := b.SupportLevel
+				if support == "Technology Preview" {
+					support = "TP"
+				}
+				lines = append(lines, fmt.Sprintf(row, b.ID, b.Selection, support, strings.Join(b.Components, ", ")))
+				if len(b.Requires) > 0 {
+					lines = append(lines, "  Requires "+strings.Join(b.Requires, ", "))
+				}
+			}
+			if slices.ContainsFunc(matches, func(b mock.Bundle) bool { return b.SupportLevel == "Technology Preview" }) {
+				lines = append(lines, "", "TP · Technology Preview")
+			}
+			if len(matches) == 0 {
+				lines = append(lines[:1], "No matching bundles. Try a different name or component.")
 			}
 			return a.output(cmd, strings.Join(lines, "\n"), map[string]any{
-				"product": product, "productVersion": release, "featureBundles": bundles,
+				"product": product, "productVersion": release, "featureBundles": matches,
 			})
 		},
 	}
+	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
 	list.Flags().StringVar(&release, "release", mock.LatestPatch, "fixture release")
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	group.AddCommand(list)

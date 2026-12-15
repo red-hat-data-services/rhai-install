@@ -54,6 +54,7 @@ type flow struct {
 	context      string
 	installation string
 	config       string
+	lastConfig   *selection
 	olmSource    string
 	output       string
 	saveConfig   string
@@ -62,12 +63,23 @@ type flow struct {
 	run          string
 }
 
-func (f flow) inputs() (mock.Request, error) {
-	r := f.request
+func (f *flow) inputs() (mock.Request, error) {
 	config, err := readSelection(f.config)
 	if err != nil {
-		return r, mock.Block("CONFIG_INVALID", f.config+": "+err.Error(), "Correct the selection file and retry checks.")
+		return f.request, mock.Block("CONFIG_INVALID", f.config+": "+err.Error(), "Correct the selection file and retry checks.")
 	}
+	// A retry rereads the file. Keep interactive choices for untouched fields.
+	if previous := f.lastConfig; previous != nil {
+		if (previous.Bundles == nil) != (config.Bundles == nil) || !slices.Equal(previous.Bundles, config.Bundles) {
+			f.request.Bundles = nil
+			f.request.Provision = ""
+		}
+		if previous.Provision[mock.AgentSandbox] != config.Provision[mock.AgentSandbox] {
+			f.request.Provision = ""
+		}
+	}
+	f.lastConfig = &config
+	r := f.request
 	if r.Bundles == nil {
 		r.Bundles = config.Bundles
 	}
@@ -150,6 +162,24 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	return cmd
 }
 
+func providerDetails(dep mock.Provider, indent string) []string {
+	lines := []string{indent + dep.Resource}
+	if a := dep.Access; a != nil {
+		lines = []string{
+			indent + "Run as       " + a.ExecutionIdentity,
+			indent + "Permission   " + a.Verb + " " + a.Resource + "." + a.APIGroup,
+			indent + "Target       " + a.Name + " in " + a.Namespace,
+		}
+	}
+	if dep.Readiness != "" {
+		lines = append(lines, indent+"Readiness    "+dep.Readiness)
+	}
+	if dep.RemoveOnRollback {
+		lines = append(lines, indent+"Rollback     Remove provider created by this run")
+	}
+	return lines
+}
+
 func preview(plan mock.Plan, details bool) string {
 	p := plan.Payload
 	target := p.TargetRelease
@@ -171,6 +201,9 @@ func preview(plan mock.Plan, details bool) string {
 	}
 	catalog, _ := mock.Catalog(p.TargetRelease)
 	for _, id := range p.Effective {
+		if details && len(p.BundleComponents[id]) > 0 {
+			lines = append(lines, "Components    "+id+" · "+strings.Join(p.BundleComponents[id], ", "))
+		}
 		if !slices.Contains(p.Requested, id) {
 			lines = append(lines, "Required      "+id+" · required by "+mock.RequiredBy(catalog, p.Effective, id))
 		}
@@ -178,10 +211,7 @@ func preview(plan mock.Plan, details bool) string {
 	for _, dep := range p.Dependencies {
 		lines = append(lines, fmt.Sprintf("Dependency    %s · %s · owner %s", dep.ID, dep.Action, dep.Owner))
 		if details {
-			lines = append(lines, "              "+dep.Resource)
-			if dep.Readiness != "" {
-				lines = append(lines, "              Wait for "+dep.Readiness)
-			}
+			lines = append(lines, providerDetails(dep, "              ")...)
 		}
 	}
 	if len(p.Changes) == 0 {
@@ -217,7 +247,8 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
 		"sourceRelease": p.SourceRelease, "targetRelease": p.TargetRelease, "deployer": p.Deployer,
 		"requestedFeatureBundles": p.Requested, "effectiveFeatureBundles": p.Effective,
-		"dependencies": p.Dependencies, "planDigest": plan.Digest, "result": "preview",
+		"bundleComponents": p.BundleComponents,
+		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {
@@ -248,12 +279,19 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	return a.output(cmd, text, fields)
 }
 
-func writeSelection(path string, plan mock.Plan) error {
-	p := plan.Payload
-	config := selection{Product: p.Product, Bundles: p.Requested}
-	if p.Provision != "" {
-		config.Provision = map[string]string{mock.AgentSandbox: p.Provision}
+func newSelection(ids []string, provision string) selection {
+	config := selection{Product: mock.Product, Bundles: ids}
+	if provision != "" {
+		config.Provision = map[string]string{mock.AgentSandbox: provision}
 	}
+	return config
+}
+
+func writeSelection(path string, plan mock.Plan) error {
+	return newSelection(plan.Payload.Requested, plan.Payload.Provision).save(path)
+}
+
+func (config selection) save(path string) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err

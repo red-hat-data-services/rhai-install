@@ -27,7 +27,7 @@ Decisions requested from maintainers:
 
 1. Is **feature bundle** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
 2. Which products need more than one named composition, and therefore justify optional product profiles?
-3. Should the first pilot include both generic model serving and its tighter optimized-inference extension?
+3. Which OpenShell and Agent Sandbox versions and provider modes should the first pilot qualify?
 4. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
 5. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
 
@@ -447,25 +447,14 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 
 ## 12. Recommended pilot
 
-KServe remains a useful first component because it exercises charts, CRDs, gateways, certificates, optional distributed serving, accelerators, observability, and migration from modular-operator ownership.
+Use two feature bundles in the [connected pilot](pilot-proposal.md):
 
-Use two related feature bundles in the pilot:
+1. `model-serving` selects the CPU KServe path and its required dependencies. A regular user deploys a versioned ONNX model and verifies a known prediction.
+2. `agent-ops` selects OpenShell and resolves the shared Agent Sandbox provider. A regular user runs a sandboxed workload against an approved endpoint and verifies a policy denial against a controlled endpoint.
 
-1. `model-serving`, selecting the minimum supported KServe path and its direct dependencies.
-2. `optimized-inference`, depending on model serving and adding the distributed/optimized components and dependencies such as LWS or JobSet.
+Exercise the bundles individually and together. Record the exact resolved artifacts and explain the path from each bundle to its providers. Verify explicit consent for provider installation, compatible provider reuse under the existing owner, and zero writes on incompatible or unauthorized provider states. For an incremental KServe update, verify both workload probes and compare retained OpenShell and foundation revisions and pod UIDs. Disable Agent Ops on a reset copy and verify that model serving and retained providers continue to work.
 
-This split tests whether the feature bundle abstraction prevents a narrow inference installation from pulling the full OpenShift AI stack. It also tests whether a derived change closure can change without restarting unrelated workspaces or pipelines.
-
-Pilot evidence should include:
-
-- A product and feature bundle request resolving to exact components and artifacts.
-- Explanation paths from feature bundle to every provider.
-- One existing provider adopted and one provider installed.
-- Direct and GitOps plans with equivalent graph identity.
-- A no-op second run.
-- A feature-bundle-scoped update with unrelated revision and pod stability evidence.
-- Disablement or rollback that preserves retained model resources.
-- Migration from the current KServe manager without dual ownership.
+Use separate source fixtures for the KServe OLM handoff and the standalone OpenShell Helm adoption. Run disconnected and GitOps checks after the connected milestone.
 
 ## 13. Suggested implementation sequence
 
@@ -532,14 +521,14 @@ The work can be reviewed in small, mostly independent changes:
 4. **Dependency policy:** existing, external, OLM, and Helm provider modes.
 5. **Inventory adapter:** seed pilot contracts from `dependencies.yaml` without treating it as qualified metadata.
 6. **KServe feature-bundle fixture:** minimum model-serving selection.
-7. **Optimized-inference fixture:** dependent feature bundle and conditional dependency paths.
+7. **Agent Ops feature-bundle fixture:** OpenShell and shared Agent Sandbox provider resolution.
 8. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
 9. **Plan projection:** feature bundle/component/dependency changes and reason codes.
 10. **Installation-record projection:** committed selections and resolved graph.
 11. **Feature-bundle-scoped lifecycle test:** update isolation and provider retention.
 12. **GitOps stage projection:** equivalent component graph and health gates.
 13. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
-14. **Second-feature-bundle pilot:** workspaces or pipelines.
+14. **Combined live pilot:** verify both workload probes and a component-scoped upgrade.
 15. **Portfolio-composition review:** OpenShift AI, AI Inference, RHEL AI, AI Enterprise, and AI Factory with NVIDIA.
 
 ## 15. Background tradeoffs

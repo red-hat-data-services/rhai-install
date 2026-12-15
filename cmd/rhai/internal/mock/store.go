@@ -219,6 +219,11 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 		rebuilt, err := Build(*c, Request{Operation: p.Operation, Release: p.TargetRelease,
 			Deployer: p.Deployer, Bundles: p.Requested, Provision: p.Provision,
 			Registry: p.Registry, OLMSource: p.OLMSource, Pause: p.Pause})
+		// Verify has already excluded legacy plans affected by catalog changes.
+		if err == nil && p.BundleComponents == nil {
+			rebuilt.Payload.BundleComponents = nil
+			rebuilt = newPlan(rebuilt.Payload)
+		}
 		if err != nil || rebuilt.Digest != plan.Digest {
 			return false, Block("PLAN_STALE", "The reviewed actions cannot be reproduced.", "Generate and review a new plan.")
 		}
@@ -287,6 +292,14 @@ func Actions(run *Run) []string {
 	}
 }
 
+// RollbackRemovesAgentSandbox follows the reviewed action. Older journals
+// without a cleanup decision retain the provider.
+func (c Cluster) RollbackRemovesAgentSandbox() bool {
+	return c.Provider == "installer" && c.Run != nil && slices.ContainsFunc(c.Run.Plan.Payload.Dependencies, func(dep Provider) bool {
+		return dep.ID == AgentSandbox && dep.Action == "install" && dep.Owner == "installer" && dep.RemoveOnRollback
+	})
+}
+
 func (s Store) Recover(context, id, action string) (Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
@@ -317,6 +330,9 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		case "commit":
 			commit(c)
 		case "rollback":
+			if c.RollbackRemovesAgentSandbox() {
+				c.Provider = ""
+			}
 			c.Installation = run.Source
 			c.Observed = run.SourceObserved
 			run.Fault = ""

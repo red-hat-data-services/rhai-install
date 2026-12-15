@@ -21,7 +21,7 @@ These commands use local fixtures. See the [walkthrough](README.md) for runnable
 | [`rhai rollback`](#rhai-rollback) | Perform the rollback action on a fixture run |
 | [`rhai status`](#rhai-status) | Inspect local fixture status and recovery actions |
 | [`rhai support-bundle`](#rhai-support-bundle) | Preview, collect, and inspect local fixture evidence |
-| [`rhai support-bundle analyze`](#rhai-support-bundle-analyze) | Inspect a local mock support archive |
+| [`rhai support-bundle analyze`](#rhai-support-bundle-analyze) | Validate and inspect a local mock support archive |
 | [`rhai support-bundle collect`](#rhai-support-bundle-collect) | Collect redacted mock run evidence |
 | [`rhai upgrade`](#rhai-upgrade) | Preview or simulate upgrade for a local fixture |
 | [`rhai version`](#rhai-version) | Show the mock build version |
@@ -166,6 +166,7 @@ Usage:
   rhai feature-bundle list [flags]
 
 Flags:
+      --filter string    match a bundle ID, name, or component (case-insensitive)
   -h, --help             help for list
       --product string   product ID (default "openshift-ai")
       --release string   fixture release (default "3.7.1")
@@ -291,7 +292,7 @@ Usage:
   rhai support-bundle [command]
 
 Available Commands:
-  analyze     Inspect a local mock support archive
+  analyze     Validate and inspect a local mock support archive
   collect     Collect redacted mock run evidence
 
 Flags:
@@ -308,7 +309,7 @@ Use "rhai support-bundle [command] --help" for more information about a command.
 ### rhai support-bundle analyze
 
 ```text
-Inspect a local mock support archive
+Validate and inspect a local mock support archive
 
 Usage:
   rhai support-bundle analyze FILE [flags]
@@ -412,8 +413,8 @@ The selections and support levels below describe mock data only.
 | `ai-observability` | optional | GA |  | monitoring |
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
-| `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
-| `agent-ops` | optional | GA |  | openshell, openshell-companion |
+| `agent-sandboxing` | optional | GA |  | openshell |
+| `agent-ops` | optional | GA |  | openshell |
 
 ### 3.7.0
 
@@ -435,8 +436,8 @@ The selections and support levels below describe mock data only.
 | `ai-observability` | optional | GA |  | monitoring |
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
-| `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
-| `agent-ops` | optional | GA |  | openshell, openshell-companion |
+| `agent-sandboxing` | optional | GA |  | openshell |
+| `agent-ops` | optional | GA |  | openshell |
 
 ### 3.7.0-ea.1
 

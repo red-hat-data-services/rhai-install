@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -93,34 +94,51 @@ type Request struct {
 	Pause     bool
 }
 
+// ProvisioningAccess records the identity and permission reviewed for a write.
+type ProvisioningAccess struct {
+	ExecutionIdentity string `json:"executionIdentity"`
+	Verb              string `json:"verb"`
+	APIGroup          string `json:"apiGroup"`
+	Resource          string `json:"resource"`
+	Name              string `json:"name"`
+	Namespace         string `json:"namespace"`
+}
+
+func (a ProvisioningAccess) Target() string {
+	return fmt.Sprintf("%s.%s/%s (%s)", a.Resource, a.APIGroup, a.Name, a.Namespace)
+}
+
 type Provider struct {
-	ID        string `json:"id"`
-	Action    string `json:"action"`
-	Owner     string `json:"owner"`
-	Resource  string `json:"resource"`
-	Readiness string `json:"readiness,omitempty"`
+	ID               string              `json:"id"`
+	Action           string              `json:"action"`
+	Owner            string              `json:"owner"`
+	Resource         string              `json:"resource"`
+	Readiness        string              `json:"readiness,omitempty"`
+	Access           *ProvisioningAccess `json:"access,omitempty"`
+	RemoveOnRollback bool                `json:"removeOnRollback,omitempty"`
 }
 
 type Payload struct {
-	Context       string     `json:"context"`
-	ClusterID     string     `json:"clusterId"`
-	SourceState   string     `json:"sourceState"`
-	Product       string     `json:"product"`
-	Installation  string     `json:"installation"`
-	Operation     string     `json:"operation"`
-	SourceRelease string     `json:"sourceRelease,omitempty"`
-	SourceManager string     `json:"sourceManager,omitempty"`
-	TargetRelease string     `json:"targetRelease"`
-	Deployer      string     `json:"deployer"`
-	Requested     []string   `json:"requestedFeatureBundles"`
-	Effective     []string   `json:"effectiveFeatureBundles"`
-	Provision     string     `json:"agentSandboxProvisioning,omitempty"`
-	Registry      string     `json:"registry,omitempty"`
-	OLMSource     bool       `json:"olmSourceInventory,omitempty"`
-	Dependencies  []Provider `json:"dependencies"`
-	Changes       []string   `json:"changes"`
-	RecoveryClass string     `json:"recoveryClass"`
-	Pause         bool       `json:"pauseBeforeCommit"`
+	Context          string              `json:"context"`
+	ClusterID        string              `json:"clusterId"`
+	SourceState      string              `json:"sourceState"`
+	Product          string              `json:"product"`
+	Installation     string              `json:"installation"`
+	Operation        string              `json:"operation"`
+	SourceRelease    string              `json:"sourceRelease,omitempty"`
+	SourceManager    string              `json:"sourceManager,omitempty"`
+	TargetRelease    string              `json:"targetRelease"`
+	Deployer         string              `json:"deployer"`
+	Requested        []string            `json:"requestedFeatureBundles"`
+	Effective        []string            `json:"effectiveFeatureBundles"`
+	BundleComponents map[string][]string `json:"bundleComponents,omitempty"`
+	Provision        string              `json:"agentSandboxProvisioning,omitempty"`
+	Registry         string              `json:"registry,omitempty"`
+	OLMSource        bool                `json:"olmSourceInventory,omitempty"`
+	Dependencies     []Provider          `json:"dependencies"`
+	Changes          []string            `json:"changes"`
+	RecoveryClass    string              `json:"recoveryClass"`
+	Pause            bool                `json:"pauseBeforeCommit"`
 }
 
 type Plan struct {
@@ -163,6 +181,24 @@ func Verify(plan Plan, approval string) error {
 	if source, target := p.ProductVersions(); source != p.SourceRelease || target != p.TargetRelease {
 		return Block("PLAN_STALE", "This saved plan uses retired pilot versions.", "Generate and review a new plan for a supported product release.")
 	}
+	catalog, err := Catalog(p.TargetRelease)
+	if err != nil {
+		return err
+	}
+	// The earlier OpenShell fixtures included a companion under the same
+	// release IDs. An unpinned approval cannot authorize that change.
+	changed := len(OpenShellBundles(catalog, p.Effective)) > 0
+	if p.BundleComponents != nil {
+		changed = !maps.EqualFunc(p.BundleComponents, bundleComponents(catalog, p.Effective), slices.Equal[[]string])
+	}
+	if changed {
+		return Block("PLAN_STALE", "The selected bundle components have changed.", "Generate and review a new plan.")
+	}
+	for _, dep := range p.Dependencies {
+		if dep.ID == AgentSandbox && dep.Action == "install" && (dep.Access == nil || *dep.Access != agentSandboxAccess(p.Deployer)) {
+			return Block("PLAN_STALE", "Agent Sandbox installation permissions need review.", "Generate and review a new plan.")
+		}
+	}
 	return nil
 }
 
@@ -183,6 +219,49 @@ func DefaultRelease(c Cluster, operation string) string {
 	default:
 		return c.Installation.Release
 	}
+}
+
+// RequestedBundles resolves the reusable selection before adding transitive
+// requirements or checking whether the cluster can provide dependencies.
+func (r Request) RequestedBundles(current []string, catalog []Bundle) ([]string, error) {
+	requested := r.Bundles
+	if requested == nil {
+		requested = current
+		if r.Operation == "install" {
+			requested = Defaults(catalog)
+		}
+	}
+	selected := map[string]bool{}
+	for _, id := range requested {
+		selected[id] = true
+	}
+	for _, id := range r.Enable {
+		if slices.Contains(r.Disable, id) || (r.Bundles != nil && !slices.Contains(r.Bundles, id)) {
+			return nil, SelectionConflict(id)
+		}
+		selected[id] = true
+	}
+	for _, id := range r.Disable {
+		if r.Bundles != nil && slices.Contains(r.Bundles, id) {
+			return nil, SelectionConflict(id)
+		}
+		delete(selected, id)
+	}
+	ids := keys(selected)
+	for _, id := range append(slices.Clone(r.Disable), ids...) {
+		if !slices.ContainsFunc(catalog, func(bundle Bundle) bool { return bundle.ID == id }) {
+			return nil, Block("FEATURE_BUNDLE_UNAVAILABLE", id+" is unavailable in "+r.Release, "Choose a qualified release or edit the selection.")
+		}
+	}
+	if len(r.Disable) > 0 {
+		effective := Expand(catalog, ids)
+		for _, id := range r.Disable {
+			if slices.Contains(effective, id) {
+				return nil, Block("FEATURE_BUNDLE_REQUIRED", id+" is required by "+RequiredBy(catalog, effective, id), "Disable the dependent bundle first.")
+			}
+		}
+	}
+	return ids, nil
 }
 
 func Build(c Cluster, r Request) (Plan, error) {
@@ -250,47 +329,19 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if c.Installation != nil {
 		current = c.Installation.Bundles
 	}
-	requested := r.Bundles
-	if requested == nil {
-		requested = current
-		if r.Operation == "install" {
-			requested = Defaults(bundles)
-		}
+	r.Release = p.TargetRelease
+	p.Requested, err = r.RequestedBundles(current, bundles)
+	if err != nil {
+		return Plan{}, err
 	}
-	selected := map[string]bool{}
-	for _, id := range requested {
-		selected[id] = true
-	}
-	for _, id := range r.Enable {
-		if slices.Contains(r.Disable, id) || (r.Bundles != nil && !slices.Contains(r.Bundles, id)) {
-			return Plan{}, SelectionConflict(id)
-		}
-		selected[id] = true
-	}
-	for _, id := range r.Disable {
-		if r.Bundles != nil && slices.Contains(r.Bundles, id) {
-			return Plan{}, SelectionConflict(id)
-		}
-		delete(selected, id)
-	}
-	for _, id := range append(slices.Clone(r.Disable), keys(selected)...) {
-		if !slices.ContainsFunc(bundles, func(bundle Bundle) bool { return bundle.ID == id }) {
-			return Plan{}, Block("FEATURE_BUNDLE_UNAVAILABLE", id+" is unavailable in "+p.TargetRelease, "Choose a qualified release or edit the selection.")
-		}
-	}
-	p.Requested = keys(selected)
 	if p.SourceManager == p.Deployer && !slices.Equal(p.Requested, current) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")
 	}
 	p.Effective = Expand(bundles, p.Requested)
+	p.BundleComponents = bundleComponents(bundles, p.Effective)
 	consumers := OpenShellBundles(bundles, p.Effective)
 	if p.SourceManager == "standalone Helm" && len(consumers) == 0 {
 		return Plan{}, Block("FEATURE_BUNDLE_UNAVAILABLE", "OpenShell adoption requires an OpenShell feature bundle.", "Select agent-ops or agent-sandboxing and preview again.")
-	}
-	for _, id := range r.Disable {
-		if slices.Contains(p.Effective, id) {
-			return Plan{}, Block("FEATURE_BUNDLE_REQUIRED", id+" is required by "+RequiredBy(bundles, p.Effective, id), "Disable the dependent bundle first.")
-		}
 	}
 	if p.SourceManager == "" {
 		p.Changes = append(p.Changes, "Install OpenShift AI foundation")
@@ -313,10 +364,10 @@ func Build(c Cluster, r Request) (Plan, error) {
 		}
 	}
 	if slices.Contains(p.Effective, "model-serving") {
-		p.Dependencies = append(p.Dependencies, Provider{"gateway-api", "reuse", "platform", "Gateway API", ""})
+		p.Dependencies = append(p.Dependencies, Provider{ID: "gateway-api", Action: "reuse", Owner: "platform", Resource: "Gateway API"})
 	}
-	if selected["distributed-training"] {
-		p.Dependencies = append(p.Dependencies, Provider{"kueue", "reuse", "external", "Kueue operator", ""})
+	if slices.Contains(p.Requested, "distributed-training") {
+		p.Dependencies = append(p.Dependencies, Provider{ID: "kueue", Action: "reuse", Owner: "external", Resource: "Kueue operator"})
 	}
 	if len(consumers) > 0 {
 		p.Provision = r.Provision
@@ -328,16 +379,31 @@ func Build(c Cluster, r Request) (Plan, error) {
 			}
 			return Plan{}, err
 		}
-		p.Dependencies = append(p.Dependencies, provider)
 		if provider.Action == "install" {
+			// Each fixture has one installation. Restoring a selection that still
+			// uses OpenShell must retain its provider.
+			provider.RemoveOnRollback = p.Pause && len(OpenShellBundles(bundles, previous)) == 0
 			p.Changes = append(p.Changes, "Create Agent Sandbox Subscription and wait for readiness")
 		}
+		p.Dependencies = append(p.Dependencies, provider)
 	}
 	return newPlan(p), nil
 }
 
+func agentSandboxAccess(deployer string) ProvisioningAccess {
+	identity := "fixture operator"
+	if deployer == "argocd" {
+		identity = "stage service account rhai-dependency-provider"
+	}
+	return ProvisioningAccess{
+		ExecutionIdentity: identity, Verb: "create", APIGroup: "operators.coreos.com",
+		Resource: "subscriptions", Name: "agent-sandbox-operator", Namespace: "openshift-operators",
+	}
+}
+
 func resolveAgentSandbox(c Cluster, choice, deployer string) (Provider, error) {
-	provider := Provider{ID: AgentSandbox, Resource: "subscriptions.operators.coreos.com/agent-sandbox-operator (openshift-operators)"}
+	access := agentSandboxAccess(deployer)
+	provider := Provider{ID: AgentSandbox, Resource: access.Target()}
 	switch c.Provider {
 	case "external", "installer":
 		provider.Action, provider.Owner = "reuse", c.Provider
@@ -349,16 +415,14 @@ func resolveAgentSandbox(c Cluster, choice, deployer string) (Provider, error) {
 		case choice == "reuse-only":
 			return Provider{}, Block("DEPENDENCY_PROVISIONING_BLOCKED", "Agent Sandbox is missing and reuse-only is selected.", next)
 		case c.Provider == "denied":
-			identity := "fixture operator"
-			if deployer == "argocd" {
-				identity = "stage service account rhai-dependency-provider"
-			}
-			return Provider{}, Block("DEPENDENCY_PROVISIONING_BLOCKED", identity+" cannot create subscriptions.operators.coreos.com in openshift-operators.", next)
+			return Provider{}, Block("DEPENDENCY_PROVISIONING_BLOCKED",
+				access.ExecutionIdentity+" cannot "+access.Verb+" "+access.Target()+".", next)
 		case choice == "":
 			problem := Block("DEPENDENCY_PROVISIONING_REQUIRED", "OpenShell requires the Agent Sandbox operator.", "Set dependencyProvisioning.agent-sandbox-api to allow-install, or ask an administrator to install the provider.")
-			problem.Choices = []string{"Install the required provider", "Have an administrator install it"}
+			problem.Choices = []string{"Add Agent Sandbox to the plan", "I’ll ask my administrator"}
 			return Provider{}, problem
 		case choice == "allow-install":
+			provider.Access = &access
 			provider.Action, provider.Owner, provider.Readiness = "install", "installer", "Agent Sandbox API available"
 		default:
 			return Provider{}, fmt.Errorf("invalid provisioning choice %q", choice)
