@@ -134,11 +134,15 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed instance of a product on a cluster. Its installation record identifies its scope, instance name, namespace when applicable, committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, and recovery state.
+One managed product composition on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity and scope.
 
-### Installation scope
+### Managed unit
 
-The lifecycle boundary declared by a product release. A cluster-scoped product permits one supported installation for the declared cluster scope. A namespace-scoped product has an instance name and namespace and may permit multiple coexisting installations. Scope is not inferred only from the Kubernetes resource kinds in a chart.
+An independently identified lifecycle unit contributed by a feature bundle, component, or dependency contract. A component may contribute more than one managed unit, including units with different scopes.
+
+### Managed-unit scope
+
+The lifecycle boundary declared for one managed unit rather than for the product as a whole. A cluster-scoped unit has cluster-wide identity and an explicit singleton or keyed cardinality. A namespace-scoped unit has an instance name and namespace and may permit multiple coexisting instances. Scope is lifecycle metadata and is not inferred only from the Kubernetes resource kinds in a chart.
 
 ### Installation record
 

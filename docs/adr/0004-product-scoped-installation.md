@@ -1,11 +1,11 @@
 ---
-title: "ADR 0004: Install independently scoped products without a shared platform control plane"
+title: "ADR 0004: Compose products from independently scoped lifecycle units"
 status: proposed
 date: 2026-12-15
 role: architecture decision record
 ---
 
-# ADR 0004: Install independently scoped products without a shared platform control plane
+# ADR 0004: Compose products from independently scoped lifecycle units
 
 This record proposes the target architecture for the next installer proof of concept and the product model it is intended to validate. It replaces the assumption that the current RHAI platform, its shared services, or a uniform `FeatureBundle` runtime API must survive the transition. The required outcome is preserved product functionality with a smaller security surface, not preservation of today's assembly machinery.
 
@@ -13,9 +13,9 @@ Like every decision record in this repository, this is a draft under broader rev
 
 ## Proposed decision
 
-### Make products the lifecycle boundary
+### Make products the release and support boundary
 
-`rhai` installs and manages independently releasable products, such as RHAI Inference, RHAI Training, and RHAI Agentic. A product release declares its components, dependencies, supported integrations, scope, health model, and recovery contract.
+`rhai` installs and manages independently releasable products, such as RHAI Inference, RHAI Training, and RHAI Agentic. A product release declares its components, dependencies, supported integrations, health model, recovery contract, and the lifecycle scope of every managed unit in its composition.
 
 Products may reuse components, schemas, and installer services, but they do not depend on a permanently running, product-wide RHAI platform control plane. There is no requirement for one cluster-wide RHAI status resource or one common set of RHAI-owned shared services.
 
@@ -42,18 +42,20 @@ For example, RHAI Inference may expose Services and supported `HTTPRoute` attach
 
 This document calls that pattern a **customer-owned integration**. It replaces the ambiguous phrase *passive actor*: the product owns a clear integration contract, and the CLI actively assists, but infrastructure lifecycle remains outside the product.
 
-### Declare installation scope and instance identity
+### Declare scope and instance identity per managed unit
 
-Every product release declares an installation scope:
+Products are not classified as cluster-scoped or namespace-scoped. One product may contain both cluster-scoped shared machinery and multiple namespace-scoped feature or component instances.
 
-- **Cluster-scoped product:** one supported installation exists for the declared cluster scope. It may create cluster-scoped resources and must disclose them in the plan.
-- **Namespace-scoped product:** an installation has a name and namespace, and multiple installations may coexist on one cluster.
+Each feature-bundle, component, and dependency contract declares the managed lifecycle units it contributes, including their scope and cardinality:
 
-Installation scope describes product lifecycle and identity; it is not inferred merely from whether one chart contains a `ClusterRole` or CRD. A namespace-scoped product may consume a compatible cluster-scoped dependency, but the dependency must have a separate owner and compatibility contract.
+- A **cluster-scoped unit** has cluster-wide identity and an explicit singleton or keyed cardinality. It may be shared by several feature bundles or products only when ownership and compatibility are unambiguous.
+- A **namespace-scoped unit** has an instance name and namespace and may support multiple coexisting instances.
 
-Multiple versions of a namespace-scoped product may coexist only when their namespaced resources, endpoints, storage, webhooks, and field ownership do not conflict and any shared cluster-scoped API or dependency supports the combination. The resolver blocks combinations that cannot provide that isolation.
+Scope is lifecycle metadata, not a mechanical summary of all Kubernetes resource kinds in a chart. A component may itself contribute more than one unit—for example, cluster-wide APIs or a controller plus namespaced configuration or workloads. The contract must name those units and their ownership instead of assigning one scope to the whole product.
 
-The installation record is keyed by product, scope, instance name, namespace when applicable, and cluster identity. Status, diagnosis, upgrade, and removal operate on that identity rather than on an implicit singleton RHAI platform.
+Multiple versions of namespace-scoped units may coexist only when their resources, endpoints, storage, webhooks, and field ownership do not conflict and every shared cluster-scoped unit supports the combination. The resolver blocks combinations that cannot provide that isolation.
+
+The installation record is keyed by product and cluster identity and contains the resolved identities of its cluster-scoped and namespace-scoped managed units. Status, diagnosis, upgrade, and removal can target the product composition or a declared unit instance and its dependency closure.
 
 ### Refocus the proof of concept on three bundles
 
@@ -82,7 +84,7 @@ A late-January 2027 checkpoint will use working evidence to choose whether 3.7 n
 - The existing platform bundles products and infrastructure whose lifecycles do not need one owner.
 - Preserving capability and customer outcomes is more important than preserving RHAI-owned shared-service implementations.
 - Products need tailored status and operational models rather than one generic cluster-wide projection.
-- Namespace-scoped products need independent identity, versioning, upgrade, and removal.
+- Namespace-scoped feature and component instances need independent identity, versioning, upgrade, and removal inside a product composition.
 - The proof of concept must test the highest-risk assumptions instead of reproducing the current component graph.
 
 ## Consequences
@@ -134,13 +136,13 @@ The proposal is ready for adoption only when the proof of concept shows:
 5. The Agent Sandboxing bundle installs on at least one non-OpenShift Kubernetes environment and passes both an allowed-workload probe and a controlled policy-denial probe.
 6. Gateway or ingress integration works through customer-owned infrastructure and a CLI-generated or CLI-applied binding.
 7. Cluster-scoped resource conflicts and incompatible shared dependencies block before mutation.
-8. Status and support output are product- and instance-specific without a required cluster-wide `FeatureBundle` custom resource.
+8. One product composition contains both a cluster-scoped managed unit and multiple namespace-scoped instances, with status and support output identifying each without a required cluster-wide `FeatureBundle` custom resource.
 9. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary.
 
 ## Deferred decisions
 
 - Final product names, entitlements, and component membership.
-- The exact release-metadata schema for scope and instance policy.
+- The exact release-metadata schema for managed-unit scope, cardinality, and instance identity.
 - Which infrastructure integrations `rhai` may apply versus only render.
 - Whether a specific product requires a scoped runtime controller for duties its existing domain controllers cannot own.
 - The source versions and products included in the first supported migration.

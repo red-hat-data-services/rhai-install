@@ -16,4 +16,4 @@ This directory holds the repository's numbered architecture decision records. An
 | [0001](0001-migration-options.md) | Install components directly with bounded runtime companions | Withdrawn | 2026-12-15 |
 | [0002](0002-poc-monorepo.md) | Use this repository as the installer POC monorepo | Proposed | 2026-12-15 |
 | [0003](0003-helm-orchestration-and-journal.md) | Orchestrate component Helm releases and derive live status | Proposed | 2026-12-15 |
-| [0004](0004-product-scoped-installation.md) | Install independently scoped products without a shared platform control plane | Proposed | 2026-12-15 |
+| [0004](0004-product-scoped-installation.md) | Compose products from independently scoped lifecycle units | Proposed | 2026-12-15 |

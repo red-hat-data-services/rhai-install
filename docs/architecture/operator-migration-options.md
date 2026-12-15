@@ -7,7 +7,7 @@ role: migration options proposal
 
 # Operator Migration Options
 
-> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independently scoped products without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated as a time-bounded 3.7 bridge at the late-January 2027 checkpoint; it is not an acceptable target end state.
+> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independent products composed from explicitly scoped lifecycle units, without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated as a time-bounded 3.7 bridge at the late-January 2027 checkpoint; it is not an acceptable target end state.
 
 Today OLM installs the RHAI Operator. The RHAI Operator installs and supervises sixteen module operators, and those module operators in turn install the components that do the actual work. The target now sets a stronger security requirement: **RHAI must not require privileged assembly controllers, including module operators.** Operators that reconcile a product's own domain resources — serving, training, notebooks, pipelines, or databases — may remain only with narrowly scoped RBAC. The product's chain of OLM installing the RHAI Operator, which installs module operators, which install components, must go. Retiring it does not remove cluster OLM or forbid externally owned OLM-backed dependencies. This document assesses honestly what is lost if the module-operator layer is removed and preserves the three previously discussed implementation options. Terminology follows the [shared glossary](../glossary.md).
 
@@ -40,12 +40,12 @@ One set of losses must not be misattributed here. Two product-owned machine read
 
 ## Preserve functionality, not the platform machinery
 
-The target architecture no longer assumes that one RHAI platform must remain after decomposition. RHAI Inference, RHAI Training, RHAI Agentic, and other offerings are independently scoped products. Each product retains the capabilities required for its supported outcome:
+The target architecture no longer assumes that one RHAI platform must remain after decomposition. RHAI Inference, RHAI Training, RHAI Agentic, and other offerings are independent products that may each contain cluster-scoped and namespace-scoped lifecycle units. Each product retains the capabilities required for its supported outcome:
 
 - **Signed product release metadata** defining the qualified product composition.
 - **Integration contracts** for infrastructure owned by the cluster administrator or another product.
 - **A product-specific operational contract** for health, failure detection, recovery, diagnosis, and support.
-- **An explicit installation scope and identity** so cluster-scoped and namespace-scoped products can coexist safely.
+- **Explicit scope, cardinality, and identity for each managed unit** so shared cluster machinery and multiple namespace instances can coexist safely inside and across products.
 
 Reuse is permitted, but a product is not required to adopt today's RHAI-owned gateway, authentication, monitoring, certificate, storage, or status machinery. The product preserves the customer-facing function and declares the interface it consumes. The infrastructure provider retains lifecycle ownership.
 
@@ -99,7 +99,7 @@ The module-operator layer is removed. The installer resolves the selected featur
 - Every module's proven upgrade machinery must be rebuilt as chart hooks, migration Jobs, and installer stages — all sixteen upgrade paths requalified in the same release.
 - The qualification surface is the whole platform at once, so a missed checkpoint risks the whole release.
 
-**Target adherence: Conditional.** Direct installation meets the assembly-controller security goal when each selected component belongs to one product scope, infrastructure integrations remain externally owned, and all required continuous duties have a safe destination.
+**Target adherence: Conditional.** Direct installation meets the assembly-controller security goal when every selected lifecycle unit has declared scope and ownership, infrastructure integrations remain externally owned, and all required continuous duties have a safe destination.
 
 ## Option C: direct components with runtime companions
 

@@ -7,7 +7,7 @@ role: proposed validation plan
 
 # Red Hat AI product bundle pilot proposal
 
-The pilot validates the product-scoped installer direction through three customer-outcome bundles:
+The pilot validates the product-composition installer direction through three customer-outcome bundles:
 
 1. **Model Serving** — a complete model-serving bundle, not a KServe-only installation.
 2. **Inference Serving on xKS** — a portable inference-serving bundle for Kubernetes generally, not only OpenShift.
@@ -40,6 +40,7 @@ Every bundle must:
 - Install without the RHAI Operator, module operators, or a new assembly controller.
 - Treat Gateway API implementations, ingress, DNS, certificates, identity, storage, and observability as customer-owned integrations unless the tested release explicitly says otherwise.
 - Record one lifecycle owner for every resource and field.
+- Declare the scope, cardinality, owner, and instance identity rules of every managed unit; do not assign one scope to the whole product.
 - Provide bundle-specific health, diagnostics, support evidence, and a real workload probe.
 - Support interruption and resume from durable checkpoints, with the recovery boundary stated before apply.
 
@@ -175,4 +176,4 @@ After all three connected lanes pass:
 - Exercise FIPS, proxy, architecture, and accelerator variants declared by the bundle releases.
 - Test direct and GitOps convergence, plan-digest approval, stale-writer fencing, and support-bundle redaction.
 - Test incompatible shared CRDs, webhooks, provider versions, and cluster-scoped ownership; each conflict must block before mutation.
-- Add namespace-scoped multi-instance and compatible mixed-version products as a separate architecture-validation lane; it is no longer part of the initial three-bundle milestone.
+- Add multiple namespace-scoped unit instances and compatible mixed versions within a mixed-scope product composition as a separate architecture-validation lane; it is no longer part of the initial three-bundle milestone.

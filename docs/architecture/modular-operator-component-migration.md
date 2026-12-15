@@ -7,7 +7,7 @@ role: migration design proposal
 
 # Migrating RHOAI Modular Operator Components to the New Installer
 
-> **Direction update, 2026-12-15:** Migration now targets independently scoped products and bundles rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The current [pilot](../pilot-proposal.md) begins with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, customer-owned integration, or explicit retirement decision.
+> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The current [pilot](../pilot-proposal.md) begins with Model Serving, xKS Inference Serving, and xKS Agent Sandboxing. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
 
 ## How to review this document
 
@@ -19,7 +19,7 @@ This document defines the considerations, engineering process, runtime handoff, 
 
 It covers two related changes:
 
-1. **Product engineering migration:** assign current packaging, lifecycle, configuration, status, and ownership responsibilities to independently scoped products, customer-owned integrations, or explicit retirement decisions.
+1. **Product engineering migration:** assign current packaging, lifecycle, configuration, status, and ownership responsibilities to product compositions with explicitly scoped managed units, customer-owned integrations, or explicit retirement decisions.
 2. **Customer installation migration:** transfer a live OLM-managed installation to selected target products without losing the workloads, APIs, data, configuration, or stable endpoints that each migration contract promises to preserve.
 
 These are not ordinary chart conversions. The work must replace every responsibility currently performed by the modular operator and safely transfer ownership of live resources.

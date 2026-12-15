@@ -15,10 +15,10 @@ Start with sections 1–3 for the handoff summary and source map. Sections 4–9
 
 ## 1. Handoff summary
 
-The proposed direction is to keep independently owned component charts, make the product installation the lifecycle boundary, and add declarative composition above the charts:
+The proposed direction is to keep independently owned component charts, make the product release and support boundary explicit, assign lifecycle scope to managed units inside the product, and add declarative composition above the charts:
 
 ```text
-scoped product installation -> product release composition -> feature bundle -> component -> dependency
+product installation record -> product release composition -> feature bundle -> scoped managed unit -> component or dependency
 ```
 
 The main engineering implication is that `rhai` should not contain product-specific installation sequences. It should load signed release metadata, resolve a qualified graph, produce an explainable plan, and execute generic lifecycle stages.
@@ -26,7 +26,7 @@ The main engineering implication is that `rhai` should not contain product-speci
 Decisions requested from maintainers:
 
 1. Is **feature bundle** the right customer-facing term, replacing the glossary's previous user-facing use of **capability**?
-2. Which products are cluster-scoped or namespace-scoped, and which need more than one named composition?
+2. Which feature bundles and components contribute cluster-scoped or namespace-scoped managed units, and what cardinality and identity rules does each unit require?
 3. What exact components distinguish the Model Serving and xKS Inference Serving pilot bundles?
 4. Which OpenShell and Agent Sandbox versions and customer-owned provider modes should the xKS Agent Sandboxing bundle qualify?
 5. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
@@ -534,7 +534,7 @@ The work can be reviewed in small, mostly independent changes:
 13. **GitOps stage projection:** equivalent component graph and health gates.
 14. **Current-config mapping:** DSC, DSCI, and `odh-gitops` compatibility table.
 15. **Combined xKS pilot:** verify Inference Serving and Agent Sandboxing together, including both workload probes and a bundle-scoped upgrade.
-16. **Portfolio-composition review:** independently scoped Red Hat AI products and their bundle membership.
+16. **Portfolio-composition review:** independent Red Hat AI products, their bundle membership, and the scope and cardinality of each managed unit.
 
 ## 15. Background tradeoffs
 
