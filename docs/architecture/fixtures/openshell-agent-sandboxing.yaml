@@ -24,12 +24,10 @@ commonTarget:
       - component-lifecycle
       - dependency-provider-lifecycle
   authorization:
-    managementProfile: rhai-agent-sandboxing-admin
+    publishedRole: rhai-agent-sandboxing-admin
     decision: subject-access-review
-    acceptedWhenChecksPass:
-      - rhai-agent-sandboxing-admin
-      - cluster-admin
-      - dedicated-admin
+    roleNameMatching: false
+    permissionsDerivedFromPlan: true
     providerProvisioning:
       package: agent-sandbox-operator
       admissionGuardRequired: true
@@ -39,8 +37,8 @@ cases:
     input:
       operation: install
       authorization:
-        subjectRole: cluster-admin
         requiredChecks: allowed
+        evidence: exact-subject-access-reviews
         providerProvisioningGuard: present
       source:
         openshell: absent
@@ -71,8 +69,8 @@ cases:
     input:
       operation: install
       authorization:
-        subjectRole: rhai-agent-sandboxing-admin
         requiredChecks: allowed
+        evidence: exact-subject-access-reviews
         providerProvisioningGuard: not-required
       source:
         openshell: absent
@@ -104,12 +102,58 @@ cases:
         consumersAfter: [another-product, openshell]
       writesAllowed: true
 
+  - id: status-with-custom-read-only-permissions
+    input:
+      operation: status
+      authorization:
+        requiredChecks: allowed
+        evidence: exact-subject-access-reviews
+        permissionScope: read-only-custom-bindings
+      source:
+        productVersion: "3.7.0"
+        openshell:
+          state: rhai-managed
+          version: "1.0.0"
+          namespace: openshell
+          lifecycleOwner: rhai
+      observed:
+        runtimeCompanion:
+          state: ready
+          version: "1.0.0"
+          statusResource: FeatureBundle/agent-sandboxing
+        agentSandbox:
+          state: compatible
+          version: "0.10.0"
+          supportLevel: general-availability
+          lifecycleOwner: cluster-admin
+          consumers: [openshell]
+    expected:
+      result: ready
+      featureBundle:
+        selected: true
+        supportLevel: general-availability
+      openshell:
+        action: observe
+        targetManager: rhai
+      runtimeCompanion:
+        action: observe
+        targetManager: rhai
+        statusResource: FeatureBundle/agent-sandboxing
+        componentLifecycleAuthority: false
+        dependencyLifecycleAuthority: false
+      agentSandbox:
+        action: observe
+        provider: agent-sandbox-operator
+        lifecycleOwner: cluster-admin
+        consumersAfter: [openshell]
+      writesAllowed: false
+
   - id: upgrade-standalone-helm-reuse-external-provider
     input:
       operation: upgrade
       authorization:
-        subjectRole: dedicated-admin
         requiredChecks: allowed
+        evidence: exact-subject-access-reviews
         providerProvisioningGuard: not-required
       source:
         productVersion: "3.6.0"
@@ -407,8 +451,8 @@ cases:
     input:
       operation: install
       authorization:
-        subjectRole: edit
         requiredChecks: denied
+        evidence: exact-subject-access-reviews
         missing:
           - create:deployments:openshell
           - update:featurebundles/status:openshell
@@ -447,8 +491,8 @@ cases:
     input:
       operation: install
       authorization:
-        subjectRole: rhai-agent-sandboxing-admin
         requiredChecks: allowed
+        evidence: exact-subject-access-reviews
         providerProvisioningGuard: missing
       source:
         openshell: absent

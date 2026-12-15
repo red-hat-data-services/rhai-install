@@ -192,27 +192,22 @@ def validate_openshell_cases(path):
         isinstance(authorization, dict)
         and set(authorization)
         == {
-            "managementProfile",
+            "publishedRole",
             "decision",
-            "acceptedWhenChecksPass",
+            "roleNameMatching",
+            "permissionsDerivedFromPlan",
             "providerProvisioning",
         },
         f"{path}.commonTarget.authorization",
         "unexpected authorization fields",
     )
     require(
-        authorization["managementProfile"] == "rhai-agent-sandboxing-admin"
-        and authorization["decision"] == "subject-access-review",
+        authorization["publishedRole"] == "rhai-agent-sandboxing-admin"
+        and authorization["decision"] == "subject-access-review"
+        and authorization["roleNameMatching"] is False
+        and authorization["permissionsDerivedFromPlan"] is True,
         f"{path}.commonTarget.authorization",
-        "expected the feature role and subject-access-review decision",
-    )
-    accepted_roles = authorization["acceptedWhenChecksPass"]
-    require(
-        isinstance(accepted_roles, list)
-        and set(accepted_roles)
-        == {"rhai-agent-sandboxing-admin", "cluster-admin", "dedicated-admin"},
-        f"{path}.commonTarget.authorization.acceptedWhenChecksPass",
-        "unexpected administrative roles",
+        "authorization must derive permission checks from the plan without role-name matching",
     )
     provisioning = authorization["providerProvisioning"]
     require(
@@ -262,10 +257,23 @@ def validate_openshell_cases(path):
             "expected object must be complete and contain no extra fields",
         )
         require(
-            expected["writesAllowed"] is (result == "ready"),
+            type(expected["writesAllowed"]) is bool
+            and not (result == "blocked" and expected["writesAllowed"]),
             f"{location}.expected.writesAllowed",
-            "writes are allowed only for ready decisions",
+            "blocked decisions cannot allow writes",
         )
+        if case["input"].get("operation") == "status":
+            require(
+                expected["writesAllowed"] is False,
+                f"{location}.expected.writesAllowed",
+                "status is read-only",
+            )
+        elif result == "ready":
+            require(
+                expected["writesAllowed"] is True,
+                f"{location}.expected.writesAllowed",
+                "ready mutation decisions must allow writes",
+            )
         if result == "blocked":
             require(nonempty_text(expected["reason"]), f"{location}.expected.reason", "expected a reason")
 

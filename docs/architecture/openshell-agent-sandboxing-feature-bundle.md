@@ -67,7 +67,7 @@ The companion uses a dedicated service account and namespaced Roles. It requires
 
 ## User authorization
 
-The release defines an `rhai-agent-sandboxing-admin` authorization profile for a person or automation identity that plans and applies this feature bundle. It is separate from the companion service account and does not grant permissions to the companion.
+The release publishes an `rhai-agent-sandboxing-admin` authorization profile for a person or automation identity that plans and applies this feature bundle. It is a convenient way to grant the required permissions. It is separate from the companion service account and does not grant permissions to the companion.
 
 The profile is delivered as a reusable ClusterRole plus RoleBindings in only the product namespace, the designated Agent Sandbox operator namespace, and workload namespaces explicitly enrolled for management. A separate read-only discovery rule may be bound cluster-wide when the platform requires it; the profile grants no general cluster-scoped mutation. Namespace creation and OperatorGroup creation remain bootstrap operations for a broader administrator.
 
@@ -81,7 +81,9 @@ The profile is delivered as a reusable ClusterRole plus RoleBindings in only the
 
 Standard RBAC cannot constrain `create` on a Subscription by its requested package field. Provider provisioning through the feature role therefore also requires a validating admission policy that permits only the pinned `agent-sandbox-operator` package, catalog source, channel, namespace, and approval policy. Without that guard, the feature role is valid only when a qualified provider already exists; provider installation requires a broader administrator or a pre-provisioned provider.
 
-`rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, resource, namespace, and subresource. It does not infer authorization from a role name. A subject granted `rhai-agent-sandboxing-admin`, `cluster-admin`, or `dedicated-admin` can manage the bundle only when all checks for that plan pass. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
+`rhai` authorizes the exact plan through `SelfSubjectAccessReview` or equivalent checks for every planned verb, API group, resource, resource name when known, namespace, and subresource. Role and group names are never inputs to the authorization decision and there is no role-name allowlist. A subject may receive the permissions from `rhai-agent-sandboxing-admin`, `cluster-admin`, `dedicated-admin`, another custom role, or several bindings combined. The plan proceeds whenever all required checks pass and blocks whenever any check fails. This accommodates managed-service restrictions and locally modified roles without silently assuming privilege.
+
+The published feature role is a convenience superset for install, upgrade, migration, disablement, recovery, and status work. Each command checks only its actual operation: status and planning require reads, provider reuse does not require OLM mutation, and provider installation adds the guarded Subscription and InstallPlan permissions. A user with narrower custom bindings can therefore run a read-only or provider-reuse operation without receiving the full feature role.
 
 ## Illustrative release representation
 
@@ -116,12 +118,10 @@ components:
         - dependency-provider-lifecycle
 
 authorization:
-  managementProfile: rhai-agent-sandboxing-admin
+  publishedRole: rhai-agent-sandboxing-admin
   decision: subject-access-review
-  acceptedWhenChecksPass:
-    - rhai-agent-sandboxing-admin
-    - cluster-admin
-    - dedicated-admin
+  roleNameMatching: false
+  permissionsDerivedFromPlan: true
   providerProvisioning:
     package: agent-sandbox-operator
     admissionGuardRequired: true
@@ -210,7 +210,6 @@ Feature bundle  agent-sandboxing (General Availability)
 
 Authorization
   allow    exact plan checks passed
-  role     rhai-agent-sandboxing-admin
 
 Components
   adopt    existing OpenShell Helm release
@@ -259,7 +258,7 @@ The [fixture cases](fixtures/openshell-agent-sandboxing.yaml) define normalized 
 - Incompatible, ambiguous, drifted, and support-level-conflicting providers.
 - Disablement with external, exclusively owned, and shared providers.
 - Companion installation and removal, observed status, least-privileged RBAC, forbidden lifecycle writes, and status-schema compatibility.
-- Management through the feature-specific role, `cluster-admin`, and `dedicated-admin`; missing permissions; and guarded versus unguarded provider provisioning.
+- Permissions granted through the published feature role, broader administrative roles, custom roles, or combined bindings; missing permissions; no role-name special casing; and guarded versus unguarded provider provisioning.
 
 Qualification must additionally prove direct and GitOps parity, disconnected inventory, no-op reapply, interruption and resume at each durable stage, pre-commit recovery, stable endpoints and data, existing and new sandbox workloads, provider-owner preservation, least-privileged user and runtime RBAC, zero companion cluster-scoped writes, rejected out-of-contract companion writes, permission checks against the exact plan, OLM package admission enforcement, reasoned condition coverage, observed-generation staleness, diagnostics, and redacted support collection.
 
