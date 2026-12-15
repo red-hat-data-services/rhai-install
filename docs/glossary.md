@@ -106,7 +106,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, and support level. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing parent product release, not a Kubernetes custom resource.
+A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, instantiation policy, and support level. A bundle has no derived Kubernetes scope and may compose cluster-scoped and namespace-scoped managed units together. Its contract separately declares whether it is selected once or supports multiple named instances. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing parent product release, not a Kubernetes custom resource.
 
 ### Field manager
 
@@ -134,19 +134,19 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed product composition on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity and scope.
+One managed product composition on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
 
 ### Managed unit
 
-An independently identified lifecycle unit contributed by a feature bundle, component, or dependency contract. A component may contribute more than one managed unit, including units with different scopes.
+An independently identified lifecycle unit contributed by a component or dependency contract and composed by a product release or feature bundle. A component may contribute more than one managed unit, including units with different scopes.
 
 ### Managed-unit scope
 
-The lifecycle boundary declared for one managed unit rather than for the product as a whole. A cluster-scoped unit has cluster-wide identity and an explicit singleton or keyed cardinality. A namespace-scoped unit has an instance name and namespace and may permit multiple coexisting instances. Scope is lifecycle metadata and is not inferred only from the Kubernetes resource kinds in a chart.
+The lifecycle boundary declared for one managed unit rather than for a product or feature bundle as a whole. A cluster-scoped unit has cluster-wide identity and an explicit singleton or keyed cardinality. A namespace-scoped unit has an instance name and namespace and may permit multiple coexisting instances. Scope is lifecycle metadata and is not inferred only from the Kubernetes resource kinds in a chart. A dependency's scope does not propagate to its consumers.
 
 ### Installation record
 
-Versioned cluster state containing the last committed product and variant identity, selected feature bundles, resolved components and dependency choices, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+Versioned cluster state containing the last committed product and variant identity, selected feature bundles or named bundle instances, resolved components and dependency choices, managed-unit identities and sharing policy, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
 
 ### Lease
 

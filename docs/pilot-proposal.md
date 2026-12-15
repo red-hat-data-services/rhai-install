@@ -40,7 +40,8 @@ Every bundle must:
 - Install without the RHAI Operator, module operators, or a new assembly controller.
 - Treat Gateway API implementations, ingress, DNS, certificates, identity, storage, and observability as customer-owned integrations unless the tested release explicitly says otherwise.
 - Record one lifecycle owner for every resource and field.
-- Declare the scope, cardinality, owner, and instance identity rules of every managed unit; do not assign one scope to the whole product.
+- Declare the scope, cardinality, sharing policy, owner, and instance identity rules of every managed unit; do not assign one scope to the whole product or feature bundle.
+- Declare whether each feature bundle is selected once or supports multiple named instances. A cluster-scoped dependency must not silently change that policy.
 - Provide bundle-specific health, diagnostics, support evidence, and a real workload probe.
 - Support interruption and resume from durable checkpoints, with the recovery boundary stated before apply.
 
@@ -131,7 +132,7 @@ The first xKS success proves one portable path, not universal Kubernetes compati
 3. Publish digest-pinned pilot artifacts and a versioned runbook for each environment lane.
 4. Run read-only discovery and planning with required providers absent, compatible providers present, and incompatible providers present. Missing or incompatible prerequisites must block before writes unless the approved plan includes a qualified provider.
 5. Apply each bundle separately and execute its workload probe.
-6. Install Inference Serving and Agent Sandboxing together on the same xKS cluster. Verify dependency reuse, ownership, and that disabling one bundle does not remove a provider or resource still consumed by the other.
+6. Install Inference Serving and Agent Sandboxing together on the same xKS cluster. Verify dependency reuse, ownership, remaining-consumer calculation, and that disabling one bundle does not remove a provider or resource still consumed by the other.
 7. Exercise one incremental bundle update. Confirm unrelated Helm revisions, workloads, and managed fields remain unchanged.
 8. Interrupt after each durable checkpoint and verify resume. Exercise the declared pre-commit rollback on reset fixtures.
 9. Repeat through the GitOps executor after direct execution passes.
@@ -176,4 +177,4 @@ After all three connected lanes pass:
 - Exercise FIPS, proxy, architecture, and accelerator variants declared by the bundle releases.
 - Test direct and GitOps convergence, plan-digest approval, stale-writer fencing, and support-bundle redaction.
 - Test incompatible shared CRDs, webhooks, provider versions, and cluster-scoped ownership; each conflict must block before mutation.
-- Add multiple namespace-scoped unit instances and compatible mixed versions within a mixed-scope product composition as a separate architecture-validation lane; it is no longer part of the initial three-bundle milestone.
+- Add one mixed-scope feature bundle with multiple namespace-scoped unit instances reusing one compatible cluster-scoped provider as a separate architecture-validation lane; prove that the bundle receives no derived scope and that an incompatible provider requirement blocks before mutation. This is no longer part of the initial three-bundle milestone.

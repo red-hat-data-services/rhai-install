@@ -101,7 +101,7 @@ The system must:
 11. Preserve a defined rollback path until an explicit commit point.
 12. Support connected, disconnected, proxy, FIPS, multi-architecture, and accelerator-specific environments.
 13. Produce a compatibility verdict, health report, diagnostic workflow, and support bundle for each product installation.
-14. Support product compositions containing declared cluster-scoped singletons and namespace-scoped multi-instance units, including compatible mixed versions.
+14. Support feature bundles that compose cluster-scoped and namespace-scoped units without deriving bundle scope, including named bundle instances, shared-provider reuse, and compatible mixed versions where qualified.
 15. Discover and assist with customer-owned infrastructure integrations without silently adopting their lifecycle.
 
 ## 5. Non-goals
@@ -182,9 +182,11 @@ AI assistance does not establish product behavior or support policy. The impleme
 
 ### 6.12 Make managed-unit scope explicit
 
-A product does not have one lifecycle scope. Every feature bundle, component, and dependency contract declares the independently managed units it contributes, and every unit declares its scope, cardinality, lifecycle owner, and instance identity rules. One product may therefore compose shared cluster-scoped units with one or more namespace-scoped unit instances.
+A product or feature bundle does not have one lifecycle scope. Component and dependency contracts declare the independently managed units they contribute, and every unit declares its scope, cardinality, lifecycle owner, sharing policy, and instance identity rules. A feature bundle declares whether it is selected once or supports multiple named instances and composes qualified units without acquiring their broadest scope. One product or bundle may therefore combine shared cluster-scoped units with one or more namespace-scoped unit instances.
 
-A cluster-scoped unit has one supported instance for its declared cluster scope and may own disclosed cluster-scoped resources. A namespace-scoped unit has an instance name and namespace and may support multiple coexisting instances. A component may contribute units at both scopes. The installation record, plan, status, and lifecycle commands identify those units explicitly, and the resolver blocks conflicting CRDs, webhooks, cluster roles, fields, or dependency versions before mutation.
+A cluster-scoped unit has an explicit singleton or keyed cardinality and may own disclosed cluster-scoped resources. A namespace-scoped unit has an instance name and namespace and may support multiple coexisting instances. A component may contribute units at both scopes. A cluster-scoped dependency does not make its consumers cluster-scoped: compatible named bundle instances or namespace-scoped unit instances may reuse one provider under one lifecycle owner. The installation record, plan, status, and lifecycle commands identify those units and consumers explicitly, and the resolver blocks unknown ownership or conflicting versions, CRDs, webhooks, cluster roles, fields, or configuration before mutation.
+
+The schema permits mixed-scope graphs, but support remains closed over the immutable product release. Only bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints explicitly qualified by that release are supported.
 
 ### 6.13 Keep infrastructure customer-owned by default
 
@@ -406,8 +408,8 @@ The parent product release is the source of truth for the common meaning of a pr
 It contains:
 
 - Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
-- Per-unit scope, cardinality, lifecycle owner, instance identity rules, and coexistence constraints for cluster-scoped APIs and shared dependencies.
-- Customer-facing feature bundles with required, default, or optional selection, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
+- Per-unit scope, cardinality, lifecycle owner, sharing policy, instance identity rules, and coexistence constraints for cluster-scoped APIs and shared dependencies.
+- Customer-facing feature bundles with required, default, or optional selection, one-time-selection or named-instance policy, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
 - For each component, one default version and digest for new installations plus an exact qualified set containing that default and any permitted alternatives.
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including installer-managed Technology Preview refreshes and security fixes where applicable.
@@ -476,7 +478,7 @@ Every component release includes versioned machine-readable contract metadata de
 
 ### 11.5 Saved plan
 
-A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product, managed-unit identities and scopes, instance names and namespaces when applicable, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owners, customer-owned integration bindings, required mutation-lock scopes, proposed resource actions, verification criteria, recovery class and boundary, and its canonical digest.
+A saved plan is a versioned, reviewable proposal. It records the operation, direct or GitOps deployer, product, selected feature bundles or named bundle instances, managed-unit identities, scopes and sharing policies, instance names and namespaces when applicable, kubeconfig context and cluster identity, source and target releases, pinned artifacts, normalized configuration, current owners, customer-owned integration bindings, required mutation-lock scopes, proposed resource actions, verification criteria, recovery class and boundary, and its canonical digest.
 
 For migration it also records resources to preserve, ownership handoff, checkpoints, workload evidence requirements, and rollback prerequisites. Secret values are excluded.
 
@@ -499,7 +501,7 @@ A replacement process may take an expired Lease only after inventorying live sta
 It records:
 
 - Product version, release channel, applicable advisory identifiers, parent-release digest, normalized variant identifier, variant-manifest digest, and promotion-record digest.
-- Product identifier and canonical cluster identity, plus each managed unit's identity, scope, cardinality, lifecycle owner, instance name, and namespace when applicable.
+- Product identifier and canonical cluster identity; selected feature bundles or named bundle instances; and each managed unit's identity, scope, cardinality, sharing policy, lifecycle owner, instance name, and namespace when applicable.
 - Selected component versions, support levels, configuration checksums, and artifact digests.
 - Customer-owned provider identities and the product-side bindings managed by this installation.
 - Installation mode and GitOps ownership.
@@ -686,6 +688,7 @@ Independent builds do not permit unqualified combinations to be published. Produ
 The shared core provides one view per product composition containing:
 
 - Installed and desired releases.
+- Selected feature bundles and named bundle instances without a derived bundle scope.
 - Component versions, digests, support levels, and health.
 - Dependency and shared-service status.
 - Active or failed plan stage and last checkpoint.
@@ -724,8 +727,8 @@ Required lanes include:
 20. Default and non-default exact component versions and constrained dependent combinations from a release's qualified envelope, including whole-product validation before the release is committed.
 21. Installer-managed Technology Preview prereleases and security-advisory z-streams, including affected-path rollback and support-status reporting.
 22. A base installation with independently installed Developer Preview software present, proving that status, diagnosis, support bundles, planning, and installation records remain scoped to managed components and that the base support verdict is unchanged.
-23. Two namespace-scoped managed-unit instances inside one product composition, including different qualified versions where compatible, proving isolated identity, status, upgrade, and removal while qualified cluster-scoped units remain shared.
-24. Rejection before mutation when two managed-unit instances require incompatible cluster-scoped CRDs, webhooks, fields, or dependency versions.
+23. One feature bundle resolving to a shared cluster-scoped unit and multiple namespace-scoped instances, including different qualified versions where compatible, proving that the bundle has no derived scope and that instance identity, status, upgrade, and removal remain isolated.
+24. Provider reuse across at least two named bundle instances or namespace-scoped unit instances, including remaining-consumer retention and rejection before mutation when their cluster-scoped versions, CRDs, webhooks, fields, ownership, or configuration are incompatible.
 25. A customer-owned Gateway API provider, proving discovery, conformance, approved product-side wiring, and provider lifecycle isolation.
 26. Security inspection proving that no RHAI assembly controller or residual installer-wide credential remains after the operation.
 
@@ -733,7 +736,7 @@ Required lanes include:
 
 ### Phase 1: isolated working variant
 
-1. Finalize managed-unit scope and cardinality, parent-release, variant-manifest, promotion-record, component-contract, integration-contract, and installation-record schemas.
+1. Finalize feature-bundle instantiation, managed-unit scope, cardinality and sharing, parent-release, variant-manifest, promotion-record, component-contract, integration-contract, and installation-record schemas.
 2. Implement the shared core and its structured API and event model.
 3. Implement the CLI and automated contract tests.
 4. Implement the TUI over the same API and events.
@@ -783,7 +786,7 @@ The target does not retain the RHAI Operator or module operators. During the 3.7
 8. Which DSC and DSCI APIs remain as compatibility surfaces.
 9. Accessibility and minimum terminal requirements for the TUI.
 10. Final component boundaries and names for Model Serving, xKS Inference Serving, and xKS Agent Sandboxing.
-11. Per-unit scope, cardinality, ownership, and instance-policy schema, including compatible mixed-version rules.
+11. Feature-bundle selection versus named-instance policy and the per-unit scope, cardinality, sharing, ownership, and instance-identity schema, including compatible mixed-version rules.
 
 ## 27. Related documents and source material
 

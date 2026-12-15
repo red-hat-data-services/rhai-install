@@ -19,7 +19,7 @@ Like every decision record in this repository, this is a draft under broader rev
 
 Products may reuse components, schemas, and installer services, but they do not depend on a permanently running, product-wide RHAI platform control plane. There is no requirement for one cluster-wide RHAI status resource or one common set of RHAI-owned shared services.
 
-Feature bundles remain reusable release-metadata and selection concepts. Two or more products may reference the same feature-bundle identity when they offer the same customer outcome, while each product release independently qualifies its components, providers, defaults, constraints, and support level. Reuse does not create a shared runtime control plane. Feature bundles are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
+Feature bundles remain reusable release-metadata and selection concepts. Two or more products may reference the same feature-bundle identity when they offer the same customer outcome, while each product release independently qualifies its components, providers, defaults, constraints, and support level. A feature bundle has no derived Kubernetes scope: it may resolve to cluster-scoped and namespace-scoped units together. Its contract separately declares whether it is selected once for a product composition or supports multiple named instances. Reuse does not create a shared runtime control plane. Feature bundles are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
 
 ### Remove privileged RHAI assembly controllers from the target
 
@@ -44,16 +44,20 @@ This document calls that pattern a **customer-owned integration**. It replaces t
 
 ### Declare scope and instance identity per managed unit
 
-Products are not classified as cluster-scoped or namespace-scoped. One product may contain both cluster-scoped shared machinery and multiple namespace-scoped feature or component instances.
+Products and feature bundles are not classified as cluster-scoped or namespace-scoped. One product or feature-bundle outcome may resolve to both cluster-scoped shared machinery and multiple namespace-scoped component instances.
 
-Each feature-bundle, component, and dependency contract declares the managed lifecycle units it contributes, including their scope and cardinality:
+Component and dependency contracts declare the managed lifecycle units they contribute, including each unit's scope, cardinality, lifecycle owner, sharing policy, and instance identity rules. The product release qualifies how feature bundles compose those units:
 
 - A **cluster-scoped unit** has cluster-wide identity and an explicit singleton or keyed cardinality. It may be shared by several feature bundles or products only when ownership and compatibility are unambiguous.
 - A **namespace-scoped unit** has an instance name and namespace and may support multiple coexisting instances.
 
-Scope is lifecycle metadata, not a mechanical summary of all Kubernetes resource kinds in a chart. A component may itself contribute more than one unit—for example, cluster-wide APIs or a controller plus namespaced configuration or workloads. The contract must name those units and their ownership instead of assigning one scope to the whole product.
+Scope is lifecycle metadata, not a mechanical summary of all Kubernetes resource kinds in a chart. A component may itself contribute more than one unit—for example, cluster-wide APIs or a controller plus namespaced configuration or workloads. The contract must name those units and their ownership instead of assigning one scope to the whole product, feature bundle, or component.
+
+A cluster-scoped dependency does not make its consuming feature bundle cluster-scoped. Multiple named bundle instances or namespace-scoped unit instances may reuse one compatible cluster-scoped provider under one lifecycle owner. Before mutation, the resolver calculates all consumers, selects install, adopt, reuse, or customer-owned provider behavior, and blocks unknown ownership or incompatible versions, CRDs, webhooks, fields, or configuration. Disablement or removal preserves a shared provider while any qualified or unmanaged consumer still requires it.
 
 Multiple versions of namespace-scoped units may coexist only when their resources, endpoints, storage, webhooks, and field ownership do not conflict and every shared cluster-scoped unit supports the combination. The resolver blocks combinations that cannot provide that isolation.
+
+The schema is expressive enough to describe mixed-scope graphs; it does not make arbitrary combinations supported. Each immutable product release qualifies the exact bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints it supports.
 
 The installation record is keyed by product and cluster identity and contains the resolved identities of its cluster-scoped and namespace-scoped managed units. Status, diagnosis, upgrade, and removal can target the product composition or a declared unit instance and its dependency closure.
 
@@ -136,13 +140,14 @@ The proposal is ready for adoption only when the proof of concept shows:
 5. The Agent Sandboxing bundle installs on at least one non-OpenShift Kubernetes environment and passes both an allowed-workload probe and a controlled policy-denial probe.
 6. Gateway or ingress integration works through customer-owned infrastructure and a CLI-generated or CLI-applied binding.
 7. Cluster-scoped resource conflicts and incompatible shared dependencies block before mutation.
-8. One product composition contains both a cluster-scoped managed unit and multiple namespace-scoped instances, with status and support output identifying each without a required cluster-wide `FeatureBundle` custom resource.
-9. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary.
+8. One feature bundle resolves to both a shared cluster-scoped unit and multiple namespace-scoped instances without assigning one scope to the bundle, and status and support output identify every unit without a required cluster-wide `FeatureBundle` custom resource.
+9. Two named bundle instances or namespace-scoped unit instances reuse one compatible cluster-scoped provider, while an incompatible requirement blocks before mutation and removing one consumer retains the provider for the other.
+10. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary.
 
 ## Deferred decisions
 
 - Final product names, entitlements, and component membership.
-- The exact release-metadata schema for managed-unit scope, cardinality, and instance identity.
+- The exact release-metadata schema for bundle instantiation and managed-unit scope, cardinality, sharing policy, and instance identity.
 - Which infrastructure integrations `rhai` may apply versus only render.
 - Whether a specific product requires a scoped runtime controller for duties its existing domain controllers cannot own.
 - The source versions and products included in the first supported migration.
