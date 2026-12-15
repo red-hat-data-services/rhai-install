@@ -972,9 +972,10 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		title = "Choose a deployer"
 	case screenOutput:
 		title = "GitOps output directory"
-		if m.flow.action == "collect" || m.flow.action == "images" {
+		switch m.flow.action {
+		case "collect", "images":
 			title = "Output file"
-		} else if m.flow.action == "analyze" {
+		case "analyze":
 			title = "Mock archive to inspect"
 		}
 		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"

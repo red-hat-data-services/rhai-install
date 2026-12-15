@@ -28,7 +28,7 @@ func readSelection(path string) (selection, error) {
 	if err != nil {
 		return selection{}, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
 	var config selection
@@ -272,7 +272,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		fields["result"], fields["output"] = "rendered", f.output
 	case approved && !f.dryRun:
 		if a.format == "text" {
-			fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
 		}
 		return a.applyDirect(cmd, f.context, plan, plan.Digest, mode)
 	}
@@ -301,7 +301,7 @@ func (config selection) save(path string) error {
 		_, err = file.Write(data)
 	}
 	if err := errors.Join(err, file.Close()); err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		return err
 	}
 	return nil
@@ -360,7 +360,7 @@ func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, ap
 		return a.fail(cmd, err)
 	}
 	for _, event := range result.Events {
-		fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)
 	}
 	return a.clusterResult(cmd, result.Cluster)
 }
@@ -385,7 +385,7 @@ func renderStages(dir string, plan mock.Plan, approved, mode string) error {
 	data := map[string]any{"schemaVersion": 1, "mock": true, "deployable": false,
 		"plan": plan, "approvalMode": mode, "desiredStage": "preflight", "stages": stages}
 	if err := writeJSON(filepath.Join(dir, "stage-preview.json"), data); err != nil {
-		os.Remove(dir)
+		_ = os.Remove(dir)
 		return err
 	}
 	return nil

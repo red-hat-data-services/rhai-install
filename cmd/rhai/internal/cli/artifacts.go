@@ -60,7 +60,7 @@ func readOLMSource(path string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	var source struct {
 		Release string `yaml:"release"`
 	}
@@ -165,7 +165,7 @@ func writeSupport(path string, evidence mock.Evidence) error {
 		_, err = archive.Write(data)
 	}
 	if err := errors.Join(err, archive.Close(), zip.Close(), file.Close()); err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		return err
 	}
 	return nil
@@ -182,7 +182,7 @@ func readSupport(path string) (mock.Evidence, error) {
 	if err != nil {
 		return evidence, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
 		return evidence, err
@@ -198,7 +198,7 @@ func readSupport(path string) (mock.Evidence, error) {
 	if err != nil {
 		return evidence, err
 	}
-	defer zip.Close()
+	defer func() { _ = zip.Close() }()
 	zip.Multistream(false)
 	data, err := io.ReadAll(io.LimitReader(zip, maxArchiveSize+1))
 	if err != nil {
