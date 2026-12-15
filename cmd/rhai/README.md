@@ -6,6 +6,8 @@ role: runnable prototype guide
 
 # RHAI CLI and TUI mock
 
+The [generated command reference](reference.md) lists the mock commands, options, and feature bundles for each release.
+
 ## Run from the repository root
 
 Build with Go 1.26 or later and run from a terminal. Use an isolated state file to start each rehearsal with fresh fixtures.
@@ -24,6 +26,17 @@ Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock 
 
 The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. It groups installation, recovery, and file actions. Wide terminals include an explanation alongside each action. Smaller terminals use a compact heading when needed. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
 
+## Get help in the terminal
+
+Use `rhai help` to list commands without opening the TUI. For a single command, `rhai help install`, `rhai install --help`, and `rhai install -h` show the same usage, options, and defaults. Nested commands work the same way.
+
+```bash
+rhai help feature-bundle list
+rhai support-bundle collect -h
+```
+
+In the TUI, press **?** to see shortcuts for the current screen and **Esc** to close help.
+
 ## Choose a release and feature bundles
 
 | Mock release | Available bundles | Source |
@@ -34,7 +47,7 @@ The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai`
 
 The 3.7 fixtures combine the proposed examples for exploration. A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation. Defaults, support levels, component mappings, and provider availability are illustrative. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the bundle metadata.
 
-Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. Filtering keeps selections outside the current view. Press **?** for shortcuts.
+Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. Filtering keeps selections outside the current view.
 
 ## Install and upgrade
 
@@ -93,3 +106,14 @@ dependencyProvisioning:
 ## Prototype scope
 
 The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
+
+## Update the reference
+
+After changing commands, flags, or release catalogs, run the following from the repository root and commit the updated [reference](reference.md).
+
+```bash
+go -C cmd/rhai generate ./...
+go -C cmd/rhai test ./...
+```
+
+The generator reads Cobra help and the local catalog. The tests regenerate the reference in memory and compare it with the committed file.
