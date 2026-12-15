@@ -6,10 +6,15 @@
 
 Draws four comparable figures — the platform today and the installed
 shape each of the three migration options produces — and writes them as
-2x PNGs next to this script. Regenerate: uv run render_figures.py
+2x PNGs next to this script. It also draws the simplified end-state
+sketch embedded by ADR 0001, written to docs/adr/assets/.
+Regenerate: uv run render_figures.py [--only today,a,b,c,adr]
 
 None of the option figures is a later phase of another: they describe
-independent alternatives over the feature-bundle composition.
+independent alternatives over the feature-bundle composition. The ADR
+sketch simplifies Option C — a single observe arrow and no drawn
+projection target — because the ADR records the decision, not the
+design; the option C figure remains the full shape.
 
 Conventions: amber marks customer inputs — bundle selections and
 values; blue marks the platform payload (the signed bundle and release
@@ -358,8 +363,8 @@ def audit(fig, ax, y, name):
                 _fail(name, "legend labels overlap")
 
 
-def save(fig, name, h):
-    fig.savefig(OUT / f"{name}.png", facecolor=BG)
+def save(fig, name, h, out=None):
+    fig.savefig((out or OUT) / f"{name}.png", facecolor=BG)
     plt.close(fig)
     print(f"{name}.png  {W * 2}x{h * 2}")
 
@@ -570,12 +575,55 @@ def option_c():
     save(fig, "migration-option-c", h)
 
 
+def adr_target_end_state():
+    h = 600
+    fig, ax, y = canvas(h)
+    option_legend(ax, y,
+                  [(GREEN, "companion controller (chart)", "solid"),
+                   (RED, "removed at the cutover", (0, (7, 5)))],
+                  row1_extra=[(BLUE, "observes", "dotted"),
+                              (GREEN, "bounded glue writes", "dashed")])
+    inputs(ax, y, "per component")
+    installer(ax, y, ["installer core", "Helm executor",
+                      "one chart per component", "status · upgrade · migrate"])
+    removed_today(ax, y)
+    packaging_note(ax, y)
+    box(ax, y, 720, 150, 190, 70, "Component A", ["workloads — its own chart"])
+    box(ax, y, 980, 150, 190, 70, "Component B", ["workloads — its own chart"])
+    box(ax, y, 720, 330, 190, 100, "Companion controller",
+        ["bounded integration glue", "state representer",
+         "never installs or upgrades"], edge=GREEN, lw=1.5, fs_title=9.5)
+    arrow(ax, y, (570, 197), (720, 197), color=NEUTRAL)
+    poly(ax, y, [(570, 165), (680, 165), (680, 135), (950, 135), (950, 180),
+                 (980, 180)], color=NEUTRAL)
+    chip(ax, y, 645, 181, "installs via Helm", fs=7.5)
+    chip(ax, y, 800, 120, "installs via Helm", fs=7.5)
+    arrow(ax, y, (770, 330), (770, 220), color=BLUE, ls="dotted")
+    chip(ax, y, 785, 275, "observes", color=BLUE, fs=7)
+    platform_services(ax, y, ["gateway · auth · trust"])
+    poly(ax, y, [(720, 430), (720, 465), (550, 465)], color=GREEN, ls="dashed")
+    chip(ax, y, 650, 480, "bounded glue — may write bindings", color=GREEN, fs=7)
+    poly(ax, y, [(740, 220), (740, 235), (700, 235), (700, 442), (550, 442)],
+         color=GREEN, ls="dotted")
+    chip(ax, y, 640, 442, "observes services", color=GREEN, fs=7)
+    r = red_region(ax, y, 720, 495, 450, 45)
+    red_text(ax, y, r, 945, 512, "module wrapper — not part of this shape", 9, bold=True)
+    red_text(ax, y, r, 945, 528, "no module custom resource · no wrapper reconciler", 7.5)
+    audit(fig, ax, y, "adr-0001")
+    save(fig, "target-end-state", h, out=OUT.parent.parent / "adr" / "assets")
+
+
+FIGURES = {"today": today, "a": option_a, "b": option_b, "c": option_c,
+           "adr": adr_target_end_state}
+
+
 if __name__ == "__main__":
-    today()
-    option_a()
-    option_b()
-    option_c()
+    selected = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--only":
+        selected = sys.argv[2].split(",")
+    for name in selected or FIGURES:
+        FIGURES[name]()
     if VIOLATIONS:
         print(f"AUDIT FAILED: {VIOLATIONS} violation(s)")
         sys.exit(1)
-    print("AUDIT CLEAN: all four figures pass the craft system")
+    print("AUDIT CLEAN: all figures pass the craft system")
