@@ -28,7 +28,7 @@ The TUI opens directly on **Choose a demo cluster**. Use the arrow keys to highl
 
 Press **f** on the initial list to prepare an image inventory or inspect a saved support bundle without selecting a cluster. To collect a new support bundle, select the source cluster first. Both interfaces validate the complete gzip stream and expect a single `evidence.json` entry in a regular archive file. The mock limits the JSON to 64 KiB and the archive to 128 KiB before and after decompression. Text views escape control characters. JSON output preserves the original field values.
 
-The welcome header shows **Local demo · No cluster connected**. At 80×24 it pairs the RHAI wordmark with a 19×7 red fedora. At 66×22 the fedora shrinks, and at 60×18 the header keeps only the compact fedora and product information. Smaller panes and monochrome sessions use text alone. The header adds a blank row above the artwork when all nine scenarios and keyboard hints still fit.
+The welcome header shows **Local demo · No cluster connected**. At 80×24 it pairs the RHAI wordmark with a 19×7 red fedora. At 66×22 the fedora shrinks, and at 60×18 the header keeps only the compact fedora and product information. Smaller panes and monochrome sessions use text alone. The header adds a blank row above the artwork when all ten scenarios and keyboard hints still fit.
 
 Bubble Tea displays the embedded [Red Hat artwork](https://www.redhat.com/rhdc/managed-files/Logo-Red_Hat-Hat_icon-Standard-RGB.svg) on terminals with Kitty graphics, iTerm2 inline images, or Sixel. Other color terminals, including PyCharm, use Unicode blocks. Choosing a cluster or opening file tools hides the artwork for the rest of the session. Starting with `--context` skips the artwork. Set `NO_COLOR=1` for monochrome mode.
 
@@ -51,13 +51,17 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 
 | Cluster state | Try it | Available actions |
 | --- | --- | --- |
-| Empty | `rhai --context demo-direct` | Start installation |
+| Empty | `rhai --context demo-direct` | Start installation or review prerequisites |
 | Managed installation | `rhai --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
+| Managed by Argo CD | `rhai --context demo-argocd` | Prepare bundle changes or an upgrade as GitOps stages |
+| Provider blocked | `rhai --context demo-openshell-denied` or `rhai --context demo-openshell-incompatible` | Review prerequisites and retry discovery after administrator action |
 | OLM or standalone Helm | `rhai --context demo-olm` or `rhai --context demo-openshell` | Review an OLM handoff or OpenShell adoption |
 | Interrupted handoff | `rhai --context demo-olm-rollback` | Review resume or rollback |
 | Verified and paused | Run the paused upgrade below, then `rhai --context demo-olm` | Review commit, rollback, or another verification |
 
-Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Upgrade or configure installation** to continue with the installed selection. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
+Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Manage feature bundles** to stay on the installed version or choose a supported upgrade or handoff. When the installed version is current, the upgrade action disappears. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
+
+Use `rhai status --context demo-helm --format json` to inspect `capabilities.availableActions`, `recommendedAction`, `upgradeTargets`, `upToDate`, and any `blocker`. These describe the current fixture snapshot. The planner rechecks state before a change. The TUI also offers **Switch cluster** and hides recovery writes in preview mode.
 
 Recovery review identifies the cluster, run, and effect of the action. **Back** is selected by default. Press **d** for the full status and recovery evidence. After applying a plan, the mock replays the recorded steps. Press **Enter** to skip to the result.
 
@@ -80,7 +84,9 @@ The picker shows the number of bundles in each eligible release. `rhai feature-b
 
 A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
-Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. On the initial picker, **Esc** exits when there is no filter. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. The list shows how many rows remain above and below the visible range. Filtering preserves selections and counts the selected bundles outside the filter. The lower panel explains only the highlighted bundle. Preview the plan to see all dependencies and shared providers.
+When editing an installation, the picker groups installed and available bundles. A blocked bundle appears under **Requires attention** with a reason. The `+N −N` counts include dependencies. Unchecking a bundle that another selection still requires keeps it in the effective plan. A plan with no changes offers navigation only.
+
+Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. On the initial picker, **Esc** exits when there is no filter. **Space** toggles a bundle. The picker marks selections with `[x]`, automatic dependencies with `[+]`, and unavailable choices with `[-]`. The list shows how many rows remain above and below the visible range. Filtering preserves selections and counts the selected bundles outside the filter. The lower panel explains only the highlighted bundle. Preview the plan to see all dependencies and shared providers.
 
 Search by bundle ID, display name, or component. For example, type **/openshell** and press **Enter**. Both **Agent Ops** and **Agent sandboxing with OpenShell** use OpenShell. The CLI uses the same case-insensitive search.
 
@@ -116,11 +122,13 @@ rhai status --context demo-direct --format json
 
 For unattended apply, supply `--approved-digest` with the digest from the reviewed file. Apply checks the digest and fixture cluster ID and rejects a plan that no longer matches fixture state. For a GitOps rehearsal, preview an install on `demo-gitops` with `--deployer argocd --dry-run --output ./gitops-plan.json`, then use `rhai apply ./gitops-plan.json --output ./gitops`. The stage description is synthetic JSON with `deployable: false`.
 
+Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. Applying an empty plan returns `result: no-op` with the reviewed digest and leaves the previous run unchanged.
+
 The mock reads older pilot state using the new product versions. You can resume or roll back an existing run. Regenerate and review saved plans that reference retired pilot versions before applying them.
 
 ## Rehearse OLM handoff and recovery
 
-Transfer ownership from `3.6.0` to `3.7.0` first. After commit, `3.7.1` becomes available as a separate patch upgrade.
+For an OLM or standalone Helm handoff, choose the target release in the TUI or supply `--release` explicitly in automation. A bundle change alone cannot authorize a version and management change. Transfer ownership from `3.6.0` to `3.7.0` first. After commit, `3.7.1` becomes available as a separate patch upgrade.
 
 ```bash
 rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit
@@ -132,7 +140,7 @@ Run IDs in this example assume fresh fixtures. Use the run ID printed by status 
 
 The TUI review shows source and target management, what the handoff preserves, and when commit closes the rollback window. For a direct upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
 
-For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks that the source inventory matches the fixture. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata.
+For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks that the source inventory matches the fixture. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata.
 
 ## Preview OpenShell adoption
 
@@ -169,6 +177,33 @@ Try `rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops --
 For a provider installation, press **d** in review or use `--verbose` in the CLI. The plan shows who will create the Subscription, the required permission, the target name and namespace, and the readiness check. An Argo CD preview identifies the mock stage service account `rhai-dependency-provider`. Reusing a provider requires no create permission.
 
 The plan digest covers this access information. Regenerate and review older saved plans that install Agent Sandbox without recording it. Existing recovery journals continue to use their original digests.
+
+## Run the scenario tests
+
+From the repository root, run the [scenario tests](internal/cli/scenarios_test.go) with the rest of the mock suite. Each test starts with a temporary state file and needs no cluster credentials.
+
+```bash
+go -C cmd/rhai test -count=1 ./...
+go -C cmd/rhai test -v -run TestPilotPreviews ./internal/cli
+```
+
+Use the same input files to repeat a scenario manually with a fresh mock state. In the example below, replace the config path with another install selection from the table.
+
+```bash
+rhai install --context demo-direct --release 3.7.0 \
+  --config cmd/rhai/testdata/agent-ops.yaml --dry-run --format json
+```
+
+| Scenario | Input | Expected result |
+| --- | --- | --- |
+| Foundation only | [foundation.yaml](testdata/foundation.yaml) | The explicit empty selection skips all default bundles. |
+| Model serving alone | [serving-only.yaml](testdata/serving-only.yaml) | KServe reuses Gateway API. |
+| Agent Ops alone | [agent-ops.yaml](testdata/agent-ops.yaml) | OpenShell requires one Agent Sandbox provider. |
+| Combined install | [two-bundle-pilot.yaml](examples/two-bundle-pilot.yaml) | CLI and TUI resolve the same digest. The patch changes KServe only. |
+| Provider reuse | [reuse-only.yaml](testdata/reuse-only.yaml) with `upgrade --enable agent-ops --release 3.7.0` | `demo-openshell` blocks. `demo-openshell-reuse` retains the external provider through disablement. |
+| Disconnected migration | [olm-source.yaml](testdata/olm-source.yaml) with `--from-olm` | The inventory includes the rollback image. A mirror-based OLM handoff blocks without the source inventory. |
+
+The suite also exercises interrupted runs, plan replacement after a blocked preview, empty plans, and GitOps rendering. In `demo-gitops`, choose **Change deployer** and then **Argo CD** at review, or pass `--deployer argocd` explicitly.
 
 ## Prototype scope
 

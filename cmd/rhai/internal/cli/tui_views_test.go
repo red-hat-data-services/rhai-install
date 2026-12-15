@@ -67,7 +67,7 @@ func TestClusterPickerOpensBeforeActions(t *testing.T) {
 	for _, r := range "demo-direct" {
 		m.key(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
-	requireContent(t, m.View().Content, "1 of 9", "> demo-direct")
+	requireContent(t, m.View().Content, "1 of 10", "> demo-direct")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectActions(t, m, "install", "switch")
@@ -116,7 +116,7 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 		}
 		m.activate("demo-openshell-incompatible")
 		checkPlain()
-		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Upgrade and adopt OpenShell", "Switch cluster")
+		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Review prerequisites", "Switch cluster")
 		m.activate("switch")
 		checkPlain()
 		requireContent(t, m.View().Content, "Choose a demo cluster")
@@ -567,7 +567,7 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 			for _, c := range m.contexts {
 				requireContent(t, plain, " "+c.Context)
 			}
-			requireContent(t, plain, "9 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
+			requireContent(t, plain, "10 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
 			if size.Width >= 54 {
 				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Migrate OLM · 3.6.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
 			}

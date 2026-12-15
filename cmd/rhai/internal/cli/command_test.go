@@ -194,7 +194,7 @@ func TestOpenShellRollback(t *testing.T) {
 				t.Fatalf("unexpected state after rollback: %+v %v", c, err)
 			}
 			if tc.owner == "" {
-				retry := invoke(t, store, 1, "upgrade", "--context", tc.context, "--enable", "agent-ops", "--dry-run")
+				retry := invoke(t, store, 1, "upgrade", "--context", tc.context, "--release", mock.GA, "--enable", "agent-ops", "--dry-run")
 				if retry["reason"] != "DEPENDENCY_PROVISIONING_REQUIRED" {
 					t.Fatalf("retry should require provisioning consent: %v", retry)
 				}

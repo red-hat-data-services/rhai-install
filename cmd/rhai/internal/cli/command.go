@@ -254,6 +254,14 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 	text := statusView(c, a.verbose)
 	fields := map[string]any{"context": c.Context, "clusterId": c.ID, "apiServer": c.API(), "installation": c.Installation}
 	fields["observedBundles"] = c.Observed
+	if cmd.Name() == "status" {
+		caps := c.Capabilities()
+		fields["capabilities"] = caps
+		text += "\nRecommended   " + actionLabel(c, caps.Recommended)
+		if caps.Blocker != nil {
+			text += "\n" + caps.Blocker.Message + "\n" + caps.Blocker.NextAction
+		}
+	}
 	if cmd.Name() == "doctor" {
 		finding, next := diagnosis(c)
 		fields["finding"], fields["nextAction"] = finding, next

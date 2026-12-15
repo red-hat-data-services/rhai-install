@@ -110,7 +110,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 			lines = append(lines, " "+row)
 		}
 		lines = append(lines, "", title+"   "+build, mode)
-	case color && width >= 60 && height >= 18 && room >= 6:
+	case color && width >= 60 && height >= 18 && room >= 5:
 		mark = smallHat
 		lines = []string{"", title, " " + build, mode, ""}
 	default:
@@ -120,7 +120,8 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 		lines = []string{title, mode}
 	}
 	right := min(width-2, headerWidth)
-	if height >= 16 {
+	// In short panes, prioritize the compact hat and every cluster row.
+	if height >= 16 && len(lines) < room && (len(mark) == 0 || len(lines)+1 < room) {
 		lines = append(lines, m.divider(width))
 	}
 	top := 0

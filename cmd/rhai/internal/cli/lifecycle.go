@@ -109,6 +109,11 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 				return fmt.Errorf("--yes requires a direct operation without --dry-run or --output")
 			}
 			f.context = a.context
+			if f.dryRun && f.output != "" {
+				if err := invalidatePlan(f.output); err != nil {
+					return a.fail(cmd, err)
+				}
+			}
 			if a.guided() && !yes {
 				return a.runUI(cmd, screenContext, f)
 			}
@@ -121,6 +126,9 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 			}
 			c, err := a.store.Get(f.context)
 			if err != nil {
+				return a.fail(cmd, err)
+			}
+			if err := f.prepareDirectOutput(c); err != nil {
 				return a.fail(cmd, err)
 			}
 			if err := checkSelectors(c, f.installation, "", ""); err != nil {
@@ -259,7 +267,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	}
 	switch {
 	case savePlan:
-		if err := writeJSON(f.output, plan); err != nil {
+		if err := publishPlan(f.output, plan); err != nil {
 			return a.fail(cmd, err)
 		}
 		text += "\nSaved plan    " + f.output
@@ -358,6 +366,12 @@ func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, ap
 	result, err := a.store.Apply(context, plan, approved, mode)
 	if err != nil {
 		return a.fail(cmd, err)
+	}
+	if len(plan.Payload.Changes) == 0 {
+		return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, map[string]any{
+			"result": "no-op", "context": context, "clusterId": plan.Payload.ClusterID,
+			"planDigest": plan.Digest, "changes": plan.Payload.Changes, "installation": result.Cluster.Installation,
+		})
 	}
 	for _, event := range result.Events {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)

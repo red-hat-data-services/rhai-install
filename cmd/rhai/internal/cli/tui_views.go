@@ -19,6 +19,24 @@ func deployerLabel(id string) string {
 	}
 }
 
+func prerequisiteSummary(c mock.Cluster) string {
+	lines := []string{c.Context, "Model serving · reuse Gateway API"}
+	switch c.Provider {
+	case "external", "installer":
+		lines = append(lines, "Agent Ops · reuse Agent Sandbox · "+c.Provider)
+	default:
+		if problem := c.AgentSandboxBlocker(); problem != nil {
+			lines = append(lines, problem.Message, problem.NextAction)
+		} else {
+			lines = append(lines, "Agent Ops · Agent Sandbox is missing", "  Choose provisioning or ask an administrator.")
+		}
+	}
+	if c.NeedsHandoff() {
+		lines = append(lines, "Handoff · "+c.Installation.Manager+" "+c.Installation.Release+" → "+mock.GA)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func releaseLine(p mock.Payload) string {
 	source, target := p.ProductVersions()
 	if source == "" {
@@ -38,6 +56,8 @@ func approvalSummary(p mock.Payload, compact bool) string {
 		lines = []string{p.Context, releaseLine(p) + " · " + owner}
 	}
 	switch {
+	case len(p.Changes) == 0:
+		return strings.Join(lines, "\n")
 	case p.Deployer == "argocd":
 		lines = append(lines, "Render GitOps stages only.")
 	case p.Operation == "upgrade":
@@ -93,7 +113,7 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 		lines = append(lines, marker+change)
 	}
 	if len(p.Changes) == 0 {
-		lines = append(lines, "No changes")
+		lines = append(lines, "No changes · nothing to apply")
 	}
 	_, target := p.ProductVersions()
 	catalog, _ := mock.Catalog(target)

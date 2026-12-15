@@ -1,0 +1,285 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+)
+
+const (
+	servingOnly    = "../../testdata/serving-only.yaml"
+	agentOpsOnly   = "../../testdata/agent-ops.yaml"
+	pilotSelection = "../../examples/two-bundle-pilot.yaml"
+	olmSource      = "../../testdata/olm-source.yaml"
+)
+
+// Each row starts with a clean fixture. Compare both interfaces against
+// explicit expectations, not just against each other.
+func TestPilotPreviews(t *testing.T) {
+	for _, tc := range []struct {
+		name, context, config, deployer string
+		bundles                         []string
+		provider                        string
+	}{
+		{"foundation", "demo-direct", "../../testdata/foundation.yaml", "direct", []string{}, ""},
+		{"serving", "demo-direct", servingOnly, "direct", []string{"model-serving"}, ""},
+		{"agent-ops", "demo-direct", agentOpsOnly, "direct", []string{"agent-ops"}, "install"},
+		{"combined", "demo-direct", pilotSelection, "direct", []string{"agent-ops", "model-serving"}, "install"},
+		{"gitops", "demo-gitops", pilotSelection, "argocd", []string{"agent-ops", "model-serving"}, "install"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := taskUI(t, tc.context, "install")
+			m.flow.config = tc.config
+			m.flow.request.Release = mock.GA
+			m.flow.request.Deployer = tc.deployer
+			m.loadContext()
+			if m.screen != screenReview {
+				t.Fatal(m.View().Content)
+			}
+			saved := filepath.Join(t.TempDir(), "plan.json")
+			out := invoke(t, m.store, 0, "install", "--context", tc.context, "--config", tc.config,
+				"--release", mock.GA, "--deployer", tc.deployer, "--dry-run", "--output", saved)
+			var plan mock.Plan
+			if err := decodeJSON(saved, &plan); err != nil {
+				t.Fatal(err)
+			}
+			p := plan.Payload
+			if out["planDigest"] != m.plan.Digest || mock.Verify(plan, m.plan.Digest) != nil ||
+				p.Deployer != tc.deployer || !slices.Equal(p.Requested, tc.bundles) || !slices.Equal(p.Effective, tc.bundles) {
+				t.Fatalf("unexpected CLI or TUI plan: %+v / %+v", plan, m.plan)
+			}
+			var provider string
+			for _, dep := range p.Dependencies {
+				if dep.ID == mock.AgentSandbox {
+					provider += dep.Action
+				}
+			}
+			if provider != tc.provider {
+				t.Fatalf("provider action %q, want %q", provider, tc.provider)
+			}
+			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				t.Fatalf("preview wrote fixture state: %v", err)
+			}
+			if tc.deployer == "direct" {
+				result := invoke(t, m.store, 0, "apply", saved, "--context", tc.context, "--approved-digest", m.plan.Digest)
+				if result["checkpoint"] != "committed" || result["planDigest"] != m.plan.Digest ||
+					result["platformReadiness"] != "ready" || result["workloadVerification"] != "fixture-passed" {
+					t.Fatalf("incomplete rehearsal: %v", result)
+				}
+				state, err := m.store.Get(tc.context)
+				if err != nil || state.Installation == nil || !slices.Equal(state.Installation.Bundles, tc.bundles) {
+					t.Fatalf("unexpected installed selection: %+v %v", state, err)
+				}
+			}
+		})
+	}
+}
+
+func TestHandoffNeedsExplicitTarget(t *testing.T) {
+	for _, tc := range []struct{ context, bundle string }{
+		{"demo-olm", "model-serving"}, {"demo-openshell-reuse", "agent-ops"},
+	} {
+		t.Run(tc.context, func(t *testing.T) {
+			m := taskUI(t, tc.context, "upgrade")
+			m.flow.request.Enable = []string{tc.bundle}
+			m.initial = m.flow.request
+			m.loadContext()
+			if m.screen != screenRelease {
+				t.Fatalf("expected release choice before handoff, got %s", m.View().Content)
+			}
+			m.activate(mock.GA)
+			if m.screen != screenReview || m.plan.Payload.TargetRelease != mock.GA {
+				t.Fatalf("expected review after choosing the handoff target: %s", m.View().Content)
+			}
+			blocked := invoke(t, m.store, 1, "upgrade", "--context", tc.context, "--enable", tc.bundle, "--yes")
+			if blocked["reason"] != "TARGET_RELEASE_REQUIRED" {
+				t.Fatalf("unexpected blocker: %v", blocked)
+			}
+			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				t.Fatalf("implicit handoff changed state: %v", err)
+			}
+		})
+	}
+}
+
+func TestPreviewDestination(t *testing.T) {
+	for _, dry := range []bool{true, false} {
+		name := "direct-output"
+		if dry {
+			name = "dry-run"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			store := mock.Store{Path: filepath.Join(dir, "state.json")}
+			path := filepath.Join(dir, "plan.json")
+			args := []string{"upgrade", "--context", "demo-helm", "--output", path}
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			first := invoke(t, store, 0, append(args, "--release", mock.LatestPatch)...)
+			blocked := invoke(t, store, 1, append(args, "--release", mock.EarlyAccess)...)
+			if blocked["reason"] != "TRANSITION_PATH_UNAVAILABLE" {
+				t.Fatal(blocked)
+			}
+			invoke(t, store, 1, "apply", path, "--context", "demo-helm", "--approved-digest", first["planDigest"].(string))
+			if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+				t.Fatal("blocked preview left an executable plan")
+			}
+			if err := os.WriteFile(path, []byte("unrelated"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := invoke(t, store, 1, append(args, "--release", mock.LatestPatch)...); got["reason"] != "OUTPUT_CONFLICT" {
+				t.Fatal(got)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != "unrelated" {
+				t.Fatal("planning replaced an unrelated file")
+			}
+		})
+	}
+}
+
+func TestEmptyPlanAfterPatch(t *testing.T) {
+	dir := t.TempDir()
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	path := filepath.Join(dir, "upgrade.json")
+	args := []string{"upgrade", "--context", "demo-helm", "--release", mock.LatestPatch, "--dry-run", "--output", path}
+	apply := []string{"apply", path, "--context", "demo-helm", "--approved-digest"}
+	first := invoke(t, store, 0, args...)
+	invoke(t, store, 0, append(apply, first["planDigest"].(string))...)
+	before, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := invoke(t, store, 0, args...)
+	if second["planDigest"] == first["planDigest"] || len(second["changes"].([]any)) != 0 {
+		t.Fatal(second)
+	}
+	invoke(t, store, 1, append(apply, first["planDigest"].(string))...)
+	result := invoke(t, store, 0, append(apply, second["planDigest"].(string))...)
+	if result["planDigest"] != second["planDigest"] || result["runId"] != nil || result["result"] != "no-op" {
+		t.Fatalf("no-op returned another run's evidence: %v", result)
+	}
+	if after, err := os.ReadFile(store.Path); err != nil || !bytes.Equal(after, before) {
+		t.Fatal("empty plan modified the journal")
+	}
+}
+
+func TestDisconnectedMigration(t *testing.T) {
+	dir := t.TempDir()
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	const registry = "mirror.demo.invalid"
+	args := []string{"upgrade", "--context", "demo-olm", "--release", mock.GA, "--registry", registry, "--dry-run"}
+	if got := invoke(t, store, 1, args...); got["reason"] != "SOURCE_INVENTORY_REQUIRED" {
+		t.Fatal(got)
+	}
+	preview := invoke(t, store, 0, append(args, "--from-olm", olmSource)...)
+	if preview["sourceRelease"] != mock.MigrationSource || preview["targetRelease"] != mock.GA {
+		t.Fatal(preview)
+	}
+	path := filepath.Join(dir, "images.json")
+	invoke(t, store, 0, "images", "--release", mock.GA, "--registry", registry,
+		"--config", pilotSelection, "--from-olm", olmSource, "--output", path)
+	var inventory struct {
+		Images        []mock.Image
+		Registry      string
+		Release       string
+		SchemaVersion int
+		Mock          bool
+	}
+	if err := decodeJSON(path, &inventory); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"foundation": "target", "kserve": "target", "openshell": "target", "agent-sandbox-operator": "target", "rhods-operator": "rollback"}
+	for _, image := range inventory.Images {
+		if want[image.Component] != image.Purpose || !strings.HasPrefix(image.Reference, registry+"/rhai-mock/"+image.Component+"@sha256:") {
+			t.Fatalf("unexpected or duplicate mirror entry: %+v", image)
+		}
+		delete(want, image.Component)
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing images: %v", want)
+	}
+	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+		t.Fatal("preview wrote state")
+	}
+}
+
+func TestInterruptedHandoff(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	const context = "demo-olm-rollback"
+	fault := invoke(t, store, 1, "doctor", "--context", context)
+	if fault["reason"] != "TARGET_APPLY_FAILED" {
+		t.Fatal(fault)
+	}
+	run := []string{"--context", context, "--run", fault["runId"].(string)}
+	if got := invoke(t, store, 1, append([]string{"commit"}, run...)...); got["reason"] != "STAGE_BLOCKED" {
+		t.Fatal(got)
+	}
+	for _, step := range []struct{ action, checkpoint string }{
+		{"resume", "verified"}, {"commit", "committed"}, {"commit", "committed"},
+	} {
+		got := invoke(t, store, 0, append([]string{step.action}, run...)...)
+		if got["checkpoint"] != step.checkpoint || got["planDigest"] != fault["planDigest"] || got["reason"] != nil {
+			t.Fatalf("%s did not preserve the reviewed run: %v", step.action, got)
+		}
+	}
+	if got := invoke(t, store, 1, append([]string{"rollback"}, run...)...); got["reason"] != "STAGE_BLOCKED" {
+		t.Fatal(got)
+	}
+}
+
+func TestExternalProviderLifecycle(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	args := []string{"upgrade", "--release", mock.GA, "--enable", "agent-ops", "--config", "../../testdata/reuse-only.yaml", "--yes", "--context"}
+	if got := invoke(t, store, 1, append(args, "demo-openshell")...); got["reason"] != "DEPENDENCY_PROVISIONING_BLOCKED" {
+		t.Fatal(got)
+	}
+	const context = "demo-openshell-reuse"
+	invoke(t, store, 0, append(args, context)...)
+	invoke(t, store, 0, "upgrade", "--context", context, "--disable", "agent-ops", "--yes")
+	c, err := store.Get(context)
+	if err != nil || c.Provider != "external" || c.Installation == nil || !slices.Equal(c.Installation.Bundles, []string{"model-serving"}) {
+		t.Fatalf("disabling Agent Ops affected another owner: %+v %v", c, err)
+	}
+}
+
+func TestGitOpsRehearsal(t *testing.T) {
+	m := taskUI(t, "demo-gitops", "manage")
+	requireContent(t, m.View().Content, "Change deployer", "Argo CD")
+	m.activate("install")
+	m.activate(mock.GA)
+	m.activate("model-serving")
+	m.activate("deployer")
+	m.activate("argocd")
+	if m.screen != screenReview || m.plan.Payload.Deployer != "argocd" {
+		t.Fatal(m.View().Content)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gitops.json")
+	out := invoke(t, m.store, 0, "install", "--context", "demo-gitops", "--deployer", "argocd", "--release", mock.GA, "--dry-run", "--output", path)
+	if out["planDigest"] != m.plan.Digest {
+		t.Fatal("deployer selection differs between TUI and CLI")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A bare GitOps output path denotes a stage directory, never a plan destination.
+	invoke(t, m.store, 1, "install", "--context", "demo-gitops", "--deployer", "argocd", "--release", mock.GA, "--output", path)
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, data) {
+		t.Fatal("GitOps preview touched existing output")
+	}
+	stages := filepath.Join(dir, "stages")
+	invoke(t, m.store, 0, "apply", path, "--approved-digest", m.plan.Digest, "--output", stages)
+	if _, err := os.Stat(filepath.Join(stages, "stage-preview.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+		t.Fatal("render changed fixture state")
+	}
+}

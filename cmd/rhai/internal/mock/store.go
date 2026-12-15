@@ -14,6 +14,7 @@ type Store struct{ Path string }
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
 	"demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible",
+	"demo-argocd",
 }
 
 func fixture(name string) (Cluster, error) {
@@ -23,6 +24,8 @@ func fixture(name string) (Cluster, error) {
 	}
 	c := Cluster{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}
 	switch name {
+	case "demo-argocd":
+		c.Installation = &Installation{DefaultInstallationID, GA, "argocd", []string{"model-serving"}}
 	case "demo-helm":
 		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
 	case "demo-olm", "demo-olm-rollback":

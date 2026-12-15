@@ -209,6 +209,10 @@ func verifyDigest(plan Plan, approval string) error {
 	return nil
 }
 
+func (c Cluster) NeedsHandoff() bool {
+	return c.Installation != nil && (c.Installation.Manager == "OLM" || c.Installation.Manager == "standalone Helm")
+}
+
 func DefaultRelease(c Cluster, operation string) string {
 	if operation == "install" || c.Installation == nil {
 		return LatestPatch
@@ -272,6 +276,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if c.Run != nil && len(Actions(c.Run)) > 0 {
 		return Plan{}, Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "Inspect its checkpoint with rhai status.")
 	}
+	if blocker := c.Capabilities().Blocker; blocker != nil && blocker.Dependency == "" {
+		return Plan{}, blocker
+	}
 	if r.Operation == "install" && c.Installation != nil {
 		return Plan{}, Block("DEPLOYER_CONFLICT", "An installation already exists under "+c.Installation.Manager, "Use rhai upgrade on that installation.")
 	}
@@ -283,6 +290,10 @@ func Build(c Cluster, r Request) (Plan, error) {
 	}
 	p.TargetRelease = r.Release
 	if p.TargetRelease == "" {
+		if c.NeedsHandoff() {
+			return Plan{}, Block("TARGET_RELEASE_REQUIRED", "Changing managers requires an explicit target release.",
+				"Preview the handoff with --release "+GA+" --dry-run.")
+		}
 		p.TargetRelease = DefaultRelease(c, r.Operation)
 	}
 	bundles, err := Catalog(p.TargetRelease)
@@ -368,6 +379,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 	}
 	if slices.Contains(p.Requested, "distributed-training") {
 		p.Dependencies = append(p.Dependencies, Provider{ID: "kueue", Action: "reuse", Owner: "external", Resource: "Kueue operator"})
+	}
+	if len(consumers) == 0 && len(OpenShellBundles(bundles, previous)) > 0 && (c.Provider == "external" || c.Provider == "installer") {
+		p.Changes = append(p.Changes, "Retain Agent Sandbox · owner "+c.Provider)
 	}
 	if len(consumers) > 0 {
 		p.Provision = r.Provision
