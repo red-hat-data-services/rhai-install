@@ -24,11 +24,11 @@ func fixture(name string) (Cluster, error) {
 	c := Cluster{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}
 	switch name {
 	case "demo-helm":
-		c.Installation = &Installation{"serving-a", Base, "direct", []string{"model-serving"}}
+		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
 	case "demo-olm", "demo-olm-rollback":
-		c.Installation = &Installation{"serving-a", "3.6.0", "OLM", []string{"model-serving"}}
+		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "OLM", []string{"model-serving"}}
 		if name == "demo-olm-rollback" {
-			plan, err := Build(c, Request{Operation: "upgrade", Release: Next, Pause: true})
+			plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Pause: true})
 			if err != nil {
 				return Cluster{}, err
 			}
@@ -37,7 +37,7 @@ func fixture(name string) (Cluster, error) {
 				Plan: plan, Source: c.Installation, Fault: "TARGET_APPLY_FAILED"}
 		}
 	case "demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible":
-		c.Installation = &Installation{"serving-a", "3.6.0", "standalone Helm", []string{"model-serving"}}
+		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "standalone Helm", []string{"model-serving"}}
 		c.Provider = map[string]string{
 			"demo-openshell-reuse": "external", "demo-openshell-denied": "denied",
 			"demo-openshell-incompatible": "incompatible",
@@ -89,6 +89,38 @@ func (s Store) Get(name string) (Cluster, error) {
 	return findCluster(states, name)
 }
 
+// The second pilot ID represented both the Helm patch and the OLM handoff.
+// Map stored fixtures on read without rewriting any approved plan or digest.
+func productVersion(version, sourceManager string) string {
+	switch version {
+	case "0.1.0-demo.1":
+		return GA
+	case "0.1.0-demo.2":
+		if sourceManager == "OLM" {
+			return GA
+		}
+		return LatestPatch
+	}
+	return version
+}
+
+func (p Payload) ProductVersions() (source, target string) {
+	return productVersion(p.SourceRelease, ""), productVersion(p.TargetRelease, p.SourceManager)
+}
+
+func normalizeVersions(c *Cluster) {
+	manager := ""
+	if c.Run != nil {
+		manager = c.Run.Plan.Payload.SourceManager
+	}
+	if c.Installation != nil {
+		c.Installation.Release = productVersion(c.Installation.Release, manager)
+	}
+	for i, observation := range c.Observed {
+		c.Observed[i].Release = productVersion(observation.Release, manager)
+	}
+}
+
 func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 	c, err := fixture(name)
 	if err != nil {
@@ -98,6 +130,7 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 		if saved.ID != c.ID || saved.Context != name {
 			return Cluster{}, fmt.Errorf("invalid mock state for %s", name)
 		}
+		normalizeVersions(&saved)
 		return saved, nil
 	}
 	return c, nil
@@ -131,6 +164,7 @@ func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster
 	if err != nil || !changed {
 		return c, err
 	}
+	normalizeVersions(&c)
 	states[name] = c
 
 	file, err := os.CreateTemp(filepath.Dir(s.Path), ".rhai-state-*")
@@ -236,6 +270,12 @@ func commit(c *Cluster) {
 	c.Run.Checkpoint = "committed"
 }
 
+// Completed permits an explicit retry without offering finished actions in discovery.
+func (run *Run) Completed(action string) bool {
+	return (action == "commit" && run.Checkpoint == "committed") ||
+		(action == "rollback" && run.Checkpoint == "rolled_back")
+}
+
 func Actions(run *Run) []string {
 	switch run.Checkpoint {
 	case "adopted":
@@ -256,10 +296,11 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		if run.Plan.Payload.ClusterID != c.ID {
 			return false, Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
 		}
-		if err := Verify(run.Plan, run.Plan.Digest); err != nil {
+		// Recovery must verify the original journal even for a retired pilot release.
+		if err := verifyDigest(run.Plan, run.Plan.Digest); err != nil {
 			return false, err
 		}
-		if (action == "commit" && run.Checkpoint == "committed") || (action == "rollback" && run.Checkpoint == "rolled_back") {
+		if run.Completed(action) {
 			return false, nil
 		}
 		if !slices.Contains(Actions(run), action) {

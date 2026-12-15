@@ -1,11 +1,15 @@
 package mock
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
 
 func TestReleaseCompositions(t *testing.T) {
+	if got := Releases(); !slices.Equal(got, []string{"3.7.1", "3.7.0", "3.7.0-ea.1"}) {
+		t.Fatalf("unexpected installable releases: %v", got)
+	}
 	c, err := fixture("demo-direct")
 	if err != nil {
 		t.Fatal(err)
@@ -15,7 +19,7 @@ func TestReleaseCompositions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]int{Base: 2, Next: 2, EarlyAccess: 16, OpenShell: 17}
+		want := map[string]int{LatestPatch: 18, GA: 18, EarlyAccess: 16}
 		if len(bundles) != want[release] {
 			t.Fatalf("unexpected %s catalog size %d", release, len(bundles))
 		}
@@ -24,7 +28,7 @@ func TestReleaseCompositions(t *testing.T) {
 			if slices.Contains(ids, b.ID) || len(b.Components) == 0 || b.SupportLevel == "" {
 				t.Fatalf("invalid bundle %+v", b)
 			}
-			if b.ID == "agent-sandboxing" && (release != OpenShell || b.SupportLevel != "GA" || b.Selection != "optional") {
+			if (b.ID == "agent-sandboxing" || b.ID == "agent-ops") && (release == EarlyAccess || b.SupportLevel != "GA" || b.Selection != "optional") {
 				t.Fatalf("unexpected OpenShell policy %+v", b)
 			}
 			ids = append(ids, b.ID)
@@ -55,7 +59,7 @@ func TestSelectionRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := Request{Operation: "install", Release: OpenShell}
+	req := Request{Operation: "install", Release: GA}
 	plan, err := Build(c, req)
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +84,100 @@ func TestSelectionRules(t *testing.T) {
 	if _, err = Build(c, req); err == nil {
 		t.Fatal("expected a conflict disabling a required bundle")
 	}
-	req = Request{Operation: "install", Release: Next, Enable: []string{"ai-pipelines"}}
+	req = Request{Operation: "install", Release: EarlyAccess, Enable: []string{"agent-ops"}}
 	if _, err = Build(c, req); err == nil {
-		t.Fatal("pilot accepted a bundle from another release")
+		t.Fatal("early access accepted a bundle from another release")
+	}
+}
+
+func TestOpenShellConsumersShareOneProvider(t *testing.T) {
+	c, err := fixture("demo-openshell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ids := range [][]string{{"agent-ops"}, {"agent-sandboxing"}, {"agent-ops", "agent-sandboxing"}} {
+		req := Request{Operation: "upgrade", Release: GA, Bundles: ids}
+		_, err := Build(c, req)
+		var problem *Problem
+		if !errors.As(err, &problem) || problem.Dependency != AgentSandbox || !slices.Equal(problem.Bundles, ids) {
+			t.Fatalf("wrong provider decision for %v: %+v", ids, problem)
+		}
+		req.Provision = "allow-install"
+		plan, err := Build(c, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := plan.Payload
+		if !slices.Equal(p.Requested, ids) || !slices.Equal(p.Effective, ids) || len(p.Dependencies) != 1 ||
+			p.Dependencies[0].ID != AgentSandbox || p.Dependencies[0].Action != "install" {
+			t.Fatalf("unexpected adoption plan for %v: %+v", ids, p)
+		}
+		images, err := Images(GA, "mirror.invalid", ids, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[string]int{}
+		for _, im := range images {
+			counts[im.Component]++
+		}
+		for _, component := range []string{"openshell", "openshell-companion", "agent-sandbox-operator"} {
+			if counts[component] != 1 {
+				t.Fatalf("expected a single %s image for %v: %v", component, ids, counts)
+			}
+		}
+	}
+}
+
+func TestReleaseTargets(t *testing.T) {
+	for _, name := range []string{"demo-olm", "demo-openshell"} {
+		c, err := fixture(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Installation.Release != "3.6.0" || !slices.Equal(Targets(c.Installation), []string{GA}) {
+			t.Fatalf("unexpected handoff for %s: %+v", name, c.Installation)
+		}
+		if _, err := Build(c, Request{Operation: "upgrade", Release: LatestPatch}); err == nil {
+			t.Fatalf("%s skipped the handoff target", name)
+		}
+	}
+	if _, err := Images(LatestPatch, "mirror.invalid", nil, true); err == nil {
+		t.Fatal("accepted rollback inventory for an unavailable handoff")
+	}
+	c, err := fixture("demo-helm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(Targets(c.Installation), []string{LatestPatch, GA}) {
+		t.Fatal("expected a patch and same-release configuration")
+	}
+	for _, release := range []string{EarlyAccess, MigrationSource, "0.1.0-demo.1", "3.8.0"} {
+		if _, err := Build(c, Request{Operation: "upgrade", Release: release}); err == nil {
+			t.Fatalf("unexpected target %s", release)
+		}
+	}
+}
+
+func TestPatchInventoryOnlyUpdatesKServe(t *testing.T) {
+	selection := []string{"model-serving", "optimized-inference", "agent-ops"}
+	base, err := Images(GA, "mirror.invalid", selection, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch, err := Images(LatestPatch, "mirror.invalid", selection, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(base) != len(patch) {
+		t.Fatalf("patch changed the component count from %d to %d", len(base), len(patch))
+	}
+	var changed []string
+	for i, image := range patch {
+		if image != base[i] {
+			changed = append(changed, image.Component)
+		}
+	}
+	if !slices.Equal(changed, []string{"kserve"}) {
+		t.Fatalf("unexpected image changes: %v", changed)
 	}
 }

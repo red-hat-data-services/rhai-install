@@ -9,12 +9,9 @@ import (
 )
 
 const (
-	Product      = "openshift-ai"
-	Base         = "0.1.0-demo.1"
-	Next         = "0.1.0-demo.2"
-	EarlyAccess  = "3.7.0-ea.1"
-	OpenShell    = "3.7.0"
-	AgentSandbox = "agent-sandbox-api"
+	Product               = "openshift-ai"
+	DefaultInstallationID = "rhoai-default"
+	AgentSandbox          = "agent-sandbox-api"
 )
 
 type Problem struct {
@@ -159,6 +156,17 @@ func newPlan(payload Payload) Plan {
 }
 
 func Verify(plan Plan, approval string) error {
+	if err := verifyDigest(plan, approval); err != nil {
+		return err
+	}
+	p := plan.Payload
+	if source, target := p.ProductVersions(); source != p.SourceRelease || target != p.TargetRelease {
+		return Block("PLAN_STALE", "This saved plan uses retired pilot versions.", "Generate and review a new plan for a supported product release.")
+	}
+	return nil
+}
+
+func verifyDigest(plan Plan, approval string) error {
 	if plan.SchemaVersion != 1 || !plan.Mock || plan.Digest != digest(plan.Payload) || approval != plan.Digest {
 		return Block("PLAN_DIGEST_MISMATCH", "The saved or approved digest does not match this mock plan.", "Review a new plan and supply its full digest.")
 	}
@@ -167,13 +175,11 @@ func Verify(plan Plan, approval string) error {
 
 func DefaultRelease(c Cluster, operation string) string {
 	if operation == "install" || c.Installation == nil {
-		return Base
+		return LatestPatch
 	}
 	switch c.Installation.Manager {
-	case "standalone Helm":
-		return OpenShell
-	case "OLM":
-		return Next
+	case "standalone Helm", "OLM":
+		return GA
 	default:
 		return c.Installation.Release
 	}
@@ -181,7 +187,7 @@ func DefaultRelease(c Cluster, operation string) string {
 
 func Build(c Cluster, r Request) (Plan, error) {
 	p := Payload{Context: c.Context, ClusterID: c.ID, SourceState: c.planningDigest(),
-		Product: Product, Installation: "serving-a", Operation: r.Operation,
+		Product: Product, Installation: DefaultInstallationID, Operation: r.Operation,
 		Requested: []string{}, Effective: []string{}, Dependencies: []Provider{},
 		Changes: []string{}, RecoveryClass: "in_place", Pause: r.Pause}
 	if c.Run != nil && len(Actions(c.Run)) > 0 {
@@ -218,24 +224,16 @@ func Build(c Cluster, r Request) (Plan, error) {
 		return Plan{}, Block("DEPLOYER_CONFLICT", "Argo CD commit requires a reviewed stage change.", "Remove --pause-before-commit for a GitOps plan.")
 	}
 	if c.Installation != nil {
+		p.Installation = c.Installation.ID
 		p.SourceRelease, p.SourceManager = c.Installation.Release, c.Installation.Manager
-		switch p.SourceManager {
-		case "OLM":
-			if p.TargetRelease != Next {
-				return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "The OLM fixture qualifies only "+Next, "Select the qualified target.")
+		if !slices.Contains(Targets(c.Installation), p.TargetRelease) {
+			if p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
+				return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "The "+p.SourceManager+" fixture qualifies only "+GA+" for handoff.", "Complete the handoff before applying a patch.")
 			}
-		case "standalone Helm":
-			if p.TargetRelease != OpenShell {
-				return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "The standalone OpenShell fixture qualifies only "+OpenShell, "Select the qualified target.")
-			}
-		default:
-			if p.SourceManager != p.Deployer {
-				return Plan{}, Block("DEPLOYER_CONFLICT", "The installation is owned by "+p.SourceManager, "Use the existing deployer.")
-			}
-			releases := Releases()
-			if slices.Index(releases, p.TargetRelease) < slices.Index(releases, p.SourceRelease) {
-				return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "The mock catalog has no downgrade path.", "Select the installed release or a qualified newer release.")
-			}
+			return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "The mock catalog has no downgrade path.", "Select the installed release or a qualified newer release.")
+		}
+		if p.SourceManager != "OLM" && p.SourceManager != "standalone Helm" && p.SourceManager != p.Deployer {
+			return Plan{}, Block("DEPLOYER_CONFLICT", "The installation is owned by "+p.SourceManager, "Use the existing deployer.")
 		}
 	}
 	if action, preserves := p.Handoff(); action != "" {
@@ -284,10 +282,11 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if p.SourceManager == p.Deployer && !slices.Equal(p.Requested, current) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")
 	}
-	if p.SourceManager == "standalone Helm" && !selected["agent-sandboxing"] {
-		return Plan{}, Block("FEATURE_BUNDLE_UNAVAILABLE", "Select agent-sandboxing to adopt the standalone OpenShell release.", "Enable the feature bundle and preview again.")
-	}
 	p.Effective = Expand(bundles, p.Requested)
+	consumers := OpenShellBundles(bundles, p.Effective)
+	if p.SourceManager == "standalone Helm" && len(consumers) == 0 {
+		return Plan{}, Block("FEATURE_BUNDLE_UNAVAILABLE", "OpenShell adoption requires an OpenShell feature bundle.", "Select agent-ops or agent-sandboxing and preview again.")
+	}
 	for _, id := range r.Disable {
 		if slices.Contains(p.Effective, id) {
 			return Plan{}, Block("FEATURE_BUNDLE_REQUIRED", id+" is required by "+RequiredBy(bundles, p.Effective, id), "Disable the dependent bundle first.")
@@ -297,7 +296,7 @@ func Build(c Cluster, r Request) (Plan, error) {
 		p.Changes = append(p.Changes, "Install OpenShift AI foundation")
 	} else if p.SourceRelease != p.TargetRelease && p.SourceManager == p.Deployer {
 		change := "Advance the product release to " + p.TargetRelease
-		if p.SourceRelease == Base && p.TargetRelease == Next && slices.Contains(p.Effective, "model-serving") {
+		if p.SourceRelease == GA && p.TargetRelease == LatestPatch && slices.Contains(p.Effective, "model-serving") {
 			change = "Update KServe · retain other selected components"
 		}
 		p.Changes = append(p.Changes, change)
@@ -319,13 +318,13 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if selected["distributed-training"] {
 		p.Dependencies = append(p.Dependencies, Provider{"kueue", "reuse", "external", "Kueue operator", ""})
 	}
-	if selected["agent-sandboxing"] {
+	if len(consumers) > 0 {
 		p.Provision = r.Provision
 		provider, err := resolveAgentSandbox(c, r.Provision, p.Deployer)
 		if err != nil {
 			if problem, ok := err.(*Problem); ok {
 				problem.Dependency = AgentSandbox
-				problem.Bundles = []string{"agent-sandboxing"}
+				problem.Bundles = consumers
 			}
 			return Plan{}, err
 		}
@@ -356,7 +355,7 @@ func resolveAgentSandbox(c Cluster, choice, deployer string) (Provider, error) {
 			}
 			return Provider{}, Block("DEPENDENCY_PROVISIONING_BLOCKED", identity+" cannot create subscriptions.operators.coreos.com in openshift-operators.", next)
 		case choice == "":
-			problem := Block("DEPENDENCY_PROVISIONING_REQUIRED", "Agent sandboxing with OpenShell requires Agent Sandbox.", "Set dependencyProvisioning.agent-sandbox-api to allow-install, or ask an administrator to install the provider.")
+			problem := Block("DEPENDENCY_PROVISIONING_REQUIRED", "OpenShell requires the Agent Sandbox operator.", "Set dependencyProvisioning.agent-sandbox-api to allow-install, or ask an administrator to install the provider.")
 			problem.Choices = []string{"Install the required provider", "Have an administrator install it"}
 			return Provider{}, problem
 		case choice == "allow-install":

@@ -11,7 +11,7 @@ import (
 func deployerLabel(id string) string {
 	switch id {
 	case "direct":
-		return "rhai direct (Helm)"
+		return "Helm (rhai)"
 	case "argocd":
 		return "Argo CD (GitOps)"
 	default:
@@ -20,10 +20,11 @@ func deployerLabel(id string) string {
 }
 
 func releaseLine(p mock.Payload) string {
-	if p.SourceRelease == "" {
-		return p.TargetRelease
+	source, target := p.ProductVersions()
+	if source == "" {
+		return target
 	}
-	return p.SourceRelease + " → " + p.TargetRelease
+	return source + " → " + target
 }
 
 func reviewView(plan mock.Plan, details bool) (header, body string) {
@@ -33,7 +34,7 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 		targetOwner = deployerLabel(p.SourceManager) + " → " + targetOwner
 	}
 	headerLines := []string{
-		p.Context + " · " + p.Installation + " · " + releaseLine(p),
+		p.Context + " · " + productName + " " + releaseLine(p),
 		"Management   " + targetOwner,
 	}
 	if p.Operation == "upgrade" {
@@ -76,14 +77,15 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	if len(p.Changes) == 0 {
 		lines = append(lines, "No changes")
 	}
-	catalog, _ := mock.Catalog(p.TargetRelease)
+	_, target := p.ProductVersions()
+	catalog, _ := mock.Catalog(target)
 	for _, id := range p.Effective {
 		if !slices.Contains(p.Requested, id) {
 			lines = append(lines, "  "+id+" required by "+mock.RequiredBy(catalog, p.Effective, id))
 		}
 	}
 	if details {
-		lines = append(lines, "", "Target details", "  Cluster ID "+p.ClusterID, "  Recovery class "+p.RecoveryClass)
+		lines = append(lines, "", "Target details", "  Installation ID "+p.Installation, "  Cluster ID "+p.ClusterID, "  Recovery class "+p.RecoveryClass)
 		if p.Registry != "" {
 			lines = append(lines, "  Mirror "+p.Registry)
 		}
@@ -104,7 +106,10 @@ func statusView(c mock.Cluster, details bool) string {
 	var bundles []string
 	var release string
 	if inst := c.Installation; inst != nil {
-		lines = append(lines, "  "+inst.ID+" · "+inst.Release+" · "+deployerLabel(inst.Manager))
+		lines = append(lines, "  "+productName+" "+inst.Release, "  Management       "+deployerLabel(inst.Manager))
+		if details {
+			lines = append(lines, "  Installation ID  "+inst.ID)
+		}
 		release = inst.Release
 		catalog, _ := mock.Catalog(release)
 		bundles = mock.Expand(catalog, inst.Bundles)
@@ -116,7 +121,8 @@ func statusView(c mock.Cluster, details bool) string {
 		header := "Last run"
 		if len(mock.Actions(run)) > 0 {
 			header = "Active run"
-			bundles, release = run.Plan.Payload.Effective, run.Plan.Payload.TargetRelease
+			bundles = run.Plan.Payload.Effective
+			_, release = run.Plan.Payload.ProductVersions()
 		}
 		lines = append(lines, "", header, "  "+run.ID+" · "+run.Checkpoint,
 			"  Target "+releaseLine(run.Plan.Payload)+" · "+deployerLabel(run.Plan.Payload.Deployer))

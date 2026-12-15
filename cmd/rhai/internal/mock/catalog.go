@@ -2,8 +2,14 @@ package mock
 
 import "slices"
 
-// The two KServe pilot releases and the broader example compositions share
-// these illustrative mappings. The catalog describes fixture capabilities only.
+// These versions describe illustrative product fixtures, independent of the CLI build.
+const (
+	MigrationSource = "3.6.0"
+	EarlyAccess     = "3.7.0-ea.1"
+	GA              = "3.7.0"
+	LatestPatch     = "3.7.1"
+)
+
 type Bundle struct {
 	ID           string   `json:"id"`
 	Label        string   `json:"label"`
@@ -13,40 +19,55 @@ type Bundle struct {
 	Components   []string `json:"components"`
 }
 
+// Releases lists installable fixtures in preferred order, newest first.
 func Releases() []string {
-	return []string{Base, Next, EarlyAccess, OpenShell}
+	return []string{LatestPatch, GA, EarlyAccess}
+}
+
+// Targets also includes the installed version for same-release configuration.
+// A handoff must finish on GA before the installation can take a patch.
+func Targets(inst *Installation) []string {
+	releases := Releases()
+	if inst == nil {
+		return releases
+	}
+	if inst.Manager == "standalone Helm" || inst.Manager == "OLM" {
+		return []string{GA}
+	}
+	if i := slices.Index(releases, inst.Release); i >= 0 {
+		return releases[:i+1]
+	}
+	return nil
 }
 
 func Catalog(release string) ([]Bundle, error) {
-	bundles := []Bundle{
-		{ID: "model-serving", Label: "Model serving", Components: []string{"kserve"}},
-		{ID: "optimized-inference", Label: "Optimized inference", Requires: []string{"model-serving"}, Components: []string{"model-express"}, SupportLevel: "Technology Preview"},
-	}
-	switch release {
-	case Base, Next:
-	case EarlyAccess, OpenShell:
-		bundles[0].Selection = "default"
-		bundles = append(bundles,
-			Bundle{ID: "data-science-workspaces", Label: "Data science workspaces", Selection: "default", Components: []string{"workbenches"}},
-			Bundle{ID: "model-registry-catalog", Label: "Model registry and catalog", Selection: "default", Components: []string{"model-registry"}},
-			Bundle{ID: "ai-pipelines", Label: "AI pipelines", Components: []string{"pipelines-components"}},
-			Bundle{ID: "distributed-compute", Label: "Distributed compute", Components: []string{"ray"}},
-			Bundle{ID: "distributed-training", Label: "Distributed training", Components: []string{"trainer", "jobset"}},
-			Bundle{ID: "data-processing", Label: "Data processing", Components: []string{"spark-operator"}},
-			Bundle{ID: "managed-model-access", Label: "Managed model access", Requires: []string{"model-serving"}, Components: []string{"aigateway", "maas"}},
-			Bundle{ID: "data-feature-management", Label: "Data and feature management", Components: []string{"feast", "data-registry"}},
-			Bundle{ID: "experiment-tracking", Label: "Experiment tracking", Components: []string{"mlflow"}},
-			Bundle{ID: "ai-safety-evaluation", Label: "AI safety and evaluation", Components: []string{"trustyai", "evalhub"}},
-			Bundle{ID: "agentic-ai", Label: "Agentic AI", Components: []string{"mcp-lifecycle", "autorag"}, SupportLevel: "Technology Preview"},
-			Bundle{ID: "ai-observability", Label: "AI observability", Components: []string{"monitoring"}},
-			Bundle{ID: "fleet-grid-operations", Label: "Fleet and grid operations", Components: []string{"ai-grid"}, SupportLevel: "Technology Preview"},
-			Bundle{ID: "model-optimization", Label: "Model optimization", Components: []string{"automl"}},
-		)
-		if release == OpenShell {
-			bundles = append(bundles, Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: []string{"openshell", "openshell-companion"}})
-		}
-	default:
+	if !slices.Contains(Releases(), release) {
 		return nil, Block("TRANSITION_PATH_UNAVAILABLE", "Unknown mock release "+release, "Choose a release from the mock catalog.")
+	}
+	bundles := []Bundle{
+		{ID: "model-serving", Label: "Model serving", Selection: "default", Components: []string{"kserve"}},
+		{ID: "optimized-inference", Label: "Optimized inference", Requires: []string{"model-serving"}, Components: []string{"model-express"}, SupportLevel: "Technology Preview"},
+		{ID: "data-science-workspaces", Label: "Data science workspaces", Selection: "default", Components: []string{"workbenches"}},
+		{ID: "model-registry-catalog", Label: "Model registry and catalog", Selection: "default", Components: []string{"model-registry"}},
+		{ID: "ai-pipelines", Label: "AI pipelines", Components: []string{"pipelines-components"}},
+		{ID: "distributed-compute", Label: "Distributed compute", Components: []string{"ray"}},
+		{ID: "distributed-training", Label: "Distributed training", Components: []string{"trainer", "jobset"}},
+		{ID: "data-processing", Label: "Data processing", Components: []string{"spark-operator"}},
+		{ID: "managed-model-access", Label: "Managed model access", Requires: []string{"model-serving"}, Components: []string{"aigateway", "maas"}},
+		{ID: "data-feature-management", Label: "Data and feature management", Components: []string{"feast", "data-registry"}},
+		{ID: "experiment-tracking", Label: "Experiment tracking", Components: []string{"mlflow"}},
+		{ID: "ai-safety-evaluation", Label: "AI safety and evaluation", Components: []string{"trustyai", "evalhub"}},
+		{ID: "agentic-ai", Label: "Agentic AI", Components: []string{"mcp-lifecycle", "autorag"}, SupportLevel: "Technology Preview"},
+		{ID: "ai-observability", Label: "AI observability", Components: []string{"monitoring"}},
+		{ID: "fleet-grid-operations", Label: "Fleet and grid operations", Components: []string{"ai-grid"}, SupportLevel: "Technology Preview"},
+		{ID: "model-optimization", Label: "Model optimization", Components: []string{"automl"}},
+	}
+	if release == GA || release == LatestPatch {
+		openShellComponents := []string{"openshell", "openshell-companion"}
+		bundles = append(bundles,
+			Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: openShellComponents},
+			Bundle{ID: "agent-ops", Label: "Agent Ops", Components: slices.Clone(openShellComponents)},
+		)
 	}
 	for i := range bundles {
 		if bundles[i].Selection == "" {
@@ -57,6 +78,20 @@ func Catalog(release string) ([]Bundle, error) {
 		}
 	}
 	return bundles, nil
+}
+
+// OpenShellBundles identifies the consumers of a single shared OpenShell
+// release, preserving the selection order for provider diagnostics.
+func OpenShellBundles(catalog []Bundle, ids []string) []string {
+	var consumers []string
+	for _, id := range ids {
+		if slices.ContainsFunc(catalog, func(b Bundle) bool {
+			return b.ID == id && slices.Contains(b.Components, "openshell")
+		}) {
+			consumers = append(consumers, id)
+		}
+	}
+	return consumers
 }
 
 func Defaults(bundles []Bundle) []string {

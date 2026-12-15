@@ -1,8 +1,6 @@
 package mock
 
-import (
-	"slices"
-)
+import "slices"
 
 type Image struct {
 	Component string `json:"component"`
@@ -14,6 +12,9 @@ func Images(release, registry string, bundles []string, includeRollback bool) ([
 	catalog, err := Catalog(release)
 	if err != nil {
 		return nil, err
+	}
+	if includeRollback && release != GA {
+		return nil, Block("TRANSITION_PATH_UNAVAILABLE", "The OLM fixture qualifies only "+GA+" for handoff.", "Use --release "+GA+" to include rollback images.")
 	}
 	if bundles == nil {
 		bundles = Defaults(catalog)
@@ -30,15 +31,20 @@ func Images(release, registry string, bundles []string, includeRollback bool) ([
 			}
 		}
 	}
-	if slices.Contains(bundles, "agent-sandboxing") {
+	if slices.Contains(components, "openshell") {
 		components = append(components, "agent-sandbox-operator")
 	}
 	images := make([]Image, 0, len(components)+1)
 	for _, component := range components {
-		images = append(images, fixtureImage(registry, component, release, "target"))
+		// The KServe patch carries forward every other image from GA.
+		version := release
+		if release == LatestPatch && component != "kserve" {
+			version = GA
+		}
+		images = append(images, fixtureImage(registry, component, version, "target"))
 	}
 	if includeRollback {
-		images = append(images, fixtureImage(registry, "rhods-operator", "3.6.0", "rollback"))
+		images = append(images, fixtureImage(registry, "rhods-operator", MigrationSource, "rollback"))
 	}
 	return images, nil
 }

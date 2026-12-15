@@ -36,28 +36,31 @@ func expectActions(t *testing.T, m *ui, primary string, others ...string) {
 
 func TestGuidedOperationMismatch(t *testing.T) {
 	for _, tc := range []struct{ context, operation, alternative, reason, release string }{
-		{"demo-helm", "install", "upgrade", "DEPLOYER_CONFLICT", mock.Next},
-		{"demo-direct", "upgrade", "install", "TRANSITION_PATH_UNAVAILABLE", mock.Base},
+		{"demo-helm", "install", "upgrade", "DEPLOYER_CONFLICT", mock.LatestPatch},
+		{"demo-direct", "upgrade", "install", "TRANSITION_PATH_UNAVAILABLE", mock.GA},
 	} {
 		t.Run(tc.operation, func(t *testing.T) {
 			m := taskUI(t, tc.context, tc.operation)
-			expectActions(t, m, tc.alternative, "status", "switch", "home")
+			expectActions(t, m, tc.alternative, "status", "switch", "collect")
 			if m.screen != screenCluster || strings.Contains(m.View().Content, "Retry checks") {
 				t.Fatal(m.View().Content)
 			}
+			if m.exitStatus() != Exit(1) {
+				t.Fatal("rejected operation should exit nonzero")
+			}
 			if tc.operation == "install" {
-				requireContent(t, m.View().Content, "Existing installation detected", "demo-helm", "serving-a", mock.Base, "Upgrade or configure")
+				requireContent(t, m.View().Content, "Existing installation detected", "demo-helm", "Red Hat OpenShift AI "+mock.GA, "Helm (rhai)", "Upgrade or configure")
 			}
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.screen != screenRelease || m.flow.context != tc.context {
 				t.Fatal("lost target")
 			}
 			m.activate(tc.release)
-			if m.screen != screenBundles || m.selected["model-serving"] != (tc.operation == "install") {
+			if m.screen != screenBundles || !m.selected["model-serving"] || m.selected["data-science-workspaces"] != (tc.alternative == "install") {
 				t.Fatal("unexpected starting selection")
 			}
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if m.screen != screenReview || m.plan.Payload.Operation != tc.alternative {
+			if m.screen != screenReview || m.plan.Payload.Operation != tc.alternative || m.exitStatus() != nil {
 				t.Fatal(m.View().Content)
 			}
 			expectActions(t, m, "back", "approve")
@@ -76,7 +79,7 @@ func TestClusterActionsFollowFixture(t *testing.T) {
 	m := taskUI(t, "demo-helm", "manage")
 	expectActions(t, m, "configure", "upgrade", "doctor")
 	m.activate("configure")
-	if m.screen != screenBundles || m.flow.request.Release != mock.Base || !m.selected["model-serving"] {
+	if m.screen != screenBundles || m.flow.request.Release != mock.GA || !m.selected["model-serving"] {
 		t.Fatal(m.View().Content)
 	}
 	m.back()
@@ -101,7 +104,7 @@ func TestClusterActionsFollowFixture(t *testing.T) {
 
 func TestPendingAndPreviewOnlyActions(t *testing.T) {
 	m := taskUI(t, "demo-olm", "manage")
-	plan, err := mock.Build(m.cluster, mock.Request{Operation: "upgrade", Release: mock.Next, Pause: true})
+	plan, err := mock.Build(m.cluster, mock.Request{Operation: "upgrade", Release: mock.GA, Pause: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,13 +136,13 @@ func TestPendingAndPreviewOnlyActions(t *testing.T) {
 
 func TestGuidedRemediation(t *testing.T) {
 	m := taskUI(t, "demo-olm", "upgrade")
-	m.flow.request.Release = mock.OpenShell
+	m.flow.request.Release = mock.LatestPatch
 	m.prepare()
 	expectActions(t, m, "release")
 	m.activate("release")
-	expectActions(t, m, mock.Next)
-	m.activate(mock.Next)
-	m.flow.request.Enable = []string{"agent-sandboxing"}
+	expectActions(t, m, mock.GA)
+	m.activate(mock.GA)
+	m.flow.request.Enable = []string{"unknown-bundle"}
 	m.prepare()
 	expectActions(t, m, "edit")
 	m.activate("edit")
@@ -161,7 +164,7 @@ func TestGuidedRemediation(t *testing.T) {
 		t.Fatal(m.View().Content)
 	}
 	m.startTask("demo-openshell-denied", "upgrade")
-	m.activate(mock.OpenShell)
+	m.activate(mock.GA)
 	m.activate("agent-sandboxing")
 	requireContent(t, m.View().Content, "Administrator action", "openshift-operators", "Retry after administrator action")
 	m.startTask("demo-helm", "upgrade")
@@ -171,5 +174,109 @@ func TestGuidedRemediation(t *testing.T) {
 	m.activate("fix-deployer")
 	if m.screen != screenReview || m.plan.Payload.Deployer != "direct" {
 		t.Fatal(m.View().Content)
+	}
+}
+
+func TestGuidedReleaseChoices(t *testing.T) {
+	m := taskUI(t, "demo-direct", "install")
+	expectActions(t, m, mock.LatestPatch, mock.GA, mock.EarlyAccess)
+	requireContent(t, m.View().Content, "Latest patch", "GA", "Early Access", "18 feature bundles", "16 feature bundles")
+	m.width = 36
+	requireContent(t, m.View().Content, "3.7.0-ea.1 · EA · 16 bundles", "3.7.1 · Patch · 18 bundles")
+	m = taskUI(t, "demo-helm", "upgrade")
+	expectActions(t, m, mock.LatestPatch, mock.GA)
+	requireContent(t, m.View().Content, "Installed")
+}
+
+func TestGuidedPreflightExitStatus(t *testing.T) {
+	m := taskUI(t, "demo-openshell", "upgrade")
+	m.activate(mock.GA)
+	m.activate("agent-sandboxing")
+	if m.screen != screenProvision || m.exitStatus() != nil {
+		t.Fatal("a normal provider prompt should allow cancellation")
+	}
+	m.activate("reuse-only")
+	if m.screen != screenBlocked || m.exitStatus() != Exit(1) {
+		t.Fatal("an unresolved provider blocker should exit 1")
+	}
+	m.activate("reconsider")
+	if m.exitStatus() != Exit(1) {
+		t.Fatal("reconsidering alone did not resolve the blocker")
+	}
+	m.activate("allow-install")
+	if m.screen != screenReview || m.problem != nil || m.exitStatus() != nil {
+		t.Fatal("successful preflight retained a previous error")
+	}
+
+	m.startTask("demo-olm-rollback", "commit")
+	if m.screen != screenBlocked || m.problem.Reason != "STAGE_BLOCKED" || m.exitStatus() != Exit(1) {
+		t.Fatal("commit before verification must fail")
+	}
+	m.back()
+	if m.exitStatus() != Exit(1) {
+		t.Fatal("navigation erased a preflight failure")
+	}
+}
+
+func TestExplicitRecoveryRetry(t *testing.T) {
+	for _, action := range []string{"rollback", "commit"} {
+		t.Run(action, func(t *testing.T) {
+			m := taskUI(t, "demo-olm-rollback", "manage")
+			context, id := m.cluster.Context, m.cluster.Run.ID
+			if action == "commit" {
+				invoke(t, m.store, 0, "resume", "--context", context, "--run", id)
+			}
+			invoke(t, m.store, 0, action, "--context", context, "--run", id)
+			before, err := os.ReadFile(m.store.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.startTask(context, action)
+			if m.screen != screenBlocked || m.exitStatus() != Exit(1) {
+				t.Fatal("discovery offered a completed action")
+			}
+			m.flow.run = id
+			m.loadContext()
+			if m.screen != screenRecovery || m.exitStatus() != nil {
+				t.Fatal("explicit retry should be eligible for review")
+			}
+			m.Update(m.activate("recover")())
+			after, err := os.ReadFile(m.store.Path)
+			if err != nil || m.exitStatus() != nil || !slices.Equal(before, after) {
+				t.Fatalf("completed retry was not a no-op: %v", err)
+			}
+		})
+	}
+}
+
+func TestFilteredMenuResizeAndStaleCursor(t *testing.T) {
+	m := taskUI(t, "", "manage")
+	m.filter = "demo-direct ·"
+	for _, width := range []int{48, 100} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		if items := m.menu(); len(items) != 1 || items[0].key != "demo-direct" {
+			t.Fatalf("filter changed at width %d: %v", width, items)
+		}
+	}
+	m.cursor = 2
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.screen != screenContext || m.cursor != 0 {
+		t.Fatal("stale cursor selected a different cluster")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.activate("install")
+	m.activate(mock.GA)
+	m.filter = "agent ops"
+	m.cursor = 3
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	if m.selected["agent-ops"] || m.cursor != 0 {
+		t.Fatal("stale cursor toggled a different bundle")
+	}
+	m.filter = "no results"
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 20})
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.screen != screenBundles {
+		t.Fatal("empty selection advanced the workflow")
 	}
 }

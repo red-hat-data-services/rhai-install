@@ -24,7 +24,11 @@ The Go module, executable source, internal packages, tests, and this guide live 
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
-The welcome screen uses the full Red Hat OpenShift AI name and identifies `rhai` and the fixture mode beneath it. Choose **Manage a cluster** to see available actions, or start with `rhai --context demo-helm` to open a specific cluster directly. Wide terminals include an explanation alongside each action. The home and cluster menus show a two-tone RHAI wordmark when the heading has room. It disappears on small terminals and during plan review or recovery. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
+The TUI opens directly on **Choose a cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --context demo-helm` to skip the picker.
+
+Press **f** on the initial list to prepare an image inventory or inspect a saved support bundle without selecting a cluster. To collect a new support bundle, select the source cluster first.
+
+The welcome banner shrinks to fit the terminal. After you choose a cluster or open file tools, the artwork stays hidden for the rest of the session. Starting with `--context` skips the banner. Set `NO_COLOR=1` for monochrome mode. The focus marker, checkbox symbols, and status labels convey the same information in either mode.
 
 ## Get help in the terminal
 
@@ -51,47 +55,60 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 
 Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Upgrade or configure installation** to continue with the installed selection. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
 
+Status shows the product version and management method. Press **d** in status or plan review to show the installation ID, or run `rhai status --context demo-helm --verbose`. New mock installations use `rhoai-default`. Existing installations keep their ID through upgrades. For automation, read `installation.id` from `rhai status --format json` and pass it to `--installation` when needed.
+
 Unattended commands keep the requested operation and report a conflict if the cluster state prevents it.
 
 ## Choose a release and feature bundles
 
-| Mock release | Available bundles | Source |
-| --- | --- | --- |
-| `0.1.0-demo.1`, `0.1.0-demo.2` | Two optional bundles, `model-serving` and `optimized-inference` | [CLI pilot](../../docs/cli/cli-interface.md) and [KServe example in PR #20](https://github.com/red-hat-data-services/rhai-install/pull/20) |
-| `3.7.0-ea.1` | 16 illustrative bundles, including `ai-pipelines`, `agentic-ai`, and `model-optimization` | [Product composition](../../docs/architecture/feature-bundles-and-product-composition.md) and [CLI walkthrough](../../docs/cli/cli-walkthrough.md) |
-| `3.7.0` | The same 16 plus optional `agent-sandboxing` | [OpenShell adoption in PR #22](https://github.com/red-hat-data-services/rhai-install/pull/22) |
+The CLI build (`0.1.0-mock`) is versioned separately from the OpenShift AI product. Product versions, upgrade paths, bundle policies, and provider availability are illustrative. They do not establish release support.
 
-The 3.7 fixtures combine the proposed examples for exploration. A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation. Defaults, support levels, component mappings, and provider availability are illustrative. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the bundle metadata.
+| OpenShift AI fixture | Role | Feature bundles |
+| --- | --- | --- |
+| `3.7.1` | Latest patch, first choice for a new installation | 18, including **Agent Ops** and **Agent sandboxing with OpenShell** |
+| `3.7.0` | GA, first target for both handoffs | The same 18, including both OpenShell bundles |
+| `3.7.0-ea.1` | Early Access | 16, without the two OpenShell bundles |
+| `3.6.0` | Existing OLM or standalone Helm installation | Source only, absent from the release picker |
+
+The picker shows the number of bundles in each eligible release. `rhai feature-bundle list` defaults to `3.7.1`. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
+
+A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
 Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Esc** clears it. **Space** toggles a bundle. The picker marks selected bundles with `[x]` and dependencies with `[+]`. Filtering keeps selections outside the current view.
 
 ## Install and upgrade
 
+Run these commands from the repository root to rehearse the [KServe pilot](https://github.com/red-hat-data-services/rhai-install/pull/20). The [selection file](examples/kserve.yaml) requests only Model serving and Optimized inference from the full catalog. The patch updates KServe and retains the rest of the selection.
+
 ```bash
-rhai feature-bundle list --release 0.1.0-demo.1
-rhai install --context demo-direct --release 0.1.0-demo.1
-rhai upgrade --context demo-direct --release 0.1.0-demo.2
+rhai feature-bundle list
+rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/kserve.yaml
+rhai upgrade --context demo-direct --release 3.7.1
 ```
 
-In the picker, press **Space** to select a bundle and **Enter** to preview. Selecting Optimized inference adds Model serving transitively. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
+Omit `--config` to explore the full picker. Model serving is already checked. Selecting Optimized inference requires Model serving. Press **Enter** to preview. At review, press **d** for details and select the action naming your fixture to approve its digest. Press **Esc** or select **Back** to revise the selection before approval. In a short terminal, use **PgUp** and **PgDn** to scroll long details. Start on `demo-helm` to rehearse an upgrade with an installation already in place.
 
 ## Review and apply a saved plan
 
 Use a fresh state path or a fixture that still has no installation.
 
 ```bash
-rhai install --context demo-direct --release 0.1.0-demo.1 \
-  --enable optimized-inference --dry-run --output ./install-plan.json
+rhai install --context demo-direct --release 3.7.0 \
+  --config cmd/rhai/examples/kserve.yaml --dry-run --output ./install-plan.json
 rhai apply ./install-plan.json --context demo-direct
 rhai status --context demo-direct --format json
 ```
 
 For unattended apply, supply `--approved-digest` with the digest from the reviewed file. Apply checks the digest and fixture cluster ID and rejects a plan that no longer matches fixture state. For a GitOps rehearsal, preview an install on `demo-gitops` with `--deployer argocd --dry-run --output ./gitops-plan.json`, then use `rhai apply ./gitops-plan.json --output ./gitops`. The stage description is synthetic JSON with `deployable: false`.
 
+The mock reads older pilot state using the new product versions. You can resume or roll back an existing run. Regenerate and review saved plans that reference retired pilot versions before applying them.
+
 ## Rehearse OLM handoff and recovery
 
+Transfer ownership from `3.6.0` to `3.7.0` first. After commit, `3.7.1` becomes available as a separate patch upgrade.
+
 ```bash
-rhai upgrade --context demo-olm --release 0.1.0-demo.2 --pause-before-commit
+rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit
 rhai status --context demo-olm
 rhai commit --context demo-olm --run mig-demo-01
 ```
@@ -104,10 +121,12 @@ For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `-
 
 ## Preview OpenShell adoption
 
-This scenario rehearses the dependency choice proposed in [PR #23](https://github.com/red-hat-data-services/rhai-install/pull/23).
+In both `3.7.0` and `3.7.1`, **Agent Ops** (`agent-ops`) and **Agent sandboxing with OpenShell** (`agent-sandboxing`) can be selected independently. Both use OpenShell and its companion. Selecting both shares one Helm release and one Agent Sandbox provider decision.
+
+This scenario adopts [standalone OpenShell](https://github.com/red-hat-data-services/rhai-install/pull/22) from `3.6.0` into `3.7.0` and rehearses the dependency choice proposed in [PR #23](https://github.com/red-hat-data-services/rhai-install/pull/23).
 
 ```bash
-rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-sandboxing
+rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
 ```
 
 The missing Agent Sandbox provider triggers a guided choice. Select **Install the required provider** to add a Subscription and readiness gate to the plan, or **Have an administrator install it** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.

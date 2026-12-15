@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
@@ -54,8 +53,8 @@ func (m *ui) startTask(context, task string) {
 		m.releases = mock.Releases()
 		m.set(screenRelease)
 		return
-	case "support":
-		m.set(screenSupport)
+	case "files":
+		m.set(screenFiles)
 		return
 	}
 	if context == "" {
@@ -63,6 +62,22 @@ func (m *ui) startTask(context, task string) {
 		return
 	}
 	m.loadContext()
+}
+
+func (m *ui) atHome() bool {
+	return m.screen == screenContext && m.flow.action == "manage"
+}
+
+// Reload fixture state on return, keeping the previous cluster in focus.
+func (m *ui) chooseCluster() {
+	previous := m.flow.context
+	m.startTask("", "manage")
+	for i, c := range m.contexts {
+		if c.Context == previous {
+			m.cursor = i
+			break
+		}
+	}
 }
 
 func (m *ui) clusterMenu() []menuItem {
@@ -82,13 +97,12 @@ func (m *ui) clusterMenu() []menuItem {
 		items = append(items, menuItem{"Upgrade or configure installation", "upgrade"})
 	default:
 		items = append(items, menuItem{"Manage feature bundles", "configure"})
-		releases := mock.Releases()
-		if i := slices.Index(releases, inst.Release); i >= 0 && i+1 < len(releases) {
+		if len(mock.Targets(inst)) > 1 {
 			items = append(items, menuItem{"Upgrade installation", "upgrade"})
 		}
 	}
 	return append(items, menuItem{"View installation status", "status"}, menuItem{"Run diagnostics", "doctor"},
-		menuItem{"Switch cluster", "switch"}, menuItem{"Home", "home"})
+		menuItem{"Collect a support bundle", "collect"}, menuItem{"Switch cluster", "switch"})
 }
 
 func (m *ui) clusterView() (string, string, string) {
@@ -96,7 +110,7 @@ func (m *ui) clusterView() (string, string, string) {
 	title := "Manage OpenShift AI"
 	lines := []string{"No installation found."}
 	if inst := c.Installation; inst != nil {
-		lines = []string{"Installation   " + inst.ID, "Version        " + inst.Release, "Managed by     " + deployerLabel(inst.Manager)}
+		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
 		if m.flow.request.Operation == "install" {
 			title = "Existing installation detected"
 		}
@@ -149,16 +163,15 @@ func (m *ui) blockedMenu() []menuItem {
 	if m.cluster.ID != "" {
 		items = append(items, menuItem{"Review cluster actions", "manage"})
 	}
-	return append(items, menuItem{"Switch cluster", "switch"}, menuItem{"Home", "home"})
+	return append(items, menuItem{"Choose a cluster", "switch"}, menuItem{"File tools", "files"})
 }
 
 func (m *ui) clusterAction(key string) {
 	switch key {
 	case "switch":
-		m.baseContext = ""
-		m.startTask("", "manage")
-	case "home":
-		m.set(screenHome)
+		m.chooseCluster()
+	case "files":
+		m.startTask("", "files")
 	case "resume", "rollback", "commit":
 		m.flow.action, m.flow.run = key, m.cluster.Run.ID
 		m.set(screenRecovery)

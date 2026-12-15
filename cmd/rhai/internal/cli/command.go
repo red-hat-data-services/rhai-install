@@ -45,12 +45,12 @@ func New(store mock.Store, terminal bool) *cobra.Command {
 			if !a.guided() {
 				return cmd.Help()
 			}
-			return a.runUI(cmd, screenHome, flow{})
+			return a.runUI(cmd, screenContext, flow{context: a.context, action: "manage"})
 		},
 	}
 	root.PersistentFlags().StringVar(&a.context, "context", "", "fixture context")
 	root.PersistentFlags().StringVar(&a.format, "format", "text", "result format (text or json)")
-	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "show plan details")
+	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
 	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.applyCommand(),
 		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
 		a.images(), a.support())
@@ -92,7 +92,7 @@ func (a *app) catalog() *cobra.Command {
 			})
 		},
 	}
-	list.Flags().StringVar(&release, "release", mock.Base, "fixture release")
+	list.Flags().StringVar(&release, "release", mock.LatestPatch, "fixture release")
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	group.AddCommand(list)
 	return group
@@ -192,7 +192,7 @@ func (a *app) inspect(name string) *cobra.Command {
 func checkSelectors(c mock.Cluster, installation, run, product string) error {
 	if product != "" && product != mock.Product ||
 		installation != "" && (c.Installation == nil || c.Installation.ID != installation) {
-		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation.", "Inspect the available fixture with rhai status.")
+		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation.", "Use rhai status --verbose to see the installation ID.")
 	}
 	if run != "" && (c.Run == nil || c.Run.ID != run) {
 		return mock.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "Use rhai status to find a run in that context.")
@@ -232,7 +232,7 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 		text += "\n\n" + finding + "\n" + next
 	}
 	if c.Run != nil {
-		fields["targetRelease"] = c.Run.Plan.Payload.TargetRelease
+		_, fields["targetRelease"] = c.Run.Plan.Payload.ProductVersions()
 		fields["runId"], fields["checkpoint"] = c.Run.ID, c.Run.Checkpoint
 		fields["planDigest"], fields["approvalMode"] = c.Run.Plan.Digest, c.Run.Approval
 		fields["eligibleActions"] = mock.Actions(c.Run)

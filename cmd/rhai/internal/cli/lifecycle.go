@@ -157,11 +157,14 @@ func preview(plan mock.Plan, details bool) string {
 		target = p.SourceRelease + " → " + target
 	}
 	lines := []string{
-		"Target        OpenShift AI · " + p.Context + " · " + p.Installation,
+		"Target        " + productName + " · " + p.Context,
 		"Cluster ID    " + p.ClusterID,
 		"Release       " + target,
-		"Deployer      " + p.Deployer,
+		"Management    " + deployerLabel(p.Deployer),
 		"Bundles       " + strings.Join(p.Effective, ", "),
+	}
+	if details {
+		lines = append(lines, "Installation ID  "+p.Installation)
 	}
 	if p.Registry != "" {
 		lines = append(lines, "Mirror        "+p.Registry+" · fixture reference")
@@ -211,7 +214,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a plan using --dry-run --output FILE, then run rhai apply with its reviewed digest."))
 	}
 	fields := map[string]any{
-		"target": p.Context, "clusterId": p.ClusterID, "changes": p.Changes,
+		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
 		"sourceRelease": p.SourceRelease, "targetRelease": p.TargetRelease, "deployer": p.Deployer,
 		"requestedFeatureBundles": p.Requested, "effectiveFeatureBundles": p.Effective,
 		"dependencies": p.Dependencies, "planDigest": plan.Digest, "result": "preview",

@@ -17,8 +17,7 @@ import (
 type screen int
 
 const (
-	screenHome screen = iota
-	screenContext
+	screenContext screen = iota
 	screenCluster
 	screenRelease
 	screenBundles
@@ -29,7 +28,7 @@ const (
 	screenBlocked
 	screenStatus
 	screenRecovery
-	screenSupport
+	screenFiles
 	screenArtifact
 	screenProgress
 	screenResult
@@ -40,46 +39,39 @@ type menuItem struct {
 	key   string
 }
 
-var home = []menuItem{
-	{"Manage a cluster", "manage"},
-	{"View installation status", "status"},
-	{"Diagnose or recover a run", "doctor"},
-	{"Prepare an image inventory", "images"},
-	{"Collect or inspect a support bundle", "support"},
-}
-
 type ui struct {
-	store         mock.Store
-	screen        screen
-	flow          flow
-	baseContext   string
-	initial       mock.Request
-	contexts      []mock.Cluster
-	filter        string
-	filtering     bool
-	help          bool
-	progressIndex int
-	completed     *operationDone
-	cursor        int
-	cluster       mock.Cluster
-	bundles       []mock.Bundle
-	selected      map[string]bool
-	releases      []string
-	plan          mock.Plan
-	problem       *mock.Problem
-	details       bool
-	exitPreview   bool
-	result        string
-	runError      error
-	progress      string
-	pathInput     []rune
-	images        []mock.Image
-	evidence      mock.Evidence
-	height        int
-	width         int
-	scroll        int
-	color         bool
-	noColor       bool
+	welcomeDismissed bool
+	store            mock.Store
+	screen           screen
+	flow             flow
+	initial          mock.Request
+	contexts         []mock.Cluster
+	filter           string
+	filtering        bool
+	help             bool
+	progressIndex    int
+	completed        *operationDone
+	cursor           int
+	cluster          mock.Cluster
+	bundles          []mock.Bundle
+	selected         map[string]bool
+	releases         []string
+	plan             mock.Plan
+	problem          *mock.Problem
+	preflightFailed  bool
+	details          bool
+	exitPreview      bool
+	result           string
+	runError         error
+	progress         string
+	pathInput        []rune
+	images           []mock.Image
+	evidence         mock.Evidence
+	height           int
+	width            int
+	scroll           int
+	color            bool
+	noColor          bool
 }
 
 type operationDone struct {
@@ -91,12 +83,8 @@ type operationDone struct {
 
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
-	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, baseContext: a.context, details: a.verbose, noColor: noColor}
+	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
 	switch initial {
-	case screenHome:
-		if m.baseContext != "" {
-			m.startTask(m.baseContext, "manage")
-		}
 	case screenContext:
 		if f.context != "" {
 			m.loadContext()
@@ -104,12 +92,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 			m.set(screenContext)
 		}
 	case screenReview:
+		m.set(screenReview)
 		m.plan = saved[0]
 	case screenRecovery:
 		m.loadContext()
-		if m.screen == screenStatus && (m.cluster.Run == nil || !slices.Contains(mock.Actions(m.cluster.Run), f.action)) {
-			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+f.action, "Inspect the current checkpoint with rhai status."))
-		}
 	}
 	if m.exitPreview {
 		return a.finish(cmd, m.flow, m.plan, false, "")
@@ -121,7 +107,11 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 	if m.exitPreview {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
-	if m.runError != nil {
+	return m.exitStatus()
+}
+
+func (m *ui) exitStatus() error {
+	if m.runError != nil || m.preflightFailed {
 		return Exit(1)
 	}
 	return nil
@@ -131,6 +121,13 @@ func (m *ui) Init() tea.Cmd { return nil }
 
 func (m *ui) set(s screen) {
 	m.screen, m.cursor, m.scroll = s, 0, 0
+	switch s {
+	case screenRecovery, screenArtifact, screenResult:
+		m.preflightFailed, m.problem = false, nil
+	}
+	if !m.atHome() {
+		m.welcomeDismissed = true
+	}
 	m.filter, m.filtering, m.help = "", false, false
 	if s == screenContext {
 		var err error
@@ -149,6 +146,8 @@ func (m *ui) block(err error) {
 		m.set(screenProvision)
 		return
 	}
+	// Navigating back changes the displayed problem, but does not fix it.
+	m.preflightFailed = true
 	m.set(screenBlocked)
 }
 
@@ -173,8 +172,14 @@ func (m *ui) loadContext() {
 			m.set(screenArtifact)
 			return
 		}
-		if m.flow.action != "" && m.cluster.Run != nil && slices.Contains(mock.Actions(m.cluster.Run), m.flow.action) {
-			m.set(screenRecovery)
+		switch m.flow.action {
+		case "resume", "commit", "rollback":
+			run := m.cluster.Run
+			if run != nil && (slices.Contains(mock.Actions(run), m.flow.action) || (m.flow.run != "" && run.Completed(m.flow.action))) {
+				m.set(screenRecovery)
+				return
+			}
+			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "Inspect the current checkpoint with rhai status."))
 			return
 		}
 		m.set(screenStatus)
@@ -182,6 +187,7 @@ func (m *ui) loadContext() {
 	}
 	r := m.flow.request
 	if wrongOperation(r.Operation, m.cluster) || pendingRun(m.cluster) {
+		m.preflightFailed = true
 		m.set(screenCluster)
 		return
 	}
@@ -193,21 +199,7 @@ func (m *ui) loadContext() {
 }
 
 func (m *ui) pickRelease() {
-	m.releases = nil
-	switch {
-	case m.flow.request.Operation == "install":
-		m.releases = []string{mock.OpenShell, mock.Base, mock.Next, mock.EarlyAccess}
-	case m.cluster.Installation.Manager == "standalone Helm":
-		m.releases = []string{mock.OpenShell}
-	case m.cluster.Installation.Manager == "OLM":
-		m.releases = []string{mock.Next}
-	default:
-		releases := mock.Releases()
-		i := slices.Index(releases, m.cluster.Installation.Release)
-		if i >= 0 {
-			m.releases = append(releases[i+1:], m.cluster.Installation.Release)
-		}
-	}
+	m.releases = mock.Targets(m.cluster.Installation)
 	if len(m.releases) == 0 {
 		m.block(mock.Block("UNKNOWN_RELEASE", "Unrecognized installed release.", "Inspect the cluster status."))
 		return
@@ -258,7 +250,7 @@ func (m *ui) editBundles() {
 	for _, id := range r.Disable {
 		delete(m.selected, id)
 	}
-	if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm" && r.Bundles == nil {
+	if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "standalone Helm" && r.Bundles == nil && len(r.Enable) == 0 && len(r.Disable) == 0 {
 		m.selected["agent-sandboxing"] = true
 	}
 	m.set(screenBundles)
@@ -277,6 +269,7 @@ func (m *ui) prepare() {
 	m.cluster = c
 	// Recheck when state has changed since the picker was opened.
 	if wrongOperation(m.flow.request.Operation, c) || pendingRun(c) {
+		m.preflightFailed = true
 		m.set(screenCluster)
 		return
 	}
@@ -294,6 +287,7 @@ func (m *ui) prepare() {
 		m.block(err)
 		return
 	}
+	m.preflightFailed, m.problem = false, nil
 	if m.flow.dryRun || (m.flow.output != "" && m.plan.Payload.Deployer == "direct") {
 		m.exitPreview = true
 		return
@@ -303,31 +297,30 @@ func (m *ui) prepare() {
 
 func (m *ui) menu() []menuItem {
 	switch m.screen {
-	case screenHome:
-		return home
 	case screenCluster:
 		return m.clusterMenu()
 	case screenContext:
-		items := []menuItem{}
-		for _, c := range m.contexts {
-			label := contextLabel(c, m.width)
-			if m.matches(label) {
-				items = append(items, menuItem{label, c.Context})
-			}
-		}
-		return items
+		return m.contextMenu()
 	case screenRelease:
 		items := []menuItem{}
 		for _, release := range m.releases {
-			label := release + " · KServe pilot"
+			kind, compact := "GA", "GA"
 			switch release {
-			case mock.OpenShell:
-				label = release + " · Full catalog with OpenShell"
+			case mock.LatestPatch:
+				kind, compact = "Latest patch", "Patch"
 			case mock.EarlyAccess:
-				label = release + " · Early access"
+				kind, compact = "Early Access", "EA"
 			}
-			if m.flow.request.Operation == "upgrade" && m.cluster.Installation != nil && release == m.cluster.Installation.Release {
-				label = release + " · Configure installed release"
+			if m.width > 0 && m.width < 42 {
+				kind = compact
+			}
+			if m.cluster.Installation != nil && release == m.cluster.Installation.Release {
+				kind = "Installed"
+			}
+			catalog, _ := mock.Catalog(release)
+			label := fmt.Sprintf("%-13s  %-12s  %d feature bundles", release, kind, len(catalog))
+			if m.width > 0 && m.width < 52 {
+				label = fmt.Sprintf("%s · %s · %d bundles", release, kind, len(catalog))
 			}
 			items = append(items, menuItem{label, release})
 		}
@@ -379,8 +372,8 @@ func (m *ui) menu() []menuItem {
 		return append(items, menuItem{"Cluster actions", "back"})
 	case screenRecovery:
 		return []menuItem{{"Back", "back"}, {recoveryLabel(m.flow.action), "recover"}}
-	case screenSupport:
-		return []menuItem{{"Collect fixture evidence", "collect"}, {"Inspect a saved mock archive", "analyze"}}
+	case screenFiles:
+		return []menuItem{{"Prepare an image inventory", "images"}, {"Inspect a support bundle", "analyze"}}
 	case screenArtifact:
 		label := "Save fixture inventory"
 		if m.flow.action == "collect" {
@@ -388,8 +381,8 @@ func (m *ui) menu() []menuItem {
 		}
 		return []menuItem{{"Back", "back"}, {label, "save"}}
 	case screenResult:
-		items := []menuItem{{"Home", "home"}, {"Exit", "exit"}}
-		if m.cluster.ID != "" && m.flow.action != "collect" {
+		items := []menuItem{{"Choose a cluster", "switch"}, {"Exit", "exit"}}
+		if m.cluster.ID != "" {
 			items[0] = menuItem{"Cluster actions", "manage"}
 		}
 		if m.runError == nil && m.cluster.Run != nil && m.progress != "" {
@@ -416,6 +409,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height, m.width = msg.Height, msg.Width
+		m.clampCursor(len(m.menu()))
 	case tea.ColorProfileMsg:
 		m.color = !m.noColor && msg.Convert(ansi.Red) != nil
 	case advanceStep:
@@ -454,6 +448,21 @@ func (m *ui) finishResult(msg operationDone) {
 		m.progress = ""
 	}
 	m.set(screenResult)
+}
+
+func (m *ui) supportsDetails() bool {
+	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery
+}
+
+func (m *ui) detailHint() string {
+	if m.details {
+		return "d Summary"
+	}
+	return "d Details"
+}
+
+func (m *ui) clampCursor(count int) {
+	m.cursor = max(0, min(m.cursor, count-1))
 }
 
 func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
@@ -498,13 +507,23 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	items := m.menu()
+	if m.cursor < 0 || m.cursor >= len(items) {
+		m.clampCursor(len(items))
+		if msg.String() == "enter" || msg.String() == "space" {
+			return nil // The selected row disappeared. Do not activate another one.
+		}
+	}
 	switch msg.String() {
 	case "p":
 		if m.screen == screenReview && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
 			return m.activate("pause")
 		}
+	case "f":
+		if m.atHome() {
+			m.startTask("", "files")
+		}
 	case "esc":
-		if m.screen == screenHome {
+		if m.atHome() {
 			return tea.Quit
 		}
 		m.back()
@@ -517,7 +536,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.cursor++
 		}
 	case "d":
-		if m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery {
+		if m.supportsDetails() {
 			m.details = !m.details
 			m.scroll = 0
 		}
@@ -529,21 +548,19 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		m.scroll = max(0, min(bounds.end, min(m.scroll, bounds.end)+delta))
 	case "space":
-		if m.screen == screenBundles && len(items) > 0 {
+		if m.screen == screenBundles {
 			key := items[m.cursor].key
 			m.selected[key] = !m.selected[key]
-			if key == "agent-sandboxing" {
+			if len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
 				m.flow.request.Provision = ""
 			}
 		}
 	case "enter":
-		if len(items) > 0 {
-			cmd := m.activate(items[m.cursor].key)
-			if m.exitPreview {
-				cmd = tea.Quit
-			}
-			return cmd
+		cmd := m.activate(items[m.cursor].key)
+		if m.exitPreview {
+			return tea.Quit
 		}
+		return cmd
 	}
 	return nil
 }
@@ -555,7 +572,7 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 		case "collect", "images":
 			m.set(screenArtifact)
 		case "analyze":
-			m.set(screenSupport)
+			m.set(screenFiles)
 		default:
 			m.set(screenReview)
 		}
@@ -590,7 +607,7 @@ func (m *ui) back() {
 	switch m.screen {
 	case screenReview, screenProvision:
 		if m.flow.action == "apply" {
-			m.set(screenHome)
+			m.chooseCluster()
 		} else {
 			m.editBundles()
 		}
@@ -602,19 +619,15 @@ func (m *ui) back() {
 		if m.flow.action == "images" {
 			m.set(screenBundles)
 		} else {
-			m.set(screenContext)
+			m.startTask(m.flow.context, "manage")
 		}
 	case screenCluster:
-		if m.baseContext != "" {
-			m.set(screenHome)
-		} else {
-			m.startTask("", "manage")
-		}
+		m.chooseCluster()
 	case screenBlocked:
 		if m.cluster.ID != "" {
 			m.startTask(m.cluster.Context, "manage")
 		} else {
-			m.set(screenHome)
+			m.chooseCluster()
 		}
 	case screenBundles, screenRelease, screenStatus:
 		if m.screen == screenBundles && len(m.releases) > 0 {
@@ -624,19 +637,17 @@ func (m *ui) back() {
 			return
 		}
 		if m.flow.action == "images" {
-			m.set(screenHome)
+			m.startTask("", "files")
 			return
 		}
 		m.startTask(m.cluster.Context, "manage")
 	default:
-		m.set(screenHome)
+		m.chooseCluster()
 	}
 }
 
 func (m *ui) activate(key string) tea.Cmd {
 	switch m.screen {
-	case screenHome:
-		m.startTask(m.baseContext, key)
 	case screenCluster:
 		m.clusterAction(key)
 	case screenContext:
@@ -757,17 +768,13 @@ func (m *ui) activate(key string) tea.Cmd {
 			return m.recover
 		}
 		m.back()
-	case screenSupport:
-		m.flow.action = key
-		m.initial = mock.Request{}
-		if key == "analyze" {
+	case screenFiles:
+		if key == "images" {
+			m.startTask("", "images")
+		} else {
+			m.flow.action = "analyze"
 			m.pathInput = nil
 			m.set(screenOutput)
-		} else {
-			m.set(screenContext)
-			if m.flow.context != "" {
-				m.loadContext()
-			}
 		}
 	case screenArtifact:
 		if key == "back" {
@@ -851,15 +858,18 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	var title, header, body, note, footer string
 	footer = "↑/↓ Move    Enter Select    Esc Back"
 	switch m.screen {
-	case screenHome:
-		footer = "↑/↓ Move    Enter Select    Esc Exit"
 	case screenCluster:
 		title, header, body = m.clusterView()
 	case screenContext:
 		title = "Choose a cluster"
 		footer = "↑/↓ Move    / Filter    Enter Select    Esc Back"
+		if m.atHome() {
+			footer = "↑/↓ Move    / Filter    Enter Select    f Files    Esc Exit"
+		} else if m.flow.request.Operation != "" {
+			title += " for " + m.flow.request.Operation
+		}
 		if items := m.menu(); m.cursor < len(items) {
-			header = "https://api." + items[m.cursor].key + ".invalid"
+			note = " " + m.styled(secondaryStyle, "API  ") + "https://api." + items[m.cursor].key + ".invalid"
 		}
 	case screenRelease:
 		title, body = "Choose a target release", m.flow.context
@@ -868,7 +878,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		header, body = m.bundleSummary()
 		footer = "↑/↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
 	case screenProvision:
-		title, header, body = "Resolve a missing provider", m.flow.context, m.problem.Message+"\n\nInstallation adds an OLM Subscription to the plan for review."
+		title, header, body = "Resolve a missing provider", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", "), m.problem.Message+"\n\nInstallation adds an OLM Subscription to the plan for review."
 	case screenReview:
 		title = "Review and approve the plan"
 		header, body = reviewView(m.plan, m.details)
@@ -876,10 +886,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if m.flow.output != "" {
 			body += "\nOutput        " + m.flow.output
 		}
-		footer = "↑/↓ Move    Enter Select    d Details    Esc Back"
-		if m.details {
-			footer = "↑/↓ Move    Enter Select    d Summary    Esc Back"
-		}
+		footer = "↑/↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:
 		title = "Choose a deployer"
 	case screenOutput:
@@ -902,7 +909,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		note = m.problem.Reason + " · No fixture changes"
 	case screenStatus:
 		title, body = "Installation status", statusView(m.cluster, m.details)
-		footer += "    d Details"
+		footer += "    " + m.detailHint()
 		if m.flow.action == "doctor" {
 			title = "Diagnose or recover a run"
 			finding, next := diagnosis(m.cluster)
@@ -913,9 +920,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 	case screenRecovery:
 		title, header, body = "Review recovery", recoveryLabel(m.flow.action), statusView(m.cluster, m.details)
-		footer += "    d Details"
-	case screenSupport:
-		title = "Support bundle"
+		footer += "    " + m.detailHint()
+	case screenFiles:
+		title = "File tools"
 	case screenArtifact:
 		if m.flow.action == "collect" {
 			title, body = "Review fixture evidence", evidenceText(m.evidence)

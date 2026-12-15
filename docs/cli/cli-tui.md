@@ -7,9 +7,9 @@ role: proposed user-visible interface contract
 
 # RHAI terminal UI proposal
 
-Run `rhai [--context NAME]` in a terminal to open Home. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
+Run `rhai` in a terminal to choose a cluster or `rhai --context NAME` to open its actions directly. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-The preview below uses pilot fixtures to show product, cluster, and feature bundle selection followed by plan review. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
+The animation shows an earlier pilot that started with the action and product. The [runnable mock](../../cmd/rhai/README.md) starts with the cluster. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
 
 Terminology follows the [shared glossary](../glossary.md). The screenshots and animation are illustrative; the written shared-core and interaction contracts define the proposal.
 
@@ -29,18 +29,16 @@ The interface makes available actions and consequences visible without requiring
 rhai
 ```
 
-<img src="images/tui-home.png" alt="Home screen with Install a product focused. View installation status and Diagnose a problem are the other choices." width="990">
+Home opens the cluster picker. Check the highlighted cluster and its API address, then press **Enter** to see available actions. Use **/** to filter the list. Press **f** for file tools that need no cluster, including image inventory preparation and inspection of a saved support bundle.
 
-Run `rhai install` or `rhai upgrade` to start directly in the corresponding workflow. Supplied choices skip their pickers; install also skips the product picker when its release source identifies only one product. Both entry points use the same review screen. The pilot image shows three actions. The complete Home screen provides:
+The selected cluster determines the next step.
 
-- Install a product
-- Upgrade or configure an installation
-- View installation status
-- Diagnose or recover a run
-- Prepare an image inventory
-- Collect or inspect a support bundle
+- On an empty cluster, choose **Start installation**.
+- On an installed cluster, manage feature bundles or choose an available upgrade or handoff.
+- For an interrupted or paused run, review the available recovery actions.
+- For any cluster, inspect status, run diagnostics, collect a support bundle, or choose **Switch cluster**.
 
-Opening the TUI and browsing these choices are read-only. A write can begin only after a plan and its canonical digest have been reviewed and approved. From Home, **Esc** returns to the shell.
+Run `rhai install` or `rhai upgrade` to start directly in the corresponding workflow. Supplied choices skip their pickers. If the cluster requires a different operation, the TUI offers it for explicit selection. Browsing is read-only. A write can begin only after a plan and its canonical digest have been reviewed and approved. From the unfiltered Home screen, **Esc** returns to the shell.
 
 ## Choose a cluster
 
@@ -52,7 +50,7 @@ Check the API address before accepting the highlighted context. The current kube
 
 <img src="images/tui-components.png" alt="Feature bundle picker for demo-direct. Model serving is checked and focused. Optimized inference is unchecked and requires Model serving." width="990">
 
-Use the arrow keys to focus a selectable bundle and **Space** to toggle it. The pinned pilot release offers **Model serving** and **Optimized inference**. Optimized inference requires Model serving. Select **Model serving** and press **Enter** to resolve dependencies and preflight the cluster. The product foundation appears in the resolved plan.
+The image shows the two bundles used in the KServe pilot. The mock release picker lists `3.7.1` and `3.7.0` with 18 bundles each, including Agent Ops, and `3.7.0-ea.1` with 16. For the serving-only example, select `3.7.0`, keep **Model serving** checked, and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and preflight the cluster. The product foundation appears in the resolved plan.
 
 The picker uses the signed parent release, promoted variant, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its parent composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-feature-bundle-list) is also available without opening the TUI.
 
@@ -78,6 +76,8 @@ Show migration stage type and progress, including background work that blocks th
 
 Closing the TUI does not cancel the cluster operation and does not invent a paused state. An in-cluster stage Job continues independently; a direct operation can be recovered or retried from its last durable journal step. On reopening, **View installation status** reconciles live resources with the journal and shows the safe next action. If another process holds a required Lease, the view identifies the scope, operation, holder, run ID, and expiry when available. A lost Lease, changed fencing epoch, or journal conflict stops further mutations and sends the user to recovery.
 
+For a single installation, **Last committed installation** shows the product name, version, and management method. Press **d** in status or plan review to see the installation ID and press **d** again to return to the summary. If several installations match, show each ID alongside its product and version so the administrator can distinguish them.
+
 For a failed or blocked run, the status view shows the recorded fault, affected resource when known, and available recovery action. It offers **Diagnose** when more information is needed or recovery eligibility is unverified. [CLI status](cli-interface.md#rhai-status)
 
 ## Upgrade and OLM handoff
@@ -92,7 +92,7 @@ For an OLM-managed or hybrid source, upgrade discovers whether a qualified hando
 
 ## Diagnose and recover
 
-From Home, choose **Diagnose or recover a run** and select the target. From installation status, select a failed or interrupted run and choose **Diagnose**. The example screen shows where migration stopped and the action available for that run.
+Select the cluster, then choose **Run diagnostics** or a recovery action for the current checkpoint. From installation status, select a failed or interrupted run and choose **Diagnose**. The example screen shows where migration stopped and the action available for that run.
 
 <img src="images/tui-doctor.png" alt="Doctor identifies TARGET_APPLY_FAILED at the adopted checkpoint and displays a rollback command for demo-olm-rollback and run mig-demo-03." width="990">
 

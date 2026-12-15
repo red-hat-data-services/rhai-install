@@ -17,8 +17,8 @@ var (
 )
 
 const (
-	homeProductName = "Red Hat OpenShift AI"
-	headerWidth     = 76
+	productName = "Red Hat OpenShift AI"
+	headerWidth = 76
 )
 
 func (m *ui) styled(style ansi.Style, text string) string {
@@ -51,47 +51,45 @@ func (m *ui) watermark(lines []string, width int) {
 	}
 }
 
-func (m *ui) homeView(width, height int) string {
-	context := m.baseContext
-	if context == "" {
-		context = "Choose a cluster to begin"
+// The welcome art shares the first screen with the cluster picker. There
+// is no timed splash, so the first keypress always reaches the picker.
+func (m *ui) pickerBanner(width, height int) []string {
+	if height < 10 {
+		return nil
 	}
-	title := " " + m.styled(headingStyle, homeProductName)
-	mode := " Local fixture mode"
-	if width >= 42 {
-		mode = " rhai " + version + m.styled(secondaryStyle, " · Local fixture mode")
-	} else if width >= 26 {
-		mode = " " + m.styled(brandStyle, "rhai") + " · Local fixture mode"
-	}
-	lines := []string{title, mode}
-	if height >= 16 {
-		lines = append(lines, " "+m.styled(secondaryStyle, "Context   ")+context)
-		m.watermark(lines, width)
-		lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth-1)))))
-	}
-	sections := map[string]string{"manage": "Manage installation", "status": "Inspect and recover", "images": "Work with files"}
-	descriptions := map[string]string{"manage": "Install, upgrade or configure", "status": "Health and ownership", "doctor": "Troubleshooting", "images": "Disconnected environments", "support": "Local diagnostics"}
-	if height >= 14 {
-		lines = append(lines, "")
-	}
-	for i, item := range home {
-		if section := sections[item.key]; height >= 21 && section != "" {
-			if i > 0 {
-				lines = append(lines, "")
-			}
-			lines = append(lines, " "+m.styled(headingStyle, section))
+	title := m.styled(headingStyle, productName)
+	mode := "Local fixture mode"
+	if width < 68 || height < 22 {
+		lines := []string{" " + title, " " + mode}
+		if height >= 16 && width >= 54 {
+			lines = []string{" " + title, " " + m.styled(secondaryStyle, "rhai "+version), " " + mode}
+			m.watermark(lines, width)
+		} else if width >= 42 {
+			lines[1] = " rhai " + version + m.styled(secondaryStyle, " · "+mode)
 		}
-		line := m.menuLine(item.label, i == m.cursor)
-		if width >= 70 {
-			line += strings.Repeat(" ", max(1, 42-ansi.StringWidth(line))) + m.styled(secondaryStyle, descriptions[item.key])
+		if height >= 16 {
+			lines = append(lines, " "+m.styled(secondaryStyle, strings.Repeat("─", max(0, min(width-2, headerWidth-1)))))
 		}
-		lines = append(lines, line)
+		return lines
 	}
-	if height > len(lines)+1 {
-		lines = append(lines, "")
+	art := []struct {
+		rh, ai, info string
+		color        ansi.TrueColor
+	}{
+		{"██████▄  ██   ██", "▄█████▄  ██████", title, 0xff695e},
+		{"██   ██  ██▄▄▄██", "██   ██    ██  ", m.styled(secondaryStyle, "rhai "+version), 0xff3935},
+		{"█████▀   ██▀▀▀██", "███████    ██  ", "", 0xee0000},
+		{"██  ▀██  ██   ██", "██   ██  ██████", m.styled(brandStyle, "●") + " " + mode, 0xc9190b},
 	}
-	lines = append(lines, m.hints(width, "↑/↓ Move    Enter Select    Esc Exit    ? Help"))
-	return fitLines(lines, width, height)
+	edge := func(s string) string { return m.styled(secondaryStyle, s) }
+	inner := min(width-4, headerWidth-3)
+	rule := strings.Repeat("─", inner)
+	lines := []string{" " + edge("╭"+rule+"╮")}
+	for _, row := range art {
+		line := "   " + m.styled(ansi.NewStyle().ForegroundColor(row.color), row.rh) + "  " + row.ai + "    " + row.info
+		lines = append(lines, " "+edge("│")+line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line)))+edge("│"))
+	}
+	return append(lines, " "+edge("╰"+rule+"╯"), "")
 }
 
 func (m *ui) menuLine(label string, focused bool) string {
@@ -133,14 +131,17 @@ func (m *ui) hints(width int, footer string) string {
 		footer = strings.ReplaceAll(footer, "    ", "  ")
 		if ansi.StringWidth(footer)+1 > width {
 			footer = "↑↓ Move  Enter Select  ? Help"
-			if m.screen == screenHome {
-				footer = "↑↓ Move  Enter  Esc Exit  ? Help"
+			if m.atHome() {
+				footer = "/ Filter  Enter  f Files  Esc Exit  ?"
+				if width < 38 {
+					footer = "/ Find  Enter  f Files  Esc Exit  ?"
+				}
 			}
 			if m.screen == screenBundles {
 				footer = "Space Toggle  Enter Preview  ? Help"
 			}
-			if m.screen == screenReview {
-				footer = "Enter Select  d Details  ? Help"
+			if m.supportsDetails() {
+				footer = "Enter Select  " + m.detailHint() + "  ? Help"
 			}
 			if m.filtering {
 				footer = "Enter Apply  Esc Clear"

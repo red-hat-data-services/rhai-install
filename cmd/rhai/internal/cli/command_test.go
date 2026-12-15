@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,14 +35,14 @@ func TestSavedPlanLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
 	plan := filepath.Join(dir, "install.json")
-	preview := invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.Base,
+	preview := invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA,
 		"--enable", "optimized-inference", "--dry-run", "--output", plan)
 	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
 		t.Fatalf("preview touched fixture state: %v", err)
 	}
 	digest := preview["planDigest"].(string)
 	alternatePath := filepath.Join(dir, "alternate.json")
-	alternate := invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.Next,
+	alternate := invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.LatestPatch,
 		"--enable", "model-serving", "--dry-run", "--output", alternatePath)
 	for _, test := range []struct {
 		context, approve, reason string
@@ -79,12 +80,12 @@ func TestSavedPlanLifecycle(t *testing.T) {
 func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	args := []string{"upgrade", "--context", "demo-openshell", "--release", mock.OpenShell, "--enable", "agent-sandboxing"}
+	args := []string{"upgrade", "--context", "demo-openshell", "--release", mock.GA, "--enable", "agent-sandboxing"}
 	blocked := invoke(t, store, 1, append(args, "--yes")...)
 	if blocked["reason"] != "DEPENDENCY_PROVISIONING_REQUIRED" {
 		t.Fatalf("--yes bypassed dependency choice: %v", blocked)
 	}
-	reuse := invoke(t, store, 0, "upgrade", "--context", "demo-openshell-reuse", "--release", mock.OpenShell,
+	reuse := invoke(t, store, 0, "upgrade", "--context", "demo-openshell-reuse", "--release", mock.GA,
 		"--enable", "agent-sandboxing", "--dry-run")
 	dependencies := reuse["dependencies"].([]any)
 	provider := dependencies[len(dependencies)-1].(map[string]any)
@@ -99,7 +100,7 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 		"demo-openshell-denied":       "DEPENDENCY_PROVISIONING_BLOCKED",
 		"demo-openshell-incompatible": "PROVIDER_CONFLICT",
 	} {
-		result := invoke(t, store, 1, "upgrade", "--context", context, "--release", mock.OpenShell,
+		result := invoke(t, store, 1, "upgrade", "--context", context, "--release", mock.GA,
 			"--enable", "agent-sandboxing", "--config", config, "--dry-run")
 		if result["reason"] != reason {
 			t.Fatalf("%s: %v", context, result)
@@ -120,7 +121,7 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 
 func TestGuidedProvisioningMatchesHeadlessPlan(t *testing.T) {
 	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
-	request := mock.Request{Operation: "upgrade", Release: mock.OpenShell, Enable: []string{"agent-sandboxing"}}
+	request := mock.Request{Operation: "upgrade", Release: mock.GA, Enable: []string{"agent-sandboxing"}}
 	m := ui{store: store, flow: flow{context: "demo-openshell", request: request}}
 	m.loadContext()
 	if m.screen != screenProvision {
@@ -148,7 +149,7 @@ func TestGuidedProvisioningMatchesHeadlessPlan(t *testing.T) {
 func TestOLMHandoffRecovery(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	paused := invoke(t, store, 0, "upgrade", "--context", "demo-olm", "--release", mock.Next,
+	paused := invoke(t, store, 0, "upgrade", "--context", "demo-olm", "--release", mock.GA,
 		"--pause-before-commit", "--yes")
 	if paused["checkpoint"] != "verified" {
 		t.Fatalf("wanted verified checkpoint: %v", paused)
@@ -159,6 +160,10 @@ func TestOLMHandoffRecovery(t *testing.T) {
 		t.Fatalf("commit did not advance checkpoint: %v", committed)
 	}
 	invoke(t, store, 1, "rollback", "--context", "demo-olm", "--run", id)
+	patch := invoke(t, store, 0, "upgrade", "--context", "demo-olm", "--release", mock.LatestPatch, "--dry-run")
+	if patch["sourceRelease"] != mock.GA || patch["targetRelease"] != mock.LatestPatch {
+		t.Fatalf("unexpected patch after OLM handoff: %v", patch)
+	}
 	fault := invoke(t, store, 1, "doctor", "--context", "demo-olm-rollback", "--run", "mig-demo-03")
 	if fault["reason"] != "TARGET_APPLY_FAILED" {
 		t.Fatalf("unexpected diagnosis: %v", fault)
@@ -166,5 +171,34 @@ func TestOLMHandoffRecovery(t *testing.T) {
 	rollback := invoke(t, store, 0, "rollback", "--context", "demo-olm-rollback", "--run", "mig-demo-03")
 	if rollback["checkpoint"] != "rolled_back" {
 		t.Fatalf("rollback did not restore the checkpoint: %v", rollback)
+	}
+}
+
+func TestKServePatch(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA, "--config", "../../examples/kserve.yaml", "--yes")
+	preview := invoke(t, store, 0, "upgrade", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run")
+	if preview["sourceRelease"] != mock.GA || preview["targetRelease"] != mock.LatestPatch ||
+		!slices.Equal(preview["requestedFeatureBundles"].([]any), []any{"model-serving", "optimized-inference"}) ||
+		!slices.Equal(preview["changes"].([]any), []any{"Update KServe · retain other selected components"}) {
+		t.Fatalf("unexpected KServe patch plan: %v", preview)
+	}
+}
+
+func TestInstallationIDForAutomation(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	invoke(t, store, 0, "install", "--context", "demo-direct", "--release", mock.GA, "--yes")
+	for _, context := range []string{"demo-direct", "demo-helm"} {
+		status := invoke(t, store, 0, "status", "--context", context, "--installation", "rhoai-default")
+		if status["installation"].(map[string]any)["id"] != "rhoai-default" {
+			t.Fatalf("missing installation ID for %s: %v", context, status)
+		}
+		plan := invoke(t, store, 0, "upgrade", "--context", context, "--installation", "rhoai-default", "--release", mock.LatestPatch, "--dry-run")
+		if plan["installationId"] != "rhoai-default" {
+			t.Fatalf("missing plan installation ID: %v", plan)
+		}
+	}
+	if result := invoke(t, store, 1, "status", "--context", "demo-helm", "--installation", "unknown"); result["reason"] != "INSTALLATION_NOT_FOUND" {
+		t.Fatalf("unexpected selector result: %v", result)
 	}
 }

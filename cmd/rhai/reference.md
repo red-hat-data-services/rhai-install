@@ -57,7 +57,7 @@ Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
   -h, --help             help for rhai
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 
 Use "rhai [command] --help" for more information about a command.
 ```
@@ -78,7 +78,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai commit
@@ -96,7 +96,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai completion
@@ -113,7 +113,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai doctor
@@ -132,7 +132,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai feature-bundle
@@ -152,7 +152,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 
 Use "rhai feature-bundle [command] --help" for more information about a command.
 ```
@@ -168,12 +168,12 @@ Usage:
 Flags:
   -h, --help             help for list
       --product string   product ID (default "openshift-ai")
-      --release string   fixture release (default "0.1.0-demo.1")
+      --release string   fixture release (default "3.7.1")
 
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai images
@@ -195,7 +195,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai install
@@ -222,7 +222,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai resume
@@ -240,7 +240,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai rollback
@@ -258,7 +258,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai status
@@ -279,7 +279,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai support-bundle
@@ -300,7 +300,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 
 Use "rhai support-bundle [command] --help" for more information about a command.
 ```
@@ -319,7 +319,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai support-bundle collect
@@ -339,7 +339,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai upgrade
@@ -368,7 +368,7 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai version
@@ -385,28 +385,14 @@ Flags:
 Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan details
+  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ## Feature bundles by release
 
 The selections and support levels below describe mock data only.
 
-### 0.1.0-demo.1
-
-| Bundle ID | Selection | Support | Requires | Components |
-| --- | --- | --- | --- | --- |
-| `model-serving` | optional | GA |  | kserve |
-| `optimized-inference` | optional | Technology Preview | model-serving | model-express |
-
-### 0.1.0-demo.2
-
-| Bundle ID | Selection | Support | Requires | Components |
-| --- | --- | --- | --- | --- |
-| `model-serving` | optional | GA |  | kserve |
-| `optimized-inference` | optional | Technology Preview | model-serving | model-express |
-
-### 3.7.0-ea.1
+### 3.7.1
 
 | Bundle ID | Selection | Support | Requires | Components |
 | --- | --- | --- | --- | --- |
@@ -426,6 +412,8 @@ The selections and support levels below describe mock data only.
 | `ai-observability` | optional | GA |  | monitoring |
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
+| `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
+| `agent-ops` | optional | GA |  | openshell, openshell-companion |
 
 ### 3.7.0
 
@@ -448,3 +436,25 @@ The selections and support levels below describe mock data only.
 | `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
 | `model-optimization` | optional | GA |  | automl |
 | `agent-sandboxing` | optional | GA |  | openshell, openshell-companion |
+| `agent-ops` | optional | GA |  | openshell, openshell-companion |
+
+### 3.7.0-ea.1
+
+| Bundle ID | Selection | Support | Requires | Components |
+| --- | --- | --- | --- | --- |
+| `model-serving` | default | GA |  | kserve |
+| `optimized-inference` | optional | Technology Preview | model-serving | model-express |
+| `data-science-workspaces` | default | GA |  | workbenches |
+| `model-registry-catalog` | default | GA |  | model-registry |
+| `ai-pipelines` | optional | GA |  | pipelines-components |
+| `distributed-compute` | optional | GA |  | ray |
+| `distributed-training` | optional | GA |  | trainer, jobset |
+| `data-processing` | optional | GA |  | spark-operator |
+| `managed-model-access` | optional | GA | model-serving | aigateway, maas |
+| `data-feature-management` | optional | GA |  | feast, data-registry |
+| `experiment-tracking` | optional | GA |  | mlflow |
+| `ai-safety-evaluation` | optional | GA |  | trustyai, evalhub |
+| `agentic-ai` | optional | Technology Preview |  | mcp-lifecycle, autorag |
+| `ai-observability` | optional | GA |  | monitoring |
+| `fleet-grid-operations` | optional | Technology Preview |  | ai-grid |
+| `model-optimization` | optional | GA |  | automl |
