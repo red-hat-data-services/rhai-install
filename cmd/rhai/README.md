@@ -20,7 +20,7 @@ export PATH="$demo_dir:$PATH"
 rhai
 ```
 
-The Go module, executable source, internal packages, tests, and this guide live under `cmd/rhai`. Run `go -C cmd/rhai test ./...` from the repository root to test the mock. The examples below assume `rhai` is on your `PATH`. With redirected stdin or stdout, use explicit options and `--format json` for automation.
+The Go module, executable source, internal packages, tests, and this guide live under `cmd/rhai`. Run `make test` from the repository root to test the mock, `make lint` to lint it, and `make fmt` to format it. Lint runs the standard golangci-lint checks — including go vet — and fails on unformatted code; its configuration lives in `cmd/rhai/.golangci.yml`. The `cmd/rhai` Makefile pins the golangci-lint version and runs it through `go run`, so no separate installation is required; the first run downloads the tool and its dependencies. The examples below assume `rhai` is on your `PATH`. With redirected stdin or stdout, use explicit options and `--format json` for automation.
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 

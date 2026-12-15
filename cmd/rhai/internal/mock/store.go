@@ -148,7 +148,7 @@ func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster
 	if err != nil {
 		return Cluster{}, err
 	}
-	defer os.Remove(lockPath)
+	defer func() { _ = os.Remove(lockPath) }()
 	if err := lock.Close(); err != nil {
 		return Cluster{}, err
 	}
@@ -171,7 +171,7 @@ func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster
 	if err != nil {
 		return Cluster{}, err
 	}
-	defer os.Remove(file.Name())
+	defer func() { _ = os.Remove(file.Name()) }()
 	writeErr := json.NewEncoder(file).Encode(states)
 	closeErr := file.Close()
 	if err := errors.Join(writeErr, closeErr); err != nil {

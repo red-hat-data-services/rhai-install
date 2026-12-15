@@ -14,9 +14,9 @@ import (
 
 var (
 	headingStyle   = ansi.NewStyle().Bold()
-	hatStyle       = ansi.NewStyle().ForegroundColor(ansi.TrueColor(0xee0000))
+	hatStyle       = ansi.NewStyle().ForegroundColor(ansi.RGBColor{R: 0xee})
 	focusStyle     = headingStyle.ForegroundColor(ansi.Cyan)
-	rowFocusStyle  = headingStyle.ForegroundColor(ansi.TrueColor(0x59dbef)).BackgroundColor(ansi.TrueColor(0x163139))
+	rowFocusStyle  = headingStyle.ForegroundColor(ansi.RGBColor{R: 0x59, G: 0xdb, B: 0xef}).BackgroundColor(ansi.RGBColor{R: 0x16, G: 0x31, B: 0x39})
 	successStyle   = ansi.NewStyle().ForegroundColor(ansi.Green)
 	warningStyle   = headingStyle.ForegroundColor(ansi.Yellow)
 	errorStyle     = headingStyle.ForegroundColor(ansi.Red)

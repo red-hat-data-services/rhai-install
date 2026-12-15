@@ -16,8 +16,8 @@ jobs:
         with:
           go-version-file: cmd/rhai/go.mod
           cache-dependency-path: cmd/rhai/go.sum
-      - run: go -C cmd/rhai vet ./...
-      - run: go -C cmd/rhai test -race ./...
+      - run: make -C cmd/rhai lint
+      - run: make -C cmd/rhai test
 
   docs:
     name: Documentation
