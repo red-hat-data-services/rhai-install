@@ -1,0 +1,15 @@
+{
+  "skill_name": "rhai-argo-repo-audit",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Audit a directory containing only a mock stage-preview.json with deployable false.",
+      "expected_output": "Reports no reviewable Argo resources. Explains missing evidence without issuing a manifest-level pass."
+    },
+    {
+      "id": 2,
+      "prompt": "An Application uses sources with a pinned chart and values from HEAD. The referenced AppProject is outside the repo. Review the release.",
+      "expected_output": "Flags the mutable values source with a field-level remedy, records unavailable AppProject coverage and requests verification of the resolved inputs without assuming excessive permissions."
+    }
+  ]
+}
