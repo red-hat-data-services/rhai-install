@@ -1,11 +1,11 @@
 ---
-title: CLI Implementation Language Decision
-status: draft
-date: 2026-12-08
-role: proposed decision record
+title: "ADR 0005: Use Go for the installer core, CLI and TUI"
+status: proposed
+date: 2026-12-16
+role: architecture decision record
 ---
 
-# CLI Implementation Language Decision
+# ADR 0005: Use Go for the installer core, CLI and TUI
 
 Terminology follows the [shared glossary](../glossary.md).
 
@@ -89,7 +89,7 @@ Go has an established OpenShift and Red Hat precedent, including FIPS-compatible
 
 Both languages can produce fast, portable executables with no language runtime installation on the administrator's system. Network and cluster reconciliation latency will dominate local CPU performance. Runtime speed and small differences in binary size are not decision drivers.
 
-For the initial pilot, publish tagged CLI archives for the required client platforms through GitHub Releases in this repository — the installer POC monorepo proposed by [ADR 0002](../adr/0002-poc-monorepo.md). Attach `SHA256SUMS` so administrators and CI can verify the downloaded archive and use a pinned release. Pilot users and CI need download access if the repository is private. This is an initial distribution approach that can evolve as product channels, packaging, and update requirements mature.
+For the initial pilot, publish tagged CLI archives for the required client platforms through GitHub Releases in this repository — the installer POC monorepo proposed by [ADR 0002](0002-poc-monorepo.md). Attach `SHA256SUMS` so administrators and CI can verify the downloaded archive and use a pinned release. Pilot users and CI need download access if the repository is private. This is an initial distribution approach that can evolve as product channels, packaging, and update requirements mature.
 
 ### Maintainability and staffing
 

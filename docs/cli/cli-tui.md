@@ -135,7 +135,7 @@ The [shared installer core](../architecture/installer-architecture.md) owns plan
 
 ## Go implementation
 
-For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../architecture/cli-implementation-language-decision.md).
+For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../adr/0005-cli-implementation-language.md).
 
 - **Terminal detection.** Open a screen only when both stdin and stdout are terminals. If either is redirected, bare `rhai` prints root help to stdout and exits `0`. [Command behavior](cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 - **Keyboard and color.** Honor `NO_COLOR`. Use distinct focus and selection markers in monochrome, such as `>` for focus and `[x]` for selection. Keep all actions keyboard-accessible and full identifiers available in the details view on narrow terminals.

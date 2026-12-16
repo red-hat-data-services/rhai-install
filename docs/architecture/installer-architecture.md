@@ -125,6 +125,8 @@ The initial design does not:
 
 ## 6. Architectural decisions
 
+The [ADR index](../adr/README.md) tracks which decisions are proposed or withdrawn. The following sections describe how the proposals fit together in the installer.
+
 ### 6.1 Use a shared installer core
 
 All product lifecycle behavior resides in a reusable application core. The CLI, TUI, tests, and future interfaces call this core through a stable in-process API. They do not independently resolve releases, construct plans, invoke Helm, or interpret health.
@@ -157,9 +159,7 @@ The portable core uses stable Kubernetes APIs and discovers required capabilitie
 
 ### 6.8 Implement one Go application
 
-The installer is implemented in Go. Cobra defines the CLI command tree, flags, validation, and generated command reference. Bubble Tea v2 implements the TUI. Domain logic remains in packages that do not depend on Cobra or Bubble Tea so commands, screens, tests, and future interfaces invoke the same typed core API.
-
-The rationale, alternatives, consequences, and reconsideration conditions are recorded in [CLI Implementation Language Decision](cli-implementation-language-decision.md).
+[ADR 0005](../adr/0005-cli-implementation-language.md) proposes one Go binary. The CLI and TUI adapters depend on the shared core. Core packages have no dependency on Cobra or Bubble Tea.
 
 ### 6.9 Keep Developer Preview outside the installer
 
@@ -453,9 +453,7 @@ Each output carries provenance that binds its manifest digest to the immutable c
 
 ### 11.3 Variant promotion record
 
-A signed, immutable promotion record binds one qualified child digest to one parent digest and variant slot. For a given parent and slot, release automation permits only one promotion. A correction after promotion requires a new z-stream.
-
-Promotion records for different slots may be published independently. A mutable channel or availability catalog can index the promotions that currently exist, but it is discovery state rather than release identity. Plans and installation records pin the parent, variant, and promotion digests. The complete model is defined in [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md).
+[ADR 0006](../adr/0006-independent-variant-promotion.md) proposes one signed promotion per parent and slot. The release loader follows the [variant promotion contract](variant-promotion.md) to verify the parent, variant and promotion digests before planning. Installation records retain all three for reproduction.
 
 ### 11.4 Component contract
 
@@ -562,9 +560,7 @@ Each product uses independent Helm charts assembled by its parent release and pr
 - Adapter charts create product-side bindings to customer-owned providers without adopting those providers.
 - Every installed chart carries a strict `values.schema.json` generated from or checked against its component contract. Unknown values fail rendering, and security, lifecycle, ownership, and recovery controls that customers may not override are omitted from the public values surface.
 
-The parent product release, promoted variant manifest, and promotion record — not an umbrella chart — are the authoritative composition and executable-artifact chain. The installer orchestrates independently targetable chart deployments in dependency order: native Helm releases in direct mode and independently reconcilable application identities in GitOps mode. A product- or bundle-level umbrella chart, generated or handwritten, is not part of the proposed machinery ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
-
-Customers select a product and installation identity first, then optional product-defined feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases, dependencies, and customer-owned integration contracts. The resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal is defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
+The resolver maps customer intent to qualified component releases and dependencies under the [product composition rules](feature-bundles-and-product-composition.md#12-resolution-and-planning). [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) describes how the executor orders those deployments as Helm releases or GitOps applications. See the [implementation guide](../feature-bundle-implementation-guide.md) for the work required to add a bundle.
 
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
@@ -873,8 +869,8 @@ This architecture relates to the repository documents below and consolidates fin
 - [Product and feature bundle pilot](../pilot-proposal.md) — Model serving on OpenShift, plus Inference serving and Agent sandboxing on xKS with a shared-provider test.
 - [ADR 0004: Compose products from independently scoped lifecycle units](../adr/0004-product-scoped-installation.md)
 - [Operator Migration Options](operator-migration-options.md)
-- [CLI Implementation Language Decision](cli-implementation-language-decision.md)
-- [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
+- [CLI Implementation Language Decision](../adr/0005-cli-implementation-language.md)
+- [Independent Architecture and Accelerator Variant Promotion](variant-promotion.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
 - [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)
 - [Shared Glossary](../glossary.md)
