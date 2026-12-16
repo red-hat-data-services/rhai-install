@@ -1,0 +1,15 @@
+{
+  "skill_name": "rhai-kubernetes",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "We use two namespaces and the same shared-base.clusterRoleName. Does that isolate both releases?",
+      "expected_output": "Separates namespaced ConfigMaps from the cluster-scoped ClusterRole. Recommends a single qualified owner and checks removal with another consumer still present."
+    },
+    {
+      "id": 2,
+      "prompt": "The demo creates an Agent Sandbox Subscription. Can the live OpenShift pilot do that when an admin runs the installer?",
+      "expected_output": "Checks the pilot and ownership contract. Distinguishes authorization from ownership, explains reuse or administrator provisioning and readiness checks, and labels the demo as simulated."
+    }
+  ]
+}

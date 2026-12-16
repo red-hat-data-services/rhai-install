@@ -1,0 +1,15 @@
+{
+  "skill_name": "rhai-architecture",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review ADR 0003 against a single umbrella chart. What happens when only one bundle changes?",
+      "expected_output": "Compares independent upgrades, ownership, orchestration effort and recovery. Connects the shared-base experiment to a test and preserves proposed status."
+    },
+    {
+      "id": 2,
+      "prompt": "Do we need an ADR for renaming a CLI flag that saves a preview?",
+      "expected_output": "Separates syntax from the durable approval boundary. Points to the interface, generated reference and tests for a syntax-only change. Avoids creating a duplicate decision."
+    }
+  ]
+}
