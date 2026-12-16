@@ -335,7 +335,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
-| `--installation ID` | Set the stable installation ID used by status and lifecycle commands. It must be unique for that product on the canonical cluster. Guided mode suggests `<product>-default` when available. |
+| `--installation ID` | Set a stable installation ID, unique across all products on the canonical cluster. Guided mode suggests `<product>-default` when available. |
 | `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
 | `--enable BUNDLE` | Add a single-instantiation bundle to the effective default selection. Repeat the flag for multiple feature bundles. A named-instantiation bundle requires `bundleInstances` in the configuration file. An explicit selection skips the feature bundle picker. |
 | `--config FILE` | Read the product, `installationId`, `productProfile`, `featureBundles`, `bundleInstances`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, duplicate instance selectors, or override names block execution. |
@@ -345,7 +345,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 **Automation and results**
 
 - Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, a stable installation ID, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning.
-- For a fresh install, use `--installation ID` or `installationId` when supplied. If both are omitted, use a deterministic default only when it is unambiguous and unused. Otherwise, require an explicit ID. Never silently rename an installation or reuse an existing one. Show the resolved ID in the preview and record it in the plan.
+- For a fresh install, use `--installation ID` or `installationId` when supplied. Otherwise use the deterministic default only if it is available across the cluster. On collision require a different ID. Never rename the installation silently or reuse an existing one. Show the resolved ID in the preview and record it in the plan.
 - Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies. List every named instance explicitly in `bundleInstances` with its name and any required namespace.
 - To run a direct install without prompting, supply the required inputs and `--yes`:
 
@@ -480,7 +480,7 @@ For an OLM-managed source, `rhai upgrade` discovers the source, resolves a suppo
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
-For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review and sync them through Git. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
+For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
 
@@ -508,7 +508,7 @@ Workload         independent verification passed
 Rollback window  closed
 ```
 
-**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff; for a GitOps plan, apply with `--output DIR`, then review and sync the stages. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
+**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff. For GitOps, apply with `--output DIR`, then review the stages and initialize the journal before sync. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
 
 For a direct unattended migration without a separate saved-plan review:
 
@@ -645,7 +645,7 @@ rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b71
 
 ```text
 Output           ./gitops/
-Next             Review the configuration in Git, then sync through Argo CD.
+Next             Review Git, initialize the run journal, then sync through Argo CD.
 ```
 
 See the [GitOps execution contract](cli-automation-and-recovery.md#gitops-execution) for stage progression and recovery.
@@ -662,9 +662,11 @@ Submit one inert GitOps stage request through a finite administrator or CI invoc
 rhai stage authorize REQUEST --context NAME --approved-digest DIGEST [--format text|json]
 ```
 
-`REQUEST` is the exact stage-request document generated by `rhai apply`. `--approved-digest` binds approval to its canonical `stageDigest`, not merely the enclosing plan. The command verifies the request signature and expiry; policy-bounded hard grant deadline and cleanup-owner acceptance; canonical cluster identity; plan and run; stage digest and unique nonce; live journal eligibility; independently reconcilable owning applications; required Leases and fencing epochs; and `SelfSubjectAccessReview` results. A mismatch creates no grant or Job.
+`REQUEST` is the exact stage-request document generated by `rhai apply`. `--approved-digest` binds approval to its canonical `stageDigest`. The command verifies the request signature, expiry, hard grant deadline, cleanup-owner acceptance, cluster identity, plan, run, stage digest and unique nonce. It also checks live journal eligibility, independently reconcilable owning applications, required Leases and fencing epochs, and `SelfSubjectAccessReview` results. For a fresh run the [initializer](cli-automation-and-recovery.md#gitops-run-initialization) establishes the journal before the first workload sync or grant. A missing journal on a later stage or any mismatch creates no grant or Job.
 
-When eligible, the backend durably accepts cleanup responsibility before the authorization becomes `active`, creates only the exact disclosed ephemeral Roles, bindings, service account, and Job, and exposes the durable stage result. At every terminal outcome, on heartbeat loss, or at the hard deadline, the backend compare-and-swaps to `closing` and consumes the nonce, then idempotently removes those resources and records `terminal` only after verifying their absence. The submitting command may exit without weakening cleanup. Repeating the same command while `active` observes the existing stage; repeating it while `closing` observes or requests cleanup without rerunning mutation; repeating it after `terminal` reports the recorded outcome without recreating privilege.
+The backend enforces the [grant creation and cleanup contract](cli-automation-and-recovery.md#grant-creation-and-cleanup). Each creation must be authorized at the instant it takes effect. Closing invalidates the authorization epoch and consumes the nonce. The cleanup owner must account for in-flight work and verify resource removal before recording `terminal`. The submitting command may exit without weakening cleanup.
+
+Repeating the command observes the existing stage while `active`, observes or requests cleanup while `closing`, and reports the recorded outcome after `terminal`. None of these retries creates a new grant or repeats the operation.
 
 For advancement, commit, or rollback, review the corresponding Git change, obtain its newly generated request and digest, and invoke `stage authorize` again. Rollback never reuses a forward-stage nonce. A customer-owned automation service may perform these calls without retaining an RHAI credential; the selected identity supplies privilege only for the finite authorization. A GitOps environment without a qualified authorizer and durable cleanup backend can execute only plans whose stages require no additional mutation privilege.
 
@@ -792,6 +794,10 @@ Complete command and option names and kubeconfig contexts. Suggest product profi
 
 ### Options and input resolution
 
+**Installation selection.** On a given cluster, `--installation ID` identifies the same installation for `status`, `doctor`, `upgrade`, `remove` and `support-bundle collect`, regardless of product. A product, instance or run supplied alongside it must agree with that installation. Report `TARGET_MISMATCH` on conflict and `TARGET_NOT_FOUND` for an unknown ID. Never fall back to another installation.
+
+An unfiltered `status` still lists all installations. Where a command permits inference and requires a single target, select the only match or report `TARGET_AMBIGUOUS` with candidates. Guided mode may offer a choice. Explicit targets remain mandatory for removal and named-instance operations. If discovery finds duplicate IDs across products, report the conflicting records and block operations that require a unique installation until the conflict is resolved.
+
 <a id="select-a-release-and-preview-changes"></a>
 <a id="shared-options"></a>
 
@@ -893,7 +899,7 @@ Target-selection failures include `requestedTarget` and, when discovery found po
 | `PLAN_STALE` | Live state invalidates the reviewed plan. | Create and review a new plan. |
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
-| `TARGET_AMBIGUOUS` | A required installation, named-instance, provider, or run selector was omitted and more than one candidate matches. | Choose one selector from `candidates` and repeat the read or plan. |
+| `TARGET_AMBIGUOUS` | A single target is required and multiple candidates match, including conflicting installation IDs. | Use an unambiguous selector from `candidates` or resolve duplicate installation IDs before retrying. |
 | `TARGET_NOT_FOUND` | The exact supplied selector does not exist in the selected canonical cluster or release source. | Correct the selector or inspect status/catalog output before retrying. |
 | `TARGET_MISMATCH` | Supplied product, installation, named-instance, provider, or run selectors resolve to different scopes. | Use selectors from the same reported target; no fallback or partial match is performed. |
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
