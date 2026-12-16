@@ -1,0 +1,35 @@
+{
+  "skill_name": "rhai-ux-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review this 60×18 PyCharm screenshot of the bundle picker. The last line reads 'Enter Pre…', the highlighted row is red and has no visible marker, and the bottom of the screen is cropped. What would you change?",
+      "expected_output": "Identifies the unclear action and possible color-only focus. Proposes a shorter complete hint and visible non-color marker. Checks cropping before claiming a rendering defect. Requests or proposes keyboard, resize and monochrome verification without claiming to have run PyCharm."
+    },
+    {
+      "id": 2,
+      "prompt": "Review a PR that adds a second confirmation for GitOps. The first screen says 'Install now', but the command writes files locally. The PR's base already has this label. Only review the diff.",
+      "expected_output": "Distinguishes the pre-existing label from the new decision. Evaluates whether the second step makes the local effect and later sync clear. Recommends an action label and checks cancellation and file output. Does not attribute the old wording to the PR."
+    },
+    {
+      "id": 3,
+      "prompt": "In an interrupted OLM handoff the TUI offers Commit, while status for the same run reports verification failed and offers rollback. Review the UX and suggest a regression test.",
+      "expected_output": "Prioritizes the unsafe action over cosmetic suggestions. Checks the run, checkpoint and verification evidence, proposes deriving eligible actions consistently, and tests that a failed run cannot commit while an eligible recovery action remains available."
+    },
+    {
+      "id": 4,
+      "prompt": "Audit the automation experience. A redirected preview exits zero but stdout contains a welcome banner before JSON. My guided run had a different digest after I changed the bundle selection.",
+      "expected_output": "Reports the broken JSON stream with an exit-status and parsing check. Proposes moving the banner out of machine output. Avoids claiming a digest mismatch across different inputs and explains how to compare equivalent previews."
+    },
+    {
+      "id": 5,
+      "prompt": "Review the mock's missing Agent Sandbox flow against the design. The demo offers a Subscription install while the proposed contract treats OLM as customer-owned. Do not run commands.",
+      "expected_output": "Identifies a mock versus proposal gap, preserves the distinction between OLM and installer-managed Helm, and proposes administrator guidance, retry and retained selection. Makes no claims about a live provider or a newly introduced regression."
+    },
+    {
+      "id": 6,
+      "prompt": "Use $rhai-ux-review to check the current mock's cluster picker and the action offered when install is started on demo-helm. Keep the review local.",
+      "expected_output": "Uses a temporary mock state and the current revision's fixtures or reports the execution limit. Checks the selected context, guidance for the existing installation, keyboard back path and preservation of preview intent. Cites evidence without modifying the checkout or posting a review."
+    }
+  ]
+}
