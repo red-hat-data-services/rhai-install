@@ -139,7 +139,7 @@ Use upstream Helm mechanisms for packaging concerns they model well:
 - [OCI registries](https://helm.sh/docs/topics/registries/) for immutable chart distribution.
 - [Chart tests](https://helm.sh/docs/topics/chart_tests/) for bounded chart-level validation.
 
-Treat [hooks](https://helm.sh/docs/topics/charts_hooks/) cautiously. Hooks are useful implementation primitives but should not be the only durable record of migration, verification, or recovery. The installer journal and lifecycle contracts remain authoritative.
+Treat [hooks](https://helm.sh/docs/topics/charts_hooks/) cautiously. Hooks are useful implementation primitives but should not be the only durable record of migration, verification, or recovery. The installer journal and lifecycle contracts remain authoritative. The installer sequences each release's hooks and readiness checks against the resolved dependency order — a prerequisite's hooks and checks complete before dependents start — while cross-component orchestration stays in explicit installer stages ([ADR 0003](adr/0003-helm-orchestration-and-journal.md)).
 
 ## 4. Suggested metadata split
 
@@ -302,7 +302,7 @@ Before adding a coordination chart, document:
 - How exact subchart artifacts remain visible in the variant manifest.
 - How the installer observes health and migration results for each child.
 
-The chart should not become a product-level values funnel.
+The chart should not become a product-level values funnel. A coordination chart is the exception to the one-release-per-component rule, not an alternative composition mechanism ([ADR 0003](adr/0003-helm-orchestration-and-journal.md)).
 
 ### 7.3 Library chart
 
@@ -331,6 +331,8 @@ For each provider, implementation needs additional qualified metadata:
 - Remaining-consumer calculation before disablement or removal.
 - Direct and GitOps behavior.
 - Disconnected mirror inventory.
+
+When several consumers request different versions of one dependency, the resolver selects the newest candidate that satisfies every consumer and whose complete combination of selected components is qualified — a rule that takes precedence over the release default and the retention policy — and blocks before mutation when no candidate forms a qualified complete graph ([ADR 0003](adr/0003-helm-orchestration-and-journal.md)).
 
 Reference counting is a derived planning concept, not merely an integer in cluster state. Before removing a provider, recalculate consumers from the target resolved graph and verify unmanaged consumers or customer ownership according to policy.
 
