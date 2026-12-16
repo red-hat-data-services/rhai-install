@@ -159,7 +159,7 @@ The portable core uses stable Kubernetes APIs and discovers required capabilitie
 
 ### 6.8 Implement one Go application
 
-[ADR 0005](../adr/0005-cli-implementation-language.md) proposes one Go binary. The CLI and TUI adapters depend on the shared core. Core packages have no dependency on Cobra or Bubble Tea.
+[ADR 0007](../adr/0007-cli-implementation-language.md) proposes one Go binary. The CLI and TUI adapters depend on the shared core. Core packages have no dependency on Cobra or Bubble Tea.
 
 ### 6.9 Keep Developer Preview outside the installer
 
@@ -869,7 +869,7 @@ This architecture relates to the repository documents below and consolidates fin
 - [Product and feature bundle pilot](../pilot-proposal.md) — Model serving on OpenShift, plus Inference serving and Agent sandboxing on xKS with a shared-provider test.
 - [ADR 0004: Compose products from independently scoped lifecycle units](../adr/0004-product-scoped-installation.md)
 - [Operator Migration Options](operator-migration-options.md)
-- [CLI Implementation Language Decision](../adr/0005-cli-implementation-language.md)
+- [CLI Implementation Language Decision](../adr/0007-cli-implementation-language.md)
 - [Independent Architecture and Accelerator Variant Promotion](variant-promotion.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
 - [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)

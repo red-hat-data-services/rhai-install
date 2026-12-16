@@ -1,11 +1,11 @@
 ---
-title: "ADR 0005: Use Go for the installer core, CLI and TUI"
+title: "ADR 0007: Use Go for the installer core, CLI and TUI"
 status: proposed
 date: 2026-12-16
 role: architecture decision record
 ---
 
-# ADR 0005: Use Go for the installer core, CLI and TUI
+# ADR 0007: Use Go for the installer core, CLI and TUI
 
 Terminology follows the [shared glossary](../glossary.md).
 

@@ -24,7 +24,7 @@ Develop the installer POC in this repository as a monorepo.
 
 The initiative calls for a shared architecture, charts and a versioned release record, a CLI, migration support, lifecycle CI, and installation documentation. Phase 1 proves a working variant; the [pilot](../pilot-proposal.md) turns the proposals in this repository into something an administrator can run. Moving from proposals to a working POC means three streams of work must now exist as code:
 
-- A CLI with a shared installer core, specified by the [CLI interface](../cli/cli-interface.md) and the [implementation language decision](0005-cli-implementation-language.md).
+- A CLI with a shared installer core, specified by the [CLI interface](../cli/cli-interface.md) and the [implementation language decision](0007-cli-implementation-language.md).
 - Helm chart sources that install the components, within the chart boundaries proposed by the architecture.
 - Feature-bundle content that selects components and dependencies, per the composition model.
 

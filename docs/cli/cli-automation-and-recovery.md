@@ -276,7 +276,7 @@ See [migrate from OLM and commit](cli-walkthrough.md#migrate-from-olm-and-commit
 
 ## Go implementation and documentation
 
-The CLI and TUI share a Go installer core for planning and execution. The choice of Go, Cobra, and Bubble Tea v2 is explained in the [CLI Implementation Language Decision](../adr/0005-cli-implementation-language.md).
+The CLI and TUI share a Go installer core for planning and execution. The choice of Go, Cobra, and Bubble Tea v2 is explained in the [CLI Implementation Language Decision](../adr/0007-cli-implementation-language.md).
 
 - Generate the Markdown command reference from the Cobra command tree, check it for drift in CI, and publish it with the corresponding CLI release.
 - Publish versioned JSON schemas for saved plans and command output when those contracts stabilize.

@@ -47,7 +47,7 @@ The [Helm packaging experiment](examples/helm-feature-releases/README.md) create
 
 ## Contributing
 
-Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the repository scope for the CLI, shared core, maintained charts and feature bundles. Component applications stay in their own repositories. See the [Go implementation proposal](docs/adr/0005-cli-implementation-language.md) for the choice of Cobra and Bubble Tea.
+Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the repository scope for the CLI, shared core, maintained charts and feature bundles. Component applications stay in their own repositories. See the [Go implementation proposal](docs/adr/0007-cli-implementation-language.md) for the choice of Cobra and Bubble Tea.
 
 ## Review the installer with Codex
 
