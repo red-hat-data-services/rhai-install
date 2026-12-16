@@ -33,7 +33,7 @@ When several products, installations or named instances match, select the target
 
 For the first review, use `--dry-run`. Add `--output FILE` to save that preview for either deployer. Saving a plan grants no approval. The review should distinguish **applying a direct change** from **writing GitOps stages to a local directory**. Show the destination and the point at which rollback closes before confirmation.
 
-See the [execution and approval rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) for unattended execution, separate approval, the meaning of `--output` without `--dry-run`, and pausing before commit.
+See the [execution and approval rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) for unattended execution, separate approval, GitOps rendering, and pausing before commit.
 
 ## Command overview
 
@@ -65,7 +65,7 @@ Copy the context and run ID printed by `rhai status`. The recovery commands work
 | `rhai install --dry-run --output install.json` | [Save a plan for review](cli-automation-and-recovery.md#choose-how-to-run-an-operation) | Collects the installation choices and saves the resolved plan after preflight passes. |
 | `cat install.json` | [Inspect raw JSON](#rhai-apply) | Displays the recorded plan and changes locally. |
 | `rhai apply install.json --approved-digest sha256:...` | [Apply it](#rhai-apply) | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
-| `rhai apply gitops-plan.json --approved-digest sha256:... --output ./gitops/` | [Generate for Argo CD](#rhai-apply) | Verifies approval and writes staged, pinned GitOps configuration. |
+| `rhai apply gitops-plan.json --approved-digest sha256:... --render-to ./gitops/` | [Generate for Argo CD](#rhai-apply) | Verifies approval and writes staged, pinned GitOps configuration. |
 | `rhai stage authorize ./gitops/stages/prepare.yaml --context demo-gitops --approved-digest sha256:...` | [Authorize a GitOps stage](#rhai-stage-authorize) | Verifies one inert request against live state, creates one-use ephemeral RBAC and its Job, then cleans them up. |
 | `rhai images --help` | [Find mirror inventory options](#rhai-images) | Shows the inputs for generating a pinned mirror inventory. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
 | `rhai support-bundle collect --installation rhoai-default --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a product-scoped redacted archive. Use `--dry-run` to inspect its proposed contents first. |
@@ -236,7 +236,7 @@ For a fault, use `reason` and `message`. Include `affectedResource` with `kind`,
 | Product absent | Suggest `rhai install` after discovery confirms absence. |
 | Discovery incomplete | Report what prevented discovery and how to retry. |
 | Target managed | Suggest qualified upgrades in the installed channel, identify applicable security-advisory z-streams, optionally offer installer-managed Technology Preview releases, or identify the owning GitOps application. |
-| Qualified hybrid | Report each component manager, keep the RHOAI operator for its assigned components, state that cluster OLM and unrelated operators are retained, and suggest the next qualified product transition. |
+| Hybrid bridge, only if separately qualified | Report each component manager, keep the RHOAI operator for its assigned components, state that cluster OLM and unrelated operators are retained, and suggest the next qualified product transition. |
 | Install incomplete | Identify unfinished work and give the retry or replan command. |
 | Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
 | OLM managed | Suggest `rhai upgrade` for a supported handoff or report the blocker. |
@@ -284,7 +284,7 @@ Install a product on a selected cluster. In a terminal, cluster changes begin af
 rhai install [--context NAME] [--product ID] [--installation ID] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--config FILE] [--save-config FILE]
   [--deployer direct|argocd] [--registry HOST]
-  [--yes | --dry-run [--output FILE] | --output PATH]
+  [--yes | --dry-run [--output FILE]]
 ```
 
 See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution). Use the [serving-only selection file](cli-walkthrough.md#preview-or-save-a-plan) for the examples below. An explicit selection replaces the defaults. The `--enable` flag adds to them.
@@ -369,7 +369,7 @@ Upgrade an existing installation or update its configuration. The CLI discovers 
 rhai upgrade [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--disable BUNDLE]... [--channel CHANNEL] [--advisory ID]
   [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output PATH]
+  [--pause-before-commit] [--yes | --dry-run [--output FILE]]
 ```
 
 [Release selection and shared options](#options-and-input-resolution)
@@ -423,7 +423,7 @@ rhai upgrade --context demo-gitops --release 3.7.1 \
 After independent review and approval, render it:
 
 ```bash
-rhai apply gitops-upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST" --output ./gitops/
+rhai apply gitops-upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST" --render-to ./gitops/
 ```
 
 **Multi-hop targets**
@@ -470,7 +470,7 @@ Resolve shared dependencies independently of the Helm adoption. For example, a p
 
 #### OLM handoff
 
-For an OLM-managed source, `rhai upgrade` discovers the source, resolves a supported target, and identifies settings that need mapping. It uses the same workflow for a qualified hybrid transition that transfers additional OLM-managed components. The handoff remains part of the reviewed plan, not a separate command.
+For an OLM-managed source, `rhai upgrade` discovers the source, resolves a supported target, and identifies settings that need mapping. If a separate release decision qualifies a temporary hybrid transition, it follows the same workflow. The handoff remains part of the reviewed plan, not a separate command.
 
 **Target selection**
 
@@ -480,9 +480,9 @@ For an OLM-managed source, `rhai upgrade` discovers the source, resolves a suppo
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
-For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd --output ./gitops/`. Review and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply`.
+For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd` in a terminal. Choose a new local directory and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply migration-gitops.json --render-to ./gitops/`.
 
-**Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A hybrid target may transfer some components while retaining the RHOAI operator for the rest.
+**Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A temporary hybrid bridge would need a [separate release decision](../adr/0004-product-scoped-installation.md#deferred-decisions).
 
 Show the handoff and its source and target managers in the plan even when the product version is unchanged. With `--yes`, print that summary before writes; the flag authorizes the entire resolved plan, including the handoff.
 
@@ -508,7 +508,7 @@ Workload         independent verification passed
 Rollback window  closed
 ```
 
-**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff. For GitOps, apply with `--output DIR`, then review the stages and initialize the journal before sync. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
+**CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff. For GitOps, apply with `--render-to DIR`, then review the stages and initialize the journal before sync. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
 
 For a direct unattended migration without a separate saved-plan review:
 
@@ -583,10 +583,10 @@ Create an explicit removal plan. Exactly one target is required: a complete prod
 ```text
 rhai remove --context NAME --installation ID [--bundle-instance BUNDLE/INSTANCE]
   [--deployer direct|argocd] [--pause-before-commit]
-  [--yes | --dry-run [--output FILE] | --output PATH]
+  [--yes | --dry-run [--output FILE]]
 rhai remove --context NAME --provider ID
   [--deployer direct|argocd] [--pause-before-commit]
-  [--yes | --dry-run [--output FILE] | --output PATH]
+  [--yes | --dry-run [--output FILE]]
 ```
 
 Product removal requires `--installation`. Named-instance removal additionally requires its stable `BUNDLE/INSTANCE` selector; namespace is resolved rather than accepted as a substitute. Provider removal requires zero recorded and discovered consumers and cannot be combined with installation selectors. Preview classifies each resource and field as delete, retain, orphan to the customer, or transfer owner; shows data, endpoints, finalizers, shared consumers, Helm release or independently reconcilable GitOps application changes, recovery class, and commit boundary; and prints the exact status or recovery command. GitOps output requires a reviewed application handoff, tracking scope, and prune policy before the consumer declaration can disappear.
@@ -603,9 +603,9 @@ Before confirmation, interactive `apply` validates the saved plan and displays i
 
 | Usage | Behavior |
 | --- | --- |
-| `rhai apply PLAN [--context NAME] [--approved-digest DIGEST] [--output DIR]` | Verify approval. Execute a direct plan without `--output`, or generate a GitOps plan's pinned stages with `--output DIR`. |
+| `rhai apply PLAN [--context NAME] [--approved-digest DIGEST] [--render-to DIR]` | Verify approval. Execute a direct plan without `--render-to`, or generate a GitOps plan's pinned stages with `--render-to DIR`. |
 
-For GitOps, `apply` validates the saved plan and approval without contacting the cluster. A direct plan with `--output` or a GitOps plan without `--output` exits `2` before contacting the cluster or writing the destination. GitOps stage Jobs recheck the cluster identity, ownership, and live preconditions before mutation.
+For GitOps, `apply` validates the saved plan and approval without contacting the cluster. A direct plan with `--render-to` or a GitOps plan without `--render-to` exits `2` before contacting the cluster or writing the destination. GitOps stage Jobs recheck the cluster identity, ownership, and live preconditions before mutation.
 
 For the saved upgrade plan above, interactive review shows the recorded changes again:
 
@@ -640,7 +640,7 @@ Workload         independent inference check passed
 ```
 
 ```bash
-rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --output ./gitops/
+rhai apply gitops-plan.json --approved-digest sha256:b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711b711 --render-to ./gitops/
 ```
 
 ```text
@@ -817,7 +817,8 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Release selection | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. `--channel` can restrict that discovery. |
 | Release selection | `--registry HOST` | Resolve artifacts from a prepared registry for disconnected use. Connected installation is the default. |
 | Preview and approval | `--dry-run` | Preview a lifecycle change or support-bundle contents without applying changes or collecting the archive. Add `--output FILE` to save the corresponding preview. |
-| Preview and approval | `--output PATH` | For lifecycle commands, save a direct plan, or confirm and generate a GitOps directory. With `--dry-run`, save a plan for either deployer. |
+| Preview and approval | `--output FILE` | Lifecycle commands require `--dry-run` to save a JSON plan for either deployer. Images and support commands write their own files. |
+| Preview and approval | `--render-to DIR` | Required on `apply` for an Argo CD plan. Write stages to a new local directory. |
 | Preview and approval | `--yes` | Authorize the resolved direct-operation plan without a prompt. Supply all required inputs, including any required dependency provisioning choice. Checks and recovery boundaries still apply. |
 | Preview and approval | `--pause-before-commit` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
 | Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
@@ -826,7 +827,7 @@ For cluster operations, follow the [kubectl loading order](https://kubernetes.io
 
 Resolve a product version such as `3.7.1` through the configured catalog. A local release path must be absolute or begin with `./` or `../` (or the platform's equivalent); report a missing path without falling back to the catalog. Reject other references before catalog lookup and suggest `./` for a bare local filename. Reject ambiguous or unresolved references before writes. Resolve either form to the pinned parent release, promoted variant, and promotion record. Combining `--release` with `--channel` or `--advisory` exits `2` before writes; use those filters to discover a target instead.
 
-For lifecycle commands, `--output FILE` without `--dry-run` saves a direct plan; `--output DIR` generates GitOps stages after confirmation when the target deployer is Argo CD. `--dry-run --output FILE` saves a plan for either deployer. Show the resolved deployer, destination, and artifact type before writing; do not infer the type from the path. Other commands use `--output` for their own artifacts. `--format` controls the result printed to stdout. `--save-config` exports an install selection for reuse.
+Lifecycle commands reject `--output` without `--dry-run` before touching the path. See [execution modes](cli-automation-and-recovery.md#choose-how-to-run-an-operation) for approval and destination checks. `--format` controls stdout. `--save-config` exports an install selection for reuse.
 
 For install, the parent composition or selected profile supplies required and default bundles. `--enable` adds to that selection. An explicit `featureBundles` list replaces the non-required selection, and `featureBundles: []` starts with required bundles alone. For upgrade, start with the committed requested selection unless config supplies a complete list. For OLM, map the source before applying requested changes. Reject unknown IDs and conflicting flags. If config and flags both specify a product or profile, they must agree. If config supplies a bundle list, enabled IDs must be listed or required, and disabled IDs must be absent. Resolve required and transitive bundles in all cases. Show their inclusion reasons and export the chosen non-required bundles, including accepted defaults. Keep bundles included solely through dependency resolution out of the exported user selection.
 

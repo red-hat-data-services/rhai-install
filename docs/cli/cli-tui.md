@@ -39,7 +39,7 @@ Home opens the cluster picker. Check the highlighted cluster and its API address
 After selection, the welcome artwork disappears. The mock keeps a compact product header where space permits and uses the same focus marker and keyboard hints throughout the workflow. The selected cluster determines the next step.
 
 - On an empty cluster, choose **Start installation** or **Review prerequisites**.
-- On an installed cluster, manage feature bundles at the current release. The upgrade picker shows only eligible newer versions. An Argo CD installation offers stage generation.
+- On an installed cluster, manage feature bundles at the current release. For a single eligible patch, show the target and go straight to feature bundles. Offer a release picker when several upgrades are available. An Argo CD installation offers stage generation.
 - For a handoff, review the migration or adoption target. If the Agent Sandbox provider blocks adoption, review prerequisites and retry after administrator action.
 - For an interrupted or paused run, review the available recovery actions.
 - For any cluster, inspect status, run diagnostics, collect a support bundle, or choose **Switch cluster**.
@@ -87,7 +87,7 @@ When preflight is blocked, offer the applicable **Edit selection**, **Edit confi
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it confirms the reviewed plan and its displayed digest; no second confirmation screen is needed. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
-For an Argo CD plan, show the local destination alongside **Render GitOps stages** before confirmation. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`. The customer’s GitOps workflow controls sync. Rendering alone leaves the cluster unchanged. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
+For an Argo CD plan, **Choose GitOps directory** returns to review without writing files. Show the local destination alongside **Render GitOps stages** before confirmation. A saved plan opened with `rhai apply PLAN --render-to DIR` already supplies the destination. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`. The customer’s GitOps workflow controls sync. Rendering alone leaves the cluster unchanged. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
 ## Track progress
 

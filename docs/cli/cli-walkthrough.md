@@ -827,7 +827,7 @@ rhai install --context demo-gitops --release 3.7.1 \
 rhai install --context demo-gitops --release 3.7.1 \
   --config ./serving.yaml --deployer argocd --dry-run --output ./gitops-plan.json
 rhai apply ./gitops-plan.json \
-  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --output ./gitops/
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --render-to ./gitops/
 ```
 
 The `rhai apply` command generates stages without connecting to the cluster.

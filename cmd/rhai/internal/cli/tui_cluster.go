@@ -20,13 +20,9 @@ func (m *ui) gitOps() bool {
 	return m.cluster.ResolveDeployer(m.flow.request.Deployer) == "argocd"
 }
 
-func (m *ui) previewOnly() bool {
-	return m.flow.dryRun || (m.flow.request.Operation != "" && m.flow.output != "" && !m.gitOps())
-}
-
 func (m *ui) recoveryMenu() []menuItem {
 	var items []menuItem
-	if !m.previewOnly() {
+	if !m.flow.dryRun {
 		for _, action := range mock.Actions(m.cluster.Run) {
 			items = append(items, menuItem{recoveryLabel(action), action})
 		}
@@ -37,7 +33,7 @@ func (m *ui) recoveryMenu() []menuItem {
 // Starting another task discards operation-specific flags, paths and consent.
 // Preserve preview-only intent even when the user changes operation or cluster.
 func (m *ui) startTask(context, task string) {
-	m.flow = flow{context: context, dryRun: m.previewOnly()}
+	m.flow = flow{context: context, dryRun: m.flow.dryRun}
 	m.bundles, m.releases, m.selected = nil, nil, nil
 	m.plan, m.problem, m.draft = mock.Plan{}, nil, nil
 	m.progress, m.runError = "", nil
@@ -125,7 +121,7 @@ func (m *ui) clusterMenu() []menuItem {
 	caps := c.Capabilities()
 	var items []menuItem
 	for _, action := range caps.Actions {
-		if m.previewOnly() && (action == "resume" || action == "commit" || action == "rollback") {
+		if m.flow.dryRun && (action == "resume" || action == "commit" || action == "rollback") {
 			continue
 		}
 		items = append(items, menuItem{actionLabel(c, action), action})
@@ -163,14 +159,21 @@ func (m *ui) clusterView() (string, string, string) {
 	case caps.Current:
 		lines = append(lines, "Up to date · no newer release")
 	case len(caps.Upgrades) > 0 && !c.NeedsHandoff():
-		lines = append(lines, "Upgrade available · "+caps.Upgrades[0])
+		target := "Upgrade available · " + caps.Upgrades[0]
+		if c.Installation.Release == mock.GA && caps.Upgrades[0] == mock.LatestPatch {
+			catalog, _ := mock.Catalog(c.Installation.Release)
+			if slices.Contains(mock.Expand(catalog, c.Installation.Bundles), "model-serving") {
+				target += " · KServe patch"
+			}
+		}
+		lines = append(lines, target)
 	}
 	if pendingRun(c) {
 		title = "Review pending operation"
 		finding, next := diagnosis(c)
 		lines = append(lines, "Run            "+c.Run.ID+" · "+c.Run.Checkpoint, "", finding, next)
 	}
-	if m.previewOnly() {
+	if m.flow.dryRun {
 		lines = append(lines, "Preview only")
 	}
 	return title, c.Context, strings.Join(lines, "\n")

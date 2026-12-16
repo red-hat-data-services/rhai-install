@@ -151,7 +151,7 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	planPath := filepath.Join(dir, "gitops-plan.json")
 	renderedDir := filepath.Join(dir, "gitops")
 	preview := invoke(t, store, 0, append(args, "--config", config, "--deployer", "argocd", "--dry-run", "--output", planPath)...)
-	invoke(t, store, 0, "apply", planPath, "--approved-digest", preview["planDigest"].(string), "--output", renderedDir)
+	invoke(t, store, 0, "apply", planPath, "--approved-digest", preview["planDigest"].(string), "--render-to", renderedDir)
 	description, err := os.ReadFile(filepath.Join(renderedDir, "stage-preview.json"))
 	if err != nil || !strings.Contains(string(description), "verify-provider-ready") {
 		t.Fatalf("missing provider readiness stage: %v\n%s", err, description)

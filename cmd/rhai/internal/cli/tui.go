@@ -186,10 +186,6 @@ func (m *ui) loadContext() {
 		m.block(err)
 		return
 	}
-	if err := m.flow.prepareDirectOutput(m.cluster); err != nil {
-		m.block(err)
-		return
-	}
 	if err := checkSelectors(m.cluster, m.flow.installation, m.flow.run, ""); err != nil {
 		m.block(err)
 		return
@@ -254,6 +250,13 @@ func (m *ui) pickRelease() {
 	}
 	if len(m.releases) == 0 {
 		m.set(screenCluster)
+		return
+	}
+	// A handoff always asks for the migration target, even with one candidate.
+	if len(m.releases) == 1 && m.cluster.Installation != nil && !m.cluster.NeedsHandoff() {
+		m.flow.request.Release = m.releases[0]
+		m.releases = nil
+		m.chooseBundles()
 		return
 	}
 	m.set(screenRelease)
@@ -346,7 +349,7 @@ func (m *ui) prepare() {
 		return
 	}
 	m.preflightFailed, m.problem = false, nil
-	if m.flow.dryRun || (m.flow.output != "" && m.plan.Payload.Deployer == "direct") {
+	if m.flow.dryRun {
 		m.exitPreview = true
 		return
 	}
@@ -401,6 +404,9 @@ func (m *ui) menu() []menuItem {
 		}
 		if m.plan.Payload.Deployer == "argocd" {
 			label = "Render GitOps stages"
+			if m.flow.output == "" {
+				label = "Choose GitOps directory"
+			}
 		}
 		if m.width > 0 && ansi.StringWidth(label)+3 > m.width {
 			label = strings.Split(label, " on ")[0]
@@ -853,7 +859,6 @@ func (m *ui) activate(key string) tea.Cmd {
 			if m.gitOps() && m.flow.request.Pause {
 				m.flow.request.Pause = false
 			} else {
-				m.flow.dryRun = m.previewOnly()
 				m.flow.request.Deployer = ""
 				m.flow.output = ""
 			}
@@ -930,7 +935,7 @@ func (m *ui) execute() tea.Msg {
 	if m.plan.Payload.Deployer == "argocd" {
 		dir := m.flow.output
 		if dir == "" {
-			return operationDone{err: fmt.Errorf("run install or upgrade with --deployer argocd --output DIR to render mock stages")}
+			return operationDone{err: fmt.Errorf("choose a new directory to render mock GitOps stages")}
 		}
 		err := renderStages(dir, m.plan, m.plan.Digest, "interactive")
 		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
@@ -1000,12 +1005,6 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			body = "Installed · " + inst.Release + " · " + deployerLabel(inst.Manager)
 			if len(m.releases) > 0 {
 				body += "\nRecommended · " + m.releases[0]
-				if inst.Release == mock.GA && m.releases[0] == mock.LatestPatch {
-					catalog, _ := mock.Catalog(inst.Release)
-					if slices.Contains(mock.Expand(catalog, inst.Bundles), "model-serving") {
-						body += " · KServe patch"
-					}
-				}
 			}
 		}
 	case screenBundles:
@@ -1028,11 +1027,12 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		title = "Choose a deployer"
 	case screenOutput:
 		title = "GitOps output directory"
+		header = "New local directory · review before writing"
 		switch m.flow.action {
 		case "collect", "images":
-			title = "Output file"
+			title, header = "Output file", ""
 		case "analyze":
-			title = "Mock archive to inspect"
+			title, header = "Mock archive to inspect", ""
 		}
 		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"
 	case screenSaveSelection:

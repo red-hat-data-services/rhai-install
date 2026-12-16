@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -124,15 +125,33 @@ func TestManagedGitOpsOnlyRenders(t *testing.T) {
 	m := taskUI(t, "demo-argocd", "manage")
 	requireContent(t, m.View().Content, "Prepare GitOps bundle changes", "Prepare GitOps upgrade")
 	m.activate("upgrade")
-	m.activate(mock.LatestPatch)
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.plan.Payload.Deployer != "argocd" || len(m.menu()) != 2 {
 		t.Fatal(m.View().Content)
 	}
-	requireContent(t, m.View().Content, "Render GitOps stages")
+	requireContent(t, m.View().Content, "Choose GitOps directory")
 	m.activate("approve")
 	if m.screen != screenOutput {
 		t.Fatal("expected a stage directory")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.screen != screenReview || m.flow.output != "" {
+		t.Fatal("cancel should return to review without a destination")
+	}
+	m.activate("approve")
+	dir := filepath.Join(t.TempDir(), "gitops")
+	m.pathInput = []rune(dir)
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.screen != screenReview || m.flow.output != dir {
+		t.Fatal("choosing a directory must return to review")
+	}
+	requireContent(t, m.View().Content, "Render GitOps stages")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("choosing a directory wrote files before approval")
+	}
+	m.Update(m.activate("approve")())
+	if _, err := os.Stat(filepath.Join(dir, "stage-preview.json")); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
 		t.Fatal("directly applied a GitOps plan")

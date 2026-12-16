@@ -81,7 +81,7 @@ The CLI build (`0.1.0-mock`) is versioned separately from the OpenShift AI produ
 | `3.7.0-ea.1` | Early Access | 16, without the two OpenShell bundles |
 | `3.6.0` | Existing OLM or standalone Helm installation | Source only, absent from the release picker |
 
-The picker shows the number of bundles in each eligible release. `rhai feature-bundle list` defaults to `3.7.1`. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
+For an ordinary upgrade with one eligible patch, the cluster screen shows the target and the next screen opens the bundle selection. Handoffs still require an explicit release. The release picker shows the number of bundles in each eligible release. `rhai feature-bundle list` defaults to `3.7.1`. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
 
 A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
@@ -112,7 +112,14 @@ Omit `--config` to explore the full picker. Model serving is already checked. Fo
 
 ## Review and apply a saved plan
 
-Use a fresh state path or a fixture that still has no installation.
+Use a fresh state path or a fixture that still has no installation. For both direct and Argo CD operations, `--dry-run` previews the change and `--dry-run --output FILE` saves that plan. Bare `--output` on install or upgrade is a usage error.
+
+| Goal | Command | What changes after approval |
+| --- | --- | --- |
+| Simulate direct execution | `rhai apply PLAN --context NAME` | Local fixture state |
+| Write GitOps stages | `rhai apply PLAN --render-to DIR` | A new local directory containing `stage-preview.json` |
+
+In the guided GitOps flow, **Choose GitOps directory** returns to review. Check the path and select **Render GitOps stages** to write files.
 
 ```bash
 rhai install --context demo-direct --release 3.7.0 \
@@ -127,7 +134,7 @@ An empty `demo-gitops` fixture defaults to Argo CD. To rehearse a direct install
 
 ```bash
 rhai install --context demo-gitops --release 3.7.1 --dry-run --output ./gitops-plan.json
-rhai apply ./gitops-plan.json --output ./gitops
+rhai apply ./gitops-plan.json --render-to ./gitops
 ```
 
 Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. Applying an empty plan returns `result: no-op` with the reviewed digest and leaves the previous run unchanged.

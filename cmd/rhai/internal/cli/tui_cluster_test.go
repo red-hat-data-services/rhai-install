@@ -57,10 +57,15 @@ func TestGuidedOperationMismatch(t *testing.T) {
 				requireContent(t, m.View().Content, "Existing installation detected", "demo-helm", "Red Hat OpenShift AI "+mock.GA, "Helm (rhai)", "Manage feature bundles", "> Upgrade installation")
 			}
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if m.screen != screenRelease || m.flow.context != tc.context {
+			if m.flow.context != tc.context {
 				t.Fatal("lost target")
 			}
-			m.activate(tc.release)
+			if tc.alternative == "install" {
+				m.activate(tc.release)
+			}
+			if m.flow.request.Release != tc.release {
+				t.Fatal("wrong release")
+			}
 			if m.screen != screenBundles || !m.selected["model-serving"] || m.selected["data-science-workspaces"] != (tc.alternative == "install") {
 				t.Fatal("unexpected starting selection")
 			}
@@ -188,12 +193,17 @@ func TestGuidedReleaseChoices(t *testing.T) {
 	requireContent(t, m.View().Content, "Latest patch", "GA", "Early Access", "18 feature bundles", "16 feature bundles")
 	m.width = 36
 	requireContent(t, m.View().Content, "3.7.0-ea.1 · EA · 16 bundles", "3.7.1 · Patch · 18 bundles")
-	m = taskUI(t, "demo-helm", "upgrade")
-	expectActions(t, m, mock.LatestPatch)
-	if len(m.menu()) != 1 {
-		t.Fatalf("installed release is not an upgrade: %v", m.menu())
+	m = taskUI(t, "demo-helm", "manage")
+	requireContent(t, m.View().Content, "Upgrade available · 3.7.1", "KServe patch")
+	m.activate("upgrade")
+	if m.screen != screenBundles || m.flow.request.Release != mock.LatestPatch {
+		t.Fatalf("expected the only eligible patch at the bundle picker: %s", m.View().Content)
 	}
-	requireContent(t, m.View().Content, "Installed · 3.7.0", "Recommended · 3.7.1", "KServe patch")
+	requireContent(t, m.View().Content, mock.LatestPatch)
+	m.back()
+	if m.screen != screenCluster {
+		t.Fatal("back should skip the redundant release picker")
+	}
 }
 
 func TestGuidedPreflightExitStatus(t *testing.T) {

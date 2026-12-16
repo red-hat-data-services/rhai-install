@@ -10,21 +10,6 @@ import (
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
-// A bare --output is a plan file only for direct operations. A GitOps
-// directory belongs to rendering, never to preview cleanup.
-func (f flow) prepareDirectOutput(c mock.Cluster) error {
-	if f.dryRun || f.output == "" || f.request.Operation == "" || f.action == "apply" {
-		return nil
-	}
-	if c.ResolveDeployer(f.request.Deployer) != "direct" {
-		return nil
-	}
-	if c.Installation != nil && !c.NeedsHandoff() && c.Installation.Manager != "direct" {
-		return nil
-	}
-	return invalidatePlan(f.output)
-}
-
 // Reject unrelated output in place, then claim and recheck the plan. Cleanup
 // must never remove the public path, which may belong to another preview.
 func invalidatePlan(path string) error {

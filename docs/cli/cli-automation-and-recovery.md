@@ -23,12 +23,16 @@ By default, a direct `in_place` upgrade or migration commits after all required 
 
 A dry run prints the preview and exits. In a terminal it opens only pickers for missing choices. JSON output and invocations with redirected stdin or stdout never prompt or open screens; missing non-interactive inputs exit `2`. Direct invocations of `rhai status`, `rhai doctor`, and `rhai --help` use ordinary command output.
 
-- `--dry-run` previews in text or JSON without changing the cluster or saving a plan.
-- `--dry-run --output FILE` also saves the human-readable, secret-redacted JSON plan on success.
-- Without `--dry-run`, `--output FILE` on a direct operation is equivalent to `--dry-run --output FILE`.
-- Without `--dry-run`, `--output DIR` on an Argo CD operation shows the plan and digest and, after interactive confirmation, writes GitOps stages. It does not mutate the cluster. In non-interactive or JSON mode, stop with `PLAN_APPROVAL_REQUIRED` and no destination writes; use a saved plan and independently approved digest with `rhai apply` instead.
+| Intent | Invocation | Effect |
+| --- | --- | --- |
+| Inspect changes | `install` or `upgrade` with `--dry-run` | Print a preview. |
+| Save a plan for review | Add `--dry-run --output FILE` to either lifecycle command | Write one redacted JSON plan for either deployer. |
+| Execute a reviewed direct plan | `rhai apply PLAN` | Verify approval and live state before changing the target. |
+| Render a reviewed Argo CD plan | `rhai apply PLAN --render-to DIR` | Verify approval and write local stages. Sync is a separate customer action. |
 
-Resolve or infer the deployer before choosing the output mode; unknown or conflicting ownership blocks it. Show the deployer, destination, and whether the result is a plan file or stage directory. Do not infer the artifact type from the path. Reject an incompatible or unrelated existing destination without overwriting it. If the deployer cannot be resolved, leave the destination untouched and warn that an old artifact may remain.
+In a guided GitOps run, choose the directory before confirming the write. In automation, supply the independently approved digest to `apply`. A lifecycle command without approval cannot render or apply a change.
+
+Reject lifecycle `--output` without `--dry-run`, direct `apply` with `--render-to`, and GitOps `apply` without a directory as usage errors before writing. The destination type never depends on its name. Reject unrelated files and existing stage directories. Unknown or conflicting ownership blocks planning.
 
 All forms use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
 
@@ -102,7 +106,7 @@ For a disconnected operation, resolve the bundle, component, and dependency grap
 
 Supply inputs explicitly and stop the job if planning fails. Pass the saved plan and its independently recorded approval digest to the execution job as a protected input; do not derive the approval again from the plan there. A trusted signed attestation can carry the same binding. See the [CI example](cli-walkthrough.md#review-and-apply-from-ci).
 
-A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker. The same rules apply to `--output FILE` for a direct operation.
+A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
 
 Treat a plan-file destination as belonging to the current planning attempt:
 
@@ -110,7 +114,7 @@ Treat a plan-file destination as belonging to the current planning attempt:
 2. If the destination cannot be invalidated, stop immediately with a file error. The old file may still exist and the caller must discard it.
 3. Publish the complete new plan atomically only on success. On a blocked preview, the path must be absent or contain a non-executable blocked result that `apply` rejects.
 
-For a bare `--output PATH`, resolve the deployer first. If that fails before the destination can be classified, leave the path untouched and report that a previous artifact may remain. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
+Invalid command syntax leaves existing files untouched. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
 
 ### Stale plan example
 
@@ -133,7 +137,7 @@ An approved GitOps plan is executed through Argo CD for installation, upgrade, a
 ### GitOps workflow
 
 1. **Plan and approve.** Select or infer Argo CD as the deployer, then review its owner, actions, prerequisites, recovery boundary, and digest. Confirm the plan interactively or save it for independent approval.
-2. **Generate desired state and stage requests.** An interactive lifecycle command with `--output DIR` generates pinned chart declarations, normalized values, ownership metadata, and inert finite-stage requests from the confirmed plan. For a saved plan, use `rhai apply PLAN --output DIR` with the approved digest. It validates the envelope and approval without contacting the cluster and preserves the approval binding and its mode for the run journal. Generated Git never contains an effective stage RoleBinding, service-account credential, or privileged Job.
+2. **Generate desired state and stage requests.** After directory selection and confirmation, a guided GitOps run generates pinned chart declarations, normalized values, ownership metadata, and inert finite-stage requests from the confirmed plan. For a saved plan, use `rhai apply PLAN --render-to DIR` with the approved digest. It validates the envelope and approval without contacting the cluster and preserves the approval binding and its mode for the run journal. Generated Git never contains an effective stage RoleBinding, service-account credential, or privileged Job.
 3. **Review and initialize.** Publish the generated bundle through Git or OCI. Review the sources, values, bindings, ownership transfers, run ID, plan digest and initial request. Initialize the [run journal](#gitops-run-initialization) before allowing the first workload sync or ownership change.
 4. **Sync and authorize.** Sync only eligible steady-state declarations through Argo CD. An administrator or CI system may submit the reviewed stage request with [`rhai stage authorize`](cli-interface.md#rhai-stage-authorize). The customer-owned authorizer checks the live journal, cluster identity and prerequisites under the required Leases. Inspect the durable result and workload evidence before advancing, committing or rolling back through a reviewed Git change and fresh authorization.
 
@@ -264,7 +268,7 @@ See the [failed-run status example](cli-interface.md#rhai-status) for a recovery
 
 At a verified checkpoint, `resume` rechecks live state and evaluates fresh probe evidence for the same run without repeating cutover. It commits only if the plan authorized automatic commit; a paused plan remains paused. If evidence is missing, stale, or failing, report the blocker and the available next actions. A failed run retains the last successful checkpoint and reports rollback availability separately. Before commit, rollback restores the pinned source manager in place, proves source reconciliation, verifies resource preservation without restoring application data, and repeats the workload check.
 
-`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring only the source resources for transferred components. For a hybrid target, the RHOAI operator and its OLM resources remain for components still assigned to it. Cluster OLM and unrelated operators are always retained. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
+`commit` requires a verified run and fresh, passing aggregate probe evidence for the same run. Probe results record each workload identity, timestamps, observed outcomes, and measurements used to evaluate the plan’s thresholds. For an inference endpoint these include the endpoint identity, request and error counts, and latency. Commit checks every required result, rechecks ownership and health across the selected installation, then records the single commit point before retiring only the source resources for transferred components. Only for a separately approved hybrid bridge, the RHOAI operator and its OLM resources remain for components still assigned to it. Cluster OLM and unrelated operators are always retained. A supported direct migration keeps installation-level in-place rollback available until that commit succeeds. Following the commit point, a repeated commit can retry only unfinished source cleanup. Keep independent probes running through commit or completed rollback and record the final observation windows.
 
 See [migrate from OLM and commit](cli-walkthrough.md#migrate-from-olm-and-commit) for the guided handoff or [migration from a saved plan](cli-walkthrough.md#migration-from-a-saved-plan) for the CI sequence.
 

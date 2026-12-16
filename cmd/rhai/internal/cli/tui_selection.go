@@ -100,7 +100,7 @@ func (m *ui) reopenCommand(path string) string {
 	if r.Pause {
 		args = append(args, "--pause-before-commit")
 	}
-	if m.previewOnly() {
+	if m.flow.dryRun {
 		args = append(args, "--dry-run")
 	}
 	for i, arg := range args {

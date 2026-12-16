@@ -75,10 +75,14 @@ Apply or render an approved mock plan
 Usage:
   rhai apply PLAN [flags]
 
+Examples:
+  rhai apply install-plan.json --context demo-direct
+  rhai apply gitops-plan.json --render-to ./gitops
+
 Flags:
       --approved-digest string   full digest from plan review
   -h, --help                     help for apply
-      --output string            new directory for mock GitOps stage descriptions
+      --render-to string         write approved Argo CD stages to a new local directory
 
 Global Flags:
       --context string   fixture context
@@ -222,7 +226,7 @@ Flags:
       --dry-run              preview without changing fixture state
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        plan file or mock GitOps output directory
+      --output string        save a JSON plan file with --dry-run (direct or Argo CD)
       --product string       product ID (default "openshift-ai")
       --registry string      fixture mirror prefix
       --release string       target fixture release
@@ -362,7 +366,7 @@ Usage:
 
 Examples:
   rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --dry-run
+  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --dry-run --output migration.json
 
 Flags:
       --config string         read selection and dependency intent from YAML
@@ -373,7 +377,7 @@ Flags:
       --from-olm string       fixture source inventory YAML
   -h, --help                  help for upgrade
       --installation string   fixture installation ID
-      --output string         plan file or mock GitOps output directory
+      --output string         save a JSON plan file with --dry-run (direct or Argo CD)
       --pause-before-commit   leave the run verified for a separate commit
       --registry string       fixture mirror prefix
       --release string        target fixture release

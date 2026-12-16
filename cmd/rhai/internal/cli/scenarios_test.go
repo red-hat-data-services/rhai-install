@@ -108,19 +108,12 @@ func TestHandoffNeedsExplicitTarget(t *testing.T) {
 }
 
 func TestPreviewDestination(t *testing.T) {
-	for _, dry := range []bool{true, false} {
-		name := "direct-output"
-		if dry {
-			name = "dry-run"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, context := range []string{"demo-helm", "demo-argocd"} {
+		t.Run(context, func(t *testing.T) {
 			dir := t.TempDir()
 			store := mock.Store{Path: filepath.Join(dir, "state.json")}
 			path := filepath.Join(dir, "plan.json")
-			args := []string{"upgrade", "--context", "demo-helm", "--output", path}
-			if dry {
-				args = append(args, "--dry-run")
-			}
+			args := []string{"upgrade", "--context", context, "--dry-run", "--output", path}
 			first := invoke(t, store, 0, append(args, "--release", mock.LatestPatch)...)
 			blocked := invoke(t, store, 1, append(args, "--release", mock.EarlyAccess)...)
 			if blocked["reason"] != "TRANSITION_PATH_UNAVAILABLE" {
@@ -267,13 +260,13 @@ func TestGitOpsRehearsal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A bare GitOps output path denotes a stage directory, never a plan destination.
-	invoke(t, m.store, 1, "install", "--context", "demo-gitops", "--release", mock.GA, "--output", path)
+	// An unapproved render must leave the existing plan intact.
+	invoke(t, m.store, 1, "apply", path, "--render-to", path)
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, data) {
 		t.Fatal("GitOps preview touched existing output")
 	}
 	stages := filepath.Join(dir, "stages")
-	invoke(t, m.store, 0, "apply", path, "--approved-digest", m.plan.Digest, "--output", stages)
+	invoke(t, m.store, 0, "apply", path, "--approved-digest", m.plan.Digest, "--render-to", stages)
 	if _, err := os.Stat(filepath.Join(stages, "stage-preview.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -294,5 +287,61 @@ func TestGitOpsRehearsal(t *testing.T) {
 	upgrade := invoke(t, m.store, 0, "upgrade", "--context", "demo-gitops", "--release", mock.LatestPatch, "--dry-run")
 	if upgrade["deployer"] != "direct" {
 		t.Fatal("GitOps default overrode the installed owner")
+	}
+}
+
+func TestPlanAndRenderFlagBoundaries(t *testing.T) {
+	for _, context := range []string{"demo-direct", "demo-gitops"} {
+		t.Run(context, func(t *testing.T) {
+			dir := t.TempDir()
+			store := mock.Store{Path: filepath.Join(dir, "state.json")}
+			plan := filepath.Join(dir, "review.json")
+			stages := filepath.Join(dir, "stages")
+			args := []string{"install", "--context", context, "--release", mock.GA}
+			preview := invoke(t, store, 0, append(args, "--dry-run", "--output", plan)...)
+			digest := preview["planDigest"].(string)
+			original, err := os.ReadFile(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reject := func(hint string, args ...string) {
+				t.Helper()
+				cmd := New(store, false)
+				cmd.SetArgs(args)
+				var stdout bytes.Buffer
+				cmd.SetOut(&stdout)
+				err := cmd.Execute()
+				if err == nil || !strings.Contains(err.Error(), hint) || stdout.Len() != 0 {
+					t.Fatalf("expected usage error containing %q for %v, got %v and %q", hint, args, err, stdout.String())
+				}
+			}
+			reject("--dry-run", append(args, "--output", plan)...)
+			reject("--dry-run", append(args, "--output", stages)...)
+			reject("--dry-run", append(args, "--dry-run", "--output=")...)
+			reject("--yes", append(args, "--yes", "--dry-run", "--output", plan)...)
+			reject("--render-to", append(args, "--render-to", stages)...)
+			apply := []string{"apply", plan, "--approved-digest", digest}
+			reject("--output", append(apply, "--output", stages)...)
+			if context == "demo-direct" {
+				reject("--render-to", append(apply, "--render-to", stages)...)
+				reject("--render-to", append(apply, "--render-to=")...)
+			} else {
+				reject("--render-to", apply...)
+				reject("--render-to", append(apply, "--render-to=")...)
+				blocked := invoke(t, store, 1, "apply", plan, "--render-to", stages)
+				if blocked["reason"] != "PLAN_APPROVAL_REQUIRED" {
+					t.Fatal(blocked)
+				}
+				invoke(t, store, 1, "apply", plan, "--approved-digest", "wrong", "--render-to", stages)
+			}
+			if data, err := os.ReadFile(plan); err != nil || !bytes.Equal(original, data) {
+				t.Fatal("invalid arguments changed the saved plan")
+			}
+			for _, path := range []string{stages, store.Path} {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatalf("unexpected write to %s", path)
+				}
+			}
+		})
 	}
 }
