@@ -51,15 +51,13 @@ TLS configuration with transient fallback requeues.
 
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
-| MCP server reconciliation | controller | none identified | must keep running |
+| MCP server reconciliation | controller | Argo CD Application per CR (proposed, unverified) | pending deeper analysis of reconcile internals |
 | Storage migration | controller | installer stages | proposal |
 | TLS management | controller | install-time values | weaker; transient fallback needed |
 
 ## Conclusion and open questions
 
-**Verdict: chart + shared runtime (proposed).** The controller is doing manifest rendering; storage migration is a CLI stage — the same pattern as MLflow. The "react to new user CRs" trigger needs a controller, but it could be a generic CR-to-Helm mechanism (a shared runtime companion) rather than a bespoke one. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. MCP server
-reconciliation and TLS management with transient fallback are ongoing
-duties. Confidence medium: registration surface established; MCP server
+**Verdict: undetermined.** The controller appears to be doing manifest rendering; storage migration is a CLI stage — the same pattern as MLflow. If the reconcile loop is pure template rendering, Argo CD (one Application per `mcpservers` CR) could replace it — no shared CR-to-Helm companion is proposed. But the reconcile internals were not deep-read, and TLS management with transient fallback may be a genuine ongoing duty, so the replacement stays unconfirmed. Health checks would become CLI validation or Kubernetes probes; discovery becomes explicit config. Confidence medium: registration surface established; MCP server
 reconcile internals and the storage-version migration mechanism not
 deep-read.
 
@@ -73,8 +71,7 @@ RHAI-only with zero divergence cost. The MCP lifecycle controller manages multi-
 
 **Scenario S1** — MCP `red-hat-data-services/mcp-lifecycle-module-operator@
 b337911…`, observed 2026-12-16.
-Chart-only today: not-equivalent; Replacement: component-controller-
-remains; Confidence: medium.
+Chart-only today: not-equivalent; Replacement: undetermined; Confidence: medium.
 
 ### Duty inventory
 

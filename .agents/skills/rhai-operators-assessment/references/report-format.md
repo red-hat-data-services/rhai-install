@@ -112,7 +112,10 @@ understanding the body.
   (does the CRD express user intent or just wrap configuration? who
   creates instances and how often? does anything else read the CRD?),
   **disposal mechanism per subcomponent** (Argo CD for static config or
-  CRDs that fail the value test; upstream stays; genuinely complex stays.
+  CRDs that fail the value test; upstream stays — only after the report
+  assesses the community's activity and the divergence cost of
+  replacement, since upstream ownership is a weight, not a gate;
+  genuinely complex stays.
   No shared companion — if configs are static they go in Git; if dynamic
   the upstream controller or RHAI companion already handles them), watches/caches, RBAC, shared names, storage, exposure,
   consumers.
@@ -183,7 +186,10 @@ necessary component-specific controller in any included capability ⇒
 `component-controller-remains`; else, if the only candidate owner for a
 required ongoing duty is an **unverified proposal**, that scenario is
 material-unresolved ⇒ `undetermined`; else the strongest residual owner
-(shared runtime > lifecycle automation > chart-only). Implemented owners and
+decides. Shared runtime and lifecycle automation both project to
+`chart-with-lifecycle-automation`, alone or combined; only a scenario
+whose residual duties are covered by manifests and built-in controllers
+alone projects to `chart-only`. Implemented owners and
 source-supported candidates may ground a positive verdict with confidence
 justified by that evidence. A scenario whose required consumer cannot
 implement a protocol is `undetermined` with the incompatibility as the
@@ -206,12 +212,14 @@ runtime.
 | Value | Display | Meaning |
 | --- | --- | --- |
 | `chart-only` | Chart only | Manifests + install-time values cover duties; no special lifecycle automation or replacement live owner |
-| `chart-with-lifecycle-automation` | Chart + lifecycle automation | No component-specific controller remains; CLI/pipeline/Job orchestration needed |
+| `chart-with-lifecycle-automation` | Chart + lifecycle automation | No component-specific controller remains; residual duties covered by CLI/pipeline/Job orchestration and/or a shared runtime (Argo CD self-heal, Reloader) |
 | `component-controller-remains` | Component-specific controller remains | ≥1 necessary domain-specific reconciliation duty still needs such a controller |
 | `undetermined` | Undetermined | Required evidence or a material decision is missing |
 
 GitOps self-heal counts as shared runtime when it supplies required ongoing
-behavior beyond direct Helm and built-in Kubernetes controllers. Existing
+behavior beyond direct Helm and built-in Kubernetes controllers. A
+shared-runtime residual, alone or combined with lifecycle automation,
+projects to `chart-with-lifecycle-automation`. Existing
 built-in controllers are the normal chart baseline. Helm-installing an
 unchanged operator/hook/companion is not replacement.
 

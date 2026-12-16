@@ -64,7 +64,7 @@ controller, MLMD metadata store, and optional MariaDB and MinIO.
 
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
-| React to user DSPAs | operator | none identified | must keep running |
+| React to user DSPAs | operator | Argo CD Application per project (DSPA CR removed) | feasible (proposal) |
 | Health-check DB/S3 | operator | none identified | gates readiness |
 | MLflow discovery | operator | explicit endpoint config | consumer supports it |
 | TLS profile fetch | operator | install-time flag | cluster can change post-install |
@@ -72,11 +72,11 @@ controller, MLMD metadata store, and optional MariaDB and MinIO.
 
 ## Conclusion and open questions
 
-**Verdict: chart + lifecycle automation.** Static configs are Argo CD-managed; no shared companion needed. The controller is doing template rendering + health-check gates, not complex domain derivation — the same pattern as MLflow. The "react to new user CRs" trigger needs a controller, but it could be a generic CR-to-Helm mechanism (a shared runtime companion) rather than a bespoke one. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. The DSPA surface is
-genuinely dynamic — user-created, namespaced, with per-instance derived
-stacks. The operator also carries continuous health-check and rotation
-duties. Confidence medium: registration and watch surface established
-from source; deep template and Argo integration internals not read.
+**Verdict: chart + lifecycle automation.** Static configs are Argo CD-managed; no shared companion needed. The controller is doing template rendering + health-check gates, not complex domain derivation — the same pattern as MLflow. In the target model the DSPA CR disappears: each project gets one Argo CD Application created by the CLI or a pipeline, so no per-CR controller is needed — no shared CR-to-Helm companion is proposed. Today DSPAs are user-created at any time; moving installs to the per-project CLI/Argo CD path changes that workflow, which is an open product question. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. The operator also carries
+continuous health-check and rotation duties, which dissolve into probes
+and CLI validation. Confidence medium: registration and watch surface
+established from source; deep template and Argo integration internals
+not read.
 
 **Upstream relationship**: KFP v2 components: kubeflow/pipelines (deployed per-DSPA).
 data-science-pipelines-operator — NOT a fork; RHAI-only template renderer.
@@ -89,8 +89,8 @@ The DSP operator is RHAI-only with zero divergence cost. The KFP v2 operand comp
 **Scenario S1** — latest-development sources (DSP
 `red-hat-data-services/data-science-pipelines-operator@970eb27…`, observed
 2026-12-16; PLATFORM handler from the local frozen set).
-Chart-only today: not-equivalent; Replacement: component-controller-
-remains; Confidence: medium.
+Chart-only today: not-equivalent; Replacement: chart-with-lifecycle-
+automation; Confidence: medium.
 
 ### Component boundary and sources
 
@@ -139,8 +139,8 @@ Periodic requeue for health checks (configurable interval).
 
 | Duty | Ongoing need | Alternative | Status |
 | --- | --- | --- | --- |
-| React to user DSPAs | genuine (post-install CRs) | none identified | must remain |
-| Health checking | genuine (readiness gating) | none identified | must remain |
+| React to user DSPAs | dissolves (DSPA CR removed; installs per project) | Argo CD Application per project + CLI | feasible |
+| Health checking | dissolves with probes | init containers / CLI post-install validation | feasible |
 | MLflow discovery | dissolves with explicit config | consumer endpoint | feasible candidate |
 | TLS profile | genuine (cluster can change) | install-time flag | weaker alternative |
 

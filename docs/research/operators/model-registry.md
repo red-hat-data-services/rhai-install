@@ -55,14 +55,16 @@ with its own database and service endpoint.
 
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
-| React to Catalog CRs | catalog controller | none identified | must keep running |
+| React to Catalog CRs | catalog controller | Argo CD Application per instance (Catalog CR removed) | feasible (proposal) |
 | TLS profile reaction | catalog controller | install-time values | cluster can change |
 | Deploy module | AIHub wrapper | chart + installer | no operand chart |
 
 ## Conclusion and open questions
 
-**Verdict: chart + lifecycle automation.** Static configs are Argo CD-managed; no shared companion needed. The controller is doing template rendering (params to model-registry + PostgreSQL per CR) — the same pattern as MLflow. The "react to new user CRs" trigger needs a controller, but it could be a generic CR-to-Helm mechanism (a shared runtime companion) rather than a bespoke one. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. Catalog CRs are the
-user-facing multi-instance surface. The catalog controller derives full
+**Verdict: chart + lifecycle automation.** Static configs are Argo CD-managed; no shared companion needed. The controller is doing template rendering (params to model-registry + PostgreSQL per CR) — the same pattern as MLflow. In the target model the Catalog CR disappears: each registry instance gets one Argo CD Application created by the CLI, so no per-CR controller is needed — no shared CR-to-Helm companion is proposed. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. Catalog CRs are the
+user-facing multi-instance surface; moving instance creation to the
+per-namespace CLI/Argo CD path changes that workflow, which is an open
+product question. The catalog controller derives full
 registry stacks per CR and reacts to TLS changes. Confidence medium:
 registration surface established; catalog reconcile internals and
 activation protocol not deep-read.
@@ -77,8 +79,8 @@ The Catalog controller is RHAI-only (zero divergence cost). The model-registry s
 
 **Scenario S1** — MR `red-hat-data-services/model-registry-operator@
 2ef8daf…`, observed 2026-12-16.
-Chart-only today: not-equivalent; Replacement: component-controller-
-remains; Confidence: medium.
+Chart-only today: not-equivalent; Replacement: chart-with-lifecycle-
+automation; Confidence: medium.
 
 ### Component boundary and sources
 
@@ -108,7 +110,7 @@ remains; Confidence: medium.
 
 | Duty | Ongoing need | Alternative | Status |
 | --- | --- | --- | --- |
-| React to Catalogs | genuine | none identified | must remain |
+| React to Catalogs | dissolves (Catalog CR removed; admin-created, static config) | Argo CD Application per instance | feasible |
 | TLS reaction | genuine | install-time flag | weaker |
 
 ### Evidence gaps and next validation

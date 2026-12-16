@@ -93,7 +93,7 @@ Each subcomponent has its own reason:
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
 | React to tenants | MaaS controller | none identified | must keep running |
-| React to batch gateways | batch-gateway operator | none identified | must keep running |
+| React to batch gateways | batch-gateway operator | Argo CD Application per CR (proposed) | replaceable only if reconcile is pure rendering — internals not deep-read |
 | React to grid CRs | AI Grid operator | none identified | must keep running |
 | Envoy/AuthPolicy infra | AI Gateway controller | none identified | must keep running |
 | Guardrails | AI Gateway controller | none identified | must keep running |
@@ -115,7 +115,7 @@ established; each sub-controller's reconcile internals need deeper reads.
 
 **Upstream relationship**: None.
 ai-gateway-operator ★14 — all 5 subcomponents are RHAI-only.
-RHAI-only with zero divergence cost. MaaS, Grid, and gateway controllers do domain work and stay. The batch-gateway operator is a Deployment wrapper replaceable by Argo CD.
+RHAI-only with zero divergence cost. MaaS, Grid, and gateway controllers do domain work and stay. The batch-gateway operator looks like a Deployment wrapper — Argo CD (one Application per CR) is the candidate replacement, but its reconcile internals were not deep-read, so that is a proposal, not an established replacement.
 
 ## Evidence appendix (for agents and reviewers)
 
@@ -189,7 +189,7 @@ The AIGateway CR spec gates each sub-component:
 | Duty | Ongoing need | Alternative | Status |
 | --- | --- | --- | --- |
 | Tenant management | genuine (multi-instance user CRs) | none identified | must remain |
-| Batch gateway reconciliation | genuine (multi-instance user CRs) | none identified | must remain |
+| Batch gateway reconciliation | genuine (multi-instance user CRs) | Argo CD Application per CR (proposed) | candidate; reconcile internals not deep-read |
 | Grid reconciliation | genuine (multi-instance user CRs) | none identified | must remain |
 | Envoy/guardrails management | genuine (gateway infrastructure) | none identified | must remain |
 | Deploy sub-controllers | install-time | chart + installer | feasible |

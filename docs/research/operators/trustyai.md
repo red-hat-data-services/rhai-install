@@ -47,9 +47,10 @@ operator (a separate binary) installs these multi-service workloads.
 
 - **React to user EvalHub CRs** — users create evaluation instances
   post-install; the controller derives the full evaluation stack.
-- **TAS sibling reconciliation** — TAS continuously checks and repairs
-  sibling deployments on a 30-second heartbeat, a genuinely bespoke
-  continuous duty.
+- **TAS sibling reconciliation** — TAS reconciles sibling deployments on a
+  30-second periodic requeue (per the module inventory). What it checks
+  and repairs was not deep-read; if it only re-applies static
+  configuration, the bespoke classification weakens.
 - **MLflow integration** — the EvalHub controller wires MLflow tracking
    (URI, CA bundle, token) into evaluation pods.
 - **Kueue integration** — evaluation jobs are submitted through kueue
@@ -60,7 +61,7 @@ operator (a separate binary) installs these multi-service workloads.
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
 | React to EvalHub CRs | EvalHub controller | none identified | must keep running |
-| TAS sibling reconciliation | TAS controller | none identified | genuinely bespoke 30s requeue |
+| TAS sibling reconciliation | TAS controller | none identified | claimed 30s requeue; internals not deep-read |
 | MLflow wiring | EvalHub controller | explicit config | feasible alternative |
 | Kueue job management | EvalHub controller | none identified | must keep running |
 | Deploy services | module wrapper | chart + installer | multi-binary |
@@ -68,15 +69,17 @@ operator (a separate binary) installs these multi-service workloads.
 ## Conclusion and open questions
 
 **Verdict: component-specific controller remains.** EvalHub controller with kueue integration + TAS reconciliation (the wrapper is chart-able) — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. EvalHub is a user-
-facing dynamic surface; TAS carries a genuinely bespoke 30-second
-sibling-deployment reconciliation. The module wrapper installs two
+facing dynamic surface; TAS carries a claimed 30-second
+sibling-deployment reconciliation (per the module inventory; internals
+not deep-read — the EvalHub user-CR reconciliation is the firmer ground
+for retention). The module wrapper installs two
 binaries (module operator + service operator). Confidence medium:
 registration surface established; TAS/LMES/EvalHub reconcile internals
 and the kueue job-manager integration not deep-read.
 
 **Upstream relationship**: trustyai-explainability/trustyai-service-operator ★16 (opendatahub-io IS a fork).
 EvalHub controller, TAS, LMES (inside the fork; RHAI-specific additions).
-The upstream trustyai-service-operator (★16) is a small community — modest divergence cost. TAS and EvalHub are RHAI additions inside the fork doing genuinely bespoke work; they stay regardless.
+The upstream trustyai-service-operator (★16) is a small community — modest divergence cost. EvalHub does genuinely bespoke work (kueue integration, user-facing CRs); TAS carries a claimed 30s sibling reconciliation (internals not deep-read). Both stay regardless.
 
 ## Evidence appendix (for agents and reviewers)
 
@@ -92,7 +95,7 @@ remains; Confidence: medium.
 | Work | Owner | Type | What it does |
 | --- | --- | --- | --- |
 | React to EvalHub CRs | EvalHub controller | reconciliation | **genuine** |
-| TAS sibling reconciliation | TAS controller | reconciliation | **genuine** (30s requeue) |
+| TAS sibling reconciliation | TAS controller | reconciliation | **genuine** (claimed 30s requeue; internals not deep-read) |
 | LMES service | LMES | application-runtime | LLM evaluation |
 | MLflow integration | EvalHub controller | rendering-adjacent | CA bundle, token, URI wiring |
 | Kueue job management | EvalHub controller | reconciliation | job submission + failure translation |

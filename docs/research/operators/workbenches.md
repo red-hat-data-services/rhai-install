@@ -40,8 +40,9 @@ webhooks that enforce resource settings.
    configured image, resources, and environment.
 3. Admission webhooks enforce resource settings per notebook — the
    module inventory notes "per-Notebook admission webhooks with live user
-   authority", meaning the webhooks check the user's permissions at
-   admission time.
+   authority", claimed to mean the webhooks check the user's permissions
+   at admission time. The webhook logic was not deep-read (see evidence
+   gaps), so this attribution rests on the inventory note.
 4. The operator also manages ImageStreams (platform-specific workbench
    images) and projects the gateway URL and MLflow-enabled state into the
    notebook controller's ConfigMap.
@@ -60,9 +61,9 @@ webhooks that enforce resource settings.
 
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
-| Deploy notebook controller | operator (Helm chart) | chart alone | already Helm-packaged |
+| Deploy notebook controller | operator (Helm chart) | chart alone | wrapper is Helm-packaged, but a standalone chart covering the controller operands would be new work |
 | React to user Notebooks | notebook controller | none identified | must keep running |
-| Admission webhooks | notebook controller | none | live user authority |
+| Admission webhooks | notebook controller | none | live user authority (per inventory; logic not deep-read) |
 | ImageStreams | operator | Git-managed | feasible |
 | Gateway/MLflow projection | operator | install-time values | feasible |
 
@@ -70,7 +71,8 @@ webhooks that enforce resource settings.
 
 **Verdict: component-specific controller remains.** Upstream notebook-controller (the wrapper is Helm-packaged, chart-able) — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. The notebook
 controller is a genuine domain controller over user Notebooks with
-admission webhooks that check live user authority. The module wrapper is
+admission webhooks claimed to check live user authority (per the module
+inventory; webhook logic not read). The module wrapper is
 Helm-chart packaged and could retire, but the notebook controller itself
 must stay. Confidence medium: controller registration and webhook surface
 established; deep reconcile internals and webhook logic not read.

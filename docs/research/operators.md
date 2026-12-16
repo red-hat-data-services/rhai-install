@@ -78,7 +78,7 @@ spec:
 **After** (CLI):
 
 ```sh
-rhai install mlflow
+rhai install mlflow --namespace project-x
 ```
 
 **After** (Helm):
@@ -90,10 +90,16 @@ helm install mlflow ./charts/mlflow \
   --set artifactsDestination=s3://mlflow-artifacts
 ```
 
-The CLI resolves the `postgresql` singleton dependency, creates the
-database, runs schema migrations, renders the chart, and registers the
-Argo CD Application. With plain Helm, you manage the database and
-migrations yourself.
+The CLI resolves the `postgresql` singleton dependency, creates a
+per-instance database (`mlflow_project_x`), runs schema migrations,
+renders the chart, and registers the Argo CD Application. With plain
+Helm, you manage the database and migrations yourself.
+
+Status: proposal only. The MLflow report keeps replacement
+**undetermined** pending the secret-rotation POC (Reloader vs the
+operator's restart logic) and the singleton/namespace blockers recorded
+there. The example above shows the proposed target, not an established
+one.
 
 ---
 
@@ -353,7 +359,7 @@ coordinating with an external project:
 | rhai-db-operator | red-hat-data-services | (private-ish) | **RHAI-only** — stateful engine lifecycle; stays |
 | Dashboard (backend+frontend) | opendatahub-io/odh-dashboard | ★63 | **RHAI-only application** — chart-able |
 | AI Gateway (all 5 subcomponents) | opendatahub-io/ai-gateway-operator | ★14 | **RHAI-only** — MaaS/Grid/gateway controllers stay; batch is Helm-able |
-| MCP Lifecycle | opendatahub-io/mcp-lifecycle | ★0 | **RHAI-only** — Deployment wrapper; Argo CD-able |
+| MCP Lifecycle | opendatahub-io/mcp-lifecycle | ★0 | **RHAI-only** — possibly a Deployment wrapper; Argo CD replacement unconfirmed pending deeper analysis |
 | OGX | opendatahub-io/ogx-k8s-operator | ★9 (fork) | **RHAI-only** — Deployment wrapper; Argo CD-able |
 | Monitoring | opendatahub-io/odh-observability | ★11 | **RHAI-only** — GPU-state-reactive; controller stays |
 | All 16 module wrappers | various | — | **RHAI-only installers** — chart-able |

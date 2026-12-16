@@ -49,13 +49,13 @@ management.
 
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
-| React to OGXServer CRs | ogx controller | none identified | must keep running |
+| React to OGXServer CRs | ogx controller | Helm + Argo CD (proposed) | replaceable in principle; divergence cost is a product decision |
 | Network/exposure management | ogx controller | none identified | per-instance |
 | Legacy adoption | ogx controller | lifecycle-procedure | upgrade-time |
 
 ## Conclusion and open questions
 
-**Verdict: upstream — replaceable with divergence cost.** The OGXServer controller is from ogx-ai/ogx-k8s-operator (★29, 62 forks) — a small upstream community. The controller is a Deployment wrapper (renders manifests per CR), so it is technically replaceable by Helm + Argo CD. But doing so means diverging from the upstream project: missed bug fixes, fork maintenance, lost community testing. Whether the divergence cost is acceptable for a ★29-star project is a product decision. The assessment records both findings so the decision-maker has the full picture. The controller is doing manifest rendering per CR with ConfigMap/CA management — the same pattern as MLflow. The "react to new user CRs" trigger needs a controller, but it could be a generic CR-to-Helm mechanism (a shared runtime companion) rather than a bespoke one. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. OGXServer CRs are
+**Verdict: upstream — replaceable with divergence cost.** The OGXServer controller is from ogx-ai/ogx-k8s-operator (★29, 62 forks) — a small upstream community. The controller is a Deployment wrapper (renders manifests per CR), so it is technically replaceable by Helm + Argo CD. But doing so means diverging from the upstream project: missed bug fixes, fork maintenance, lost community testing. Whether the divergence cost is acceptable for a ★29-star project is a product decision. The assessment records both findings so the decision-maker has the full picture. The formal verdict is `component-controller-remains`: the upstream controller stays deployed unless that product decision goes the other way. The controller is doing manifest rendering per CR with ConfigMap/CA management — the same pattern as MLflow. New user OGXServer CRs would be covered by one Argo CD Application per instance — no shared CR-to-Helm companion is proposed. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. OGXServer CRs are
 the user-facing dynamic surface. Confidence medium: registration surface
 established; OGX server internals and network-resource management not
 deep-read.
