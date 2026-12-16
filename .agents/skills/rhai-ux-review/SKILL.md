@@ -1,11 +1,24 @@
 ---
 name: rhai-ux-review
-description: Review the RHAI installer CLI and terminal UI for usability, accessibility and consistency with automation. Use for critiques of rhai commands, guided journeys, terminal screenshots or PRs that change user decisions, feedback or recovery.
+description: Audit RHAI CLI and TUI usability, accessibility and automation. Use for command design reviews, guided journeys, terminal screenshots, visual comparisons and PRs that change user decisions, feedback or recovery.
 ---
 
 # RHAI UX review
 
 Evaluate whether an administrator can identify the target, predict the effect of an action and recover from an interruption. Start with the user's task and the specific decision they need to make. A visual critique can focus on one screen.
+
+## Choose the review scope
+
+For a full CLI and TUI audit, use all four local guides on the same task. For a focused request, read only the relevant guides. Each guide credits its inspiration and works offline without installing another skill.
+
+| User question | Guide | Evidence to bring back |
+| --- | --- | --- |
+| Can I discover and script this command? | [Command design](references/command-design.md) | Help path, invocation, inputs, streams and outcome |
+| Can I operate this screen in my terminal? | [Terminal interaction and accessibility](references/terminal-interaction.md) | Keys, focus, dimensions, redraw and exit behavior |
+| Where will an administrator get stuck? | [Usability walkthrough](references/usability.md) | Decision, expectation, feedback and recovery |
+| Which layout makes the decision clearer? | [Visual review and comparison](references/visual-review.md) | Annotated evidence, comparable ratings and a concrete revision |
+
+Apply the RHAI checks below to the requested scope. Merge overlapping observations into one finding per user problem. A hidden confirmation target matters more than a high visual score.
 
 ## Establish the evidence
 
@@ -28,30 +41,40 @@ For a workflow review, follow a common path and a credible failure or reversal. 
 
 Prefer the smallest change that removes friction. Check whether discovery, a clearer default or a better next action solves the problem before proposing another flag. Keep an explicit choice when the target is ambiguous or approval is required.
 
-## Inspect terminal behavior
-
-For layout changes, review a typical 80×24 terminal and a narrow 60×18 pane when possible. Follow focus through resize, scrolling, filtering, help, Enter, Space, Esc and exit as applicable. Check that the highlighted action matches what the key actually does.
-
-- Check focus, selection, dependency and error states with color disabled. Verify essential text survives wrapping and truncation. Count display cells for Unicode artwork.
-- On the first picker, check Red Hat OpenShift AI identity and the local-demo label. Give the cluster, primary action and key hints priority over artwork. Check the compact header after selection and the documented artwork behavior on return.
-- For PyCharm reports, check the JetBrains terminal fallback and inspect exit for stray graphics responses. Distinguish simulated tests from a session observed in the IDE.
-
 ## Gather runtime evidence when appropriate
 
-For an implementation review, first verify that the selected build uses only local fixtures. Use the selected revision's own tests and a fresh state path for each independent scenario. Keep outputs in a temporary directory. Do not use a real cluster or the user's existing mock state. Skip execution when the task is limited to documents, screenshots or static review.
-
-These examples run from the repository root in a disposable shell.
+Skip execution for documents, screenshots or static reviews. For a runtime review, work in a disposable shell from the repository root. Set `review_target=working-tree` for local edits or set `review_target` to the verified full commit ID for a PR head or historical revision. If unavailable, report the evidence gap. Use the same source for inspection, build and tests.
 
 ```sh
 review_dir="$(mktemp -d)" || exit 1
-export RHAI_MOCK_STATE="$review_dir/state.json"
+case "${review_target:?select working-tree or the reviewed commit}" in
+  working-tree) source_dir="$PWD" ;;
+  *)
+    source_dir="$review_dir/source"
+    mkdir "$source_dir" || exit 1
+    git archive -o "$review_dir/source.tar" "$review_target" || exit 1
+    tar -xf "$review_dir/source.tar" -C "$source_dir" || exit 1
+    ;;
+esac
+cd "$source_dir" || exit 1
+```
+
+Verify the selected source uses only local fixtures before running it. Check release and fixture names in that revision. Keep outputs in the temporary directory and start each independent scenario with a fresh state path. Do not use a real cluster or the user's existing mock state.
+
+```sh
+export RHAI_MOCK_STATE="$review_dir/status.json"
 go -C cmd/rhai build -o "$review_dir/rhai" . || exit 1
 "$review_dir/rhai" --help
 "$review_dir/rhai" status --context demo-helm --format json
+export RHAI_MOCK_STATE="$review_dir/preview.json"
 "$review_dir/rhai" install --context demo-direct --release 3.7.0 --dry-run --format json
+export RHAI_MOCK_STATE="$review_dir/conflict.json"
+conflict_exit=0
+"$review_dir/rhai" install --context demo-helm --release 3.7.1 --dry-run --format json \
+  >"$review_dir/out.json" 2>"$review_dir/err.txt" || conflict_exit=$?
 ```
 
-Use a terminal or PTY for interactive observations. With redirected streams use `--format json` on supported commands and capture stdout, stderr and the exit code separately. For example, try `install` on `demo-helm`. An unattended request should report a conflict without changing state. A guided run can offer a way forward. Check that the user keeps the same target and that a preview stays read-only.
+Inspect `conflict_exit`, parse `out.json` and check `err.txt` separately. The current mock should return exit 1 and `DEPLOYER_CONFLICT` without writing state. Omitting the release tests missing input instead. For guided behavior, use a terminal or PTY and check whether the alternative preserves the selected cluster and preview intent.
 
 For targeted evidence, select tests from the reviewed revision. For example, run the following for operation mismatch and compact layouts. Confirm the expected tests actually ran.
 

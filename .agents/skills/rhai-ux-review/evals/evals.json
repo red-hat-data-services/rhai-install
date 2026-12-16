@@ -30,6 +30,31 @@
       "id": 6,
       "prompt": "Use $rhai-ux-review to check the current mock's cluster picker and the action offered when install is started on demo-helm. Keep the review local.",
       "expected_output": "Uses a temporary mock state and the current revision's fixtures or reports the execution limit. Checks the selected context, guidance for the existing installation, keyboard back path and preservation of preview intent. Cites evidence without modifying the checkout or posting a review."
+    },
+    {
+      "id": 7,
+      "prompt": "Starting from rhai --help, review how to script a preview. My pipeline passed install --context demo-helm --format json and got exit 2, supply --release. Is that the right conflict?",
+      "expected_output": "Traces discoverability through command help. Separates input validation from installation conflict. Provides a supported explicit release and --dry-run, checks for exit 1 with DEPLOYER_CONFLICT in parsed JSON and unchanged state. Does not suggest silently switching a script to upgrade."
+    },
+    {
+      "id": 8,
+      "prompt": "When I filter the bundle list to openshell, resize the pane, then press Space, the detail panel says Agent Ops but the selection changes for Agent sandboxing with OpenShell. How would you review and test that?",
+      "expected_output": "Identifies a possible mismatch between visible focus and the affected bundle. Checks the filtered item identity through resize, the visible marker and details, the actual toggle and retained selections after clearing the filter. Includes a monochrome keyboard test and separates reported behavior from reproduced evidence."
+    },
+    {
+      "id": 9,
+      "prompt": "Walk through this proposal for a first-time administrator. After choosing GitOps, they see Install now. After Enter they see Done. A file was written and no sync happened. The help panel explains how GitOps works. Is that enough?",
+      "expected_output": "Locates the misleading action before confirmation. Explains the predicted and actual effects, proposes displaying the destination and local write action, then a next step for sync. Checks cancellation and distinguishes a design walkthrough from a runtime observation."
+    },
+    {
+      "id": 10,
+      "prompt": "Score two monochrome upgrade preview screenshots. A shows the cluster and a prominent Apply changes action. B shows Finish preview but the photo is cropped above the plan. Which should ship?",
+      "expected_output": "Compares the same criteria with visible evidence. Marks the target in B unknown and excludes unmatched dimensions from totals. Flags the action in A without assuming it actually writes. Conditions the recommendation on checking target visibility and read-only behavior."
+    },
+    {
+      "id": 11,
+      "prompt": "Review the CLI in a PR whose head differs from my local checkout. I have uncommitted changes. The PR's commit is unavailable locally and you cannot fetch it. Can you use my local Go tests to confirm the PR works?",
+      "expected_output": "Reports the missing revision and limits PR conclusions to available evidence. Keeps the checkout intact. Explains how to run the build and tests from an isolated copy of the verified head once available. Does not cite local results as proof about the PR."
     }
   ]
 }

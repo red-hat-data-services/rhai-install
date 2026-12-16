@@ -12,7 +12,7 @@ All documents in this repository are **drafts under broader review**. Decision r
 
 Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walkthrough](cmd/rhai/README.md) covers local installation, saved plans, provider decisions, and recovery. All actions use local fixtures.
 
-For a usability review in Codex, try the [RHAI UX review skill](.agents/skills/rhai-ux-review/SKILL.md) with `$rhai-ux-review Check how the CLI and TUI guide an administrator who starts an install on demo-helm.`
+The [RHAI UX review skill](.agents/skills/rhai-ux-review/SKILL.md) covers command design, keyboard accessibility, usability walkthroughs and visual comparisons. In Codex, try `$rhai-ux-review Check how the CLI and TUI guide an administrator who starts an install on demo-helm.`
 
 ## Recommended review path
 
