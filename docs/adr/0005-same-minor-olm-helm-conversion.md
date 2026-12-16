@@ -51,7 +51,7 @@ Single-writer enforcement applies in both directions: OLM source writers remain 
 
 ### Bound the return window
 
-Conversion-return eligibility opens when conversion commits and closes when a subsequent Helm product upgrade or reconfiguration changes the managed installation. Reads and no-op operations do not close it.
+Conversion-return eligibility opens when conversion commits and closes at the next managed-state-changing Helm operation, such as a product upgrade or reconfiguration. Reads and no-op operations do not close it.
 
 The plan for any operation that would close the window must disclose that it ends conversion-return eligibility and must use that operation's own declared recovery contract. The exact commands, records, and state machine for conversion return remain deferred (see [Deferred decisions](#deferred-decisions)).
 
