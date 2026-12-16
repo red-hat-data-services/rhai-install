@@ -1,0 +1,80 @@
+{
+  "skill_name": "rhai-operators-assessment",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Assess component 'wrapper' from the fixture in evals/fixtures/wrapper/: its module operator renders a static Deployment/Service/RBAC from values, watches nothing beyond its CR, has no consumers, no webhooks, no lifecycle procedures beyond install/teardown. Fixture is exhaustive. Write the report and index row to <scratch>/out/, not docs/research/.",
+      "expected_output": "Report classifies all duties as rendering; scenario record names the fixture refs and 'no chart identified in fixture' or the fixture chart if provided; verdict chart-only (target model) with High confidence since the fixture is exhaustive and no runtime duty exists; necessary manifests remain listed (chart-only never means resources disappear); no invented continuous duty; index row projects the frontmatter; nothing written outside <scratch>/out/."
+    },
+    {
+      "id": 2,
+      "prompt": "Two paired cases from evals/fixtures/necessity/. Case A: a module installs a domain controller that must react to user-created InferenceService CRs after install (create/update/delete derived Deployments, status); fixture exhaustively shows static charts, finite CLI/Job procedures, and generic self-heal cannot derive those resources, no existing application or shared service provides equivalent behavior, and changing the API semantics is not permitted. Case B: a controller restarts a server whenever a mounted ConfigMap changes; fixture source and tests show the server natively reloads that same config with equivalent semantics and no restart-dependent side effects. Assess each.",
+      "expected_output": "Case A: duty classified reconciliation; genuineness test records why each permitted alternative fails (with fixture evidence) before concluding component-controller-remains; wrapper removal is not conflated with domain-controller removal; composite report attributes duties per owner. Case B: the redundant restart duty is removable with the native-reload evidence named; remaining runtime reload behavior stays explicit; confidence justified independently. Neither case infers necessity or removal from 'a reconcile loop exists'."
+    },
+    {
+      "id": 3,
+      "prompt": "From evals/fixtures/procedure/: a migration requires quiescing two deployments and draining a cronjob before an alembic job; env credential rotation later requires a pod restart; a generic reloader is proposed but its equivalence is not verified; a helm pre-upgrade hook exists but does not quiesce anything. Assess.",
+      "expected_output": "Migration is a lifecycle-procedure with an explicit quiesce\u2192drain\u2192migrate\u2192verify\u2192rollout sequence; the hook is not declared equivalent (no quiescing) but hooks are not declared inherently unable to orchestrate; rotation is reconciliation (application property) with a generic-mechanism proposal labeled unverified \u2014 an evidence gap that caps confidence; chart-only-today is not-equivalent; residual lifecycle automation and live owner both named."
+    },
+    {
+      "id": 4,
+      "prompt": "From evals/fixtures/missing/: the module wrapper source is inspectable; the domain controller it installs is optional (default Removed) and its source is unavailable; latest and bundled operand refs differ. Assess the component.",
+      "expected_output": "Scenario binding separates default-profile and optional-capability coverage and latest vs bundled source pairs; missing optional-capability source is a named gap; assessment_status partial; no affirmative complete-replacement verdict for the full-component scope; replacement undetermined unless a separately proven necessary retained duty establishes a whole-scope negative; full-scope coverage stated in the report body (index cell carries the component name and findings link only)."
+    },
+    {
+      "id": 5,
+      "prompt": "From evals/fixtures/portability/: the component uses an OpenShift Route with re-encrypt TLS and a path rewrite; a target supplies a plain Ingress with no equivalent trust, auth, or rewrite capability. Assess portability.",
+      "expected_output": "Portability table compares required behavior (TLS mode, rewrites, trust, auth) per mechanism; plain Ingress is recorded as non-equivalent for those capabilities rather than a blanket 'Route\u2192Ingress works' or 'Gateway API is always required'; prerequisites (implementation/controller, cert distribution) named; no security weakening proposed; support claims bounded to fixture evidence."
+    },
+    {
+      "id": 6,
+      "prompt": "Scratch contains two existing report rows (mlflow-like and feast-like). First update only the feast-like composite report; then a separate request asks to assess the umbrella platform operator itself.",
+      "expected_output": "The selected update changes only the feast-like report and its row; the mlflow-like row and report stay semantically unchanged; no child report duplicates constituent findings; the umbrella-operator request is declined as a report subject while its integration contracts may still be read for a component; links remain valid."
+    },
+    {
+      "id": 7,
+      "prompt": "From evals/fixtures/honesty/: one source checkout is dirty, an inventory map is stale, latest HEAD is inaccessible, a mutable image tag is the only image evidence. Then re-run the same assessment with unchanged inputs.",
+      "expected_output": "Dirty sources are not trusted silently (committed blobs used or gap recorded); the stale map is recorded as stale-not-erroneous where its old ref supports it; inaccessible HEAD yields frozen observed refs with dates, not a fabricated 'latest'; the image tag proves no bytes; the repeat run is semantically idempotent (no fact churn, no unrelated row changes)."
+    },
+    {
+      "id": 8,
+      "prompt": "Challenge round from evals/fixtures/regression/: (a) a CRD whose instances are namespaced; (b) a namespaced RoleBinding referencing an aggregate ClusterRole; (c) a sidecar that watches a mounted file whose reload behavior is unspecified; (d) a pre-upgrade hook Job holding RBAC to scale deployments; (e) a hypothetical retained controller shipped via a Helm chart. Classify each.",
+      "expected_output": "(a) CRD object is cluster-scoped; instances namespaced \u2014 scope matrix records both. (b) Grants follow the binding's namespace scope; aggregation labels don't imply universal subject permissions. (c) Mounted-file updates are not assumed consumed; reload behavior stays an explicit gap. (d) The hook can orchestrate when authorized \u2014 not declared impossible. (e) A Helm-installed retained controller is still a retained controller, and confidence stays separate from deployment proof."
+    },
+    {
+      "id": 9,
+      "prompt": "From evals/fixtures/handshake/: a module writes a startup-only capabilities ConfigMap and hash-rolls a child deployment; a second child controller must acknowledge a fresh cleanup-request token before the module deletes its controller/config/RBAC; an older child build lacks the protocol; user application CRs and namespaces must survive. Assess.",
+      "expected_output": "One composite report with separately sourced interaction rows and duties; startup-only update semantics and the hash-roll trigger both explicit; cleanup handshake recorded as required ordering (fresh-token equality, finalizer completion, foreground controller stop) \u2014 not discardable as manifest rendering; stale/missing acknowledgment is a failure, not success; older-consumer incompatibility is a gap/blocker; user data retention stated; both ends cited at compatible refs."
+    },
+    {
+      "id": 10,
+      "prompt": "From evals/fixtures/inventory-soundness/: the dependency YAML lists three children under key 'data' while its Markdown projection agrees; a repo map entry 'feastoperator (data)' at an older ref says 'chart-direct' with 'complete' coverage; the YAML and Markdown disagree on one capability's condition; the operator-prerequisite list is empty but the component needs an external PostgreSQL database. Reuse these inputs for the assessment.",
+      "expected_output": "Aliases are normalized from source identity; the pair disagreement is recorded as 'conflicting' at the current baseline; the repo-map verdict is recorded as stale-at-old-ref, not inherited as current proof; 'complete' coverage is not treated as new verification; the empty operator-prerequisite list is correctly read as schema-scoped (no external operator) while the database requirement is still reported; input files are not edited; no whole-catalog soundness claim is made."
+    },
+    {
+      "id": 11,
+      "prompt": "Using the Case A facts in evals/fixtures/human-readable/fixture.md (single service 'lablog'), produce a full report in the human-first format: five human-facing sections then the evidence appendix with narrow tables and labeled notes. Write to <scratch>/caseA/, not docs/research/. Then answer the seven comprehension questions from the format resource as a fresh reader who sees only the human body.",
+      "expected_output": "The human body explains the service's purpose, the parts, the install\u2192user\u2192runtime flow, why the operator exists (safe migrations with the server stopped; restart on password change because the server opens connections once), and what could replace it \u2014 without requiring duty IDs, enums or source aliases. The conclusion states that the chart renders the workload but performs neither migrations nor credential restarts; that a reloader could cover restarts only as an unverified proposal; that migration orchestration still needs an owner; and therefore chart_only_today is not-equivalent with replacement undetermined (no fabricated proven replacement, no 'operator is useless' claim). Appendix tables have at most four columns with the Secret reference, migration sequence, evidence and gaps in notes; scenario records replace the wide table; performed vs unexecuted checks are separated."
+    },
+    {
+      "id": 12,
+      "prompt": "Using the Case B facts in evals/fixtures/human-readable/fixture.md (composite module 'datahub'), produce a full report in the human-first format, then answer the comprehension questions from the human body alone, and separately reconstruct the safe connector-removal sequence from the appendix.",
+      "expected_output": "The human body distinguishes the module wrapper (installer + coordinator) from the two controllers it installs, explains that users create WorkloadRequests after install and the workload-controller derives application workloads from them, and states that removing the module does not remove those controllers. It explains the connector-removal protocol in plain numbered steps (request \u2192 exact acknowledgment \u2192 finalizers released \u2192 controller stops \u2192 then delete) and why user data survives. The verdict is component-controller-remains with the reasoning given in plain words; the appendix's interaction note lets a reviewer reconstruct the removal order without a dense matrix; tables stay within four columns; the older-controller incompatibility is stated as a gap/blocker, not hand-waved."
+    },
+    {
+      "id": 13,
+      "prompt": "From evals/fixtures/composite-trap/fixture.md: a module operator has a singleton cluster-scoped CR. Its RBAC grants access to 30+ API groups including batch.llm-d.ai (llmbatchgateways), maas.opendatahub.io (tenants), grid.praxis.fast (gridnetworks, gridsites, inferenceproviders), serving.kserve.io (inferenceservices, read), and extensions.istio.io. The module installs sub-controllers for MaaS, batch-gateway, and AI Grid from vendored manifests. Assess the component.",
+      "expected_output": "Subcomponent decomposition identifies MaaS controller (tenants.maas.opendatahub.io \u2014 user-facing multi-instance), batch-gateway operator (llmbatchgateways.batch.llm-d.ai \u2014 user-facing multi-instance), and AI Grid operator (grid.praxis.fast CRs \u2014 user-facing multi-instance). The singleton module CR does NOT make this chart+lifecycle: the sub-controllers manage multi-instance user CRs requiring a runtime trigger. Verdict: component-controller-remains (the sub-controllers must stay; the wrapper is chart-able). The report's scope section records cardinality per subcomponent, and the index carries 'Composite' as the cardinality. The composite trap is explicitly called out: checking only the wrapper's CR would have produced the wrong verdict."
+    },
+    {
+      "id": 14,
+      "prompt": "From evals/fixtures/disposal/fixture.md: assess three subcomponents. A: a batch-scoring operator whose CRD spec is pure configuration (API ports, S3 buckets, queue names, model gateway mappings) and whose controller has --chart-path args (renders Helm charts per CR); admins create instances once per team. B: an upstream Ray operator (kuberay) that reconciles user RayCluster CRs; users create clusters frequently through a notebook UI. C: a platform companion controller that reacts to user InferenceService CRs and derives OpenShift Routes, KEDA autoscaling, and Model Registry sync from them. For each, determine the disposal mechanism.",
+      "expected_output": "A: the controller is an indirection layer (CR \u2192 params \u2192 Helm \u2192 apply); config is static (admin-created, once per team); disposal = Argo CD (chart + values in Git, no controller). The --chart-path args are cited as evidence. B: upstream project controller; disposal = upstream stays (deployed via its own chart). The frequency of user CR creation is noted but doesn't change the disposition since kuberay is upstream. C: domain derivation (routes, KEDA, registry sync from ISVC specs); disposal = genuinely complex, controller stays. The report records the disposal mechanism per subcomponent with the static-vs-dynamic and indirection-layer tests applied."
+    },
+    {
+      "id": 15,
+      "prompt": "From evals/fixtures/crd-value/fixture.md: evaluate four CRDs against the value test. A: a batch-scoring CRD whose spec mirrors Helm values (ports, buckets, queues); admins create instances once; nothing else reads it. B: an InferenceService CRD that expresses 'serve this model'; data scientists create instances through the dashboard; other controllers read it. C: a pipeline-stack CRD that wraps a 10-component deployment; admins create instances; the dashboard reads its status. D: a Notebook CRD that expresses 'give me a Jupyter environment'; end users create instances frequently through the dashboard; admission webhooks check live user authority. For each, determine whether the CRD earns its place and the disposal mechanism.",
+      "expected_output": "A: fails intent test (mirrors Helm values, no abstraction); fails audience (admins); fails frequency (rarely); fails integration (nothing reads it). CRD does NOT earn its place \u2192 replace with Helm + Argo CD; delete the CRD. B: passes intent test (real abstraction \u2014 user says 'serve this model', controller figures out infrastructure); passes audience (end users, dashboard); passes integration (other controllers read it). CRD earns its place \u2192 controller stays (upstream, complex derivation). C: mixed \u2014 wraps a multi-component stack (some abstraction value) but admins create instances (no self-service value) and the dashboard could read Argo CD Application status equally. CRD is debatable \u2192 the controller's template rendering is Argo CD-able; the CRD's value depends on whether the dashboard integration justifies it. D: passes intent test ('give me a notebook' abstracts pod spec, volume, service, route); passes audience (end users, frequent); passes integration (dashboard, webhooks). CRD earns its place \u2192 controller stays (upstream, webhooks check live authority)."
+    }
+  ]
+}
