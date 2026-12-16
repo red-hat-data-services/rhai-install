@@ -16,42 +16,43 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 
 ### Core design
 
-1. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
-2. [Feature bundles and product composition](docs/architecture/feature-bundles-and-product-composition.md) — proposed customer feature bundles, component and dependency resolution, chart boundaries, and cross-product composition.
-3. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — the supported transition profile: component groups migrate release by release behind one product interface. The migration-options draft proposes superseding its end state only, subject to working-group ratification; its transition mechanics remain the path to any chosen option.
-4. [Operator migration options](docs/architecture/operator-migration-options.md) — proposed removal of the OLM installation path, the platform operator, DSC, and DSCI, with an honest assessment of what removing module operators loses and three installation/runtime options: retained module operators, direct individual components, and direct components with a runtime companion controller.
-5. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
-6. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
-7. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
+1. [Product composition ADR](docs/adr/0004-product-scoped-installation.md) — current proposal: independent products composed from explicitly scoped lifecycle units, no shared RHAI platform control plane, customer-owned integrations, and product-specific status.
+2. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
+3. [Feature bundles and product composition](docs/architecture/feature-bundles-and-product-composition.md) — product boundaries, bundle instantiation, managed-unit scope and sharing, component resolution, and chart boundaries.
+4. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — earlier hybrid proposal retained as transition analysis; any bridge now requires a separate release decision.
+5. [Operator migration options](docs/architecture/operator-migration-options.md) — analysis of retained module operators, direct components, and runtime companions. The options remain transition input; ADR 0004 replaces Option C as the default target proposal.
+6. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
+7. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
+8. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
 
 ### User-visible behavior
 
-8. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
-9. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-10. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
+9. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
+10. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
+11. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
 
 ### Delivery and validation
 
-11. [Helm transition pilot](docs/pilot-proposal.md) — proposed validation scope and evidence.
-12. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
-13. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
+12. [Helm transition pilot](docs/pilot-proposal.md) — current validation baseline; its bundle and environment scope will be revised in a follow-on PR after the architecture review.
+13. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
+14. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
 ### Implementation decision
 
-14. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
+15. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
 
 ### Component dependencies
 
-15. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
+16. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
 
 ### Decision records
 
-16. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0001 proposes installing the individual components directly through Helm with bounded runtime companions, ADR 0002 proposes using this repository as the monorepo for the installer POC — the CLI, the project-maintained Helm charts, and the feature-bundle content — and ADR 0003 proposes the installation machinery those charts run through: one orchestrated Helm release per component, dependency-ordered by the CLI, with current status derived from the live cluster instead of the run journal and no `FeatureBundle` custom resource.
+17. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0004 is the current product-composition target proposal, ADR 0003 defines compatible deployer-aware chart orchestration and journal machinery, ADR 0001 preserves the withdrawn companion-controller proposal, and ADR 0002 proposes using this repository as the installer POC monorepo.
 
 ## Document roles
 
 - The installer architecture is the integration point for the overall proposal.
-- The feature bundle and product composition proposal defines customer selection, component and dependency resolution, and chart boundaries; its product groupings remain illustrative until product review.
+- The feature bundle and product composition proposal defines product boundaries, bundle instantiation, managed-unit scope and sharing, product selection, component and dependency resolution, and chart boundaries; names and memberships remain illustrative until product review.
 - The feature bundle implementation guide is supporting background and an engineering handoff, not a normative schema or interface.
 - The automation contract covers GitOps ownership, stage progression, and recovery through Argo CD.
 - Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.

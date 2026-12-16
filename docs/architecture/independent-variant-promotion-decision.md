@@ -26,7 +26,7 @@ A mutable channel or availability catalog may index promotions for discovery. It
 The parent declares everything that must mean the same across all variants of a product version:
 
 - Product version, channel, release reason, and advisories.
-- Component defaults and exact qualified compatibility envelopes using architecture-independent component-release identities or multi-architecture artifact digests.
+- Component defaults and exact qualified compatibility envelopes using architecture-independent component-release identities. Executable artifact digests belong only to variant manifests.
 - Component manager assignments and shared-service contracts.
 - Supported source versions and transition recovery contracts.
 - Feature bundle definitions and support levels.
@@ -141,7 +141,7 @@ Changing the hardware variant of an existing installation is a planned cross-var
 
 ## Component compatibility envelopes
 
-The parent owns common compatibility policy. Its exact component release digests identify architecture-independent component metadata or multi-architecture artifacts. A child selects the concrete platform artifacts allowed by that policy and may add stricter platform constraints. It cannot broaden the parent's qualified set or change the common component-manager graph.
+The parent owns common compatibility policy. Its exact component-release digests identify immutable contract metadata, build inputs, and declared output slots rather than duplicating executable output identity. A child pins the concrete executable OCI manifest digests whose provenance binds them to those component releases and may add stricter platform constraints. It cannot broaden the parent's qualified set or change the common component-manager graph. Qualification freezes the child's complete digest set; rebuilding, repacking, or substituting a manifest requires a new candidate and evidence before promotion.
 
 If a late variant requires a component version, manager assignment, shared API, or recovery behavior not allowed by the parent, it cannot be published as another `3.8.0` child. Release assembly creates a new product version.
 

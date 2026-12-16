@@ -66,7 +66,7 @@ rhai install --context demo-gitops --release 3.7.1 \
   --deployer argocd --output ./gitops/
 ```
 
-Review and sync the generated stages in Git. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
+Review the generated stages in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before the first workload sync. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
 
 ### Upgrade an installation
 
@@ -412,8 +412,9 @@ Check that the preview identifies the standalone OpenShell release, settings and
 | Cluster state | Guided preview |
 | --- | --- |
 | A compatible Agent Sandbox provider is present. | Show **Reuse** and its existing owner. |
-| The provider is missing and the execution identity can install it under release and cluster policy. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the Subscription creation and provider readiness gate in the plan. |
-| The provider is missing and provisioning is blocked. | Show the prerequisite, such as permission to create `subscriptions.operators.coreos.com` in the operator namespace. Keep the selection and offer **Retry checks** after the correction. |
+| The provider is missing and the release qualifies an installer-managed Helm provider. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the qualified Helm action and provider readiness gate in the plan. |
+| The selected provider mode is customer-owned OLM and the provider is missing. | Show the required package, channel, operator namespace, target namespaces, and provided APIs. Ask the administrator to install it, then offer **Retry checks**; do not create or upgrade its Subscription. |
+| Provider discovery or conformance is blocked. | Name the unreadable or incompatible Subscription, CSV, API, or ownership evidence. Keep the selection and offer **Retry checks** after the administrator corrects it. |
 
 To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-ops` flag adds the bundle to that selection.
 
@@ -804,7 +805,7 @@ Review           [ Back ]    Generate GitOps configuration
 
 After confirmation
 Output           ./gitops/
-Next             review the generated configuration in Git, then sync with Argo CD
+Next             review Git, initialize the journal, then sync with Argo CD
 ```
 
 **Disconnected preview**
@@ -866,7 +867,7 @@ rhai apply ./gitops-plan.json \
 
 The `rhai apply` command generates stages without connecting to the cluster.
 
-Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
+Inspect the immutable stage bundles, run ID, plan digest and expected first stage. Before the first workload sync, verify the initializer has recorded the matching approval and sequence-zero journal. Repeat initialization and confirm it preserves that record. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 
