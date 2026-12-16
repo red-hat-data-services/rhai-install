@@ -84,6 +84,20 @@ Start with a GitHub issue before proposing a substantial change. Describe the us
 
 Contribution guidelines and development instructions will be added as the project takes shape.
 
+## Review the installer with Codex
+
+These repository skills adapt upstream guidance to the installer. Each guide links to its source revision and license. Try one of these prompts from a checkout of this repository.
+
+| Skill | Example request |
+| --- | --- |
+| [Architecture](.agents/skills/rhai-architecture/SKILL.md) | `$rhai-architecture Compare ADR 0003 with an umbrella chart when only serving needs a patch.` |
+| [Helm](.agents/skills/rhai-helm/SKILL.md) | `$rhai-helm Reproduce the shared-base conflict locally and check the standalone alternative.` |
+| [Kubernetes](.agents/skills/rhai-kubernetes/SKILL.md) | `$rhai-kubernetes Check whether separate namespaces prevent the two releases from claiming one ClusterRole.` |
+| [GitOps design](.agents/skills/rhai-argo-knowledge/SKILL.md) | `$rhai-argo-knowledge Map the two consumers and their shared provider to Argo CD Applications.` |
+| [GitOps audit](.agents/skills/rhai-argo-repo-audit/SKILL.md) | `$rhai-argo-repo-audit Inventory the Argo CD manifests here and report missing evidence.` |
+
+The [offline ownership check](.agents/skills/rhai-helm/scripts/check_ownership.py) uses Helm 4, Python 3 and PyYAML. It renders the local fixtures without starting Kind or publishing charts. Live release and rollback behavior still needs the [Helm experiment](examples/helm-feature-releases/README.md).
+
 ## License
 
 This project is licensed under the [Apache License 2.0](LICENSE).

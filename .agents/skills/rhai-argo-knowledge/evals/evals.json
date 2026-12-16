@@ -1,0 +1,15 @@
+{
+  "skill_name": "rhai-argo-knowledge",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Should two independently upgraded units be two sources in one Argo CD Application?",
+      "expected_output": "Maps each unit to a separate Application or generated child. Explains shared sync, history and prune behavior within a single Application and tests removing one unit."
+    },
+    {
+      "id": 2,
+      "prompt": "Can sync waves alone commit an OLM migration?",
+      "expected_output": "Separates ordering from stage approval and workload verification. Checks source fencing, journal protection and rollback before advancing."
+    }
+  ]
+}

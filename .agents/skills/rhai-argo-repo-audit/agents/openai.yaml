@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHAI GitOps Repository Audit"
+  short_description: "Review local Argo CD manifests and identify coverage gaps"
