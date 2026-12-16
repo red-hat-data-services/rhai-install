@@ -211,14 +211,16 @@ explicitly rather than treating "upstream" as an automatic "stays."
 | Disposition | When | Mechanism |
 | --- | --- | --- |
 | **Upstream — stays** | Upstream controller with an active community AND replacing it would create meaningful divergence cost | Deployed via its own chart; the divergence cost outweighs the benefit of replacement |
-| **Upstream — replaceable** | Upstream controller but the community is small/inactive, OR the divergence cost is acceptable, OR the CRD fails the value test so aggressively that replacement is justified despite the fork | Helm + Argo CD; note the fork cost and the upstream relationship |
+| **Upstream — replaceable** | Upstream controller but the community is small/inactive, OR the divergence cost is acceptable, OR the CRD fails the value test so aggressively that replacement is justified despite the fork — and, as with the Argo CD row, every remaining controller duty has an established alternative in the report's reconciliation-necessity table | Helm + Argo CD; note the fork cost and the upstream relationship |
 | **Argo CD** | RHAI-only controller AND (CRD fails the value test OR config is static and the controller is an indirection layer) AND every remaining controller duty (migrations, rotation, gating, cluster-state reaction) has an established alternative in the report's reconciliation-necessity table | Helm chart + values in Git; zero divergence cost |
 | **Genuinely complex — stays** | RHAI-only controller AND it does domain derivation or bespoke cluster-state reaction | Bespoke controller earns its reconcile loop |
 
 When a controller matches both the **Argo CD** row and the
 **Genuinely complex — stays** row, **Genuinely complex — stays**
 governs: any duty without an established alternative keeps the
-controller.
+controller. The same precedence applies to the
+**Upstream — replaceable** row: the duty gate binds every disposal
+whose mechanism removes the controller.
 
 **Evaluate upstream controllers normally** through the CRD value test and
 Deployment-wrapper test — the results are valid regardless of ownership.
