@@ -380,14 +380,14 @@ No mutation occurs until validation succeeds.
 
 - Before the first cluster mutation or reviewed source Git change, establish the independent source-baseline workload probe with its predefined request rate, observation window, endpoint identity, correctness, latency, error, and timeout thresholds. Keep it running continuously through target preparation, fencing, handoff, verification, commit and cleanup, and through the complete separate rollback run.
 - Before the first cluster mutation, acquire every installation and shared-dependency Lease in deterministic name order and record its fencing epoch. If any scope is unavailable, release all acquired Leases and report `OPERATION_IN_PROGRESS` without changing ownership or workloads.
-- Create one durable writer-handoff record per transferred writer, bound to the held Lease and fencing epoch. Its state machine is `source_active → quiesced → target_active`; rollback fences the target through `target_active → quiesced → source_active`. Every transition is a `resourceVersion` compare-and-swap that verifies the expected state and fencing epoch. A source or target process may write only while the record names it active at the current epoch.
+- Create a durable handoff record per writer, bound to the run, Lease and fencing epoch. Forward progress is `source_active → quiesced → target_active`. Only the active writer at the current epoch may reconcile. Record the intended direction and any pending fence in the same record. Each update uses `resourceVersion` compare-and-swap against the expected state, direction and epoch. A conflict stops the caller until it reconciles live state.
 - Back up irreconstructible data.
 - Export customer custom resources and effective configuration.
 - Record stable endpoints, identities, certificates, and data checksums.
 - Verify the documented restore procedure.
 - Verify that the pinned source operator and all artifacts needed to resume OLM reconciliation are available by digest.
 - Rehearse or prove the component rollback steps that restore source-compatible ownership, APIs, and data state without a backup restore.
-- For every quiesced continuous duty, arm a runner-independent fail-safe before fencing. A source-side self-expiring fence or stage-scoped watchdog may restore source writes only by winning `quiesced → source_active` at the current fencing epoch. Once `target_active` is durable, source restoration is forbidden until rollback first fences the target and wins `target_active → quiesced`. If neither this state machine nor a qualified atomic-takeover or temporary-writer path prevents both an unbounded no-writer interval and dual writers after runner loss, classify the duty as unable to quiesce before mutation.
+- Before fencing a continuous duty, arm a runner-independent recovery mechanism with the approved restoration inputs and authority to follow the [per-writer rollback procedure](#17-rollback-and-commit-point). Budget for detecting runner loss, taking over the Lease, restoring ownership and resuming reconciliation within the declared maximum pause. Fence expiry alone must never enable writes. If recovery cannot meet the bound, qualify an atomic takeover or temporary writer before proceeding. Otherwise block migration before mutation.
 - Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
 ### 12.4 Prepare compatible APIs and the suspended target manager
@@ -400,12 +400,12 @@ No mutation occurs until validation succeeds.
 
 ### 12.5 Fence the old writer
 
-- Confirm that the continuous probe and runner-independent quiescence fail-safe established before target preparation remain healthy.
+- Confirm the independent probe and recovery mechanism are healthy. Before issuing the fence, durably mark `fence_pending` on the `source_active` record with the restoration reference and pause deadline. Start the timer here so the interval before the next state transition counts toward the bound.
 - For a GitOps-managed OLM source, advance the reviewed Git declaration that suspends or transfers source reconciliation and prevents the GitOps controller from recreating the old writer. For a directly managed source, activate the equivalent supported fence.
 - Prevent OLM or another mechanism from restarting an active old writer unexpectedly.
 - Verify that the source controller is no longer mutating the component.
-- After source writes are observably stopped, win the compare-and-swap from `source_active` to `quiesced` at the held fencing epoch. A stale or failed transition blocks target activation.
-- Start the tested quiescence timer for every paused continuous duty. Exceeding a bound, losing the workload probe, runner loss, or observing a duty that cannot safely pause triggers the armed fail-safe or qualified temporary-writer or atomic-takeover path. The source may resume only by winning `quiesced → source_active`; observing `target_active` forbids restoration.
+- Once the source is observably stopped, atomically change `source_active` with `fence_pending` to `quiesced` and clear the pending marker at the held epoch. Ownership transfer requires this durable transition.
+- If the runner dies, the probe fails or the remaining time reaches the reserved recovery budget, invoke the [per-writer recovery procedure](#17-rollback-and-commit-point). It covers interruption on either side of the fence. A retry cannot reset the deadline.
 
 ### 12.6 Transfer ownership
 
@@ -427,7 +427,7 @@ Record `adopted` after the approved ownership changes are durable and before any
 
 ### 12.8 Enable target reconciliation
 
-- Prepare the suspended target so it is ready to write immediately, then have the target controller or qualified takeover stage win `quiesced → target_active` at the current fencing epoch before it performs its first write. A stale target cannot win. Its restart and failover behavior must keep the no-writer interval inside the qualified bound; otherwise use a temporary writer or stronger atomic-takeover mechanism.
+- Prepare the suspended target for immediate activation. Only the current forward operation may win `quiesced → target_active` after verifying the complete ownership transfer. A recovery claim excludes target activation. Restart and failover must meet the declared pause bound, including any temporary-writer or atomic-takeover path.
 - Start the suspended controller or switch it from observe-only to active reconciliation only under that active writer state, then grant its planned write ownership.
 - Verify expected conditions and absence of ownership conflicts.
 - Confirm that the old manager remains fenced.
@@ -540,13 +540,22 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 ## 17. Rollback and commit point
 
-From `prepared`, `adopted`, or `verified`, installation-level rollback must be able to:
+Rollback from `prepared`, `adopted` or `verified` uses each writer's durable state and observed activity. An installation checkpoint alone cannot tell which writers moved. The independent recovery mechanism uses the same procedure after runner loss.
 
-1. Stop target writes, verify quiescence, and win `target_active → quiesced` at the current fencing epoch.
-2. Restore source-compatible CRD and data state without restoring application data or losing writes accepted during the handoff.
-3. Return fields, owner references, and finalizers to the old manager.
-4. Win `quiesced → source_active`, re-enable the pinned old modular-operator reconciler under that writer state, and prove that it can reconcile a controlled change.
-5. Verify workloads, endpoints, data, and source status before recording `rolled_back`.
+1. Reconcile the journal, handoff records and live state. Hold all required Leases, taking over expired ones under the [Lease recovery rules](installer-architecture.md#116-installation-record-and-migration-journal). Claim recovery with compare-and-swap on each affected record, preserving observed state and pending fences while binding the current epoch. This excludes further forward transitions. If activation won a race, reread the state and handle the active target.
+2. Process dependent writers in rollback order. Keep each target suspended or fenced during restoration. For GitOps, use the approved recovery declarations and verify observed sync before enabling the restored writer.
+
+   | Writer state | Required action |
+   | --- | --- |
+   | `source_active` without a pending operation | Verify the source is still reconciling, the target is inactive and ownership is intact. Undo any reversible target preparation without interrupting the source. |
+   | `source_active` with `fence_pending` | Reconcile the outstanding fence, including any in-flight request. Complete fencing, prove the source has stopped, then conditionally clear the marker and move to `quiesced`. This also covers a crash after the fence took effect but before the state update. |
+   | `source_active` with `resume_pending` | Recheck source ownership and target exclusion, then finish step 4 without repeating the transition. |
+   | `quiesced` | Verify both writers are stopped. Inspect partial transfers and proceed directly to restoration. |
+   | `target_active` | Fence the target, verify it has stopped and win `target_active → quiesced` at the current epoch before restoring ownership. |
+
+3. For each `quiesced` writer, restore source-compatible APIs, CRDs and data without losing accepted writes. Restore and verify field ownership, owner references and finalizers, including partially transferred resources. Keep target activation excluded throughout.
+4. Only after restoration succeeds, win `quiesced → source_active` and set `resume_pending` in the same update at the current epoch. Re-enable the pinned source reconciler idempotently. Clear the marker after proving the source reconciles a controlled change.
+5. Verify every source writer, workload, endpoint and data check before recording `rolled_back`.
 
 The installation migration commit point occurs only after:
 
@@ -589,8 +598,8 @@ Each lane verifies:
 - Competing-operation rejection for every required Lease scope.
 - Lease-renewal loss, fencing-epoch mismatch, and journal compare-and-swap failure stop a stale writer before its next mutation.
 - Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
-- Runner death immediately after fencing and during ownership transfer triggers the self-expiring fence, watchdog, qualified temporary writer, or atomic-takeover behavior within the declared maximum quiescence interval without creating dual writers.
-- Writer-handoff compare-and-swap rejects stale epochs and illegal transitions, target writes begin only after `quiesced → target_active`, source restoration succeeds only through `quiesced → source_active`, and rollback fences the target before restoring the source.
+- Inject runner loss before and after the source fence takes effect, before recording `quiesced`, during partial ownership transfer and after recording restoration but before re-enabling the source. Prove the independent recovery path meets the original pause deadline without dual writers.
+- Roll back a `prepared` installation and a mixed set of writers. Verify stale epochs and illegal transitions fail, recovery excludes forward activation, source ownership is restored before writes resume and repeated rollback is idempotent.
 - Least-privileged target RBAC.
 - Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
 - In-place rollback from `prepared`, `adopted`, and `verified`, including source reconciliation without backup restoration, plus separately tested recovery after commit.

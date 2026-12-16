@@ -66,7 +66,7 @@ rhai install --context demo-gitops --release 3.7.1 \
   --deployer argocd --output ./gitops/
 ```
 
-Review and sync the generated stages in Git. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
+Review the generated stages in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before the first workload sync. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
 
 ### Upgrade an installation
 
@@ -805,7 +805,7 @@ Review           [ Back ]    Generate GitOps configuration
 
 After confirmation
 Output           ./gitops/
-Next             review the generated configuration in Git, then sync with Argo CD
+Next             review Git, initialize the journal, then sync with Argo CD
 ```
 
 **Disconnected preview**
@@ -867,7 +867,7 @@ rhai apply ./gitops-plan.json \
 
 The `rhai apply` command generates stages without connecting to the cluster.
 
-Inspect the immutable stage bundles, desired run ID, plan digest, and current desired stage. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
+Inspect the immutable stage bundles, run ID, plan digest and expected first stage. Before the first workload sync, verify the initializer has recorded the matching approval and sequence-zero journal. Repeat initialization and confirm it preserves that record. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
 
 After Argo CD syncs the reviewed configuration, test the earlier direct plan:
 

@@ -147,7 +147,7 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed product composition on a cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
+One managed product composition with a stable installation ID unique across all products on the cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
 
 ### Independent lifecycle operation
 
