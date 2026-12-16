@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHAI Helm Review"
+  short_description: "Render Helm charts and check shared resource ownership"

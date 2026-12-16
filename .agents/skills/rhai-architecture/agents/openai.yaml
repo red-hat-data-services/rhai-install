@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHAI Architecture Decisions"
+  short_description: "Compare design options and draft or review installer ADRs"
