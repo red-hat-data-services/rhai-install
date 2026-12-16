@@ -197,7 +197,7 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 	}
 	p := plan.Payload
 	if p.Deployer != "direct" {
-		return Result{}, Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply --output DIR.")
+		return Result{}, Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply PLAN --render-to DIR.")
 	}
 	current, err := s.Get(context)
 	if err != nil {

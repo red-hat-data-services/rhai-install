@@ -202,7 +202,7 @@ func (a *app) inspect(name string) *cobra.Command {
 			if err := a.clusterResult(cmd, c); err != nil {
 				return err
 			}
-			if name == "doctor" && c.Run != nil && c.Run.Fault != "" {
+			if name == "doctor" && c.DiagnosticProblem() != nil {
 				return Exit(1)
 			}
 			return nil
@@ -268,6 +268,12 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 	if cmd.Name() == "doctor" {
 		finding, next := diagnosis(c)
 		fields["finding"], fields["nextAction"] = finding, next
+		if problem := c.DiagnosticProblem(); problem != nil {
+			fields["reason"] = problem.Reason
+			if problem.Dependency != "" {
+				fields["dependency"] = problem.Dependency
+			}
+		}
 		text += "\n\n" + finding + "\n" + next
 	}
 	if c.Run != nil {

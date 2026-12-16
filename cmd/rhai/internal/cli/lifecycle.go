@@ -112,20 +112,23 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 				return fmt.Errorf("--yes requires a direct operation without --dry-run or --output")
 			}
 			f.context = a.context
+			guided := a.guided() && !yes
+			if !guided {
+				if f.context == "" {
+					return fmt.Errorf("unattended planning requires --context")
+				}
+				if f.request.Release == "" && (operation == "install" ||
+					(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
+					return fmt.Errorf("supply --release or choose a same-release configuration change")
+				}
+			}
 			if f.output != "" {
 				if err := invalidatePlan(f.output); err != nil {
 					return a.fail(cmd, err)
 				}
 			}
-			if a.guided() && !yes {
+			if guided {
 				return a.runUI(cmd, screenContext, f)
-			}
-			if f.context == "" {
-				return fmt.Errorf("unattended planning requires --context")
-			}
-			if f.request.Release == "" && (operation == "install" ||
-				(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
-				return fmt.Errorf("supply --release or choose a same-release configuration change")
 			}
 			c, err := a.store.Get(f.context)
 			if err != nil {
@@ -364,6 +367,9 @@ func (a *app) applyCommand() *cobra.Command {
 				if err := renderStages(renderTo, plan, approved, "external"); err != nil {
 					return a.fail(cmd, err)
 				}
+				if len(plan.Payload.Changes) == 0 {
+					return a.noChanges(cmd, plan, nil)
+				}
 				return a.output(cmd, "Rendered      "+renderTo, map[string]any{"result": "rendered", "output": renderTo, "planDigest": plan.Digest})
 			}
 			return a.applyDirect(cmd, context, plan, approved, "external")
@@ -380,15 +386,23 @@ func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, ap
 		return a.fail(cmd, err)
 	}
 	if len(plan.Payload.Changes) == 0 {
-		return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, map[string]any{
-			"result": "no-op", "context": context, "clusterId": plan.Payload.ClusterID,
-			"planDigest": plan.Digest, "changes": plan.Payload.Changes, "installation": result.Cluster.Installation,
-		})
+		return a.noChanges(cmd, plan, result.Cluster.Installation)
 	}
 	for _, event := range result.Events {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)
 	}
 	return a.clusterResult(cmd, result.Cluster)
+}
+
+func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.Installation) error {
+	fields := map[string]any{
+		"result": "no-op", "context": plan.Payload.Context, "clusterId": plan.Payload.ClusterID,
+		"planDigest": plan.Digest, "changes": plan.Payload.Changes,
+	}
+	if installation != nil {
+		fields["installation"] = installation
+	}
+	return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, fields)
 }
 
 func renderStages(dir string, plan mock.Plan, approved, mode string) error {
@@ -397,6 +411,10 @@ func renderStages(dir string, plan mock.Plan, approved, mode string) error {
 	}
 	if plan.Payload.Deployer != "argocd" {
 		return fmt.Errorf("stage previews require an argocd plan")
+	}
+	// Empty plans still require a matching approval, but have no stages.
+	if len(plan.Payload.Changes) == 0 {
+		return nil
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err

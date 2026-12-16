@@ -56,6 +56,19 @@ func (c Cluster) Capabilities() Capabilities {
 	return caps
 }
 
+// DiagnosticProblem keeps the recorded run fault ahead of discovery blockers
+// when explaining the next action in the CLI, TUI and support archive.
+func (c Cluster) DiagnosticProblem() *Problem {
+	if c.Run != nil && c.Run.Fault != "" {
+		if c.Run.Fault == "TARGET_APPLY_FAILED" {
+			return Block(c.Run.Fault, "Target chart apply failed after ownership adoption.",
+				"Resume after correcting the failure or roll back to restore OLM management.")
+		}
+		return Block(c.Run.Fault, "Run failed: "+c.Run.Fault, "rhai status --context "+c.Context)
+	}
+	return c.Capabilities().Blocker
+}
+
 // A missing provider can be resolved with consent. Only a known conflict or
 // insufficient access requires external action before selecting OpenShell.
 func (c Cluster) AgentSandboxBlocker() *Problem {

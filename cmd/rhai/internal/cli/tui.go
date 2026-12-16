@@ -23,6 +23,7 @@ const (
 	screenRelease
 	screenBundles
 	screenProvision
+	screenPreviewDone
 	screenReview
 	screenDeployer
 	screenOutput
@@ -66,7 +67,6 @@ type ui struct {
 	reopen           string
 	preflightFailed  bool
 	details          bool
-	exitPreview      bool
 	result           string
 	runError         error
 	progress         string
@@ -104,14 +104,14 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 	case screenRecovery:
 		m.loadContext()
 	}
-	if m.exitPreview {
+	if m.screen == screenPreviewDone {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
 	p := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
 	if _, err := p.Run(); err != nil {
 		return a.fail(cmd, err)
 	}
-	if m.exitPreview {
+	if m.screen == screenPreviewDone {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
 	if m.reopen != "" {
@@ -350,7 +350,9 @@ func (m *ui) prepare() {
 	}
 	m.preflightFailed, m.problem = false, nil
 	if m.flow.dryRun {
-		m.exitPreview = true
+		// Bubble Tea can redraw before processing Quit. The previous screen
+		// may still refer to the preflight problem we just cleared.
+		m.set(screenPreviewDone)
 		return
 	}
 	m.set(screenReview)
@@ -475,6 +477,9 @@ func recoveryLabel(action string) string {
 }
 
 func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.screen == screenPreviewDone {
+		return m, tea.Quit
+	}
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
 		if m.editingPath() {
@@ -488,7 +493,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback = "Editor failed. Correct the file and retry checks. " + displayField(msg.err.Error())
 		} else {
 			m.retryChecks()
-			if m.exitPreview {
+			if m.screen == screenPreviewDone {
 				return m, tea.Quit
 			}
 		}
@@ -648,7 +653,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		cmd := m.activate(items[m.cursor].key)
-		if m.exitPreview {
+		if m.screen == screenPreviewDone {
 			return tea.Quit
 		}
 		return cmd
@@ -860,7 +865,10 @@ func (m *ui) activate(key string) tea.Cmd {
 				m.flow.request.Pause = false
 			} else {
 				m.flow.request.Deployer = ""
-				m.flow.output = ""
+				// A dry run saves JSON regardless of the corrected owner.
+				if !m.flow.dryRun {
+					m.flow.output = ""
+				}
 			}
 			m.flow.request.Provision = ""
 			m.initial.Deployer, m.initial.Pause = m.flow.request.Deployer, m.flow.request.Pause
@@ -1010,6 +1018,8 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	case screenBundles:
 		title = "Choose feature bundles"
 		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    " + m.pickerEscape()
+	case screenPreviewDone:
+		return tea.View{AltScreen: true}, scrollBounds{}
 	case screenProvision:
 		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
 		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."

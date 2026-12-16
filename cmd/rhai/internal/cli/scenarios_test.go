@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -162,43 +164,86 @@ func TestEmptyPlanAfterPatch(t *testing.T) {
 	}
 }
 
-func TestDisconnectedMigration(t *testing.T) {
+func TestEmptyGitOpsPlan(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	const registry = "mirror.demo.invalid"
-	args := []string{"upgrade", "--context", "demo-olm", "--release", mock.GA, "--registry", registry, "--dry-run"}
-	if got := invoke(t, store, 1, args...); got["reason"] != "SOURCE_INVENTORY_REQUIRED" {
-		t.Fatal(got)
+	path, stages := filepath.Join(dir, "plan.json"), filepath.Join(dir, "stages")
+	preview := invoke(t, store, 0, "upgrade", "--context", "demo-argocd", "--release", mock.GA, "--dry-run", "--output", path)
+	args := []string{"apply", path, "--render-to", stages, "--approved-digest"}
+	if blocked := invoke(t, store, 1, append(args, "wrong")...); blocked["reason"] != "PLAN_DIGEST_MISMATCH" {
+		t.Fatal(blocked)
 	}
-	preview := invoke(t, store, 0, append(args, "--from-olm", olmSource)...)
-	if preview["sourceRelease"] != mock.MigrationSource || preview["targetRelease"] != mock.GA {
-		t.Fatal(preview)
+	result := invoke(t, store, 0, append(args, preview["planDigest"].(string))...)
+	if result["result"] != "no-op" || result["planDigest"] != preview["planDigest"] ||
+		result["context"] != "demo-argocd" || result["output"] != nil || len(result["changes"].([]any)) != 0 {
+		t.Fatal(result)
 	}
-	path := filepath.Join(dir, "images.json")
-	invoke(t, store, 0, "images", "--release", mock.GA, "--registry", registry,
-		"--config", pilotSelection, "--from-olm", olmSource, "--output", path)
-	var inventory struct {
-		Images        []mock.Image
-		Registry      string
-		Release       string
-		SchemaVersion int
-		Mock          bool
-	}
-	if err := decodeJSON(path, &inventory); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{"foundation": "target", "kserve": "target", "openshell": "target", "agent-sandbox-operator": "target", "rhods-operator": "rollback"}
-	for _, image := range inventory.Images {
-		if want[image.Component] != image.Purpose || !strings.HasPrefix(image.Reference, registry+"/rhai-mock/"+image.Component+"@sha256:") {
-			t.Fatalf("unexpected or duplicate mirror entry: %+v", image)
+	for _, destination := range []string{stages, store.Path} {
+		if _, err := os.Stat(destination); !os.IsNotExist(err) {
+			t.Fatalf("empty plan wrote %s", destination)
 		}
-		delete(want, image.Component)
 	}
-	if len(want) > 0 {
-		t.Fatalf("missing images: %v", want)
-	}
-	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
-		t.Fatal("preview wrote state")
+}
+
+func TestDisconnectedMigration(t *testing.T) {
+	const registry = "mirror.demo.invalid"
+	for _, tc := range []struct {
+		name, config string
+		targets      []string
+	}{
+		{"serving", servingOnly, []string{"foundation", "kserve"}},
+		{"combined", pilotSelection, []string{"foundation", "kserve", "openshell", "agent-sandbox-operator"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			store := mock.Store{Path: filepath.Join(dir, "state.json")}
+			inputs := []string{"--release", mock.GA, "--registry", registry, "--config", tc.config}
+			args := append([]string{"upgrade", "--context", "demo-olm", "--dry-run"}, inputs...)
+			if got := invoke(t, store, 1, args...); got["reason"] != "SOURCE_INVENTORY_REQUIRED" {
+				t.Fatal(got)
+			}
+			preview := invoke(t, store, 0, append(args, "--from-olm", olmSource)...)
+			if preview["sourceRelease"] != mock.MigrationSource || preview["targetRelease"] != mock.GA {
+				t.Fatal(preview)
+			}
+			path := filepath.Join(dir, "images.json")
+			invoke(t, store, 0, append([]string{"images", "--from-olm", olmSource, "--output", path}, inputs...)...)
+			var inventory struct {
+				Images        []mock.Image
+				Registry      string
+				Release       string
+				SchemaVersion int
+				Mock          bool
+			}
+			if err := decodeJSON(path, &inventory); err != nil {
+				t.Fatal(err)
+			}
+			if !inventory.Mock || inventory.SchemaVersion != 1 || inventory.Registry != registry || inventory.Release != preview["targetRelease"] {
+				t.Fatal(inventory)
+			}
+			want := map[string]string{"rhods-operator": "rollback"}
+			for _, component := range tc.targets {
+				want[component] = "target"
+			}
+			for _, image := range inventory.Images {
+				version := mock.GA
+				if image.Purpose == "rollback" {
+					version = mock.MigrationSource
+				}
+				input := fmt.Sprintf(`["%s","%s"]`, image.Component, version)
+				ref := fmt.Sprintf("%s/rhai-mock/%s@sha256:%x", registry, image.Component, sha256.Sum256([]byte(input)))
+				if purpose, ok := want[image.Component]; !ok || purpose != image.Purpose || image.Reference != ref {
+					t.Fatalf("unexpected or duplicate mirror entry: %+v", image)
+				}
+				delete(want, image.Component)
+			}
+			if len(want) > 0 {
+				t.Fatalf("missing images: %v", want)
+			}
+			if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+				t.Fatal("preview wrote state")
+			}
+		})
 	}
 }
 
@@ -315,6 +360,9 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 					t.Fatalf("expected usage error containing %q for %v, got %v and %q", hint, args, err, stdout.String())
 				}
 			}
+			reject("--context", "install", "--release", mock.GA, "--dry-run", "--output", plan)
+			reject("--release", "install", "--context", context, "--dry-run", "--output", plan)
+			reject("--release", "upgrade", "--context", context, "--dry-run", "--output", plan)
 			reject("--dry-run", append(args, "--output", plan)...)
 			reject("--dry-run", append(args, "--output", stages)...)
 			reject("--dry-run", append(args, "--dry-run", "--output=")...)
@@ -341,6 +389,31 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
 					t.Fatalf("unexpected write to %s", path)
 				}
+			}
+		})
+	}
+}
+
+func TestDiscoveryBlockerDiagnostics(t *testing.T) {
+	for context, reason := range map[string]string{
+		"demo-openshell-denied":       "DEPENDENCY_PROVISIONING_BLOCKED",
+		"demo-openshell-incompatible": "PROVIDER_CONFLICT",
+	} {
+		t.Run(context, func(t *testing.T) {
+			m := taskUI(t, context, "manage")
+			blocker := m.cluster.Capabilities().Blocker
+			diagnostic := invoke(t, m.store, 1, "doctor", "--context", context)
+			if diagnostic["reason"] != reason || diagnostic["dependency"] != mock.AgentSandbox ||
+				diagnostic["finding"] != blocker.Message || diagnostic["nextAction"] != blocker.NextAction {
+				t.Fatal(diagnostic)
+			}
+			m.activate("doctor")
+			requireContent(t, strings.Join(strings.Fields(m.View().Content), " "), blocker.NextAction)
+			path := filepath.Join(t.TempDir(), "evidence.tar.gz")
+			invoke(t, m.store, 0, "support-bundle", "collect", "--context", context, "--output", path)
+			evidence := invoke(t, m.store, 0, "support-bundle", "analyze", path)["evidence"].(map[string]any)
+			if evidence["reason"] != reason || evidence["dependency"] != mock.AgentSandbox || evidence["nextAction"] != blocker.NextAction {
+				t.Fatal(evidence)
 			}
 		})
 	}

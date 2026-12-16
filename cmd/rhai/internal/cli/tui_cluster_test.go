@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,7 +140,7 @@ func TestPendingAndPreviewOnlyActions(t *testing.T) {
 	m.activate("demo-helm")
 	m.activate("configure")
 	m.activate("model-serving")
-	if !m.exitPreview || !m.flow.dryRun {
+	if m.screen != screenPreviewDone || !m.flow.dryRun {
 		t.Fatal("lost preview intent")
 	}
 }
@@ -296,5 +297,50 @@ func TestFilteredMenuResizeAndStaleCursor(t *testing.T) {
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.screen != screenBundles {
 		t.Fatal("empty selection advanced the workflow")
+	}
+}
+
+func TestGuidedDryRunFinalRedraw(t *testing.T) {
+	for _, tc := range []struct {
+		context, release, bundle, requested, owner, action string
+	}{
+		{"demo-openshell", mock.GA, "agent-ops", "", "direct", "allow-install"},
+		{"demo-argocd", mock.LatestPatch, "model-serving", "direct", "argocd", "fix-deployer"},
+		{"demo-helm", mock.LatestPatch, "model-serving", "argocd", "direct", "fix-deployer"},
+	} {
+		t.Run(tc.context, func(t *testing.T) {
+			m := taskUI(t, tc.context, "manage")
+			path := filepath.Join(t.TempDir(), "plan.json")
+			m.flow = flow{context: tc.context, dryRun: true, output: path, request: mock.Request{
+				Operation: "upgrade", Release: tc.release, Deployer: tc.requested, Enable: []string{tc.bundle},
+			}}
+			m.initial = m.flow.request
+			m.loadContext()
+			expectActions(t, m, tc.action)
+			_, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if quit == nil || m.screen != screenPreviewDone || m.exitStatus() != nil {
+				t.Fatal("expected to exit with the corrected preview")
+			}
+			// The event loop redraws the model before it receives the quit message.
+			if view := m.View(); !view.AltScreen || view.Content != "" {
+				t.Fatal("a completed preview must not redraw stale choices")
+			}
+			if m.flow.output != path || !m.flow.dryRun || m.plan.Payload.Deployer != tc.owner {
+				t.Fatalf("lost preview intent or corrected owner: %+v", m.flow)
+			}
+			cmd := New(m.store, false)
+			cmd.SetOut(io.Discard)
+			a := app{store: m.store, format: "text"}
+			if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
+				t.Fatal(err)
+			}
+			var saved mock.Plan
+			if err := decodeJSON(path, &saved); err != nil || mock.Verify(saved, m.plan.Digest) != nil {
+				t.Fatalf("missing or invalid saved preview: %v", err)
+			}
+			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				t.Fatal("preview changed fixture state")
+			}
+		})
 	}
 }

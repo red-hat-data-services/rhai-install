@@ -137,7 +137,7 @@ rhai install --context demo-gitops --release 3.7.1 --dry-run --output ./gitops-p
 rhai apply ./gitops-plan.json --render-to ./gitops
 ```
 
-Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. Applying an empty plan returns `result: no-op` with the reviewed digest and leaves the previous run unchanged.
+Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. A usage error leaves the previous file intact. Applying an approved empty plan returns `result: no-op` with the reviewed digest, preserves the previous run and creates no GitOps directory.
 
 If another writer changes the file during invalidation, the mock tries to restore the displaced file without overwriting newer output. If restoration fails, `OUTPUT_CONFLICT` identifies the preserved `.rhai-plan-*` file in the same directory. Inspect both files before retrying with a fresh path.
 
@@ -153,7 +153,7 @@ rhai status --context demo-olm
 rhai commit --context demo-olm --run mig-demo-01
 ```
 
-Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` when it finds the fault.
+Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` for a recorded run fault or a discovery blocker. For example, `rhai doctor --context demo-openshell-denied` explains which prerequisite requires administrator action. The support bundle includes the reason, affected dependency and next action.
 
 Upgrade previews with `--format json` include `recoveryClass`, `pauseBeforeCommit` and `rollbackBoundary`. A direct upgrade closes rollback after verification (`automatic-commit`) or waits for a separate decision (`explicit-commit`). The other boundary values are `gitops` for reviewed stage changes and `no-op` for an unchanged plan.
 

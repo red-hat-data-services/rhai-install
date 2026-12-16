@@ -268,8 +268,8 @@ func (r Request) RequestedBundles(current []string, catalog []Bundle) ([]string,
 	return ids, nil
 }
 
-// ResolveDeployer keeps the planner and output handling in agreement about
-// whether a bare output path is a plan file or a GitOps stage directory.
+// ResolveDeployer uses the requested owner, installed owner or fixture default.
+// Build checks whether a requested ownership change is supported.
 func (c Cluster) ResolveDeployer(requested string) string {
 	if requested != "" {
 		return requested

@@ -309,9 +309,10 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 }
 
 func diagnosis(c mock.Cluster) (finding, next string) {
+	if problem := c.DiagnosticProblem(); problem != nil {
+		return problem.Message, problem.NextAction
+	}
 	switch {
-	case c.Run != nil && c.Run.Fault == "TARGET_APPLY_FAILED":
-		return "Target chart apply failed after ownership adoption.", "Resume after correcting the failure or roll back to restore OLM management."
 	case c.Run != nil && c.Run.Checkpoint == "verified":
 		return "Verification passed and commit is paused.", "Commit the target or roll back to the previous installation."
 	case c.Installation == nil:

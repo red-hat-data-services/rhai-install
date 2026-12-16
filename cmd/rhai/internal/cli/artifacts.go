@@ -96,6 +96,12 @@ func evidenceText(e mock.Evidence) string {
 	if e.Reason != "" {
 		lines = append(lines, "Fault         "+displayField(e.Reason))
 	}
+	if e.Dependency != "" {
+		lines = append(lines, "Dependency    "+displayField(e.Dependency))
+	}
+	if e.NextAction != "" {
+		lines = append(lines, "Next          "+displayField(e.NextAction))
+	}
 	return strings.Join(lines, "\n")
 }
 
