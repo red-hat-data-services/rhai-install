@@ -45,7 +45,7 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
 | [Independent variant promotion](architecture/independent-variant-promotion-decision.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
-| [Pilot proposal](pilot-proposal.md) | Current validation baseline; bundle and environment scope will be revised in a follow-on change |
+| [Pilot proposal](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
 
 Two existing statements should remain invariant:
 
@@ -458,16 +458,16 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 
 ## 12. Requirements for the follow-on pilot
 
-The [pilot proposal](pilot-proposal.md) will be revised separately after this architecture is accepted. It should select a small set of outcome-oriented bundles and environments that collectively prove:
+The [pilot proposal](pilot-proposal.md) selects three outcome-oriented product-and-bundle pairs and environments that collectively prove:
 
 - Resolution from signed product metadata without bundle-specific installer branches.
 - Real customer workloads rather than controller readiness alone.
 - Customer-owned provider discovery, wiring, ownership retention, and zero-write rejection of incompatible or unauthorized states.
 - A mixed-scope graph and compatible shared-provider reuse without deriving scope for the bundle.
-- Upgrade and pre-commit rollback of one named instance without changing its peer, followed by whole-product qualification before commit.
+- Incremental product releases, pre-commit rollback, and whole-product qualification without changing unrelated products or retained component deployments.
 - Direct and GitOps equivalence, then disconnected operation after the connected lanes pass.
 
-The pilot PR owns the exact bundle names, component membership, platform matrix, workload probes, and migration fixtures. This implementation guide intentionally does not preselect them.
+The pilot owns the exact bundle names, initial contributor hypotheses, platform matrix, workload probes, and migration fixtures. The first three-bundle scope does not claim named feature-bundle instances; the MLflow deep dive must define Experiment tracking lifecycle units before a later named-instance qualification lane is added.
 
 ## 13. Suggested implementation sequence
 

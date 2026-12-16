@@ -1,77 +1,150 @@
 ---
-title: OpenShift AI Helm Transition Pilot Proposal
+title: Product and Feature Bundle Pilot Proposal
 status: draft
 date: 2026-12-15
 role: proposed validation plan
 ---
 
-# OpenShift AI Helm transition pilot proposal
+# Product and feature bundle pilot proposal
 
-Phase 1 covers fresh installation, Helm-to-Helm upgrade, and migration from Operator Lifecycle Manager (OLM) on an existing OpenShift cluster. Each demonstration uses a digest-bound plan, pinned artifacts, and a workload check with an observable result. Product integration and release qualification follow in Phase 2.
+This pilot validates the product-scoped architecture through three customer outcomes rather than treating individual controllers or charts as the unit of demonstration:
 
-**The first milestone is a connected installation with two feature bundles.** Model serving (`model-serving`) delivers a CPU KServe endpoint. Agent Ops (`agent-ops`) delivers a policy-controlled OpenShell sandbox. Exercise each bundle on its own and both together with the internal product foundation. Use the successful combined run as the baseline for an incremental Helm upgrade.
+1. **Model serving** in Red Hat OpenShift AI on OpenShift.
+2. **Inference serving** in RHAI Inference on xKS.
+3. **Agent sandboxing** in RHAI Agentic on xKS.
 
-Develop the shared installer core, CLI and TUI, project-maintained charts, feature bundle definitions, parent releases, variant manifests, and promotion records in [this POC monorepo](adr/0002-poc-monorepo.md). Follow the [forge practices](forge-practices-for-helm-transition.md) and keep work on isolated branches until review. Publish deployable artifacts to registries and pin them by digest. Terminology follows the [shared glossary](glossary.md).
+The bundle names identify selectable outcomes. They do not make KServe, OpenShell, or another implementation component the customer-facing installation boundary. Each product release independently qualifies the exact component releases, executable digests, providers, configuration, and coexistence graph behind its bundle.
 
-## Rehearse the workflow with the mock
+This is a Phase 1 validation plan, not a commitment that every lane ships in one product release. Product integration and production qualification remain Phase 2 work. Terminology follows [ADR 0004](adr/0004-product-scoped-installation.md) and the [shared glossary](glossary.md).
 
-Use the [mock CLI and TUI guide](../cmd/rhai/README.md#install-and-upgrade) and the [two-bundle selection](../cmd/rhai/examples/two-bundle-pilot.yaml). Select the `demo-direct` fixture and the `3.7.0` fixture release. In separate runs starting from equivalent clean mock state, use the CLI and TUI to review the same bundle selection and confirm that the resolved plan and digest agree. Rehearse the KServe patch with `3.7.1` and the [standalone OpenShell adoption flow](../cmd/rhai/README.md#preview-openshell-adoption) with `demo-openshell`.
+## Scope and terminology
 
-The mock simulates discovery, apply, readiness, and verification in local state. Its context names and product versions identify fixtures. Approval updates that local state. Record rehearsal evidence from the mock and use the live procedure below for cluster and workload results.
+In this document, **xKS** means the portable Kubernetes target: a bundle contract built from upstream Kubernetes APIs and qualified integrations rather than OpenShift-only APIs. It is not the name of one distribution and it does not mean that every Kubernetes version is automatically supported. Each product release still names the exact Kubernetes distributions and versions it qualifies. The pilot must include at least one non-OpenShift Kubernetes lane so xKS cannot pass by exercising OpenShift alone.
 
-## Run the connected pilot
+Model serving and Inference serving are intentionally distinct:
 
-**Entry point pending.** The live run requires a cluster-capable `rhai` build and a published pilot release. Before the run, add a link here to a versioned runbook containing the exact tested plan, approval, and apply commands for that build and the real OpenShift kube context. Record the supported OpenShift version and the owner of each prerequisite in that runbook. The [OpenShell on OpenShift guide](https://github.com/opendatahub-io/agent-ops/blob/main/guides/getting-started-openshell-openshift.md) provides a standalone component baseline.
+- **Model serving** is an OpenShift AI feature bundle. It may use OpenShift integrations and has a migration path from the current OLM-managed OpenShift AI installation.
+- **Inference serving** is an RHAI Inference feature bundle. It proves a portable serving outcome on qualified Kubernetes distributions. It may reuse component releases also used by Model serving, but it has its own product qualification, defaults, integration contract, and support boundary.
 
-| Input | What to pin and record |
+The first pilot does not claim arbitrary feature-bundle combinations or multiple named instances of one feature bundle. Multiple model endpoints and sandboxes are product workloads, not automatically installer-managed bundle instances. The planned MLflow component deep dive will define the current and desired Experiment tracking lifecycle units before a later named-instance qualification lane is added.
+
+## Selected pilot bundles
+
+| Product | Feature bundle | Customer outcome | Initial implementation contributors | Required proof |
+| --- | --- | --- | --- | --- |
+| Red Hat OpenShift AI | Model serving | Deploy and invoke a predictive model on OpenShift | KServe, a CPU runtime, product-side gateway and certificate integration | Fresh install, current-installation migration, prediction continuity, OpenShift integration, and an incremental product z-stream |
+| RHAI Inference | Inference serving | Deploy and invoke a portable inference workload on xKS | Qualified inference controller and runtimes, portable Service or Gateway API integration | Fresh install and upgrade on a non-OpenShift Kubernetes lane, no OpenShift-only resources, and the same customer result through direct and GitOps execution |
+| RHAI Agentic | Agent sandboxing | Run an allowed agent workload while blocking a disallowed action | Agent Sandbox API and domain controller, OpenShell or another qualified client, policy integration | Fresh install and upgrade on xKS, allowed-workload success, controlled denial, and narrowly scoped runtime RBAC |
+
+The contributor column is a starting hypothesis, not bundle authority. The signed parent product release, promoted variant, and component contracts determine the executable graph used by a run. Changing that graph requires a new reviewed product release and evidence.
+
+## Pilot milestones
+
+### 1. Publish reproducible inputs
+
+Develop the shared installer core, CLI and TUI, project-maintained charts, feature-bundle definitions, parent releases, variant manifests, and promotion records in [this POC monorepo](adr/0002-poc-monorepo.md). Follow the [forge practices](forge-practices-for-helm-transition.md) and publish every executable artifact by OCI manifest digest.
+
+For each lane, publish a versioned runbook containing:
+
+- the installer build and digest;
+- product, product release, variant, promotion record, and trust-policy identities;
+- exact component release and executable artifact digests;
+- Kubernetes distribution and version, architecture, deployer, cluster identity, and prerequisite owners;
+- the plan, approval, apply, status, recovery, and support-bundle commands;
+- workload fixtures, observation windows, expected results, and redaction rules.
+
+The current mock remains useful for interface rehearsal, but it is not evidence that a live pilot lane passed. Update its fixtures to the three selected product-and-bundle pairs before using screenshots or command output in the runbook.
+
+### 2. Pass connected direct installation
+
+Start each lane from a resettable connected cluster. Plan and install one product and its selected bundle without a privileged RHAI assembly controller. Verify the resolved component graph, dependency choices, lifecycle owners, mutation scopes, canonical plan digest, deployer identities, and installation record before running the customer probe.
+
+For a customer-owned provider, verify discovery, conformance, product-side wiring, ownership retention, and a zero-write rejection for incompatible, unauthorized, or ambiguous state. An existing OLM-backed provider is customer-owned unless a separate qualified contract says otherwise; `rhai` may report the required package, channel, APIs, and administrator action but does not create or upgrade its Subscription.
+
+### 3. Prove the customer outcomes
+
+Run probes with a separate regular-user identity after the installer process exits:
+
+- **Model serving:** apply the versioned namespaced model fixture, wait for its supported serving condition, send the pinned request through the qualified OpenShift endpoint path, and compare the prediction with the expected result.
+- **Inference serving:** apply the portable model fixture through the product's public API, invoke it through the qualified xKS endpoint integration, and compare the response with the expected result. Reject a rendered Route, SCC, OLM, or other OpenShift-only resource in the non-OpenShift lane.
+- **Agent sandboxing:** create a sandbox, run the pinned allowed workload, verify its expected result, then attempt the controlled disallowed endpoint or action and capture the policy denial without recording credentials.
+
+Readiness and workload verification are separate results. A Ready controller or Deployment does not substitute for a passing customer probe.
+
+### 4. Exercise incremental product releases
+
+Publish one new product z-stream per pilot product in which one component release changes and unchanged component releases and executable digests carry forward. For each lane:
+
+1. Preview the exact direct and transitive change closure.
+2. Apply the upgrade and repeat the customer probe through the observation window.
+3. Verify unchanged deployer revisions, pod identities, data, endpoints, and managed fields remain unchanged where the contract requires it.
+4. On a reset copy, perform the declared pre-commit rollback and prove the source release reconciles and the customer probe passes.
+5. Report the complete product installation as supported only when the resulting graph is qualified by the target product release.
+
+An independently published component release is not itself an eligible customer upgrade until a product release qualifies it.
+
+### 5. Exercise the OpenShift AI migration lane
+
+Use the Model serving lane for the required current-installation migration. Start with a pinned, realistic OLM-managed OpenShift AI source and a running model. Before cutover, define and verify the DSC and DSCI field mappings tracked in [issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19).
+
+The migration passes only when it:
+
+- preserves the declared model resources, data, configuration, endpoint behavior, and product-owned integration bindings;
+- preserves customer custom resources, CRDs, stored versions, conversion and admission behavior, and required webhooks until their qualified lifecycle stages allow a change;
+- reversibly suspends source reconciliation before ownership transfer;
+- runs an independent prediction probe with retries disabled through handoff, rollback, and commit in separate reset runs;
+- restores the pinned OLM source as manager and proves it reconciles a controlled change before reporting `rolled_back`;
+- keeps rollback available until the installation-level commit decision and treats irreversible cleanup as post-commit work;
+- fences stale writers and enforces the declared maximum quiescence interval after runner loss;
+- records source and target owners, restoration artifacts, plan digest, Leases, fencing epochs, journal checkpoints, and the eligible next action.
+
+If the late-January 2027 checkpoint does not select a 3.7 migration bridge, this lane validates the eventual supported migration path rather than implying that 3.7 ships it.
+
+### 6. Qualify GitOps, disconnected, and portability behavior
+
+After connected direct installation passes, repeat the relevant lanes through the Phase 1 Argo CD contract and from a trusted private mirror:
+
+- Give each independently targetable deployment its own Application or ApplicationSet child, tracking scope, and prune boundary.
+- For a GitOps-managed OLM source, show the reviewed change that suspends or removes its Subscription, OperatorGroup, and operator custom-resource declarations at the eligible handoff stage. Prove pruning cannot race the transfer and that pre-commit rollback restores both the declarations and source reconciliation; do not recover with direct writes against GitOps-owned resources.
+- Keep effective stage privilege outside Git and use the qualified one-use authorizer and durable cleanup backend for privileged stages.
+- Inject drift and a finite-stage failure, then prove recovery without syncing, pruning, or changing an unrelated deployment.
+- Mirror the parent release, variant, promotion, trust policy, charts, images, lifecycle artifacts, verification artifacts, collectors, and migration recovery content by digest.
+- Block planning or cutover when a required target or source-restoration artifact is missing, substituted, or no longer trusted.
+- Run Inference serving and Agent sandboxing on at least one qualified non-OpenShift distribution. Add an OpenShift lane where useful, but do not use it as the only xKS evidence.
+- Exercise the actual runtime service accounts under the declared Pod Security posture and, on OpenShift, the default restricted SCC. Any exception must be separately owned, least-privileged, and absent from lanes that do not require it.
+
+## Qualification matrix
+
+The runbook expands every supported combination instead of using an unbounded statement such as “all Kubernetes.” At minimum it records:
+
+| Dimension | Required pilot coverage |
 | --- | --- |
-| Cluster and access | Resettable connected OpenShift cluster, OpenShift version, kube context, namespace, sufficient compute and storage for both workloads, installer identity, and separate regular-user access. |
-| Release | Live installer build and digest, signed parent release, promoted variant manifest and promotion record, exact chart and image digests, and the qualified component and dependency versions. Use the same release record format for fresh install, upgrade, and migration. |
-| Model serving fixture | Versioned ONNX model, compatible CPU serving runtime, namespaced `InferenceService` manifest, authenticated endpoint, request, and expected prediction. Pin the tested certificate and gateway dependencies selected by the release. |
-| Agent Ops fixture | OpenShell chart and image, a qualified Agent Sandbox API/controller provider, sandbox workload and policy, and a version-compatible authenticated endpoint with a known result. Supply provider credentials by secret reference and a controlled test endpoint that the policy denies. |
+| Product and bundle | The three selected pairs in this proposal |
+| Distribution | Supported OpenShift lane for Model serving; at least one qualified non-OpenShift Kubernetes lane for each xKS bundle |
+| Kubernetes version | Every exact version claimed by the pilot release metadata |
+| Execution mode | Direct first, then the qualified Argo CD path |
+| Connectivity | Connected first, then disconnected for every lane claimed to support it |
+| Architecture and accelerator | Initial CPU architecture and accelerator profile, plus negative rejection of an unpromoted variant |
+| Product profile | No named profiles in the initial pilot unless a later product release declares and tests them explicitly |
+| Lifecycle | Fresh install and z-stream upgrade for all three; OLM migration for OpenShift AI Model serving |
 
-### Test direct Helm installation first
+## Evidence and acceptance
 
-Start with [Option B](architecture/operator-migration-options.md#option-b-install-the-individual-components-directly) for Agent Ops. The installer manages the OpenShell Helm release directly. Agent Sandbox supplies the shared API and controller under its own lifecycle owner. Keep provider discovery, consent, readiness, and rollback separate from the OpenShell chart. Record the support level once the component and provider versions are qualified.
+Every run retains the reviewed plan and digest, approval binding, release and artifact identities, provider ownership, deployer state, journal checkpoints, workload observations, trust verdicts, and redacted support bundle. Use independent probes with thresholds fixed before the run. Record latency, errors, timeouts, incorrect results, and policy denials rather than reporting only a final pass label.
 
-After the installer exits, check the native OpenShell and Agent Sandbox conditions and repeat the workload probe. Record any integration or health reporting that stops working without continuous reconciliation. If a specific gap requires a [runtime companion](architecture/operator-migration-options.md#option-c-direct-components-with-runtime-companions), declare its responsibilities, permissions, and pinned artifacts in a separate release and repeat the same checks. Compare both runs against the same workload criteria.
+The pilot is complete when:
 
-The user selects `agent-ops` in either experiment. The release defines the components. Show them in the plan and require a new review when they change.
+1. All three customer probes pass after the installer exits.
+2. The xKS bundles pass on a qualified non-OpenShift Kubernetes lane without rendering OpenShift-only APIs.
+3. No RHAI meta-operator or retained installer-wide credential is required.
+4. Direct and GitOps modes reach the same normalized qualified graph, executable digests, customer behavior, recovery outcome, and product support state while retaining their declared deployer-specific identities.
+5. Each incremental product release changes only its qualified closure and preserves the other product installations and customer workloads.
+6. The Model serving migration passes both commit and pre-commit rollback runs with continuous independent workload evidence and restored source reconciliation.
+7. An administrator outside the pilot team can repeat the published commands against the referenced build and obtain the same result.
 
-### Install and verify
+## Explicitly deferred
 
-1. On reset fixtures, plan Model serving alone, Agent Ops alone, and both together. Verify the exact component releases, dependency decisions and owners, customer prerequisites, mutation scopes, and canonical plan digest. Apply each approved plan and confirm that the cluster inventory matches the release.
-2. Exercise dependency preflight with Agent Sandbox absent and with a compatible provider already installed. If the release qualifies an installer-managed Helm provider, verify explicit provisioning consent and readiness. For an OLM-backed provider, verify that `rhai` reports the required package, channel, namespace, APIs, and administrator action without creating or upgrading a Subscription. With an existing compatible provider, verify reuse under its current owner. With an incompatible provider or incomplete external-provider evidence, verify a zero-write blocker and the reported corrective action.
-3. After the administrator finishes, use a separate regular-user session on the same cluster. For **Model serving**, record `oc whoami`, apply the fixture manifest in the test namespace, and wait for its `InferenceService` to report Ready. Send the known request using the user's endpoint access and check the expected prediction.
-4. For **Agent Ops**, authenticate as the regular user, create a sandbox, and run the pinned workload. Check the expected result from the approved endpoint and capture the OpenShell policy denial for the controlled disallowed endpoint. Record readiness, workload results, and denial evidence without credentials.
-5. On a reset copy of the combined run, disable Agent Ops and confirm that model predictions still pass and that an externally owned or still-consumed provider is retained. Keep the original combined installation for the upgrade run.
-
-The Model serving fixture supplies `TEST_NAMESPACE`, `MODEL_MANIFEST`, `MODEL_NAME`, and `READY_TIMEOUT`. Run the workload setup with the regular user's kubeconfig.
-
-```bash
-oc whoami
-oc -n "$TEST_NAMESPACE" apply -f "$MODEL_MANIFEST"
-oc -n "$TEST_NAMESPACE" wait --for=condition=Ready "inferenceservice/$MODEL_NAME" --timeout="$READY_TIMEOUT"
-```
-
-Record the selected bundles, reviewed digest, deployed chart and image identities, provider ownership before and after the operation, and the expected and observed result of each probe. Record platform readiness and workload verification independently.
-
-## Follow-on lifecycle checks
-
-Start these checks after the connected install passes both workload probes. Pin the live source and target versions independently of the mock fixtures.
-
-| Check | Passing result |
-| --- | --- |
-| Incremental Helm upgrade | Change the qualified KServe component release. Verify the planner's direct and transitive changes, the retained OpenShell and foundation artifacts, and both workload probes. Compare retained Helm revisions and pod UIDs. On a reset copy, exercise the declared `in_place` rollback before commit and verify the source release reconciles and both probes pass. |
-| KServe OLM handoff | Start with the pinned OLM-managed KServe baseline and the running model. Before handoff, define and verify the DSC and DSCI field mappings tracked in [issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19). Verify reversible suspension of source reconciliation before cutover, preserve the model resources and settings, and run the prediction probe through handoff, rollback, and commit in separate runs. Block unresolved mappings before ownership changes. |
-| Standalone OpenShell Helm adoption | Start with a separately pinned standalone OpenShell release and an existing sandbox. Verify compatibility and authorization before writes, retain provider ownership and declared workload data, run the existing workload and create a new sandbox after adoption, then test rollback on a reset copy. Verify that rollback restores standalone Helm management and preserves any reused provider. See the [adoption walkthrough](cli/cli-walkthrough.md#preview-standalone-openshell-adoption). |
-
-For migration and adoption, record the source and target owners, restoration artifacts, plan digest, Lease and journal checkpoints, and installation-level commit boundary. Rehearse interruption, stale-writer fencing, and recovery on reset fixtures before claiming those capabilities. Use independent probes with retries disabled. Set the observation window, request rate, and workload thresholds from the baseline and record latency, errors, timeouts, and incorrect results.
-
-## Expanded qualification
-
-After the connected milestone, use the [CLI automation and recovery design](cli/cli-automation-and-recovery.md) and [CLI walkthroughs](cli/cli-walkthrough.md) to extend coverage:
-
-- **Disconnected and GitOps.** Install from a trusted private mirror and repeat both probes. On GitOps, verify that Argo CD owns the digest-pinned execution, that direct apply blocks before writes, and that sync preserves operational Lease and journal state. For disconnected migration, block cutover if a required source restoration artifact is missing or has the wrong digest.
-- **Incremental releases and variants.** Exercise a qualified component-scoped Technology Preview release and a security-advisory z-stream. Verify that entries outside the change closure retain their artifacts and workloads. Test exact component allowlists and supported configuration overrides, and verify that an unpromoted variant blocks without fallback.
-- **Automation and diagnosis.** Check independent plan-digest approval, CLI/TUI parity across recovery, automatic and paused commit, and diagnosis with a redacted support bundle. Have an administrator outside the pilot team repeat the documented commands against the identified build.
+- Production product names, entitlements, pipelines, advisory flow, and support publication.
+- A named-instance Experiment tracking lane, pending the MLflow current-state and desired-state deep dive.
+- Accelerator-specific serving and sandboxing lanes beyond the first promoted pilot variant.
+- Any product or bundle combination not listed in the signed pilot product release metadata.
