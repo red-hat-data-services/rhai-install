@@ -28,11 +28,17 @@ paths; derived feasibility, proposals, and runtime-proof gaps stay labeled.
    tenants, batch gateways, and Grid resources across 38+ API groups.
 4. **Determine cardinality per subcomponent.** Cardinality decides the
    trigger mechanism:
-   - **Singleton CR** → the installer creates it once at plan-time; chart +
-     CLI suffices; no CR-watching needed.
+   - **Singleton CR** → the installer creates it once at plan-time. Chart +
+     CLI suffices only when the controller has no surviving reconciliation
+     duty (see the genuineness test); otherwise a CR-watching trigger is
+     required.
    - **Multi-instance CR** → users create instances at runtime; a
-     CR-watching trigger is required (bespoke controller or a generic
-     shared CR-to-Helm companion).
+     CR-watching trigger is required. Resolve the owner through the
+     disposal table: an upstream controller or existing RHAI companion
+     deployed via its own chart, an Argo CD Application per instance when
+     the config is static and the duty gate passes, or the controller
+     itself when no alternative covers its duties. No generic shared
+     CR-to-Helm companion — that architecture is ruled out.
    - **Composite** (singleton wrapper + multi-instance sub-CRs) → the
      wrapper is chart-able but the sub-controllers are not; the verdict
      must account for the strongest retained subcomponent.
@@ -73,7 +79,7 @@ For each duty identify: owner and active gate; required behavior; triggering
 events; current observed/desired state and outputs; type; install-time-known
 vs later-changing inputs and their post-install writers; consequence if no
 live owner responds; candidate replacements (chart values, CLI/Job procedure,
-GitOps self-heal, application behavior, generic companion, retained
+GitOps self-heal, application behavior, retained
 controller) with availability (implemented / source-supported candidate /
 proposal); cost, privileges, behavior lost, consumer changes, POC gap.
 
@@ -337,7 +343,11 @@ a technical one. The assessment records both the technical finding
   produces** — the CRD is a thin wrapper whose spec maps to Helm
   values and whose Go templates map to Helm templates. Such a
   controller is replaceable by `helm install` + Argo CD with zero
-  functional loss. If the controller does runtime selection,
+  functional loss — provided every remaining duty passes the duty gate
+  and runtime user CR creation has an established trigger (one Argo CD
+  Application per instance) or a supported change to the user workflow.
+  Without either, record the trigger gap and keep the controller. If
+  the controller does runtime selection,
   stateful lifecycle, live-authority checking, or cluster-state
   reaction, it is **not** a Deployment wrapper and earns its place.
 - **Upstream vs RHAI-only**: for each subcomponent, determine whether
@@ -346,12 +356,15 @@ a technical one. The assessment records both the technical finding
   mlflow ★29k, kuberay, kubeflow notebook-controller) or is RHAI-only
   (odh-model-controller ★13, rhai-db-operator, odh-dashboard ★63,
   ai-gateway-operator ★14, mcp-lifecycle ★0, all module wrappers).
-  This determines the replacement strategy:
-  - **Upstream controller**: stays (deployed via its own chart);
-    replacing it means forking an active community project.
-    The RHAI wrapper around it is chart-able.
-  - **RHAI-only controller**: freely replaceable by Helm + Argo CD
-    or Argo CD — no community to coordinate with.
+  This feeds the disposal table, which governs regardless of ownership:
+  - **Upstream controller**: deployed via its own chart when it stays;
+    replacement is weighed against community activity and divergence
+    cost, and still passes the duty gate. The RHAI wrapper around it
+    is chart-able.
+  - **RHAI-only controller**: replaceable by Helm + Argo CD when the
+    value test, duty gate, and trigger requirements allow — no
+    community to coordinate with, but an unresolved duty still keeps
+    the controller.
   Record the upstream repository, its community size (stars as a
   proxy), and whether the RHAI version is a fork or a from-scratch
   implementation.
@@ -370,7 +383,10 @@ a technical one. The assessment records both the technical finding
 - **Static vs dynamic config**: for each template-per-CR controller, ask
   "who creates this config and how often?" Admin-created, set once →
   static → Argo CD. User-created through a UI, frequent → dynamic →
-  redesign the config to be static. Default to Argo CD.
+  CLI validation (the option named in the template-per-CR bullet).
+  Redesign the config to be static only after a replacement UI and
+  update path exist, or a product decision accepts the lost workflow.
+  Default to Argo CD for static configs only.
 - **Indirection-layer test**: a controller that only does
   `watch → extract → render → apply` is what Argo CD does natively.
   Check for `--chart-path` args, kustomize render actions, or Helm
