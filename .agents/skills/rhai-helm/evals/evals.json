@@ -1,0 +1,15 @@
+{
+  "skill_name": "rhai-helm",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Can feature-serving and feature-pipelines own separate releases in demo with their default values? Run the local check.",
+      "expected_output": "Identifies the shared-base ConfigMap collision and both chart paths. Demonstrates disabling the base in each consumer and using one standalone owner. Distinguishes the render from live Helm behavior."
+    },
+    {
+      "id": 2,
+      "prompt": "The combined release has four unique names. Does that mean it renders four documents?",
+      "expected_output": "Reports five ConfigMap documents, including two copies of shared-base, and explains the difference between duplicate output and separate release ownership."
+    }
+  ]
+}

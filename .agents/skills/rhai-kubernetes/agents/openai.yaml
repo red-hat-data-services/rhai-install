@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHAI Kubernetes Review"
+  short_description: "Check installer resources across OpenShift and Kubernetes"
