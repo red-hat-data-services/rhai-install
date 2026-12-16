@@ -6,9 +6,37 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
+
+// Check both destinations before invalidating a reviewed plan. The selection
+// must be new, even when an existing plan is referenced through another name.
+func checkPlanDestinations(plan, selection string) error {
+	if _, err := os.Lstat(selection); err == nil {
+		return fmt.Errorf("--save-config requires a new file separate from --output, for example --save-config selection.yaml")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// The files may not exist yet. Compare the directories to catch relative
+	// paths and symlink aliases, and avoid case-only collisions on macOS.
+	planDir, planName := filepath.Split(plan)
+	configDir, configName := filepath.Split(selection)
+	// Split includes the trailing separator, or returns "" for the current directory.
+	configParent, err := os.Stat(configDir + ".")
+	if err != nil {
+		return err
+	}
+	planParent, err := os.Stat(planDir + ".")
+	if err != nil {
+		return err
+	}
+	if os.SameFile(planParent, configParent) && strings.EqualFold(planName, configName) {
+		return fmt.Errorf("choose separate files for --output and --save-config, for example --output plan.json --save-config selection.yaml")
+	}
+	return nil
+}
 
 // Reject unrelated output in place, then claim and recheck the plan. Cleanup
 // must never remove the public path, which may belong to another preview.

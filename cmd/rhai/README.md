@@ -22,7 +22,7 @@ rhai
 
 The Go module, executable source, internal packages, tests, and this guide live under `cmd/rhai`. Run `make test` from the repository root to test the mock, `make lint` to lint it, and `make fmt` to format it. Lint runs the standard golangci-lint checks — including go vet — and fails on unformatted code; its configuration lives in `cmd/rhai/.golangci.yml`. The `cmd/rhai` Makefile pins the golangci-lint version and runs it through `go run`, so no separate installation is required; the first run downloads the tool and its dependencies. The examples below assume `rhai` is on your `PATH`. With redirected stdin or stdout, use explicit options and `--format json` for automation.
 
-Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. File outputs require a new destination. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
+Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. Use new destinations for all files and directories except [saved plans](#review-and-apply-a-saved-plan), which can replace a verified mock plan. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
 The TUI opens directly on **Choose a demo cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --context demo-helm` to skip the picker.
 
@@ -112,30 +112,27 @@ Omit `--config` to explore the full picker. Model serving is already checked. Fo
 
 ## Review and apply a saved plan
 
-Use a fresh state path or a fixture that still has no installation. For both direct and Argo CD operations, `--dry-run` previews the change and `--dry-run --output FILE` saves that plan. Bare `--output` on install or upgrade is a usage error.
+Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`.
 
-| Goal | Command | What changes after approval |
-| --- | --- | --- |
-| Simulate direct execution | `rhai apply PLAN --context NAME` | Local fixture state |
-| Write GitOps stages | `rhai apply PLAN --render-to DIR` | A new local directory containing `stage-preview.json` |
-
-In the guided GitOps flow, **Choose GitOps directory** returns to review. Check the path and select **Render GitOps stages** to write files.
+The saved plan determines what `rhai apply PLAN` does after approval. Direct plans update local fixture state. Argo CD plans write `stage-preview.json` in a new directory. See the [execution modes](../../docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation).
 
 ```bash
 rhai install --context demo-direct --release 3.7.0 \
-  --config cmd/rhai/examples/two-bundle-pilot.yaml --dry-run --output ./install-plan.json
+  --config cmd/rhai/examples/two-bundle-pilot.yaml --output ./install-plan.json
 rhai apply ./install-plan.json --context demo-direct
 rhai status --context demo-direct --format json
 ```
 
-For unattended apply, supply `--approved-digest` with the digest from the reviewed file. Apply checks the digest and fixture cluster ID and rejects a plan that no longer matches fixture state.
+For unattended apply, supply `--approved-digest` with the independently approved digest. Direct apply also checks fixture identity and state. For unattended GitOps rendering, include `--render-to DIR`.
 
 An empty `demo-gitops` fixture defaults to Argo CD. To rehearse a direct install there, choose **Change deployer** at review or pass `--deployer direct`. Subsequent upgrades follow the installed owner. For a GitOps rehearsal, run the following commands and check the output directory on the review screen before confirming. Rendering writes a synthetic stage description with `deployable: false` and leaves the fixture unchanged.
 
 ```bash
-rhai install --context demo-gitops --release 3.7.1 --dry-run --output ./gitops-plan.json
-rhai apply ./gitops-plan.json --render-to ./gitops
+rhai install --context demo-gitops --release 3.7.1 --output ./gitops-plan.json
+rhai apply ./gitops-plan.json
 ```
+
+Select **Choose GitOps directory**, enter a new path such as `./gitops`, then check the destination before selecting **Render GitOps stages**. Press **Esc** during path entry to cancel without writing files. Use **Change GitOps directory** to correct the path before rendering. If the destination already exists or cannot be written, edit the path and confirm again. The plan and digest stay the same. To skip the picker, run `rhai apply ./gitops-plan.json --render-to ./gitops`.
 
 Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. A usage error leaves the previous file intact. Applying an approved empty plan returns `result: no-op` with the reviewed digest, preserves the previous run and creates no GitOps directory.
 

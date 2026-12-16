@@ -103,8 +103,12 @@ func (m *ui) reopenCommand(path string) string {
 	if m.flow.dryRun {
 		args = append(args, "--dry-run")
 	}
+	return commandLine(args...)
+}
+
+func commandLine(args ...string) string {
 	for i, arg := range args {
-		if strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
+		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
 			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
 		}
 	}

@@ -305,17 +305,24 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 		context, release, bundle, requested, owner, action string
 	}{
 		{"demo-openshell", mock.GA, "agent-ops", "", "direct", "allow-install"},
+		{"demo-argocd", mock.LatestPatch, "", "direct", "argocd", "fix-deployer"},
 		{"demo-argocd", mock.LatestPatch, "model-serving", "direct", "argocd", "fix-deployer"},
 		{"demo-helm", mock.LatestPatch, "model-serving", "argocd", "direct", "fix-deployer"},
 	} {
-		t.Run(tc.context, func(t *testing.T) {
+		t.Run(tc.context+"/"+tc.bundle, func(t *testing.T) {
 			m := taskUI(t, tc.context, "manage")
 			path := filepath.Join(t.TempDir(), "plan.json")
 			m.flow = flow{context: tc.context, dryRun: true, output: path, request: mock.Request{
-				Operation: "upgrade", Release: tc.release, Deployer: tc.requested, Enable: []string{tc.bundle},
+				Operation: "upgrade", Release: tc.release, Deployer: tc.requested,
 			}}
+			if tc.bundle != "" {
+				m.flow.request.Enable = []string{tc.bundle}
+			}
 			m.initial = m.flow.request
 			m.loadContext()
+			if m.screen == screenBundles {
+				m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			}
 			expectActions(t, m, tc.action)
 			_, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if quit == nil || m.screen != screenPreviewDone || m.exitStatus() != nil {
@@ -335,7 +342,7 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 				t.Fatal(err)
 			}
 			var saved mock.Plan
-			if err := decodeJSON(path, &saved); err != nil || mock.Verify(saved, m.plan.Digest) != nil {
+			if err := decodeJSON(path, &saved); err != nil || saved.Payload.Deployer != tc.owner || mock.Verify(saved, m.plan.Digest) != nil {
 				t.Fatalf("missing or invalid saved preview: %v", err)
 			}
 			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {

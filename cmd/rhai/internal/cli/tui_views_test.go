@@ -610,6 +610,44 @@ func TestBundleFilterEscapeHint(t *testing.T) {
 	}
 }
 
+func TestSavedGitOpsDirectoryCorrection(t *testing.T) {
+	m := taskUI(t, "demo-argocd", "manage")
+	path := filepath.Join(t.TempDir(), "saved.json")
+	preview := invoke(t, m.store, 0, "upgrade", "--context", "demo-argocd", "--release", mock.LatestPatch, "--output", path)
+	if err := decodeJSON(path, &m.plan); err != nil {
+		t.Fatal(err)
+	}
+	m.flow = flow{action: "apply", context: m.plan.Payload.Context}
+	m.set(screenReview)
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	down := tea.KeyPressMsg{Code: tea.KeyDown}
+	m.key(down)
+	m.key(enter)
+	m.pathInput = []rune("gitopz")
+	m.key(enter)
+	for _, size := range []tea.WindowSizeMsg{{Width: 60, Height: 18}, {Width: 80, Height: 24}} {
+		m.Update(size)
+		assertFits(t, m)
+		requireContent(t, strings.ReplaceAll(m.View().Content, "\n", ""), "demo-argocd", "Output  gitopz", "Change GitOps directory", m.plan.Digest)
+	}
+	m.key(down)
+	m.key(enter)
+	if m.screen != screenOutput || string(m.pathInput) != "gitopz" {
+		t.Fatal("missing original path")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.flow.output != "gitopz" || m.menu()[m.cursor].key != "back" {
+		t.Fatal("cancel changed the destination or focused approval")
+	}
+	m.activate("directory")
+	m.key(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.key(tea.KeyPressMsg{Code: 's', Text: "s"})
+	if m.key(enter) != nil || m.screen != screenReview || m.flow.output != "gitops" || m.plan.Digest != preview["planDigest"] {
+		t.Fatal("editing a directory must return to the same plan for confirmation")
+	}
+}
+
 func TestGitOpsDestinationStaysVisible(t *testing.T) {
 	m := taskUI(t, "demo-gitops", "install")
 	m.activate(mock.LatestPatch)

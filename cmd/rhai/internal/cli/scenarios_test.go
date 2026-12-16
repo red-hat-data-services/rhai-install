@@ -335,6 +335,35 @@ func TestGitOpsRehearsal(t *testing.T) {
 	}
 }
 
+func TestOutputImpliesPreview(t *testing.T) {
+	for _, tc := range []struct{ operation, context, owner string }{
+		{"install", "demo-direct", "direct"},
+		{"install", "demo-gitops", "argocd"},
+		{"upgrade", "demo-helm", "direct"},
+		{"upgrade", "demo-argocd", "argocd"},
+	} {
+		t.Run(tc.context, func(t *testing.T) {
+			dir := t.TempDir()
+			store := mock.Store{Path: filepath.Join(dir, "state.json")}
+			path := filepath.Join(dir, "review.json")
+			args := []string{tc.operation, "--context", tc.context, "--release", mock.LatestPatch, "--output", path}
+			explicit := invoke(t, store, 0, append(args, "--dry-run")...)
+			saved := invoke(t, store, 0, args...)
+			var plan mock.Plan
+			if err := decodeJSON(path, &plan); err != nil {
+				t.Fatal(err)
+			}
+			if saved["result"] != "preview" || saved["output"] != path || plan.Payload.Deployer != tc.owner ||
+				saved["planDigest"] != plan.Digest || plan.Digest != explicit["planDigest"] {
+				t.Fatalf("preview changed with implicit --dry-run: %v", saved)
+			}
+			if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+				t.Fatal("saving a plan changed fixture state")
+			}
+		})
+	}
+}
+
 func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 	for _, context := range []string{"demo-direct", "demo-gitops"} {
 		t.Run(context, func(t *testing.T) {
@@ -363,9 +392,17 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 			reject("--context", "install", "--release", mock.GA, "--dry-run", "--output", plan)
 			reject("--release", "install", "--context", context, "--dry-run", "--output", plan)
 			reject("--release", "upgrade", "--context", context, "--dry-run", "--output", plan)
-			reject("--dry-run", append(args, "--output", plan)...)
-			reject("--dry-run", append(args, "--output", stages)...)
-			reject("--dry-run", append(args, "--dry-run", "--output=")...)
+			reject("--dry-run", append(args, "--dry-run=false", "--output", plan)...)
+			reject("--output", append(args, "--output=")...)
+			reject("--save-config", append(args, "--output", plan, "--save-config=")...)
+			reject("--save-config", append(args, "--output", plan, "--save-config", dir+"/./review.json")...)
+			reject("--save-config", append(args, "--output", stages, "--save-config", stages)...)
+			alias := filepath.Join(dir, "alias")
+			if err := os.Symlink(dir, alias); err != nil {
+				t.Fatal(err)
+			}
+			reject("--save-config", append(args, "--output", stages, "--save-config", filepath.Join(alias, "stages"))...)
+			reject("--yes", append(args, "--yes", "--output", plan)...)
 			reject("--yes", append(args, "--yes", "--dry-run", "--output", plan)...)
 			reject("--render-to", append(args, "--render-to", stages)...)
 			apply := []string{"apply", plan, "--approved-digest", digest}
@@ -374,10 +411,12 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 				reject("--render-to", append(apply, "--render-to", stages)...)
 				reject("--render-to", append(apply, "--render-to=")...)
 			} else {
+				reject("--render-to", "apply", plan)
+				reject("--approved-digest", "apply", plan, "--render-to", stages, "--approved-digest=")
 				reject("--render-to", apply...)
 				reject("--render-to", append(apply, "--render-to=")...)
 				blocked := invoke(t, store, 1, "apply", plan, "--render-to", stages)
-				if blocked["reason"] != "PLAN_APPROVAL_REQUIRED" {
+				if blocked["reason"] != "PLAN_APPROVAL_REQUIRED" || !strings.Contains(blocked["nextAction"].(string), "--render-to "+stages) {
 					t.Fatal(blocked)
 				}
 				invoke(t, store, 1, "apply", plan, "--approved-digest", "wrong", "--render-to", stages)
@@ -389,6 +428,14 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
 					t.Fatalf("unexpected write to %s", path)
 				}
+			}
+			config := filepath.Join(dir, "selection.yaml")
+			invoke(t, store, 0, append(args, "--output", plan, "--save-config", config)...)
+			if _, err := readSelection(config); err != nil {
+				t.Fatal(err)
+			}
+			if !verifiedPlan(plan) {
+				t.Fatal("saving the selection corrupted the plan")
 			}
 		})
 	}

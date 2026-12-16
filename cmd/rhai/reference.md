@@ -77,12 +77,13 @@ Usage:
 
 Examples:
   rhai apply install-plan.json --context demo-direct
-  rhai apply gitops-plan.json --render-to ./gitops
+  rhai apply gitops-plan.json
+  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"
 
 Flags:
       --approved-digest string   full digest from plan review
   -h, --help                     help for apply
-      --render-to string         write approved Argo CD stages to a new local directory
+      --render-to string         new local directory for Argo CD stages (required unattended)
 
 Global Flags:
       --context string   fixture context
@@ -218,15 +219,15 @@ Usage:
 
 Examples:
   rhai install --context demo-direct --release 3.7.1 --dry-run --format json
-  rhai install --context demo-gitops --release 3.7.1 --dry-run --output gitops-plan.json
+  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
 Flags:
       --config string        read selection and dependency intent from YAML
-      --deployer string      deployment owner (direct or argocd)
+      --deployer string      owner for install or handoff (direct or argocd)
       --dry-run              preview without changing fixture state
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        save a JSON plan file with --dry-run (direct or Argo CD)
+      --output string        save a JSON plan for either deployer (implies --dry-run)
       --product string       product ID (default "openshift-ai")
       --registry string      fixture mirror prefix
       --release string       target fixture release
@@ -366,18 +367,19 @@ Usage:
 
 Examples:
   rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --dry-run --output migration.json
+  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
+  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --output migration.json
 
 Flags:
       --config string         read selection and dependency intent from YAML
-      --deployer string       deployment owner (direct or argocd)
+      --deployer string       owner for install or handoff (direct or argocd)
       --disable stringArray   remove this feature bundle (repeatable)
       --dry-run               preview without changing fixture state
       --enable stringArray    add this feature bundle (repeatable)
       --from-olm string       fixture source inventory YAML
   -h, --help                  help for upgrade
       --installation string   fixture installation ID
-      --output string         save a JSON plan file with --dry-run (direct or Argo CD)
+      --output string         save a JSON plan for either deployer (implies --dry-run)
       --pause-before-commit   leave the run verified for a separate commit
       --registry string       fixture mirror prefix
       --release string        target fixture release

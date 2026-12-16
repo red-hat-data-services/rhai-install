@@ -158,6 +158,56 @@ func TestManagedGitOpsOnlyRenders(t *testing.T) {
 	}
 }
 
+func TestGitOpsRetryDirectory(t *testing.T) {
+	for _, context := range []string{"demo-argocd", "demo-gitops"} {
+		t.Run(context, func(t *testing.T) {
+			dir := t.TempDir()
+			used, fresh := filepath.Join(dir, "used"), filepath.Join(dir, "fresh")
+			if err := os.Mkdir(used, 0700); err != nil {
+				t.Fatal(err)
+			}
+			m := taskUI(t, context, "manage")
+			if context == "demo-gitops" {
+				m.activate("install")
+				m.activate(mock.GA)
+				m.flow.saveConfig = filepath.Join(dir, "selection.yaml")
+			} else {
+				m.activate("upgrade")
+			}
+			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+			m.key(enter)
+			digest := m.plan.Digest
+			m.activate("approve")
+			m.pathInput = []rune(used)
+			m.key(enter)
+			m.Update(m.key(enter)())
+			if m.screen != screenOutput || string(m.pathInput) != used || m.flow.output != "" || m.exitStatus() == nil {
+				t.Fatal("render error must reopen the rejected path for editing")
+			}
+			requireContent(t, m.View().Content, context, "already exists")
+			if files, err := os.ReadDir(used); err != nil || len(files) != 0 {
+				t.Fatal("existing directory was modified")
+			}
+			m.pathInput = []rune(fresh)
+			if m.key(enter) != nil || m.screen != screenReview || m.plan.Digest != digest || m.flow.output != fresh {
+				t.Fatal("correction must preserve the plan and return to review")
+			}
+			if _, err := os.Stat(fresh); !os.IsNotExist(err) {
+				t.Fatal("wrote stages before reconfirmation")
+			}
+			m.Update(m.key(enter)())
+			var result struct{ Plan mock.Plan }
+			data, err := os.ReadFile(filepath.Join(fresh, "stage-preview.json"))
+			if err != nil || json.Unmarshal(data, &result) != nil || result.Plan.Digest != digest || m.exitStatus() != nil {
+				t.Fatalf("retry failed: %v, %v", err, m.runError)
+			}
+			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				t.Fatal("render changed fixture state")
+			}
+		})
+	}
+}
+
 func TestUncertainStateRequiresRefresh(t *testing.T) {
 	m := taskUI(t, "demo-helm", "manage")
 	m.cluster.Installation.Manager = "unknown"

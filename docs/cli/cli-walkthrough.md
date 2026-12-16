@@ -48,7 +48,7 @@ rhai install --context demo-direct --product openshift-ai \
   --release 3.7.0 --config ./serving.yaml --dry-run
 ```
 
-This previews the changes. Add `--output install.json` to save the plan. Continue with [independent approval in CI](#review-and-apply-from-ci) or [GitOps stage generation](#gitops-ownership-test) for an Argo CD deployment.
+This previews the changes. Replace `--dry-run` with `--output install.json` to save the preview for review. Continue with [independent approval in CI](#review-and-apply-from-ci) or [GitOps stage generation](#gitops-ownership-test) for an Argo CD deployment.
 
 ### Upgrade an installation
 

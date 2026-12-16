@@ -26,13 +26,15 @@ A dry run prints the preview and exits. In a terminal it opens only pickers for 
 | Intent | Invocation | Effect |
 | --- | --- | --- |
 | Inspect changes | `install` or `upgrade` with `--dry-run` | Print a preview. |
-| Save a plan for review | Add `--dry-run --output FILE` to either lifecycle command | Write one redacted JSON plan for either deployer. |
+| Save a plan for review | Use `--output FILE` on install, upgrade or removal | Write one redacted JSON plan for either deployer. |
 | Execute a reviewed direct plan | `rhai apply PLAN` | Verify approval and live state before changing the target. |
 | Render a reviewed Argo CD plan | `rhai apply PLAN --render-to DIR` | Verify approval and write local stages. Sync is a separate customer action. |
 
-In a guided GitOps run, choose the directory before confirming the write. In automation, supply the independently approved digest to `apply`. A lifecycle command without approval cannot render or apply a change.
+On lifecycle commands, `--output FILE` implies `--dry-run`. Specifying both produces the same plan. Saving a preview never applies a change or renders stages. When also exporting an install selection with `--save-config`, use a different file.
 
-Reject lifecycle `--output` without `--dry-run`, direct `apply` with `--render-to`, and GitOps `apply` without a directory as usage errors before writing. The destination type never depends on its name. Reject unrelated files and existing stage directories. Unknown or conflicting ownership blocks planning.
+In a terminal, `rhai apply PLAN` offers a directory picker for an Argo CD plan. Check the destination before confirming. In automation, supply the independently approved digest to `apply` and include `--render-to DIR` for GitOps. Supplying a digest skips interactive review and directory selection.
+
+Before touching any files, reject conflicting preview and approval flags, overlapping output paths, direct `apply` with `--render-to`, and unattended GitOps `apply` without a directory. The destination type never depends on its name. Reject unrelated files and existing stage directories. Unknown or conflicting ownership blocks planning.
 
 All forms use the same planner and redact secrets in terminals and CI. JSON previews include the target, changes, dependencies, blockers, and, on success, the plan digest. A successful preview exits `0`; a blocked preview exits `1`. A dry run does not authorize execution; save and review a plan to apply changes later. See the [CI examples](cli-walkthrough.md#review-and-apply-from-ci).
 
@@ -106,7 +108,7 @@ For a disconnected operation, resolve the bundle, component, and dependency grap
 
 Supply inputs explicitly and stop the job if planning fails. Pass the saved plan and its independently recorded approval digest to the execution job as a protected input; do not derive the approval again from the plan there. A trusted signed attestation can carry the same binding. See the [CI example](cli-walkthrough.md#review-and-apply-from-ci).
 
-A successful preview exits `0`, including when the change set is empty. With `--dry-run --output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
+A successful preview exits `0`, including when the change set is empty. With `--output FILE`, a successful empty plan replaces the previous artifact and applies as a no-op. A blocked preview exits `1` and reports the blocker.
 
 Treat a plan-file destination as belonging to the current planning attempt:
 

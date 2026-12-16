@@ -88,6 +88,8 @@ type operationDone struct {
 	steps   []string
 }
 
+type renderPathError struct{ err *os.PathError }
+
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
@@ -414,6 +416,9 @@ func (m *ui) menu() []menuItem {
 			label = strings.Split(label, " on ")[0]
 		}
 		items := []menuItem{{"Back", "back"}, {label, "approve"}}
+		if m.plan.Payload.Deployer == "argocd" && m.flow.output != "" {
+			items = append(items, menuItem{"Change GitOps directory", "directory"})
+		}
 		if m.flow.action != "apply" {
 			p := m.plan.Payload
 			if p.Operation == "install" || p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
@@ -512,6 +517,20 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nextStep()
 			}
 			m.finishResult(*m.completed)
+		}
+	case renderPathError:
+		m.runError = msg.err
+		m.pathInput = []rune(m.flow.output)
+		m.flow.output = ""
+		m.set(screenOutput)
+		m.feedback = "Cannot write here. " + displayField(msg.err.Err.Error()) + ". Choose another directory."
+		if errors.Is(msg.err, os.ErrExist) {
+			m.feedback = "That path already exists. Choose a new directory."
+		}
+		if m.flow.saveConfig != "" {
+			// The selection was exported before rendering. Do not overwrite it on retry.
+			m.feedback += "\nSelection saved to " + displayField(m.flow.saveConfig)
+			m.flow.saveConfig = ""
 		}
 	case operationDone:
 		if len(msg.steps) > 0 && msg.err == nil {
@@ -802,6 +821,9 @@ func (m *ui) activate(key string) tea.Cmd {
 		switch key {
 		case "manage":
 			m.startTask(m.plan.Payload.Context, "manage")
+		case "directory":
+			m.pathInput = []rune(m.flow.output)
+			m.set(screenOutput)
 		case "approve":
 			if len(m.plan.Payload.Changes) == 0 {
 				return nil
@@ -946,6 +968,10 @@ func (m *ui) execute() tea.Msg {
 			return operationDone{err: fmt.Errorf("choose a new directory to render mock GitOps stages")}
 		}
 		err := renderStages(dir, m.plan, m.plan.Digest, "interactive")
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return renderPathError{pathErr}
+		}
 		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
 	}
 	result, err := m.store.Apply(m.flow.context, m.plan, m.plan.Digest, "interactive")
@@ -1037,14 +1063,17 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		title = "Choose a deployer"
 	case screenOutput:
 		title = "GitOps output directory"
-		header = "New local directory · review before writing"
+		header = m.plan.Payload.Context + " · New local directory · review before writing"
 		switch m.flow.action {
 		case "collect", "images":
 			title, header = "Output file", ""
 		case "analyze":
 			title, header = "Mock archive to inspect", ""
 		}
-		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"
+		body, footer = "> "+displayField(string(m.pathInput)), "Enter Use path    Esc Back"
+		if m.feedback != "" {
+			body = m.feedback + "\n" + body
+		}
 	case screenSaveSelection:
 		title, header = "Save selection and exit", "New YAML file · no installation changes"
 		body = "> " + string(m.pathInput)
