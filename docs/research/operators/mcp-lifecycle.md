@@ -6,7 +6,7 @@ assessed_on: 2026-12-16
 summary_scope: full-component
 summary_scenarios: [S1]
 chart_only_today: not-equivalent
-replacement: component-controller-remains
+replacement: undetermined
 confidence: medium
 evidence_basis: source-only
 ---

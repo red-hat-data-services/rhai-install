@@ -33,12 +33,12 @@ Each subcomponent is evaluated through four lenses, in order:
 
 | Component | Helm likelihood | What stays | Why |
 | --- | --- | --- | --- |
-| MLflow | **HIGH** | Nothing | Operator earns nothing bespoke; chart + CLI + reloader cover all duties |
+| MLflow | **HIGH** (undetermined) | Nothing proposed | Operator earns nothing bespoke; chart + CLI + reloader proposed but unvalidated |
 | Dashboard | **HIGH** | Nothing | Already Helm-packaged; backend is an application, not a controller |
 | AI Pipelines | **HIGH** | Nothing | DSP operator is a template renderer; DSPAs are admin-created (static) |
 | Model Registry | **HIGH** | Nothing | Catalog controller is a Deployment wrapper; admin-created (static) |
 | OGX | **MEDIUM** | Upstream controller (ogx-ai ★29) | Deployment wrapper from a small community; product decision on fork cost |
-| MCP Lifecycle | **MEDIUM** | Possibly nothing | Needs deeper analysis; may be a template renderer |
+| MCP Lifecycle | **MEDIUM** (unconfirmed) | Possibly nothing | May be a template renderer; Argo CD replacement unconfirmed pending deeper analysis |
 | Ray | **LOW** (wrapper: HIGH) | **kuberay** ★2.8k | Wrapper is Helm-able; upstream controller reconciles user RayClusters |
 | Workbenches | **LOW** (wrapper: HIGH) | **notebook-controller** (Kubeflow) | Wrapper is Helm-able; upstream controller reconciles user Notebooks |
 | Trainer | **LOW** (wrapper: HIGH) | **TrainJob controller** ★2.3k | Wrapper is Helm-able; upstream controller does runtime resolution |
@@ -277,9 +277,11 @@ whose only purpose is carrying installer configuration).
 
 ## Database consolidation
 
-Seven components deploy their own database. One shared singleton
-PostgreSQL chart, resolved by the CLI's dependency graph, replaces
-all seven:
+Seven components carry database dependencies — some deploy their
+own database engine (Model Registry, AI Pipelines), others require
+an external database (DCH, MLflow) or have a configurable metadata
+store (Feast). All are consolidation candidates for a shared
+singleton PostgreSQL chart resolved by the CLI's dependency graph:
 
 | Component | Current database | Consolidation |
 | --- | --- | --- |

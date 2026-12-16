@@ -60,7 +60,7 @@ dashboards, and NetworkPolicy/PodMonitor management for the collectors.
 
 ## Conclusion and open questions
 
-**Verdict: component-specific controller remains.** Accelerator collector management tied to cluster GPU state — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. Accelerator
+**Verdict: component-specific controller remains (unverified mechanism).** The retention is based on the accelerator collector management being tied to cluster GPU state, but the exact watches and collector-generation behavior have not been deep-read. If the controller only re-applies Monitoring CR-derived configuration without reacting to GPU topology changes, the verdict would change. Accelerator collector management tied to cluster GPU state — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. Accelerator
 collector management and monitoring-stack integration are continuous
 duties tied to cluster state. The module has required dependencies on
 cert-manager and conditional dependencies on COO, Loki, Tempo, and
