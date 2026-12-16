@@ -826,12 +826,12 @@ Required lanes include:
 2. Implement the shared core and its structured API and event model.
 3. Implement the CLI and automated contract tests.
 4. Implement the TUI over the same API and events.
-5. Package the feature bundles selected by the follow-on pilot as charts, contracts, and CRD artifacts.
+5. Package the feature bundles selected by the pilot as charts, contracts, and CRD artifacts.
 6. Implement direct and GitOps execution, including terminal stage-grant cleanup and replay prevention.
 7. Implement product- and bundle-scoped status, doctor, support-bundle, and image-inventory workflows.
 8. Demonstrate customer-owned provider discovery and wiring without a persistent RHAI assembly controller.
 9. Demonstrate the pilot's workload probes, an incremental named-instance update, and one current-installation migration with its declared recovery boundary.
-10. Pass the follow-on pilot's exact supported version, distribution, execution-mode, architecture, accelerator, and, when the release declares named profiles, product-profile matrix. Rehearse one product z-stream in which one component changes, unchanged artifact digests and workloads carry forward, one variant promotes while another remains pending, and the later promotion does not change the first. If Phase 1 declares no named profiles, record that limit explicitly instead of omitting the dimension.
+10. Pass the pilot's exact supported version, distribution, execution-mode, architecture, accelerator, and, when the release declares named profiles, product-profile matrix. Rehearse one product z-stream in which one component changes, unchanged artifact digests and workloads carry forward, one variant promotes while another remains pending, and the later promotion does not change the first. If Phase 1 declares no named profiles, record that limit explicitly instead of omitting the dimension.
 11. Finalize and test the installer artifact trust policy, including connected and offline root distribution, signer scope, rotation, revocation, and fail-closed behavior.
 12. Generate or draft Phase 1 documentation with AI assistance where useful, assign an accountable reviewer, and execute every acceptance-path command and example against the referenced build.
 
@@ -874,7 +874,7 @@ The target does not retain the RHAI Operator or module operators. Any time-bound
 7. Whether any release requires a time-bounded bridge and, if selected, its exit criteria and final supported release.
 8. Which DSC and DSCI APIs remain as compatibility surfaces.
 9. Accessibility and minimum terminal requirements for the TUI.
-10. Final product, feature-bundle, and component boundaries selected by the follow-on pilot.
+10. Final product, feature-bundle, and component boundaries beyond the pilot.
 11. Feature-bundle selection versus named-instance policy and the per-unit scope, cardinality, sharing, ownership, and instance-identity schema, including compatible mixed-version rules.
 
 ## 27. Related documents and source material
@@ -883,7 +883,7 @@ This architecture relates to the repository documents below and consolidates fin
 
 - [OpenShift AI CLI interface](../cli/cli-interface.md)
 - [RHAI terminal UI proposal](../cli/cli-tui.md)
-- [Pilot proposal](../pilot-proposal.md) — current baseline, to be revised in a follow-on change
+- [Product and feature bundle pilot](../pilot-proposal.md) — Model serving on OpenShift, plus Inference serving and Agent sandboxing on xKS with a shared-provider test.
 - [ADR 0004: Compose products from independently scoped lifecycle units](../adr/0004-product-scoped-installation.md)
 - [Operator Migration Options](operator-migration-options.md)
 - [CLI Implementation Language Decision](cli-implementation-language-decision.md)

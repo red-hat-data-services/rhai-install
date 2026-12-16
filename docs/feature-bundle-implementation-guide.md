@@ -30,7 +30,7 @@ Decisions requested from maintainers:
 3. Which current component charts, if any, are inseparable enough to justify a small coordination chart?
 4. Which dependency provider choices are fixed by the product release, and which may cluster policy narrow?
 5. Which exact version combinations and recovery contracts permit one named instance to upgrade while its peers remain unchanged?
-6. Which bundles and environments should the follow-on pilot use to validate these decisions?
+6. How do the selected pilot bundles and environments validate these decisions?
 
 ## 2. Existing `rhai-install` foundations
 
@@ -45,7 +45,7 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
 | [Independent variant promotion](architecture/independent-variant-promotion-decision.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
-| [Pilot proposal](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
+| [Product and feature bundle pilot](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
 
 Two existing statements should remain invariant:
 
@@ -456,14 +456,16 @@ Add fixtures that prove both graph behavior and lifecycle isolation.
 - Disconnected inventory includes only the selected composition and feature bundle closure plus recovery artifacts.
 - Unsupported cross-product or cross-variant combinations fail with stable reason codes.
 
-## 12. Requirements for the follow-on pilot
+<a id="12-requirements-for-the-follow-on-pilot"></a>
+
+## 12. Pilot requirements
 
 The [pilot proposal](pilot-proposal.md) selects three outcome-oriented product-and-bundle pairs and environments that collectively prove:
 
 - Resolution from signed product metadata without bundle-specific installer branches.
 - Real customer workloads rather than controller readiness alone.
 - Customer-owned provider discovery, wiring, ownership retention, and zero-write rejection of incompatible or unauthorized states.
-- A mixed-scope graph and compatible shared-provider reuse without deriving scope for the bundle.
+- Two xKS products with [namespace-scoped units sharing one cluster-scoped provider](pilot-proposal.md#prove-shared-provider-reuse-on-one-cluster). Removing the first product preserves the provider and the surviving workload.
 - Incremental product releases, pre-commit rollback, and whole-product qualification without changing unrelated products or retained component deployments.
 - Direct and GitOps equivalence, then disconnected operation after the connected lanes pass.
 
@@ -484,7 +486,7 @@ Exit: fixtures parse, validate, and resolve deterministically; no cluster writes
 
 - Convert selected PR #6 facts into draft component requirements and dependency definitions.
 - Add provenance links and typed conditions.
-- Define installer-managed Helm and customer-owned external-provider conformance policy for the providers selected by the follow-on pilot. Treat an existing OLM provider as customer-owned unless a separate decision qualifies a first-class OLM lifecycle contract.
+- Define installer-managed Helm and customer-owned external-provider conformance policy for the providers selected by the pilot. Treat an existing OLM provider as customer-owned unless a separate decision qualifies a first-class OLM lifecycle contract.
 - Detect conflicts between inventory evidence and qualified contracts.
 
 Exit: KServe requirements resolve without embedding provider names in installer control flow.
@@ -533,7 +535,7 @@ The work can be reviewed in small, mostly independent changes:
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Dependency policy:** installer-managed Helm and customer-owned external provider modes, including discovery-only OLM conformance.
 5. **Inventory adapter:** seed component contracts from `dependencies.yaml` without treating it as qualified metadata.
-6. **Pilot bundle fixtures:** define the selected outcome bundles and real workload probes in the follow-on pilot PR.
+6. **Pilot bundle fixtures:** implement the three selected workload probes and the shared-provider checks.
 7. **Render integration:** `k8s-manifest-kit` evaluation and Helm release-client decision.
 8. **Plan projection:** feature bundle, named-instance, component, and dependency changes and reason codes.
 9. **Installation-record projection:** committed selections, exact per-instance releases, and resolved graph.
@@ -574,7 +576,7 @@ Repository-local sources:
 - [Component Dependencies and APIs](inventory/dependencies.md)
 - [Modular Operator Component Migration](architecture/modular-operator-component-migration.md)
 - [Lifecycle Patterns in Complex Helm-Installed Kubernetes Products](research/complex-helm-platform-lifecycle-patterns.md)
-- [Helm Transition Pilot](pilot-proposal.md)
+- [Product and feature bundle pilot](pilot-proposal.md)
 
 External project sources:
 

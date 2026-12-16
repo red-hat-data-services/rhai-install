@@ -7,7 +7,7 @@ role: illustrative, non-normative walkthrough
 
 # CLI walkthrough
 
-Use this guide to rehearse the pilot described in [the Helm transition pilot proposal](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and output, use the [CLI interface](cli-interface.md). For plan execution and recovery rules, use the [automation and recovery contract](cli-automation-and-recovery.md).
+Use this guide to rehearse the OpenShift AI Model serving lane of the [Product and feature bundle pilot](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and output, use the [CLI interface](cli-interface.md). For plan execution and recovery rules, use the [automation and recovery contract](cli-automation-and-recovery.md).
 
 > This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture, CLI interface, or automation and recovery contract, those documents control.
 
@@ -99,7 +99,7 @@ This walkthrough uses model serving as its example workload. Use a pilot CLI bui
 | OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same `3.6.0` OLM source and a live endpoint. Migrate the complete installation to `3.7.0` and its declared managers. Reset the source between commit, resume, and rollback scenarios. |
 | Shared workload | Use a lightweight ONNX model, a known-good prediction, and an independent probe. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
 
-Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. Map the pinned candidates to the intended 3.7 transition in the architecture document.
+Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. The example versions are fixture inputs. The [migration milestone](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane) leaves the 3.7 bridge decision open.
 
 ## Start with `rhai status`
 
@@ -400,14 +400,14 @@ The preview shows affected workloads, retained model data, and remaining depende
 
 #### Preview standalone OpenShell adoption
 
-A customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. In this [pilot scenario](../pilot-proposal.md#test-direct-helm-installation-first), the 3.7 fixture adopts that release directly into Agent Ops (`agent-ops`). The user selects the bundle and reviews the components supplied by the target release. The same selection applies if a future release adds a runtime companion.
+A customer installed the OpenShell Technology Preview with a standalone Helm chart alongside OpenShift AI 3.6. The live pilot [defers standalone adoption](../pilot-proposal.md#explicitly-deferred). In this mock scenario, the 3.7 fixture adopts that release directly into Agent Ops (`agent-ops`). The user selects the bundle and reviews the components supplied by the target release. The same selection applies if a future release adds a runtime companion.
 
 ```bash
 rhai upgrade --context demo-openshell --release 3.7.0 \
   --enable agent-ops --dry-run
 ```
 
-Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action.
+Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action. The mock simulates creating an OLM Subscription. The proposed provider rules below reserve OLM installation for the customer.
 
 | Cluster state | Guided preview |
 | --- | --- |
@@ -508,7 +508,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 ### Migrate from OLM and commit
 
-Complete the [handoff experiment and probe setup](../pilot-proposal.md#follow-on-lifecycle-checks). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
+Complete the [OpenShift AI migration and probe setup](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
 If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
 
@@ -787,7 +787,7 @@ rhai commit --context demo-olm --run "$run_id"
 
 ## Remaining Phase 1 coverage
 
-Use the [migration coverage](../pilot-proposal.md#expanded-qualification) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
+Use the [GitOps and disconnected checks](../pilot-proposal.md#expanded-qualification) for the disconnected preflight check and conditional end-to-end cases. Run the [diagnosis rehearsal](#diagnose-a-fault-with-rhai-doctor) before rolling back the controlled failure.
 
 <details>
 <summary>Example previews and release evidence</summary>

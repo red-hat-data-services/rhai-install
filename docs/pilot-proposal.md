@@ -26,7 +26,7 @@ Model serving and Inference serving are intentionally distinct:
 - **Model serving** is an OpenShift AI feature bundle. It may use OpenShift integrations and has a migration path from the current OLM-managed OpenShift AI installation.
 - **Inference serving** is an RHAI Inference feature bundle. It proves a portable serving outcome on qualified Kubernetes distributions. It may reuse component releases also used by Model serving, but it has its own product qualification, defaults, integration contract, and support boundary.
 
-The first pilot does not claim arbitrary feature-bundle combinations or multiple named instances of one feature bundle. Multiple model endpoints and sandboxes are product workloads, not automatically installer-managed bundle instances. The planned MLflow component deep dive will define the current and desired Experiment tracking lifecycle units before a later named-instance qualification lane is added.
+The first pilot covers the three pairs below and one cross-product coexistence test. Multiple model endpoints and sandboxes are product workloads. They do not satisfy the separate [Phase 1 named-instance update requirement](architecture/installer-architecture.md#phase-1-isolated-working-variant). The MLflow deep dive will define the Experiment tracking lifecycle units for that later test.
 
 ## Selected pilot bundles
 
@@ -57,7 +57,7 @@ For each lane, publish a versioned runbook containing:
 - the plan, approval, apply, status, recovery, and support-bundle commands;
 - workload fixtures, observation windows, expected results, and redaction rules.
 
-The current mock remains useful for interface rehearsal, but it is not evidence that a live pilot lane passed. Update its fixtures to the three selected product-and-bundle pairs before using screenshots or command output in the runbook.
+The [two-bundle mock](../cmd/rhai/README.md#install-and-upgrade) rehearses Model serving and Agent Ops in one OpenShift AI installation. It cannot demonstrate cross-product reuse. Update the fixtures to the three selected product-and-bundle pairs before using screenshots or command output in the runbook. Only live runs count toward acceptance.
 
 <a id="test-direct-helm-installation-first"></a>
 
@@ -76,6 +76,17 @@ Run probes with a separate regular-user identity after the installer process exi
 - **Agent sandboxing:** create a sandbox, run the pinned allowed workload, verify its expected result, then attempt the controlled disallowed endpoint or action and capture the policy denial without recording credentials.
 
 Readiness and workload verification are separate results. A Ready controller or Deployment does not substitute for a passing customer probe.
+
+#### Prove shared-provider reuse on one cluster
+
+Run RHAI Inference and RHAI Agentic together on one qualified non-OpenShift cluster. Before starting, name an installer-managed cluster-scoped provider both workloads use. Both signed product releases must qualify the same provider release and executable digests for the selected variants. If they have no such provider in common, report this milestone as blocked.
+
+1. Install the first product and provision the provider under an independent lifecycle identity. Record the provider ID, owner, deployer identity, revision and digests. Start the first customer probe.
+2. Preview the second product with an incompatible provider requirement. Verify rejection before any writes. Then install the compatible release. Trace each product's namespace-scoped units to the same cluster-scoped provider in the resolved graph. Verify a single deployment, one owner and two recorded consumers. Run both customer probes.
+3. Use this shared baseline for the xKS upgrades in milestone 4. Upgrade one product at a time on reset copies. Verify that the other installation stays unchanged and its probe keeps passing.
+4. On a separate copy, preview removal of the product that originally provisioned the provider. Check that the plan accounts for recorded and discovered consumers and retains the provider. Apply the reviewed plan. Verify that the provider keeps its identity, owner, revision and digests, the surviving consumer remains recorded, and its probe passes throughout removal. A separate attempt to remove the still-used provider must fail before writes.
+
+Retain the before-and-after graphs, provider records, reviewed plans, rejection evidence and probe results. Repeat the same checks through Argo CD in milestone 6, including proof that pruning the first product leaves the provider and surviving application intact.
 
 <a id="follow-on-lifecycle-checks"></a>
 
@@ -136,7 +147,8 @@ The runbook expands every supported combination instead of using an unbounded st
 | Connectivity | Connected first, then disconnected for every lane claimed to support it |
 | Architecture and accelerator | Initial CPU architecture and accelerator profile, plus negative rejection of an unpromoted variant |
 | Product profile | No named profiles in the initial pilot unless a later product release declares and tests them explicitly |
-| Lifecycle | Fresh install and z-stream upgrade for all three; OLM migration for OpenShift AI Model serving |
+| Lifecycle | Fresh install and z-stream upgrade for all three, plus OLM migration for OpenShift AI Model serving |
+| Coexistence | Inference serving and Agent sandboxing on the same non-OpenShift cluster, including shared-provider reuse, isolated upgrades and removal of the first product in direct and GitOps modes |
 
 ## Evidence and acceptance
 
@@ -148,12 +160,13 @@ The pilot is complete when:
 2. The xKS bundles pass on a qualified non-OpenShift Kubernetes lane without rendering OpenShift-only APIs.
 3. No RHAI meta-operator or retained installer-wide credential is required.
 4. Direct and GitOps modes reach the same normalized qualified graph, executable digests, customer behavior, recovery outcome, and product support state while retaining their declared deployer-specific identities.
-5. Each incremental product release changes only its qualified closure and preserves the other product installations and customer workloads.
+5. Each incremental product release changes only its qualified closure. The [shared-provider checks](#prove-shared-provider-reuse-on-one-cluster) pass in both modes, including uninterrupted service for the surviving product during removal and zero writes on incompatible reuse or attempted removal of an in-use provider.
 6. The Model serving migration passes both commit and pre-commit rollback runs with continuous independent workload evidence and restored source reconciliation.
 7. An administrator outside the pilot team can repeat the published commands against the referenced build and obtain the same result.
 
 ## Explicitly deferred
 
+- Standalone OpenShell Helm adoption. The [mock walkthrough](cli/cli-walkthrough.md#preview-standalone-openshell-adoption) remains available for rehearsal. A future live test must preserve existing sandbox data and provider ownership, verify existing and new workloads after adoption, and restore standalone Helm management on rollback.
 - Production product names, entitlements, pipelines, advisory flow, and support publication.
 - A named-instance Experiment tracking lane, pending the MLflow current-state and desired-state deep dive.
 - Accelerator-specific serving and sandboxing lanes beyond the first promoted pilot variant.
