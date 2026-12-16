@@ -38,7 +38,11 @@ The first pilot does not claim arbitrary feature-bundle combinations or multiple
 
 The contributor column is a starting hypothesis, not bundle authority. The signed parent product release, promoted variant, and component contracts determine the executable graph used by a run. Changing that graph requires a new reviewed product release and evidence.
 
+<a id="run-the-connected-pilot"></a>
+
 ## Pilot milestones
+
+<a id="rehearse-the-workflow-with-the-mock"></a>
 
 ### 1. Publish reproducible inputs
 
@@ -55,6 +59,8 @@ For each lane, publish a versioned runbook containing:
 
 The current mock remains useful for interface rehearsal, but it is not evidence that a live pilot lane passed. Update its fixtures to the three selected product-and-bundle pairs before using screenshots or command output in the runbook.
 
+<a id="test-direct-helm-installation-first"></a>
+
 ### 2. Pass connected direct installation
 
 Start each lane from a resettable connected cluster. Plan and install one product and its selected bundle without a privileged RHAI assembly controller. Verify the resolved component graph, dependency choices, lifecycle owners, mutation scopes, canonical plan digest, deployer identities, and installation record before running the customer probe.
@@ -70,6 +76,8 @@ Run probes with a separate regular-user identity after the installer process exi
 - **Agent sandboxing:** create a sandbox, run the pinned allowed workload, verify its expected result, then attempt the controlled disallowed endpoint or action and capture the policy denial without recording credentials.
 
 Readiness and workload verification are separate results. A Ready controller or Deployment does not substitute for a passing customer probe.
+
+<a id="follow-on-lifecycle-checks"></a>
 
 ### 4. Exercise incremental product releases
 
@@ -99,6 +107,8 @@ The migration passes only when it:
 - records source and target owners, restoration artifacts, plan digest, Leases, fencing epochs, journal checkpoints, and the eligible next action.
 
 If the late-January 2027 checkpoint does not select a 3.7 migration bridge, this lane validates the eventual supported migration path rather than implying that 3.7 ships it.
+
+<a id="expanded-qualification"></a>
 
 ### 6. Qualify GitOps, disconnected, and portability behavior
 
