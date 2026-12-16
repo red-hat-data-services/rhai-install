@@ -6,7 +6,7 @@ assessed_on: 2026-12-16
 summary_scope: full-component
 summary_scenarios: [S1]
 chart_only_today: not-equivalent
-replacement: chart-with-lifecycle-automation
+replacement: undetermined
 confidence: medium
 evidence_basis: source-only
 ---
@@ -48,6 +48,12 @@ with its own database and service endpoint.
   the catalog controller derives the full stack per instance.
 - **TLS profile reaction** — certificates must track the cluster's TLS
   profile.
+- **Failed-activation containment** — the controller computes activation
+  state from image resolution and its operator-owned init validator (the
+  stock catalog process has no activation protocol of its own); when
+  activation fails it sets `ActivationBlocked`, and the Deployment
+  template renders zero replicas, so a registry whose images failed to
+  import never runs.
 - **Dependency management** — the AIHub controller waits for cert-manager
   and other dependencies with periodic requeues.
 
@@ -56,22 +62,38 @@ with its own database and service endpoint.
 | Work | Who does it | Alternative | Limitation |
 | --- | --- | --- | --- |
 | React to Catalog CRs | catalog controller | Argo CD Application per instance (Catalog CR removed) | feasible (proposal) |
-| TLS profile reaction | catalog controller | install-time values | cluster can change |
+| TLS profile reaction | catalog controller | cert-manager re-issuer / Argo CD ConfigMap tracking (proposed) | open |
+| Failed-activation containment | catalog controller | CLI post-install gate / init-container preflight (proposed) | open |
 | Deploy module | AIHub wrapper | chart + installer | no operand chart |
 
 ## Conclusion and open questions
 
-**Verdict: chart + lifecycle automation.** Static configs are Argo CD-managed; no shared companion needed. The controller is doing template rendering (params to model-registry + PostgreSQL per CR) — the same pattern as MLflow. In the target model the Catalog CR disappears: each registry instance gets one Argo CD Application created by the CLI, so no per-CR controller is needed — no shared CR-to-Helm companion is proposed. Health checks become CLI validation or Kubernetes probes; discovery becomes explicit config. Catalog CRs are the
+**Verdict: undetermined.** The rendering side is chart-able: the controller does template rendering (params to model-registry + PostgreSQL per CR), and in the target model the Catalog CR disappears — each registry instance gets one Argo CD Application created by the CLI, so no per-CR renderer is needed (no shared CR-to-Helm companion is proposed). But two duties have no established replacement, so the formal verdict stays undetermined with chart + lifecycle automation as the proposed target:
+
+- **Failed-activation containment** — the controller computes activation
+  state from image resolution and its operator-owned init validator (the
+  stock catalog process has no activation protocol), and on failure sets
+  `ActivationBlocked`, rendering the Deployment with zero replicas
+  (`catalog_activation_protocol.go:73`, `catalog-deployment.yaml.tmpl:15`).
+  A chart alone renders one replica for every selection, including one
+  whose images failed to import. A CLI post-install gate or
+  init-container preflight is the candidate — unverified.
+- **TLS profile reaction** — the controller re-renders certificates when
+  the cluster APIServer TLS profile changes; cert-manager does not watch
+  that profile. An Argo CD ConfigMap-tracking mechanism is the
+  candidate — unverified.
+
+Health checks become CLI validation or Kubernetes probes; discovery
+becomes explicit config. Catalog CRs are the
 user-facing multi-instance surface; moving instance creation to the
 per-namespace CLI/Argo CD path changes that workflow, which is an open
-product question. The catalog controller derives full
-registry stacks per CR and reacts to TLS changes. Confidence medium:
-registration surface established; catalog reconcile internals and
-activation protocol not deep-read.
+product question. Confidence medium:
+registration surface established; activation containment verified at
+the template level, catalog reconcile internals not deep-read.
 
 **Upstream relationship**: Model Registry service: kubeflow/hub ★190 (the service, not the operator).
 model-registry-operator — NOT a fork; RHAI-only Catalog controller.
-The Catalog controller is RHAI-only (zero divergence cost). The model-registry service it deploys is upstream but is a service, not a controller. The Catalog controller is a Deployment wrapper — replaceable.
+The Catalog controller is RHAI-only (zero divergence cost). The model-registry service it deploys is upstream but is a service, not a controller. The Catalog controller's rendering is a Deployment wrapper — replaceable; its activation containment and TLS reaction are the unresolved duties that keep the verdict undetermined.
 
 ## Evidence appendix (for agents and reviewers)
 
@@ -79,8 +101,8 @@ The Catalog controller is RHAI-only (zero divergence cost). The model-registry s
 
 **Scenario S1** — MR `red-hat-data-services/model-registry-operator@
 2ef8daf…`, observed 2026-12-16.
-Chart-only today: not-equivalent; Replacement: chart-with-lifecycle-
-automation; Confidence: medium.
+Chart-only today: not-equivalent; Replacement: undetermined;
+Confidence: medium.
 
 ### Component boundary and sources
 
@@ -104,14 +126,15 @@ automation; Confidence: medium.
 | Module wrapper | AIHub controller | rendering + reconciliation | singleton, releases, deps |
 | React to Catalog CRs | catalog controller | reconciliation | **genuine** |
 | TLS profile reaction | catalog controller | reconciliation | re-renders certificates |
-| Activation protocol | catalog controller | lifecycle-procedure | catalog activation handshake |
+| Activation containment | catalog controller | lifecycle-procedure | computes activation state from image resolution + operator-owned init validator; `Failed` ⇒ Deployment renders 0 replicas |
 
 ### Reconciliation necessity and alternatives
 
 | Duty | Ongoing need | Alternative | Status |
 | --- | --- | --- | --- |
 | React to Catalogs | dissolves (Catalog CR removed; admin-created, static config) | Argo CD Application per instance | feasible |
-| TLS reaction | genuine | install-time flag | weaker |
+| TLS reaction | genuine (cluster-state reaction) | cert-manager re-issuer or Argo CD ConfigMap tracking (proposed) | open |
+| Failed-activation containment | genuine (runtime image-resolution gate) | CLI post-install gate or init-container preflight (proposed) | open |
 
 ### Evidence gaps and next validation
 

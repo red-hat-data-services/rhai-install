@@ -112,7 +112,12 @@ understanding the body.
   (does the CRD express user intent or just wrap configuration? who
   creates instances and how often? does anything else read the CRD?),
   **disposal mechanism per subcomponent** (Argo CD for static config or
-  CRDs that fail the value test; upstream stays — only after the report
+  CRDs that fail the value test — but only once the
+  `Reconciliation necessity and alternatives` table lists every
+  remaining controller duty (migrations, credential rotation, gating,
+  cluster-state reaction) with an established alternative and its
+  status; a duty without an established alternative keeps the
+  controller; upstream stays — only after the report
   assesses the community's activity and the divergence cost of
   replacement, since upstream ownership is a weight, not a gate;
   genuinely complex stays.

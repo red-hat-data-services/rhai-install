@@ -57,7 +57,7 @@ TLS configuration with transient fallback requeues.
 
 ## Conclusion and open questions
 
-**Verdict: undetermined.** The controller appears to be doing manifest rendering; storage migration is a CLI stage — the same pattern as MLflow. If the reconcile loop is pure template rendering, Argo CD (one Application per `mcpservers` CR) could replace it — no shared CR-to-Helm companion is proposed. But the reconcile internals were not deep-read, and TLS management with transient fallback may be a genuine ongoing duty, so the replacement stays unconfirmed. Health checks would become CLI validation or Kubernetes probes; discovery becomes explicit config. Confidence medium: registration surface established; MCP server
+**Verdict: undetermined.** The controller appears to be doing manifest rendering; storage migration would move to a proposed CLI stage (today it is a controller duty, per the duty inventory) — the same pattern as MLflow. If the reconcile loop is pure template rendering, Argo CD (one Application per `mcpservers` CR) could replace it — no shared CR-to-Helm companion is proposed. But the reconcile internals were not deep-read, and TLS management with transient fallback may be a genuine ongoing duty, so the replacement stays unconfirmed. Health checks would become CLI validation or Kubernetes probes; discovery becomes explicit config. Confidence medium: registration surface established; MCP server
 reconcile internals and the storage-version migration mechanism not
 deep-read.
 

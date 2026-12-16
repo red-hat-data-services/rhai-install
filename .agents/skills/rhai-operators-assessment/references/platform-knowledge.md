@@ -124,6 +124,6 @@ current source during the survey. They remain unresolved:
 
 | Verdict | Count | Components |
 | --- | --- | --- |
-| Component-specific controller remains | 11 | KServe, Feast, Workbenches, Trainer, Ray, Spark, TrustyAI, Database Service, AI Gateway, MCP Lifecycle, Monitoring |
-| Chart + lifecycle automation | 3 | Dashboard, AI Pipelines, Model Registry |
-| Undetermined | 1 | MLflow (pending rotation-companion POC) |
+| Component-specific controller remains | 11 | KServe, Feast, Workbenches, Trainer, Ray, Spark, TrustyAI, Database Service, AI Gateway, OGX, Monitoring |
+| Chart + lifecycle automation | 2 | Dashboard, AI Pipelines |
+| Undetermined | 3 | MLflow (rotation-companion POC), Model Registry (activation containment + TLS reaction), MCP Lifecycle (reconcile internals) |

@@ -36,7 +36,7 @@ Each subcomponent is evaluated through four lenses, in order:
 | MLflow | **HIGH** (undetermined) | Nothing proposed | Operator earns nothing bespoke; chart + CLI + reloader proposed but unvalidated |
 | Dashboard | **HIGH** | Nothing | Already Helm-packaged; backend is an application, not a controller |
 | AI Pipelines | **HIGH** | Nothing | DSP operator is a template renderer; DSPAs are admin-created (static) |
-| Model Registry | **HIGH** | Nothing | Catalog controller is a Deployment wrapper; admin-created (static) |
+| Model Registry | **HIGH** (undetermined) | Activation containment, TLS reaction | Catalog rendering is chart-able; containment and TLS duties have no established replacement |
 | OGX | **MEDIUM** | Upstream controller (ogx-ai ★29) | Deployment wrapper from a small community; product decision on fork cost |
 | MCP Lifecycle | **MEDIUM** (unconfirmed) | Possibly nothing | May be a template renderer; Argo CD replacement unconfirmed pending deeper analysis |
 | Ray | **LOW** (wrapper: HIGH) | **kuberay** ★2.8k | Wrapper is Helm-able; upstream controller reconciles user RayClusters |
@@ -50,7 +50,9 @@ Each subcomponent is evaluated through four lenses, in order:
 | Database Service | **VERY LOW** | **Entire operator** | Stateful engine lifecycle, credential rotation, tenant firewall |
 | Monitoring | **VERY LOW** | **Entire operator** | Accelerator collectors tied to live cluster GPU state |
 
-**~5 components** can become pure Helm charts. **~5 more** lose their
+**~5 components** can become pure Helm charts — 2 confirmed (Dashboard,
+AI Pipelines), 3 pending unvalidated proposals (MLflow, Model Registry,
+MCP Lifecycle). **~5 more** lose their
 wrapper but keep the upstream controller (two Helm charts, no bespoke
 wrapper). **~6 components** genuinely need controllers — they are the
 platform's differentiation.
@@ -214,6 +216,13 @@ The CLI resolves the `postgresql` singleton, creates the database,
 provisions TLS via cert-manager, and renders the chart. With plain
 Helm, you pass the database URI, admin groups, and TLS issuer as
 values.
+
+Status: proposal only. The Model Registry report keeps replacement
+**undetermined**: failed-activation containment (the controller gates
+the Deployment to zero replicas when image resolution or the init
+validator fails) and APIServer TLS-profile reaction have no
+established chart-side replacement. The example above shows the
+proposed target, not an established one.
 
 ---
 
