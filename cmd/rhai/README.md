@@ -124,6 +124,8 @@ For unattended apply, supply `--approved-digest` with the digest from the review
 
 Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. Applying an empty plan returns `result: no-op` with the reviewed digest and leaves the previous run unchanged.
 
+If another writer changes the file during invalidation, the mock tries to restore the displaced file without overwriting newer output. If restoration fails, `OUTPUT_CONFLICT` identifies the preserved `.rhai-plan-*` file in the same directory. Inspect both files before retrying with a fresh path.
+
 The mock reads older pilot state using the new product versions. You can resume or roll back an existing run. Regenerate and review saved plans that reference retired pilot versions before applying them.
 
 ## Rehearse OLM handoff and recovery
