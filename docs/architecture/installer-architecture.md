@@ -361,7 +361,7 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.6 Executors
 
-The direct executor acquires all required Leases and fencing epochs, applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the run journal and installation record with compare-and-swap writes.
+The direct executor acquires all required Leases and fencing epochs, applies CRDs and lifecycle stages through the Kubernetes API, invokes Helm in dependency order, uses stable Server-Side Apply field managers, and updates the run journal and installation record with compare-and-swap writes. Each component chart is applied as its own Helm release; a prerequisite release's hooks and required readiness checks complete before its dependents start, and independent releases may proceed in parallel ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 
 The GitOps renderer emits the same plan as pinned, staged artifacts with machine-readable promotion gates. Each stage requiring mutation or verification includes a digest-pinned Job that acquires the plan's required Leases and fencing epochs, performs only that stage, verifies its postconditions, and writes the resulting journal step. Each Job uses stage-scoped RBAC that is removed when the stage advances; no elevated installer service account remains after the operation. Rendered output never contains credentials or secret values.
 
@@ -474,7 +474,7 @@ It records:
 - Stable field-manager identities and ownership-transfer metadata.
 - Declared configuration overrides, their validation classification, and resulting support status.
 
-Discovery reconciles this state with observed cluster resources before every mutation. The journal stores bounded structured state rather than unbounded command logs. It is operational state rather than an audit archive; completed runs are exported or compacted according to the retention policy without changing the last committed installation record.
+Discovery reconciles this state with observed cluster resources before every mutation. Current Helm state is read from live release records — normally the release Secrets — and current health from live workloads and resources; the journal does not duplicate reconstructible current status and never copies Helm release payloads, which may contain credentials ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)). The journal stores bounded structured state rather than unbounded command logs. It is operational state rather than an audit archive; completed runs are exported or compacted according to the retention policy without changing the last committed installation record.
 
 ### 11.7 CRD lifecycle artifacts
 
@@ -491,7 +491,7 @@ The product uses independent Helm charts assembled by the parent release and pro
 - Component charts install workloads and any component-owned runtime controllers.
 - Adapter charts integrate provider- or distribution-specific capabilities without forking portable components.
 
-The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. A generated convenience chart may exist but must not create a second version or dependency model.
+The parent release and promoted child, not an umbrella chart, are the authoritative composition mechanism. The installer orchestrates the selected charts as independent releases in dependency order; a product- or bundle-level umbrella chart, generated or handwritten, is not part of the proposed machinery ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 
 Customers select a product and feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases and dependencies, and the resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal, chart-boundary criteria, illustrative product compositions, and dependency-inventory relationship are defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
 

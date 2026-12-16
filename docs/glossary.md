@@ -48,6 +48,10 @@ A durable, verified operation milestone recorded in a run journal. Migration use
 
 The explicit operation boundary after which the target becomes the last committed product state and the advertised pre-commit in-place rollback window closes. Post-commit cleanup may remain retryable.
 
+### Companion
+
+A small controller shipped beside a component to reconcile bounded platform integration that must keep reacting between install windows, such as bindings and configuration. A companion is optional, never installs or upgrades components, never sequences upgrades, owns no other component's lifecycle, and connects to no `FeatureBundle` custom resource. See [ADR 0001](adr/0001-migration-options.md) and [ADR 0003](adr/0003-helm-orchestration-and-journal.md).
+
 ### Compatibility envelope
 
 The parent product release's default component release and exact additional component version-and-digest entries qualified for that product version, together with cross-component constraints, security floors, denied versions, and test evidence. Membership of individual components is necessary but may not be sufficient for the complete graph.
@@ -72,6 +76,10 @@ Versioned customer intent accepted by the supported product configuration surfac
 
 The kubeconfig context used to locate and authenticate to a target cluster. A saved plan records both the selected context and canonical cluster identity so execution can detect accidental retargeting.
 
+### Coordination chart
+
+A small chart that renders a genuinely inseparable lockstep group of components as one Helm release. It is the narrow exception to the one-release-per-component rule, justified by a shared owner, release cadence, compatibility boundary, health boundary, and recovery boundary — never a product- or feature-bundle-level composition mechanism. See [ADR 0003](adr/0003-helm-orchestration-and-journal.md).
+
 ### Developer Preview
 
 Experimental software delivered outside `rhai`. It is absent from installer release artifacts, plans, installation records, status, upgrades, diagnostics, and support bundles. Its presence does not by itself change the support status of the installer-managed base installation.
@@ -94,7 +102,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, a module, or a controller.
+A customer-selectable product outcome, such as data science workspaces, model serving, distributed training, or AI safety and evaluation. Within a product release, a feature bundle selects one or more component releases and dependencies. Its public identity should remain stable when implementation changes. A feature bundle is not a synonym for a chart, a module, or a controller. It is composition metadata in the parent product release, not a Kubernetes custom resource.
 
 ### Field manager
 
@@ -110,7 +118,7 @@ Execution in which `rhai` renders immutable, digest-pinned stages and a GitOps c
 
 ### Helm release
 
-Helm's stored instance of a chart in a cluster, with a release name, namespace, revision, values, and status. It is distinct from an OpenShift AI product version, parent product release, or component release.
+Helm's stored instance of a chart in a cluster, with a release name, namespace, revision, values, and status. It is distinct from an OpenShift AI product version, parent product release, or component release. Helm stores its records in the cluster — normally as Secrets in the release namespace — and they describe Helm's operation state, not continuously reconciled workload health.
 
 ### Hybrid component graph
 
@@ -127,6 +135,10 @@ One managed instance of the product on a cluster. Its installation record identi
 ### Installation record
 
 Versioned cluster state containing the last committed product and variant identity, selected feature bundles, resolved components and dependency choices, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+
+### Lease
+
+A Kubernetes `coordination.k8s.io/v1` Lease granting exclusive mutation rights for an installation or shared-dependency scope. The holder identity, run identifier, and fencing epoch are recorded on the Lease and in the run journal; loss of renewal or an epoch mismatch stops the holder before its next mutation.
 
 ### Manager
 

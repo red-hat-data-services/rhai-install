@@ -30,7 +30,7 @@ product release composition
 
 A feature bundle is a customer outcome, not a synonym for a chart. It can select one component or several independently released components. Component-release metadata declares ownership, lifecycle, compatibility, and recovery behavior; release metadata qualifies the complete graph. No additional lifecycle-grouping artifact sits between the feature bundle and its components.
 
-The product should not use one authoritative umbrella chart. It should normally retain one independently versioned chart per component. A small umbrella or coordination chart is appropriate only when its children are genuinely inseparable: they have the same owner, release cadence, compatibility boundary, health boundary, and recovery behavior. Weakly coupled feature bundles remain separate so the installer can upgrade, diagnose, or disable them without changing unrelated workloads.
+The product should not use one authoritative umbrella chart. It should normally retain one independently versioned chart per component. A small umbrella or coordination chart is appropriate only when its children are genuinely inseparable: they have the same owner, release cadence, compatibility boundary, health boundary, and recovery boundary. Weakly coupled feature bundles remain separate so the installer can upgrade, diagnose, or disable them without changing unrelated workloads.
 
 The component dependency inventory in [PR #6](https://github.com/red-hat-data-services/rhai-install/pull/6) is complementary to this model. It records evidence-based operator prerequisites and consumed APIs. Product release metadata supplies the customer selection, qualification, ownership, and lifecycle information that the inventory intentionally does not define.
 
@@ -102,10 +102,10 @@ The requirement and its provider choices remain distinct fields in the data, but
 
 The proposed default is:
 
-- One primary chart per independently owned component.
+- One primary chart per independently owned component, applied as its own Helm release in dependency order by the installer ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 - No authoritative product-wide umbrella chart.
 - Product composition and feature bundles declared by signed release metadata.
-- Small coordination or umbrella charts only for proven lockstep groups.
+- Small coordination charts only for proven lockstep groups, as the rare exception the one-release-per-component rule admits.
 - One installer plan and product commit point for an operation, even when the plan applies several Helm releases.
 - Resolver-derived change closures for incremental upgrades, subject to complete product qualification.
 
@@ -175,7 +175,7 @@ Separate them when most of the following are true:
 
 ### 7.3 When to use a coordination chart
 
-A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and the parent product release must still identify every exact artifact.
+A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and the parent product release must still identify every exact artifact. It is the exception to the one-release-per-component rule that [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes, justified group by group with the inseparability signals above — never a product- or bundle-level composition mechanism.
 
 Do not use a coordination chart merely to obtain one command. `rhai` already provides the product-level command and can coordinate several releases with better ordering, recovery, and status than a large umbrella chart.
 
@@ -344,7 +344,7 @@ For an install or upgrade, the shared core should:
 4. Add required feature bundles and reject conflicts or unsupported selections.
 5. Expand selected bundles into component releases and lifecycle metadata.
 6. Evaluate conditional dependencies against the selected paths and observed cluster.
-7. Union dependency requirements and select one qualified provider mode and owner for each.
+7. Union dependency requirements and select one qualified provider mode and owner for each. When competing requests admit different versions of one shared dependency, select the newest candidate that satisfies every consumer and whose complete resolved graph satisfies the release's exact qualification — a rule that takes precedence over the release default and the retention policy; block before planning advances if no candidate forms a qualified complete graph ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 8. Calculate the smallest qualified change closure from component constraints.
 9. Order CRD, dependency, component, migration, and verification stages.
 10. Present the resulting plan, including unchanged feature bundles and components, before mutation.
@@ -355,7 +355,7 @@ The resolver must explain why every transitive item appears. A plan should be ab
 
 ### 13.1 Installation
 
-The installation record stores the product identity, optional profile name, selected feature bundle identifiers, resolved component releases, dependency choices, and exact artifacts. Helm release metadata remains implementation state rather than product identity.
+The installation record stores the product identity, optional profile name, selected feature bundle identifiers, resolved component releases, dependency choices, and exact artifacts. The shared core installs each selected component chart as its own Helm release in dependency order — a prerequisite release's hooks and required checks complete before its dependents start ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)). Helm release metadata remains implementation state rather than product identity.
 
 ### 13.2 Upgrade
 
@@ -469,7 +469,7 @@ Rejected because chart dependency constraints cannot express the complete produc
 
 ### 16.4 Generate one umbrella chart and treat it as authoritative
 
-Rejected because it duplicates release metadata and weakens incremental lifecycle control. A generated convenience chart may be considered later if it is a projection of one immutable release and cannot broaden configuration or supported combinations.
+Rejected because it duplicates release metadata and weakens incremental lifecycle control: a single release-scoped hook timeline destroys the per-component sequence of lifecycle facts, shared dependencies clash with their standalone owners, and a generated artifact invites direct installation outside the reviewed plan. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) records the orchestrated-release machinery this proposal uses instead.
 
 ## 17. Adoption sequence
 
