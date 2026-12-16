@@ -37,6 +37,11 @@ Usage:
   rhai [flags]
   rhai [command]
 
+Examples:
+  rhai --context demo-helm
+  rhai status --context demo-helm --verbose
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+
 Available Commands:
   apply          Apply or render an approved mock plan
   commit         Perform the commit action on a fixture run
@@ -207,6 +212,10 @@ Preview or simulate install for a local fixture
 Usage:
   rhai install [flags]
 
+Examples:
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai install --context demo-gitops --release 3.7.1 --dry-run --output gitops-plan.json
+
 Flags:
       --config string        read selection and dependency intent from YAML
       --deployer string      deployment owner (direct or argocd)
@@ -350,6 +359,10 @@ Preview or simulate upgrade for a local fixture
 
 Usage:
   rhai upgrade [flags]
+
+Examples:
+  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --dry-run
 
 Flags:
       --config string         read selection and dependency intent from YAML

@@ -268,13 +268,26 @@ func (r Request) RequestedBundles(current []string, catalog []Bundle) ([]string,
 	return ids, nil
 }
 
+// ResolveDeployer keeps the planner and output handling in agreement about
+// whether a bare output path is a plan file or a GitOps stage directory.
+func (c Cluster) ResolveDeployer(requested string) string {
+	if requested != "" {
+		return requested
+	}
+	if c.Installation == nil && c.Context == "demo-gitops" ||
+		c.Installation != nil && c.Installation.Manager == "argocd" {
+		return "argocd"
+	}
+	return "direct"
+}
+
 func Build(c Cluster, r Request) (Plan, error) {
 	p := Payload{Context: c.Context, ClusterID: c.ID, SourceState: c.planningDigest(),
 		Product: Product, Installation: DefaultInstallationID, Operation: r.Operation,
 		Requested: []string{}, Effective: []string{}, Dependencies: []Provider{},
 		Changes: []string{}, RecoveryClass: "in_place", Pause: r.Pause}
 	if c.Run != nil && len(Actions(c.Run)) > 0 {
-		return Plan{}, Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "Inspect its checkpoint with rhai status.")
+		return Plan{}, Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "rhai status --context "+c.Context)
 	}
 	if blocker := c.Capabilities().Blocker; blocker != nil && blocker.Dependency == "" {
 		return Plan{}, blocker
@@ -300,13 +313,7 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	p.Deployer = r.Deployer
-	if p.Deployer == "" {
-		p.Deployer = "direct"
-		if c.Installation != nil && c.Installation.Manager == "argocd" {
-			p.Deployer = "argocd"
-		}
-	}
+	p.Deployer = c.ResolveDeployer(r.Deployer)
 	if p.Deployer != "direct" && p.Deployer != "argocd" {
 		return Plan{}, fmt.Errorf("unsupported deployer %q", p.Deployer)
 	}

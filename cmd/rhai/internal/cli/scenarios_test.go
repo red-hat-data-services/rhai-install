@@ -254,14 +254,12 @@ func TestGitOpsRehearsal(t *testing.T) {
 	m.activate("install")
 	m.activate(mock.GA)
 	m.activate("model-serving")
-	m.activate("deployer")
-	m.activate("argocd")
 	if m.screen != screenReview || m.plan.Payload.Deployer != "argocd" {
 		t.Fatal(m.View().Content)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "gitops.json")
-	out := invoke(t, m.store, 0, "install", "--context", "demo-gitops", "--deployer", "argocd", "--release", mock.GA, "--dry-run", "--output", path)
+	out := invoke(t, m.store, 0, "install", "--context", "demo-gitops", "--release", mock.GA, "--dry-run", "--output", path)
 	if out["planDigest"] != m.plan.Digest {
 		t.Fatal("deployer selection differs between TUI and CLI")
 	}
@@ -270,7 +268,7 @@ func TestGitOpsRehearsal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A bare GitOps output path denotes a stage directory, never a plan destination.
-	invoke(t, m.store, 1, "install", "--context", "demo-gitops", "--deployer", "argocd", "--release", mock.GA, "--output", path)
+	invoke(t, m.store, 1, "install", "--context", "demo-gitops", "--release", mock.GA, "--output", path)
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, data) {
 		t.Fatal("GitOps preview touched existing output")
 	}
@@ -281,5 +279,20 @@ func TestGitOpsRehearsal(t *testing.T) {
 	}
 	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
 		t.Fatal("render changed fixture state")
+	}
+
+	m.activate("deployer")
+	if m.menu()[m.cursor].key != "argocd" {
+		t.Fatal("deployer picker lost the current choice")
+	}
+	m.activate("direct")
+	direct := invoke(t, m.store, 0, "install", "--context", "demo-gitops", "--deployer", "direct", "--release", mock.GA, "--dry-run")
+	if direct["deployer"] != "direct" || direct["planDigest"] != m.plan.Digest {
+		t.Fatal("explicit direct deployment did not override the fixture default")
+	}
+	invoke(t, m.store, 0, "install", "--context", "demo-gitops", "--deployer", "direct", "--release", mock.GA, "--yes")
+	upgrade := invoke(t, m.store, 0, "upgrade", "--context", "demo-gitops", "--release", mock.LatestPatch, "--dry-run")
+	if upgrade["deployer"] != "direct" {
+		t.Fatal("GitOps default overrode the installed owner")
 	}
 }

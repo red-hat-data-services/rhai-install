@@ -16,8 +16,12 @@ func wrongOperation(operation string, c mock.Cluster) bool {
 		operation == "upgrade" && c.Installation == nil
 }
 
+func (m *ui) gitOps() bool {
+	return m.cluster.ResolveDeployer(m.flow.request.Deployer) == "argocd"
+}
+
 func (m *ui) previewOnly() bool {
-	return m.flow.dryRun || (m.flow.request.Operation != "" && m.flow.output != "" && m.flow.request.Deployer != "argocd")
+	return m.flow.dryRun || (m.flow.request.Operation != "" && m.flow.output != "" && !m.gitOps())
 }
 
 func (m *ui) recoveryMenu() []menuItem {
@@ -133,8 +137,8 @@ func (m *ui) clusterView() (string, string, string) {
 	c := m.cluster
 	title := "Cluster actions"
 	lines := []string{"No installation found."}
-	if c.Installation == nil && c.Context == "demo-gitops" {
-		lines = append(lines, "For GitOps, choose Change deployer → Argo CD at plan review.")
+	if c.Installation == nil && c.ResolveDeployer("") == "argocd" {
+		lines = append(lines, "Argo CD by default · Change deployer at plan review.")
 	}
 	if inst := c.Installation; inst != nil {
 		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
@@ -195,7 +199,7 @@ func (m *ui) blockedMenu() []menuItem {
 		items = append(items, menuItem{"Edit selection", "edit"})
 	case "DEPLOYER_CONFLICT":
 		label := "Use the existing deployer"
-		if m.flow.request.Deployer == "argocd" && m.flow.request.Pause {
+		if m.gitOps() && m.flow.request.Pause {
 			label = "Continue with GitOps stage review"
 		}
 		items = append(items, menuItem{label, "fix-deployer"})

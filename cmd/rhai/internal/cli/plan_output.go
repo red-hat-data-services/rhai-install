@@ -16,7 +16,7 @@ func (f flow) prepareDirectOutput(c mock.Cluster) error {
 	if f.dryRun || f.output == "" || f.request.Operation == "" || f.action == "apply" {
 		return nil
 	}
-	if f.request.Deployer != "" && f.request.Deployer != "direct" {
+	if c.ResolveDeployer(f.request.Deployer) != "direct" {
 		return nil
 	}
 	if c.Installation != nil && !c.NeedsHandoff() && c.Installation.Manager != "direct" {

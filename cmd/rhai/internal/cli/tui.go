@@ -220,7 +220,7 @@ func (m *ui) loadContext() {
 				m.set(screenRecovery)
 				return
 			}
-			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "Inspect the current checkpoint with rhai status."))
+			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "rhai status --context "+m.cluster.Context))
 			return
 		}
 		m.set(screenStatus)
@@ -805,6 +805,9 @@ func (m *ui) activate(key string) tea.Cmd {
 			return m.execute
 		case "deployer":
 			m.set(screenDeployer)
+			if m.plan.Payload.Deployer == "argocd" {
+				m.cursor = 1
+			}
 		case "pause":
 			m.flow.request.Pause = !m.plan.Payload.Pause
 			m.prepare()
@@ -812,7 +815,7 @@ func (m *ui) activate(key string) tea.Cmd {
 			m.back()
 		}
 	case screenDeployer:
-		if m.flow.request.Deployer != key {
+		if m.plan.Payload.Deployer != key {
 			m.flow.output = ""
 			m.flow.request.Provision = ""
 		}
@@ -847,7 +850,7 @@ func (m *ui) activate(key string) tea.Cmd {
 			m.flow.olmSource = ""
 			m.prepare()
 		case "fix-deployer":
-			if m.flow.request.Deployer == "argocd" && m.flow.request.Pause {
+			if m.gitOps() && m.flow.request.Pause {
 				m.flow.request.Pause = false
 			} else {
 				m.flow.dryRun = m.previewOnly()
@@ -977,7 +980,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		} else if m.flow.request.Operation != "" {
 			title += " for " + m.flow.request.Operation
 		}
-		footer += "    " + m.contextEscape()
+		footer += "    " + m.pickerEscape()
 		if items := m.menu(); m.cursor < len(items) {
 			key := items[m.cursor].key
 			note = " " + m.styled(secondaryStyle, "API  https://api."+key+".invalid")
@@ -1007,7 +1010,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 	case screenBundles:
 		title = "Choose feature bundles"
-		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
+		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    " + m.pickerEscape()
 	case screenProvision:
 		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
 		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."
@@ -1019,9 +1022,6 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		header, body = reviewView(m.plan, m.details)
 		if len(m.plan.Payload.Changes) > 0 || m.details {
 			note = "Plan digest " + m.plan.Digest
-		}
-		if m.flow.output != "" {
-			body += "\nOutput        " + m.flow.output
 		}
 		footer = "↑↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:

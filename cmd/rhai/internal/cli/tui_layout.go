@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,7 +16,7 @@ const (
 	scenarioColumn = 32 // Three cells for focus, then the context and a gutter.
 )
 
-func (m *ui) contextEscape() string {
+func (m *ui) pickerEscape() string {
 	if m.filter != "" || m.filtering {
 		return "Esc Clear"
 	}
@@ -34,7 +35,7 @@ func contextState(c mock.Cluster) string {
 	}
 	inst := c.Installation
 	if inst == nil {
-		if c.Context == "demo-gitops" {
+		if c.ResolveDeployer("") == "argocd" {
 			return "Rehearse GitOps"
 		}
 		return "Fresh install"
@@ -365,9 +366,6 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	if m.filtering {
 		footer = "Enter Apply filter    Esc Clear"
 	} else {
-		if m.filter != "" {
-			footer = strings.Replace(footer, "Esc Back", "Esc Clear", 1)
-		}
 		footer += "    ? Help"
 	}
 	hint := m.hints(width, footer)
@@ -549,9 +547,22 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	// Keep the target and consequences outside the scrollable evidence.
 	if m.screen == screenReview || m.screen == screenRecovery {
-		pinned := strings.Split(ansi.Wrap(header, max(1, width-1), ""), "\n")
-		if m.screen == screenReview && (width < 48 || len(pinned) >= available) {
-			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), max(1, width-1), ""), "\n")
+		lineWidth := max(1, width-1)
+		var output []string
+		if m.screen == screenReview && m.flow.output != "" {
+			output = strings.Split(ansi.Hardwrap("Output  "+displayField(m.flow.output), lineWidth, true), "\n")
+		}
+		pinned := strings.Split(ansi.Wrap(header, lineWidth, ""), "\n")
+		if m.screen == screenReview && (width < 48 || len(pinned)+len(output) >= available) {
+			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), lineWidth, ""), "\n")
+		}
+		if len(output) > 0 {
+			if len(pinned)+len(output) >= available {
+				// Keep the full path reachable even if it cannot fit above the changes.
+				body = strings.Join(output, "\n") + "\n" + body
+				output = []string{ansi.Truncate("Output  …/"+displayField(filepath.Base(m.flow.output)), lineWidth, "…")}
+			}
+			pinned = append(pinned, output...)
 		}
 		if len(pinned) < available || (len(pinned) == available && body == "") {
 			for _, line := range pinned {
@@ -559,6 +570,8 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			}
 			header = ""
 			available -= len(pinned)
+		} else if len(output) > 0 {
+			header += "\n" + strings.Join(output, "\n")
 		}
 	}
 	text := strings.TrimSpace(header + "\n" + body)

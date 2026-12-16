@@ -52,6 +52,7 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 | Cluster state | Try it | Available actions |
 | --- | --- | --- |
 | Empty | `rhai --context demo-direct` | Start installation or review prerequisites |
+| Empty GitOps demo | `rhai --context demo-gitops` | Prepare GitOps stages for a new installation |
 | Managed installation | `rhai --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
 | Managed by Argo CD | `rhai --context demo-argocd` | Prepare bundle changes or an upgrade as GitOps stages |
 | Provider blocked | `rhai --context demo-openshell-denied` or `rhai --context demo-openshell-incompatible` | Review prerequisites and retry discovery after administrator action |
@@ -120,7 +121,14 @@ rhai apply ./install-plan.json --context demo-direct
 rhai status --context demo-direct --format json
 ```
 
-For unattended apply, supply `--approved-digest` with the digest from the reviewed file. Apply checks the digest and fixture cluster ID and rejects a plan that no longer matches fixture state. For a GitOps rehearsal, preview an install on `demo-gitops` with `--deployer argocd --dry-run --output ./gitops-plan.json`, then use `rhai apply ./gitops-plan.json --output ./gitops`. The stage description is synthetic JSON with `deployable: false`.
+For unattended apply, supply `--approved-digest` with the digest from the reviewed file. Apply checks the digest and fixture cluster ID and rejects a plan that no longer matches fixture state.
+
+An empty `demo-gitops` fixture defaults to Argo CD. To rehearse a direct install there, choose **Change deployer** at review or pass `--deployer direct`. Subsequent upgrades follow the installed owner. For a GitOps rehearsal, run the following commands and check the output directory on the review screen before confirming. Rendering writes a synthetic stage description with `deployable: false` and leaves the fixture unchanged.
+
+```bash
+rhai install --context demo-gitops --release 3.7.1 --dry-run --output ./gitops-plan.json
+rhai apply ./gitops-plan.json --output ./gitops
+```
 
 Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. Applying an empty plan returns `result: no-op` with the reviewed digest and leaves the previous run unchanged.
 
@@ -139,6 +147,8 @@ rhai commit --context demo-olm --run mig-demo-01
 ```
 
 Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` when it finds the fault.
+
+Upgrade previews with `--format json` include `recoveryClass`, `pauseBeforeCommit` and `rollbackBoundary`. A direct upgrade closes rollback after verification (`automatic-commit`) or waits for a separate decision (`explicit-commit`). The other boundary values are `gitops` for reviewed stage changes and `no-op` for an unchanged plan.
 
 The TUI review shows source and target management, what the handoff preserves, and when commit closes the rollback window. For a direct upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
 
@@ -205,7 +215,7 @@ rhai install --context demo-direct --release 3.7.0 \
 | Provider reuse | [reuse-only.yaml](testdata/reuse-only.yaml) with `upgrade --enable agent-ops --release 3.7.0` | `demo-openshell` blocks. `demo-openshell-reuse` retains the external provider through disablement. |
 | Disconnected migration | [olm-source.yaml](testdata/olm-source.yaml) with `--from-olm` | The inventory includes the rollback image. A mirror-based OLM handoff blocks without the source inventory. |
 
-The suite also exercises interrupted runs, plan replacement after a blocked preview, empty plans, and GitOps rendering. In `demo-gitops`, choose **Change deployer** and then **Argo CD** at review, or pass `--deployer argocd` explicitly.
+The suite also exercises interrupted runs, plan replacement after a blocked preview, empty plans, and GitOps rendering.
 
 ## Prototype scope
 

@@ -225,13 +225,13 @@ func (m *ui) hints(width int, footer string) string {
 		if ansi.StringWidth(footer)+1 > width {
 			footer = "↑↓ Move  Enter Select  Esc Back  ?"
 			if m.screen == screenContext {
-				footer = "/ Find  Enter Select  " + m.contextEscape() + "  ?"
+				footer = "/ Find  Enter Select  " + m.pickerEscape() + "  ?"
 				if m.atHome() {
-					footer = "/ Find  Enter  f Files  " + m.contextEscape() + "  ?"
+					footer = "/ Find  Enter  f Files  " + m.pickerEscape() + "  ?"
 					if width >= 54 {
-						footer = "↑↓ Move  / Find  Enter Select  f Files  " + m.contextEscape() + "  ?"
+						footer = "↑↓ Move  / Find  Enter Select  f Files  " + m.pickerEscape() + "  ?"
 					} else if ansi.StringWidth(footer)+1 > width {
-						footer = "/ Find  Enter  f Files  " + m.contextEscape()
+						footer = "/ Find  Enter  f Files  " + m.pickerEscape()
 					}
 				}
 			}

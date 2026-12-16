@@ -31,8 +31,11 @@ type app struct {
 func New(store mock.Store, terminal bool) *cobra.Command {
 	a := &app{store: store, terminal: terminal}
 	root := &cobra.Command{
-		Use:           "rhai",
-		Short:         "Red Hat AI Install · mock CLI and terminal UI",
+		Use:   "rhai",
+		Short: "Red Hat AI Install · mock CLI and terminal UI",
+		Example: `  rhai --context demo-helm
+  rhai status --context demo-helm --verbose
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
@@ -220,10 +223,10 @@ func (a *app) inspect(name string) *cobra.Command {
 func checkSelectors(c mock.Cluster, installation, run, product string) error {
 	if product != "" && product != mock.Product ||
 		installation != "" && (c.Installation == nil || c.Installation.ID != installation) {
-		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation.", "Use rhai status --verbose to see the installation ID.")
+		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation in "+c.Context+".", "rhai status --context "+c.Context+" --verbose")
 	}
 	if run != "" && (c.Run == nil || c.Run.ID != run) {
-		return mock.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "Use rhai status to find a run in that context.")
+		return mock.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "rhai status --context "+c.Context)
 	}
 	return nil
 }

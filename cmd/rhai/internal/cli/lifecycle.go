@@ -158,9 +158,13 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	flags.StringVar(&f.output, "output", "", "plan file or mock GitOps output directory")
 	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
 	if operation == "install" {
+		cmd.Example = `  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai install --context demo-gitops --release 3.7.1 --dry-run --output gitops-plan.json`
 		flags.StringVar(&product, "product", mock.Product, "product ID")
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
+		cmd.Example = `  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --dry-run`
 		product = mock.Product
 		flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
 		flags.StringVar(&f.installation, "installation", "", "fixture installation ID")
@@ -186,6 +190,20 @@ func providerDetails(dep mock.Provider, indent string) []string {
 		lines = append(lines, indent+"Rollback     Remove provider created by this run")
 	}
 	return lines
+}
+
+// Keep the machine-readable boundary and the text explanation together.
+func rollbackBoundary(p mock.Payload) (code, description string) {
+	switch {
+	case len(p.Changes) == 0:
+		return "no-op", "no changes to commit"
+	case p.Deployer == "argocd":
+		return "gitops", "advance stages through reviewed Git changes"
+	case p.Pause:
+		return "explicit-commit", "pause at verified · commit or roll back"
+	default:
+		return "automatic-commit", "automatic after verification · closes rollback window"
+	}
 }
 
 func preview(plan mock.Plan, details bool) string {
@@ -229,13 +247,7 @@ func preview(plan mock.Plan, details bool) string {
 		lines = append(lines, "Change        "+change)
 	}
 	if p.Operation == "upgrade" {
-		boundary := "automatic after verification · closes rollback window"
-		if p.Pause {
-			boundary = "pause at verified · commit or roll back"
-		}
-		if p.Deployer == "argocd" {
-			boundary = "advance stages through reviewed Git changes"
-		}
+		_, boundary := rollbackBoundary(p)
 		lines = append(lines, "Recovery      "+p.RecoveryClass+" · "+boundary)
 	}
 	return strings.Join(append(lines, "Blockers      none", "Plan digest   "+plan.Digest), "\n")
@@ -257,6 +269,12 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"requestedFeatureBundles": p.Requested, "effectiveFeatureBundles": p.Effective,
 		"bundleComponents": p.BundleComponents,
 		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
+	}
+	if p.Operation == "upgrade" {
+		boundary, _ := rollbackBoundary(p)
+		fields["recoveryClass"] = p.RecoveryClass
+		fields["pauseBeforeCommit"] = p.Pause
+		fields["rollbackBoundary"] = boundary
 	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {
