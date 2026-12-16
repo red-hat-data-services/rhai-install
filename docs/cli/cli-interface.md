@@ -13,6 +13,8 @@ This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI
 
 ## How to use this document
 
+The architecture requires product discovery, unambiguous targets for changes, and authorization for privileged GitOps stages. The commands and flags shown for these capabilities are provisional. The CLI pilot should test when users need explicit selectors and whether product discovery needs a separate `rhai product list` command. The GitOps pilot should evaluate `rhai stage authorize` alongside customer-owned approval workflows.
+
 For commands implemented in the local mock, see the [generated command and feature bundle reference](../../cmd/rhai/reference.md).
 
 Start with the [execution modes](#execution-modes) and [command overview](#command-overview). Each [command entry](#command-reference) includes syntax and an example. The [shared rules](#shared-rules) cover options and output. The [walkthrough](cli-walkthrough.md) provides a [quickstart](cli-walkthrough.md#quickstart) and illustrative rehearsals. The [automation and recovery contract](cli-automation-and-recovery.md) defines plans and execution; the [TUI proposal](cli-tui.md) covers screens. Terminology follows the [shared glossary](../glossary.md).
@@ -333,7 +335,7 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
-| `--installation ID` | Set the durable product-installation identity used by status and lifecycle selectors. It must be unique for that product on the canonical cluster. Guided mode suggests `<product>-default`; automation must supply it explicitly. |
+| `--installation ID` | Set the stable installation ID used by status and lifecycle commands. It must be unique for that product on the canonical cluster. Guided mode suggests `<product>-default` when available. |
 | `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
 | `--enable BUNDLE` | Add a single-instantiation bundle to the effective default selection. Repeat the flag for multiple feature bundles. A named-instantiation bundle requires `bundleInstances` in the configuration file. An explicit selection skips the feature bundle picker. |
 | `--config FILE` | Read the product, `installationId`, `productProfile`, `featureBundles`, `bundleInstances`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, duplicate instance selectors, or override names block execution. |
@@ -342,7 +344,9 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 
 **Automation and results**
 
-- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, an explicit `--installation ID` or `installationId`, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning. Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies. Every named instance must appear explicitly in `bundleInstances`; automation never invents an installation ID, instance name, or namespace.
+- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, a stable installation ID, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning.
+- For a fresh install, use `--installation ID` or `installationId` when supplied. If both are omitted, use a deterministic default only when it is unambiguous and unused. Otherwise, require an explicit ID. Never silently rename an installation or reuse an existing one. Show the resolved ID in the preview and record it in the plan.
+- Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies. List every named instance explicitly in `bundleInstances` with its name and any required namespace.
 - To run a direct install without prompting, supply the required inputs and `--yes`:
 
   ```bash
