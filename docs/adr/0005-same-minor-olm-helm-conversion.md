@@ -51,9 +51,9 @@ Single-writer enforcement applies in both directions: OLM source writers remain 
 
 ### Bound the return window
 
-Conversion-return eligibility opens when conversion commits and closes at the next managed-state-changing Helm operation, such as a product upgrade or reconfiguration. Reads and no-op operations do not close it.
+Conversion-return eligibility opens when conversion commits and closes at the earlier of the next managed-state-changing Helm operation, such as a product upgrade or reconfiguration, or the end of the qualified OLM return-support period for the pinned source release. Reads and no-op operations do not close it.
 
-The plan for any operation that would close the window must disclose that it ends conversion-return eligibility and must use that operation's own declared recovery contract. The exact commands, records, and state machine for conversion return remain deferred (see [Deferred decisions](#deferred-decisions)).
+The conversion plan shows both closing conditions before approval. The plan for any operation that would close the window must disclose that it ends conversion-return eligibility and must use that operation's own declared recovery contract. The exact commands, records, and state machine for conversion return remain deferred (see [Deferred decisions](#deferred-decisions)).
 
 ### Retain recovery content, not a second manager
 
@@ -117,7 +117,8 @@ This proposal is ready for adoption only when validation shows:
 2. Independent workload probes and object, template, and artifact comparisons cover preparation, handoff, commit, ordinary accepted activity and data writes, and conversion return. The evidence distinguishes workload continuity from lifecycle-manager health.
 3. Separate pre-commit rollback and completed-conversion return rehearsals restore the pinned OLM source against current data and prove reconciliation of a controlled change, not merely operator pod readiness.
 4. Interruption and retry in both directions preserve single-writer ownership and recover without garbage-collecting retained resources; repeating a completed action is safe.
-5. Conversion return remains possible after allowed cleanup and a delay with normal workload activity, and disconnected return is proven where that mode is offered. An eligible read or no-op preserves returnability, and the next managed-state-changing Helm operation discloses that it closes the window and names its own recovery contract.
+5. Conversion return remains possible after allowed cleanup and a delay with normal workload activity, and disconnected return is proven where that mode is offered. An eligible read or no-op preserves returnability, the qualified return-support period and its end are disclosed before conversion approval, and the next managed-state-changing Helm operation discloses that it closes the window and names its own recovery contract.
+6. The reverse handoff passes the existing migration test-matrix checks: a regular user's workload probe runs through interruption and recovery, customer CRDs, custom resources, and accepted writes survive, and — for a GitOps-managed installation — a sync triggered after the OLM source resumes proves it is the sole writer and that retained resources survive pruning.
 
 ## Relationship to existing work
 
