@@ -67,7 +67,7 @@ func TestClusterPickerOpensBeforeActions(t *testing.T) {
 	for _, r := range "demo-direct" {
 		m.key(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
-	requireContent(t, m.View().Content, "1 of 9", "> demo-direct")
+	requireContent(t, m.View().Content, "1 of 10", "> demo-direct")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectActions(t, m, "install", "switch")
@@ -116,7 +116,7 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 		}
 		m.activate("demo-openshell-incompatible")
 		checkPlain()
-		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Upgrade and adopt OpenShell", "Switch cluster")
+		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Review prerequisites", "Switch cluster")
 		m.activate("switch")
 		checkPlain()
 		requireContent(t, m.View().Content, "Choose a demo cluster")
@@ -567,7 +567,7 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 			for _, c := range m.contexts {
 				requireContent(t, plain, " "+c.Context)
 			}
-			requireContent(t, plain, "9 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
+			requireContent(t, plain, "10 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
 			if size.Width >= 54 {
 				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Migrate OLM · 3.6.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
 			}
@@ -582,6 +582,58 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 		requireContent(t, ansi.Strip(m.View().Content), "Esc Clear", "demo-openshell-incompatible")
 		m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	}
+}
+
+func TestBundleFilterEscapeHint(t *testing.T) {
+	for _, width := range []int{60, 80} {
+		m := taskUI(t, "demo-direct", "install")
+		m.width = width
+		m.activate(mock.GA)
+		for _, c := range "/openshell" {
+			m.key(tea.KeyPressMsg{Code: c, Text: string(c)})
+		}
+		m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+		requireContent(t, m.View().Content, "Esc Clear", "/ openshell")
+		m.key(tea.KeyPressMsg{Code: '?', Text: "?"})
+		requireContent(t, m.View().Content, "Esc Clear", "Esc Close")
+		esc := tea.KeyPressMsg{Code: tea.KeyEsc}
+		m.key(esc)
+		requireContent(t, m.View().Content, "/ openshell")
+		m.key(esc)
+		if m.screen != screenBundles || m.filter != "" {
+			t.Fatal("Esc should clear the filter without leaving the picker")
+		}
+		m.key(esc)
+		if m.screen != screenRelease {
+			t.Fatal("Esc should leave the unfiltered picker")
+		}
+	}
+}
+
+func TestGitOpsDestinationStaysVisible(t *testing.T) {
+	m := taskUI(t, "demo-gitops", "install")
+	m.activate(mock.LatestPatch)
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.activate("approve")
+	if m.screen != screenOutput {
+		t.Fatal("missing output prompt")
+	}
+	m.pathInput = []rune("git-demo")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, size := range []tea.WindowSizeMsg{{Width: 60, Height: 18}, {Width: 80, Height: 24}} {
+		m.Update(size)
+		for _, offset := range []int{0, 999} {
+			m.scroll = offset
+			assertFits(t, m)
+			view := strings.ReplaceAll(m.View().Content, "\n", "")
+			requireContent(t, view, "demo-gitops", "Render GitOps stages only", "Output  git-demo", "> Render GitOps stages", m.plan.Digest)
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 18})
+	m.flow.output = strings.Repeat("parent/", 40) + "git-demo"
+	m.scroll = 0
+	assertFits(t, m)
+	requireContent(t, m.View().Content, "Output  …/git-demo", "parent/")
 }
 
 func TestClusterFilterEscapeHint(t *testing.T) {

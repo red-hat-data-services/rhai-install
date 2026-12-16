@@ -14,6 +14,7 @@ type Store struct{ Path string }
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
 	"demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible",
+	"demo-argocd",
 }
 
 func fixture(name string) (Cluster, error) {
@@ -23,6 +24,8 @@ func fixture(name string) (Cluster, error) {
 	}
 	c := Cluster{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}
 	switch name {
+	case "demo-argocd":
+		c.Installation = &Installation{DefaultInstallationID, GA, "argocd", []string{"model-serving"}}
 	case "demo-helm":
 		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
 	case "demo-olm", "demo-olm-rollback":
@@ -304,7 +307,7 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
 		if run == nil || run.ID != id {
-			return false, Block("RUN_NOT_FOUND", "No matching run in "+context, "Use rhai status to find the run.")
+			return false, Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai status --context "+context)
 		}
 		if run.Plan.Payload.ClusterID != c.ID {
 			return false, Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
@@ -317,7 +320,7 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 			return false, nil
 		}
 		if !slices.Contains(Actions(run), action) {
-			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "Inspect the run with rhai status.")
+			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
 		}
 		switch action {
 		case "resume":

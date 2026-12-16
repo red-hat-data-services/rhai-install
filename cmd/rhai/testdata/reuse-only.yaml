@@ -1,0 +1,2 @@
+dependencyProvisioning:
+  agent-sandbox-api: reuse-only

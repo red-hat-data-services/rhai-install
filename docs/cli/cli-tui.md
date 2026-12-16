@@ -38,8 +38,9 @@ Home opens the cluster picker. Check the highlighted cluster and its API address
 
 After selection, the welcome artwork disappears. The mock keeps a compact product header where space permits and uses the same focus marker and keyboard hints throughout the workflow. The selected cluster determines the next step.
 
-- On an empty cluster, choose **Start installation**.
-- On an installed cluster, manage feature bundles or choose an available upgrade or handoff.
+- On an empty cluster, choose **Start installation** or **Review prerequisites**.
+- On an installed cluster, manage feature bundles at the current release. The upgrade picker shows only eligible newer versions. An Argo CD installation offers stage generation.
+- For a handoff, review the migration or adoption target. If the Agent Sandbox provider blocks adoption, review prerequisites and retry after administrator action.
 - For an interrupted or paused run, review the available recovery actions.
 - For any cluster, inspect status, run diagnostics, collect a support bundle, or choose **Switch cluster**.
 

@@ -31,6 +31,48 @@ func invoke(t *testing.T, store mock.Store, wantExit int, args ...string) map[st
 	return result
 }
 
+func TestStatusHintsKeepContext(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	for _, tc := range []struct{ command, hint string }{
+		{"status --context demo-helm --installation missing", "rhai status --context demo-helm --verbose"},
+		{"doctor --context demo-olm-rollback --run missing", "rhai status --context demo-olm-rollback"},
+		{"resume --context demo-olm-rollback --run missing", "rhai status --context demo-olm-rollback"},
+		{"commit --context demo-olm-rollback --run mig-demo-03", "rhai status --context demo-olm-rollback"},
+		{"upgrade --context demo-olm-rollback --release 3.7.0 --dry-run", "rhai status --context demo-olm-rollback"},
+	} {
+		blocked := invoke(t, store, 1, strings.Fields(tc.command)...)
+		if blocked["nextAction"] != tc.hint {
+			t.Fatalf("%s suggested %v", tc.command, blocked["nextAction"])
+		}
+		status := invoke(t, store, 0, strings.Fields(tc.hint)[1:]...)
+		if status["context"] != blocked["context"] || status["installation"] == nil {
+			t.Fatalf("hint lost the installation: %v", status)
+		}
+	}
+}
+
+func TestUpgradePreviewRecovery(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	for _, tc := range []struct {
+		context, release, boundary string
+		pause                      bool
+	}{
+		{"demo-olm", mock.GA, "automatic-commit", false},
+		{"demo-olm", mock.GA, "explicit-commit", true},
+		{"demo-argocd", mock.LatestPatch, "gitops", false},
+		{"demo-helm", mock.GA, "no-op", false},
+	} {
+		args := []string{"upgrade", "--context", tc.context, "--release", tc.release, "--dry-run"}
+		if tc.pause {
+			args = append(args, "--pause-before-commit")
+		}
+		got := invoke(t, store, 0, args...)
+		if got["recoveryClass"] != "in_place" || got["pauseBeforeCommit"] != tc.pause || got["rollbackBoundary"] != tc.boundary {
+			t.Fatalf("%v returned unexpected recovery settings: %v", args, got)
+		}
+	}
+}
+
 func TestSavedPlanLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
@@ -194,7 +236,7 @@ func TestOpenShellRollback(t *testing.T) {
 				t.Fatalf("unexpected state after rollback: %+v %v", c, err)
 			}
 			if tc.owner == "" {
-				retry := invoke(t, store, 1, "upgrade", "--context", tc.context, "--enable", "agent-ops", "--dry-run")
+				retry := invoke(t, store, 1, "upgrade", "--context", tc.context, "--release", mock.GA, "--enable", "agent-ops", "--dry-run")
 				if retry["reason"] != "DEPENDENCY_PROVISIONING_REQUIRED" {
 					t.Fatalf("retry should require provisioning consent: %v", retry)
 				}

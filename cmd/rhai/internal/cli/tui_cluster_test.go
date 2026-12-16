@@ -41,7 +41,12 @@ func TestGuidedOperationMismatch(t *testing.T) {
 	} {
 		t.Run(tc.operation, func(t *testing.T) {
 			m := taskUI(t, tc.context, tc.operation)
-			expectActions(t, m, tc.alternative, "status", "switch", "collect")
+			if tc.operation == "install" {
+				expectActions(t, m, "configure", "upgrade", "status", "switch", "collect")
+				m.key(tea.KeyPressMsg{Code: tea.KeyDown})
+			} else {
+				expectActions(t, m, tc.alternative, "status", "switch", "collect")
+			}
 			if m.screen != screenCluster || strings.Contains(m.View().Content, "Retry checks") {
 				t.Fatal(m.View().Content)
 			}
@@ -49,7 +54,7 @@ func TestGuidedOperationMismatch(t *testing.T) {
 				t.Fatal("rejected operation should exit nonzero")
 			}
 			if tc.operation == "install" {
-				requireContent(t, m.View().Content, "Existing installation detected", "demo-helm", "Red Hat OpenShift AI "+mock.GA, "Helm (rhai)", "Upgrade or configure")
+				requireContent(t, m.View().Content, "Existing installation detected", "demo-helm", "Red Hat OpenShift AI "+mock.GA, "Helm (rhai)", "Manage feature bundles", "> Upgrade installation")
 			}
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.screen != screenRelease || m.flow.context != tc.context {
@@ -164,8 +169,8 @@ func TestGuidedRemediation(t *testing.T) {
 		t.Fatal(m.View().Content)
 	}
 	m.startTask("demo-openshell-denied", "upgrade")
-	m.activate(mock.GA)
-	m.activate("agent-ops")
+	expectActions(t, m, "prerequisites", "status")
+	m.activate("prerequisites")
 	requireContent(t, m.View().Content, "Administrator action", "openshift-operators", "Retry after administrator action")
 	m.startTask("demo-helm", "upgrade")
 	m.flow.request.Deployer = "argocd"
@@ -184,8 +189,11 @@ func TestGuidedReleaseChoices(t *testing.T) {
 	m.width = 36
 	requireContent(t, m.View().Content, "3.7.0-ea.1 · EA · 16 bundles", "3.7.1 · Patch · 18 bundles")
 	m = taskUI(t, "demo-helm", "upgrade")
-	expectActions(t, m, mock.LatestPatch, mock.GA)
-	requireContent(t, m.View().Content, "Installed")
+	expectActions(t, m, mock.LatestPatch)
+	if len(m.menu()) != 1 {
+		t.Fatalf("installed release is not an upgrade: %v", m.menu())
+	}
+	requireContent(t, m.View().Content, "Installed · 3.7.0", "Recommended · 3.7.1", "KServe patch")
 }
 
 func TestGuidedPreflightExitStatus(t *testing.T) {
