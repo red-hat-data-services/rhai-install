@@ -1,88 +1,53 @@
 # Red Hat AI Install
 
-Red Hat AI Install is the home for work on installation, upgrade, and migration experiences across Red Hat AI products. Per [ADR 0002](docs/adr/0002-poc-monorepo.md), it is also the monorepo for the installer proof of concept (POC): the `rhai` CLI and its shared installer core, the Helm chart sources the installer project maintains, and the actual feature-bundle content. Component application code stays in its own repositories.
-
-## Project status
-
-This project is in its early architecture and prototyping stages. The current proposal uses a shared Go installer core with CLI and TUI adapters; implementation details remain subject to validation through the pilot.
-
-All documents in this repository are **drafts under broader review**. Decision records describe the current proposed direction, not accepted architecture. Start with the [shared glossary](docs/glossary.md), then use the review path below.
+`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. **The runnable mock uses local fixtures.** It does not connect to a cluster. The live installer, pilot and architecture decisions are proposals under review.
 
 ## Run the CLI and TUI mock
 
-Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walkthrough](cmd/rhai/README.md) covers local installation, saved plans, provider decisions, and recovery. All actions use local fixtures.
+From the repository root with Go 1.26 or later, inspect an existing installation and preview its next patch. A fresh state path keeps the example separate from previous rehearsals.
 
-The [RHAI UX review skill](.agents/skills/rhai-ux-review/SKILL.md) covers command design, keyboard accessibility, usability walkthroughs and visual comparisons. In Codex, try `$rhai-ux-review Check how the CLI and TUI guide an administrator who starts an install on demo-helm.`
+```bash
+demo_dir="$(mktemp -d)"
+export RHAI_MOCK_STATE="$demo_dir/state.json"
+go -C cmd/rhai run . status --context demo-helm
+go -C cmd/rhai run . upgrade --context demo-helm --release 3.7.1 --dry-run
+```
+
+Look for OpenShift AI `3.7.0` managed by Helm, then a preview of `3.7.1` with the planned changes and a plan digest. Neither command applies the upgrade.
+
+For a guided rehearsal, run `go -C cmd/rhai run .` in a terminal. Choose **demo-direct** for a fresh install, **demo-helm** for an existing installation or **demo-olm-rollback** to explore an interrupted migration. Check the target before confirming any change.
+
+[Mock walkthrough](cmd/rhai/README.md) · [Generated command and bundle reference](cmd/rhai/reference.md) · [Codex UX review skill](.agents/skills/rhai-ux-review/SKILL.md)
 
 ## Recommended review path
 
-### Core design
+| I want to… | Start here | Use when needed |
+| --- | --- | --- |
+| Understand the customer problem | [Initiative brief](docs/initiative-brief.md) | [Shared glossary](docs/glossary.md) |
+| Review the proposed installer experience | [Choose the next action](docs/cli/cli-interface.md#execution-modes) | [Guided screens](docs/cli/cli-tui.md#start-at-home) · [Example workflows](docs/cli/cli-walkthrough.md#quickstart) |
+| Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
+| Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
+| Review the architecture | [Product boundaries](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
+| Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Variant promotion](docs/architecture/independent-variant-promotion-decision.md) |
+| Plan an operator handoff | [Component migration](docs/architecture/modular-operator-component-migration.md) | [Operator inventory](docs/architecture/module-operator-inventory.md) · [Repository map](docs/architecture/module-operator-repos.yaml) · [Forge practices](docs/forge-practices-for-helm-transition.md) |
 
-1. [Product composition ADR](docs/adr/0004-product-scoped-installation.md) — current proposal: independent products composed from explicitly scoped lifecycle units, no shared RHAI platform control plane, customer-owned integrations, and product-specific status.
-2. [Installer architecture](docs/architecture/installer-architecture.md) — integrated system design and important open questions.
-3. [Feature bundles and product composition](docs/architecture/feature-bundles-and-product-composition.md) — product boundaries, bundle instantiation, managed-unit scope and sharing, component resolution, and chart boundaries.
-4. [RHOAI 3.7 hybrid management](docs/architecture/rhoai-3.7-hybrid-management-decision.md) — earlier hybrid proposal retained as transition analysis; any bridge now requires a separate release decision.
-5. [Operator migration options](docs/architecture/operator-migration-options.md) — analysis of retained module operators, direct components, and runtime companions. The options remain transition input; ADR 0004 replaces Option C as the default target proposal.
-6. [Module operator inventory](docs/architecture/module-operator-inventory.md) — source-derived per-module analysis supporting the migration options: platform data consumed, installation logic, dependencies, duty classification, and replaceability verdicts, with its [machine-readable repository map](docs/architecture/module-operator-repos.yaml).
-7. [Independent variant promotion](docs/architecture/independent-variant-promotion-decision.md) — parent, variant, and promotion model for CPU and accelerator availability.
-8. [Modular-operator component migration](docs/architecture/modular-operator-component-migration.md) — component engineering and live customer handoff.
-
-### User-visible behavior
-
-9. [CLI interface](docs/cli/cli-interface.md) — command reference, with a [quickstart](docs/cli/cli-walkthrough.md#quickstart) and an [automation and recovery contract](docs/cli/cli-automation-and-recovery.md).
-10. [TUI proposal](docs/cli/cli-tui.md) — proposed interactive adapter over the same core.
-11. [CLI walkthrough](docs/cli/cli-walkthrough.md) — illustrative, non-normative lifecycle rehearsals.
-
-### Delivery and validation
-
-12. [Product and feature bundle pilot](docs/pilot-proposal.md) — validation plan for Model serving on OpenShift plus Inference serving and Agent sandboxing on portable xKS lanes.
-13. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
-14. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
-
-### Implementation decision
-
-15. [CLI implementation language](docs/architecture/cli-implementation-language-decision.md) — proposed Go, Cobra, and Bubble Tea choice.
-
-### Component dependencies
-
-16. [Component dependencies](docs/inventory/dependencies.md) — operator prerequisites and consumed external APIs per component, as research input for a future installer.
-
-### Decision records
-
-17. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0004 is the current product-composition target proposal, ADR 0003 defines compatible deployer-aware chart orchestration and journal machinery, ADR 0001 preserves the withdrawn companion-controller proposal, and ADR 0002 proposes using this repository as the installer POC monorepo.
+<a id="project-status"></a>
 
 ## Document roles
 
-- The installer architecture is the integration point for the overall proposal.
-- The feature bundle and product composition proposal defines product boundaries, bundle instantiation, managed-unit scope and sharing, product selection, component and dependency resolution, and chart boundaries; names and memberships remain illustrative until product review.
-- The feature bundle implementation guide is supporting background and an engineering handoff, not a normative schema or interface.
-- The automation contract covers GitOps ownership, stage progression, and recovery through Argo CD.
-- Proposed decision records preserve the current choice, alternatives, rationale, consequences, and reconsideration conditions while review remains open.
-- The CLI interface, automation contract, and TUI proposal define proposed user-visible behavior.
-- The migration design expands the component and customer-handoff model.
-- The walkthrough, including its quickstart, is illustrative and non-normative. Its commands, values, and output do not override the architecture or interface proposals.
-- The pilot proposes validation scope and evidence; Forge material is supporting analysis.
+The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
 
-Because every document is a draft, reviewers should report conflicts rather than infer final precedence. Until a conflict is resolved, illustrative walkthroughs and fixtures never override an explicit architecture or interface statement.
+The current proposal uses independently managed products. The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
 
 ## Runnable examples
 
-- Run `make -C examples/helm-feature-releases run` for the full Helm packaging experiment or `make -C examples/helm-feature-releases run/feature-same-base` to test two releases that share a base chart. Subsequent runs reuse the local Kind cluster and OCI registry. Use `make -C examples/helm-feature-releases run-once` for an isolated run with automatic cleanup. [Helm feature packaging experiment](examples/helm-feature-releases/README.md)
+The [Helm packaging experiment](examples/helm-feature-releases/README.md) creates a local Kind cluster and OCI registry. Use `make -C examples/helm-feature-releases run-once` for an isolated run with automatic cleanup. Use `make -C examples/helm-feature-releases run` to reuse the environment across runs.
 
-## Current scope
-
-Use this repository to:
-
-- Report installation, upgrade, and migration use cases or problems.
-- Discuss requirements and proposed behavior.
-- Capture architectural proposals, decisions, and design notes.
-- Develop the installer POC — the CLI and its shared core, the project-maintained Helm charts, and the feature-bundle content — per [ADR 0002](docs/adr/0002-poc-monorepo.md).
+<a id="current-scope"></a>
 
 ## Contributing
 
-Start with a GitHub issue before proposing a substantial change. Describe the use case, expected outcome, and any constraints that should influence the design.
-
-Contribution guidelines and development instructions will be added as the project takes shape.
+Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the repository scope for the CLI, shared core, maintained charts and feature bundles. Component applications stay in their own repositories. See the [Go implementation proposal](docs/architecture/cli-implementation-language-decision.md) for the choice of Cobra and Bubble Tea.
 
 ## License
 

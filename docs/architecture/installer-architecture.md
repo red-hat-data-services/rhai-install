@@ -310,36 +310,13 @@ The CLI reports progress as text and provides a single JSON result when requeste
 
 ### 9.1 CLI
 
-The detailed command contract is defined in the [OpenShift AI CLI interface](../cli/cli-interface.md). Its primary commands are:
-
-- `rhai status` discovers installations, ownership, health, and available actions.
-- `rhai doctor` diagnoses lifecycle failures without changing the cluster.
-- `rhai feature-bundle list` lists the product release's bundles from verified metadata without accessing a cluster.
-- `rhai install` and `rhai upgrade` construct and optionally execute lifecycle plans, including OLM handoffs.
-- `rhai apply PLAN` executes an approved direct plan; with `--output DIR`, it generates stages for an approved GitOps plan.
-- `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
-- `rhai images` produces the selected artifact inventory for disconnected mirroring.
-- `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
-- `rhai version` reports the build and supported artifact schemas.
-- Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
-
-`install` and `upgrade` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Without `--dry-run`, `--output` saves a direct plan or, after interactive confirmation, generates GitOps stages. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+The CLI exposes the shared core to administrators, scripts and CI. The [CLI interface](../cli/cli-interface.md#command-overview) owns command syntax, examples, terminal detection, exit codes and versioned JSON. The [automation and recovery contract](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) defines the effects of preview, approval, execution and GitOps rendering. The same approved inputs must support idempotent retries.
 
 ### 9.2 TUI
 
-The TUI provides guided access to the same operations. Its primary views are:
+The [TUI proposal](../cli/cli-tui.md#start-at-home) owns screen flow, navigation and keyboard behavior. The core supplies discovery results, eligible actions, plan details and progress events. Both interfaces must agree on the [next action for the selected target](../cli/cli-interface.md#execution-modes).
 
-- Cluster and installation overview.
-- Target release and feature bundle selection.
-- Configuration, feature bundle, and dependency provider validation.
-- Change-plan review with affected resources and privileges.
-- Live execution, checkpoint, warning, and retry status.
-- Health and dependency topology.
-- Diagnosis and suggested safe actions.
-- Disconnected mirror selection and size estimate.
-- Support-bundle creation and redaction review.
-
-The TUI must:
+The TUI has the following responsibilities.
 
 - Display the exact plan identifier, canonical plan digest, and release digests used by the CLI.
 - Require explicit confirmation for irreversible stages and support-status changes.

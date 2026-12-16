@@ -17,3 +17,12 @@ This directory holds the repository's numbered architecture decision records. An
 | [0002](0002-poc-monorepo.md) | Use this repository as the installer POC monorepo | Proposed | 2026-12-15 |
 | [0003](0003-helm-orchestration-and-journal.md) | Orchestrate component chart deployments and derive live status | Proposed | 2026-12-15 |
 | [0004](0004-product-scoped-installation.md) | Compose products from independently scoped lifecycle units | Proposed | 2026-12-15 |
+
+## Related proposals
+
+Two design documents also record proposed decisions. They have no ADR number yet.
+
+- [CLI implementation language](../architecture/cli-implementation-language-decision.md) compares Go and Rust for the shared installer core, CLI and TUI.
+- [Independent variant promotion](../architecture/independent-variant-promotion-decision.md) explains how to qualify new architecture and accelerator variants without changing the signed parent release.
+
+The [earlier 3.7 hybrid proposal](../architecture/rhoai-3.7-hybrid-management-decision.md) is historical. [ADR 0004](0004-product-scoped-installation.md#deferred-decisions) leaves any temporary migration bridge to a separate release decision.

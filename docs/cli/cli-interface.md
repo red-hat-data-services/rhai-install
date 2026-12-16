@@ -13,29 +13,31 @@ This draft defines `rhai` command syntax, inputs, and output guarantees. The CLI
 
 ## How to use this document
 
-The architecture requires product discovery, unambiguous targets for changes, and authorization for privileged GitOps stages. The commands and flags shown for these capabilities are provisional. The CLI pilot should test when users need explicit selectors and whether product discovery needs a separate `rhai product list` command. The GitOps pilot should evaluate `rhai stage authorize` alongside customer-owned approval workflows.
+This is the proposed interface. To run the prototype, use the [mock walkthrough](../../cmd/rhai/README.md) and [generated command reference](../../cmd/rhai/reference.md). The [pilot walkthrough](cli-walkthrough.md#quickstart) illustrates future workflows.
 
-For commands implemented in the local mock, see the [generated command and feature bundle reference](../../cmd/rhai/reference.md).
-
-Start with the [execution modes](#execution-modes) and [command overview](#command-overview). Each [command entry](#command-reference) includes syntax and an example. The [shared rules](#shared-rules) cover options and output. The [walkthrough](cli-walkthrough.md) provides a [quickstart](cli-walkthrough.md#quickstart) and illustrative rehearsals. The [automation and recovery contract](cli-automation-and-recovery.md) defines plans and execution; the [TUI proposal](cli-tui.md) covers screens. Terminology follows the [shared glossary](../glossary.md).
+Product discovery, unambiguous targets and authorization for privileged GitOps stages are required capabilities. The pilot should test whether users need separate `rhai product list` and `rhai stage authorize` commands or can meet those needs through existing discovery and customer approval workflows.
 
 ## Execution modes
 
-Choose how to install or upgrade, including an OLM handoff:
+Start with `rhai` for [guided discovery](cli-tui.md#start-at-home) or `rhai status --context NAME` to inspect a known cluster. Both should show what is installed, who manages it and what the user can do next.
 
-| Goal | Example command | Result |
+| Discovered state | Suggested next action | What needs a decision |
 | --- | --- | --- |
-| Guided run | `rhai install` | Review and confirm in the terminal. |
-| Unattended run | `rhai upgrade --context demo-direct --release 3.7.1 --yes` | Execute without prompting after preflight passes. |
-| Preview | `rhai upgrade --release 3.7.1 --dry-run` | Show the plan without changing the cluster. Add `--output upgrade.json` to save it for review and later execution. |
-| Save a direct plan | `rhai upgrade --release 3.7.1 --output upgrade.json` | Preview and save a direct plan without changing the cluster. |
-| Generate GitOps stages | `rhai install --deployer argocd --output ./gitops/` | Review and confirm the plan, then write staged configuration locally. |
+| Discovery incomplete | [Diagnose](#rhai-doctor) and retry discovery | Resolve missing access or ambiguous ownership before offering changes. |
+| No matching installation after successful discovery | [Install](#rhai-install) | Choose the product if needed, then a qualified release and the desired features. |
+| Existing installation | [Configure or upgrade](#rhai-upgrade) | Keep existing selections. Offer a newer version only when a qualified path exists. |
+| Existing OLM installation | [Preview the handoff](#rhai-upgrade) | Review the eligible target, ownership transfer, preserved data and rollback boundary. |
+| Interrupted or paused run | [Review recovery](#rhai-resume-rhai-commit-and-rhai-rollback) | Inspect the recorded run and fresh evidence. Offer only eligible actions before starting new work. |
 
-Apply a separately reviewed plan with `rhai apply upgrade.json --approved-digest "$APPROVED_PLAN_DIGEST"`. By default, a direct `in_place` upgrade or migration commits after verification succeeds; `--pause-before-commit` keeps the rollback window open for a separate decision. [Execution and recovery rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) · [GitOps](cli-automation-and-recovery.md#gitops-execution)
+When several products, installations or named instances match, select the target before recommending a change. Show its identity throughout the workflow. Scripts keep their requested operation and receive a blocker if it cannot run. A guided user can explicitly switch tasks.
+
+For the first review, use `--dry-run`. Add `--output FILE` to save that preview for either deployer. Saving a plan grants no approval. The review should distinguish **applying a direct change** from **writing GitOps stages to a local directory**. Show the destination and the point at which rollback closes before confirmation.
+
+See the [execution and approval rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) for unattended execution, separate approval, the meaning of `--output` without `--dry-run`, and pausing before commit.
 
 ## Command overview
 
-If you are unsure what is installed or who manages it, run `rhai status`. To install a product for the first time on this cluster, run `rhai install`. The commands below illustrate the proposed interface. Linked task names open the full reference.
+Use the [command reference](#command-reference) for syntax, [shared rules](#shared-rules) for inputs and output, and the [glossary](../glossary.md) for terminology.
 
 **Lifecycle and recovery**
 
@@ -57,8 +59,6 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 Copy the context and run ID printed by `rhai status`. The recovery commands work for upgrades and migrations.
 
 **Plans, offline work, and diagnostics**
-
-Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable plan. For a direct operation, `--output FILE` alone also saves a plan. These modes do not change the cluster.
 
 | Example command | Task | What happens |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ rhai install [--context NAME] [--product ID] [--installation ID] [--profile ID] 
   [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
-See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution). For the serving-only examples, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. An explicit selection replaces the defaults. The `--enable` flag adds to them.
+See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and [shared options](#options-and-input-resolution). Use the [serving-only selection file](cli-walkthrough.md#preview-or-save-a-plan) for the examples below. An explicit selection replaces the defaults. The `--enable` flag adds to them.
 
 ```bash
 rhai install --product openshift-ai --context demo-direct --release 3.7.0 --config ./serving.yaml --dry-run

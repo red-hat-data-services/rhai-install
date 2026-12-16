@@ -188,6 +188,12 @@ Use the same pinned inputs and unchanged cluster state for each preview. Compare
 | Recovery across interfaces | Interrupt a CLI run and resume it in the TUI. Repeat in reverse. Both interfaces report the same eligible actions and final result without repeating completed work. |
 | Diagnosis | An administrator uses a redacted support bundle to identify the failed checkpoint and verify the recommended next action against live status. |
 
+#### Check whether an administrator can choose the next action
+
+Use the [independent administrator rehearsal](cli/cli-walkthrough.md#rehearse-with-an-administrator-outside-the-pod) to test the [proposed workflow](cli/cli-interface.md#execution-modes). Give the participant a cluster and a goal without naming a command, chart or controller. Ask them to preview a change, explain its effect and cancel it. Repeat with a missing customer-owned prerequisite and an interrupted run.
+
+Record the first point where the participant needed help or predicted the wrong effect. Check whether they could identify the target and owner, distinguish writing files from changing the cluster, locate the rollback boundary and recover without re-entering valid choices. Compare the selected outcome with a regular user's workload result after an approved run.
+
 ## Qualification matrix
 
 The runbook expands every supported combination instead of using an unbounded statement such as “all Kubernetes.” At minimum it records:

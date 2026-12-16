@@ -9,11 +9,16 @@ role: proposed user-visible interface contract
 
 Run `rhai` in a terminal to choose a cluster or `rhai --context NAME` to open its actions directly. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-The animation shows an earlier pilot that started with the action and product. The [runnable mock](../../cmd/rhai/README.md) starts with the cluster. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
+Start with the [current cluster-first flow](#start-at-home) or [try the local mock](../../cmd/rhai/README.md). The screenshots illustrate selected decisions. See the [glossary](../glossary.md) for terminology.
 
-Terminology follows the [shared glossary](../glossary.md). The screenshots and animation are illustrative; the written shared-core and interaction contracts define the proposal.
+<details>
+<summary>Earlier prototype animation with a different starting screen</summary>
 
-<img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
+This recording starts with an action and product. The current proposal starts with a cluster and asks for the product only when needed.
+
+<img src="images/tui-install.gif" alt="Earlier install flow showing product and cluster selection, model serving selection and dependency review." width="990">
+
+</details>
 
 [Why a TUI?](#why-a-tui) · [Start at Home](#start-at-home) · [Choose a cluster](#choose-a-cluster) · [Choose feature bundles](#choose-feature-bundles) · [Review and approve a plan](#review-and-approve-a-plan) · [Track progress](#track-progress) · [Upgrade and OLM handoff](#upgrade-and-olm-handoff) · [Diagnose and recover](#diagnose-and-recover) · [Disconnected and support workflows](#disconnected-and-support-workflows) · [Shared-core contract](#shared-core-contract) · [Go implementation](#go-implementation)
 
@@ -50,7 +55,7 @@ Check the API address before accepting the highlighted context. The current kube
 
 <img src="images/tui-components.png" alt="Feature bundle picker for demo-direct. Model serving is checked and focused. Optimized inference is unchecked and requires Model serving." width="990">
 
-The image shows the two bundles used in the KServe pilot. The mock release picker lists `3.7.1` and `3.7.0` with 18 bundles each, including Agent Ops, and `3.7.0-ea.1` with 16. For the serving-only example, select `3.7.0`, keep **Model serving** checked, and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and preflight the cluster. The product foundation appears in the resolved plan.
+The image shows a subset of the [mock release catalog](../../cmd/rhai/reference.md#feature-bundles-by-release). For a serving-only rehearsal, keep **Model serving** checked and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and check the cluster. The product foundation appears in the plan.
 
 The picker uses the signed parent release, promoted variant, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its parent composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-feature-bundle-list) is also available without opening the TUI.
 
@@ -58,9 +63,18 @@ Upgrade and configuration flows start with the committed bundle selection and sh
 
 ### Resolve a missing provider
 
-If a qualified provider already exists, show its reuse and owner in the plan. When a provider is missing and provisioning is permitted, say which feature bundle needs it and offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. The first choice adds the action to the preview. The second shows the prerequisite and offers **Retry checks** after the administrator completes it. If policy or permissions prevent installer provisioning, show the specific blocker and corrective action. Keep the current selection as the user retries.
+Show the affected bundle, who owns its prerequisite and what the administrator can do next. Keep the current selection through **Retry checks**.
 
-Show the provider action in the main review. Put implementation details such as the Subscription, operator namespace, and required access under **Details**. The provider choice feeds into the same final plan confirmation. [Dependency provisioning contract](cli-interface.md#provision-missing-dependency-providers)
+| Discovery result | Guided behavior |
+| --- | --- |
+| Compatible provider | Show reuse and the existing owner in the plan. Skip the provisioning prompt. |
+| Missing customer-owned OLM provider | Show the package, channel, operator namespace, target namespaces and required APIs. Ask the administrator to install it and offer **Retry checks**. Never offer to create a Subscription. |
+| Missing installer-managed Helm provider | When the release, policy and permissions allow it, offer **Add to plan** or **I’ll ask my administrator**. Otherwise explain the administrator action. Show the readiness check and require final plan approval. |
+| Incomplete discovery, incompatible provider or unclear ownership | Explain the failed check and how to resolve it before retrying. |
+
+Keep ownership and the proposed action visible at review. Use **Details** for the exact permissions and readiness checks. The [provider contract](cli-interface.md#provision-missing-dependency-providers) applies to both interfaces.
+
+The [local OpenShell demo](../../cmd/rhai/README.md#preview-openshell-adoption) simulates Subscription creation. The [live pilot](../pilot-proposal.md#2-pass-connected-direct-installation) requires customer ownership of OLM providers even with `allow-install`.
 
 ## Review and approve a plan
 
@@ -72,7 +86,7 @@ When preflight is blocked, offer the applicable **Edit selection**, **Edit confi
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it confirms the reviewed plan and its displayed digest; no second confirmation screen is needed. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
-For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`; it does not directly mutate resources owned by GitOps. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
+For an Argo CD plan, show the local destination alongside **Render GitOps stages** before confirmation. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`. The customer’s GitOps workflow controls sync. Rendering alone leaves the cluster unchanged. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
 ## Track progress
 

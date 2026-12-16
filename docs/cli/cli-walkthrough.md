@@ -7,87 +7,59 @@ role: illustrative, non-normative walkthrough
 
 # CLI walkthrough
 
-Use this guide to rehearse the OpenShift AI Model serving lane of the [Product and feature bundle pilot](../pilot-proposal.md). It takes an administrator through discovery, diagnosis, installation, upgrade, and migration with example commands and results. For flags, defaults, and output, use the [CLI interface](cli-interface.md). For plan execution and recovery rules, use the [automation and recovery contract](cli-automation-and-recovery.md).
+**Running the code in this repository?** Use the [local mock walkthrough](../../cmd/rhai/README.md) and [generated reference](../../cmd/rhai/reference.md). The mock reads fixtures and cannot verify a real workload.
 
-> This walkthrough is illustrative and non-normative. Example names, versions, digests, output, and fixtures do not define the product contract. If an example conflicts with the architecture, CLI interface, or automation and recovery contract, those documents control.
+This document rehearses the proposed [OpenShift AI Model serving pilot](../pilot-proposal.md#selected-pilot-bundles). It illustrates future commands, versions and results. The [CLI interface](cli-interface.md) defines proposed syntax and output. The [automation and recovery contract](cli-automation-and-recovery.md) defines execution and approval.
 
 ## How to review this document
 
-Use the [shared glossary](../glossary.md) for project terminology. Start with the quickstart, then use the fixture setup for the detailed status, installation, upgrade, migration, and recovery rehearsals. The CI and remaining coverage sections exercise automation, GitOps, disconnected use, and an external-administrator rehearsal. Review examples for completeness and usability rather than as normative syntax.
+Try the quickstart on a resettable pilot environment. For a particular task, jump to its scenario and check the [required inputs](#pilot-test-setup) first. Use the [glossary](../glossary.md) for project terminology.
 
 **Jump to a workflow** · [Quickstart](#quickstart) · [Try the terminal UI](cli-tui.md#start-at-home) · [Status](#start-with-rhai-status) · [Doctor](#diagnose-a-fault-with-rhai-doctor) · [Fresh install](#fresh-direct-install) · [Helm upgrade](#helm-to-helm-upgrade) · [Migrate and commit](#migrate-from-olm-and-commit) · [Resume or roll back](#resume-an-interrupted-run-or-roll-back-before-commit) · [CI](#review-and-apply-from-ci)
 
 ## Quickstart
 
-Use a pilot CLI build and a configured kubeconfig context. Substitute the actual cluster contexts, release versions, and run IDs in these examples.
+Use a pilot build and a configured kubeconfig. Replace the sample contexts and versions with the ones from the pilot runbook. The examples below are independent starting points.
 
 ### Check the CLI and cluster
 
 ```bash
 rhai version
-rhai status
+rhai status --context demo-direct
 ```
 
-`status` uses the current kubeconfig context. If discovery confirms that OpenShift AI is absent, it suggests `rhai install`. Check the context and API server before making changes.
-
-List the feature bundles for the pilot baseline without contacting a cluster. The [runnable mock](../../cmd/rhai/README.md) offers 18 bundles in both `3.7.0` and `3.7.1`, and 16 in `3.7.0-ea.1`. Its OLM and standalone Helm fixtures start at `3.6.0`. The `3.7.2` and `3.8.0` examples below illustrate future scenarios outside this catalog.
-
-```bash
-rhai feature-bundle list --release 3.7.0
-```
-
-The list does not verify cluster or variant compatibility; installation preflight performs those checks.
+Check the cluster and API server. If discovery fails, [diagnose the failure](#diagnose-a-fault-with-rhai-doctor) before attempting an install. If a run is pending, [inspect its recovery options](#resume-an-interrupted-run-or-roll-back-before-commit). For an existing installation, check its owner and [preview the upgrade](#upgrade-an-installation).
 
 ### Install interactively
 
-Run `rhai` in a terminal to choose a cluster, or start the install workflow directly:
-
-```bash
-rhai install
-```
-
-Choose **demo-direct**, check its API server, and select **Start installation** if prompted. Choose **OpenShift AI** if shown and select `3.7.0`. For the serving-only rehearsal, leave **Model serving** checked and clear the other defaults. A source with one product selects it automatically. The pilot release has no named profiles. The plan includes the internal product foundation. Review the resolved changes and full plan digest, then confirm. In the mock, confirmation updates local fixture state. Follow the [live pilot](../pilot-proposal.md#run-the-connected-pilot) for cluster installation and regular-user verification.
+On an empty cluster, start `rhai --context demo-direct` and choose **Start installation**. Select OpenShift AI if prompted and choose `3.7.0`. For the serving-only rehearsal, keep **Model serving** and clear the other optional defaults. Check the foundation, dependencies, ownership and digest before confirming. Then [verify a prediction as a regular user](../pilot-proposal.md#3-prove-the-customer-outcomes).
 
 ### Preview or save a plan
 
-For a serving-only preview, create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` on separate lines. Use the [two-bundle example](../../cmd/rhai/examples/two-bundle-pilot.yaml) to include Agent Ops and allow simulated provisioning of Agent Sandbox.
+For the same serving-only selection in a script, create `./serving.yaml` with these contents.
+
+```yaml
+product: openshift-ai
+featureBundles: [model-serving]
+```
 
 ```bash
 rhai install --context demo-direct --product openshift-ai \
   --release 3.7.0 --config ./serving.yaml --dry-run
 ```
 
-To save a direct plan for later review, use `--output FILE`, with or without `--dry-run`. With `--dry-run`, either deployer saves a plan. The [CI example](#review-and-apply-from-ci) and [preview rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation) show the details.
-
-For an interactive GitOps install, generate the stages after reviewing and confirming the plan:
-
-```bash
-rhai install --context demo-gitops --release 3.7.1 \
-  --deployer argocd --output ./gitops/
-```
-
-Review the generated stages in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before the first workload sync. For separate approval, save a GitOps plan with `--dry-run --output FILE` and use `rhai apply PLAN --output DIR` afterward.
+This previews the changes. Add `--output install.json` to save the plan. Continue with [independent approval in CI](#review-and-apply-from-ci) or [GitOps stage generation](#gitops-ownership-test) for an Argo CD deployment.
 
 ### Upgrade an installation
 
-Use `rhai status` to identify the installation and its owner. For a managed installation at `3.7.0`, run the patch upgrade.
+On a separate fixture with OpenShift AI `3.7.0` managed by Helm, inspect the target and preview the patch.
 
 ```bash
-rhai upgrade --context demo-direct --release 3.7.1
+rhai status --context demo-helm
+rhai upgrade --context demo-helm --release 3.7.1 --dry-run
 ```
 
-For the `3.6.0` OLM fixture, first run `rhai upgrade --context demo-olm --release 3.7.0`. In this case, the preview identifies the ownership handoff and the target managers. Review the preserved resources and recovery boundary before confirmation.
-
-To add an optional feature bundle without changing the installed product version, use `rhai upgrade --enable BUNDLE`. The feature bundle and its resulting graph must be qualified by the installed release and variant.
-
-By default, an `in_place` upgrade or migration commits after verification succeeds. To make a separate commit or rollback decision, add `--pause-before-commit`. Inspect the paused run and choose the eligible action shown by status:
-
-```bash
-rhai status --context demo-olm --run mig-demo-01
-rhai commit --context demo-olm --run mig-demo-01
-```
-
-While rollback is available, `rhai status` can instead suggest `rhai rollback --context demo-olm --run mig-demo-01`. An interrupted run may offer `rhai resume` with its context and run ID. For unattended direct execution, supply required inputs and `--yes`; preflight and verification still run. Recovery depends on the run's [checkpoint and contract](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
+For an OLM source, follow the [handoff rehearsal](#migrate-from-olm-and-commit). A direct in-place upgrade normally commits after verification. To retain the rollback option, select `--pause-before-commit` when planning. Use the run ID and eligible actions returned by [status](#start-with-rhai-status).
 
 ## Pilot test setup
 
@@ -407,14 +379,7 @@ rhai upgrade --context demo-openshell --release 3.7.0 \
   --enable agent-ops --dry-run
 ```
 
-Check that the preview identifies the standalone OpenShell release, settings and resources to preserve, target owner, and recovery boundary. Check the separate Agent Sandbox dependency action. The mock simulates creating an OLM Subscription. The proposed provider rules below reserve OLM installation for the customer.
-
-| Cluster state | Guided preview |
-| --- | --- |
-| A compatible Agent Sandbox provider is present. | Show **Reuse** and its existing owner. |
-| The provider is missing and the release qualifies an installer-managed Helm provider. | Offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. If selected, show the qualified Helm action and provider readiness gate in the plan. |
-| The selected provider mode is customer-owned OLM and the provider is missing. | Show the required package, channel, operator namespace, target namespaces, and provided APIs. Ask the administrator to install it, then offer **Retry checks**; do not create or upgrade its Subscription. |
-| Provider discovery or conformance is blocked. | Name the unreadable or incompatible Subscription, CSV, API, or ownership evidence. Keep the selection and offer **Retry checks** after the administrator corrects it. |
+Review the standalone OpenShell release, preserved settings and resources, new owner and recovery boundary. Check the [Agent Sandbox provider decision](cli-tui.md#resolve-a-missing-provider) separately. For example, a missing customer-owned OLM provider should lead to administrator instructions and **Retry checks**. Only the local mock simulates creating an OLM Subscription.
 
 To preview the same change in CI when the provider may be absent, save only the provisioning choice in `openshell-adoption.yaml`. With `featureBundles` omitted, `rhai upgrade` starts from the installation's committed requested selection. The `--enable agent-ops` flag adds the bundle to that selection.
 
@@ -849,7 +814,7 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Create `./serving.yaml` with `product: openshift-ai` and `featureBundles: [model-serving]` for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Reuse the [serving-only selection](#preview-or-save-a-plan) for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 
@@ -858,7 +823,7 @@ On the empty GitOps fixture, save a direct plan before running the guided GitOps
 ```bash
 set -e
 rhai install --context demo-gitops --release 3.7.1 \
-  --config ./serving.yaml --dry-run --output ./pre-sync-direct-plan.json
+  --config ./serving.yaml --deployer direct --dry-run --output ./pre-sync-direct-plan.json
 rhai install --context demo-gitops --release 3.7.1 \
   --config ./serving.yaml --deployer argocd --dry-run --output ./gitops-plan.json
 rhai apply ./gitops-plan.json \

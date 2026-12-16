@@ -247,7 +247,7 @@ An umbrella phrase for signed release metadata. Use the precise terms **parent p
 
 ### RHAI Operator
 
-The Red Hat AI operator installed through Operator Lifecycle Manager today, which installs and supervises module operators and other product components, including the component reconcilers still embedded in its process. The [hybrid-management draft](architecture/rhoai-3.7-hybrid-management-decision.md) proposes keeping it installed for components still assigned to it during the transition, relinquishing migrated component groups without deleting retained customer state; the operator-migration options draft proposes removing it at the first cutover instead, subject to working-group ratification. Some earlier drafts call this operator the *RHOAI modular operator*; new documents use **RHAI Operator**.
+The operator installed through Operator Lifecycle Manager today. It installs and supervises module operators and other product components and still hosts some component reconcilers. [ADR 0004](adr/0004-product-scoped-installation.md) proposes removing this assembly role from the target. The [earlier hybrid proposal](architecture/rhoai-3.7-hybrid-management-decision.md) describes a possible transition that would require a separate release decision. Older drafts call this operator the *RHOAI modular operator*.
 
 ### Rollback
 
