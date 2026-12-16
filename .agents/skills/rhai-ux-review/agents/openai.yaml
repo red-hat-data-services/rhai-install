@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHAI UX Review"
+  short_description: "Review RHAI CLI, TUI and automation workflows"
