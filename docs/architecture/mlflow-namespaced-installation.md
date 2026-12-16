@@ -26,7 +26,7 @@ This document is analysis for a later decision and implementation plan. It does 
 
 ## Evidence reviewed
 
-The current-state analysis uses the repository's [module-operator inventory](module-operator-inventory.md#mlflowoperator) and the following pinned sources:
+The current-state analysis uses the repository's [module-operator inventory](module-operator-inventory.md#module-mlflowoperator) and the following pinned sources:
 
 - OpenDataHub MLflow Operator [architecture at `d782d64`](https://github.com/opendatahub-io/mlflow-operator/blob/d782d6483b63c49f2f84c593cb950f892f3a9061/ARCHITECTURE.md), including the cluster-scoped singleton input, platform routing, namespace RBAC controller, and runtime/controller ownership split.
 - OpenDataHub MLflow [CRD at `d782d64`](https://github.com/opendatahub-io/mlflow-operator/blob/d782d6483b63c49f2f84c593cb950f892f3a9061/config/crd/bases/mlflow.opendatahub.io_mlflows.yaml), which declares `scope: Cluster` and validates `metadata.name == 'mlflow'`.
