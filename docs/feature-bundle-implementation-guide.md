@@ -469,7 +469,7 @@ The [pilot proposal](pilot-proposal.md) selects three outcome-oriented product-a
 - Incremental product releases, pre-commit rollback, and whole-product qualification without changing unrelated products or retained component deployments.
 - Direct and GitOps equivalence, then disconnected operation after the connected lanes pass.
 
-The pilot owns the exact bundle names, initial contributor hypotheses, platform matrix, workload probes, and migration fixtures. The first three-bundle scope does not claim named feature-bundle instances; the MLflow deep dive must define Experiment tracking lifecycle units before a later named-instance qualification lane is added.
+The pilot defines the bundle names, platform matrix, customer probes and migration fixtures. Establish [shared-provider feasibility](pilot-proposal.md#establish-shared-provider-feasibility) before the coexistence run. Track [named Experiment tracking instances](pilot-proposal.md#separate-phase-1-qualification) separately until the live upgrade and rollback tests pass.
 
 ## 13. Suggested implementation sequence
 
