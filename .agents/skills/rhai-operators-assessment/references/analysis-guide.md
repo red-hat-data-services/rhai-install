@@ -30,12 +30,15 @@ paths; derived feasibility, proposals, and runtime-proof gaps stay labeled.
    trigger mechanism:
    - **Singleton CR** → the installer creates it once at plan-time. Chart +
      CLI suffices only when the controller has no surviving reconciliation
-     duty (see the genuineness test); otherwise a CR-watching trigger is
-     required.
+     duty (see the genuineness test); otherwise each surviving duty needs
+     an established trigger for its own triggering state — a Secret watch
+     or polling for rotation, a CR watch only when CR changes must
+     trigger reconciliation.
    - **Multi-instance CR** → users create instances at runtime; a
      CR-watching trigger is required. Resolve the owner through the
      disposal table: an upstream controller or existing RHAI companion
-     deployed via its own chart, an Argo CD Application per instance when
+     deployed via its own chart, an Argo CD Application per instance
+     (with its producer named — see the deployment-wrapper test) when
      the config is static and the duty gate passes, or the controller
      itself when no alternative covers its duties. No generic shared
      CR-to-Helm companion — that architecture is ruled out.
@@ -344,9 +347,11 @@ a technical one. The assessment records both the technical finding
   values and whose Go templates map to Helm templates. Such a
   controller is replaceable by `helm install` + Argo CD with zero
   functional loss — provided every remaining duty passes the duty gate
-  and runtime user CR creation has an established trigger (one Argo CD
-  Application per instance) or a supported change to the user workflow.
-  Without either, record the trigger gap and keep the controller. If
+  and runtime user CR creation has an established trigger: a named
+  component that creates, updates, and deletes one Argo CD Application
+  per CR (an ApplicationSet generator, a UI or pipeline step), or a
+  supported change to the user workflow. Without either, record the
+  trigger gap and keep the controller. If
   the controller does runtime selection,
   stateful lifecycle, live-authority checking, or cluster-state
   reaction, it is **not** a Deployment wrapper and earns its place.
