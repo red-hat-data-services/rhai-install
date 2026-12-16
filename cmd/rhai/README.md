@@ -91,7 +91,7 @@ rhai feature-bundle list --filter "Agent Ops" --format json
 
 ## Install and upgrade
 
-Run these commands from the repository root to rehearse the [two-bundle pilot](../../docs/pilot-proposal.md#rehearse-the-workflow-with-the-mock). The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
+Run these commands from the repository root to rehearse the original two-bundle mock. It uses a single installation. The [Product and feature bundle pilot](../../docs/pilot-proposal.md#selected-pilot-bundles) requires three product and bundle pairs plus a live coexistence test. The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
 rhai feature-bundle list
@@ -136,7 +136,7 @@ For a disconnected preview, use a local YAML file with `release: "3.6.0"` for `-
 
 ## Preview OpenShell adoption
 
-The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both resolve to OpenShell directly in the [pilot fixtures](../../docs/pilot-proposal.md#test-direct-helm-installation-first). Selecting both shares one Helm release and one Agent Sandbox provider decision. The release catalog determines which components appear in the plan and image inventory.
+The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also accepts `agent-sandboxing` as a separate selection for existing examples. Both resolve to OpenShell in the mock. The live pilot [defers standalone OpenShell adoption](../../docs/pilot-proposal.md#explicitly-deferred). Selecting both shares one Helm release and one Agent Sandbox provider decision. The release catalog determines which components appear in the plan and image inventory.
 
 This scenario adopts a standalone OpenShell Helm release from `3.6.0` into `3.7.0`. Regenerate and review any saved OpenShell plans from older builds that included a companion. In-progress runs retain their original recovery journal.
 
@@ -144,7 +144,9 @@ This scenario adopts a standalone OpenShell Helm release from `3.6.0` into `3.7.
 rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
 ```
 
-The missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
+The mock simulates Subscription creation. In the [live pilot](../../docs/pilot-proposal.md#test-direct-helm-installation-first), an administrator manages OLM subscriptions.
+
+In the mock, a missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
 
 To rehearse recovery, add `--pause-before-commit` and choose rollback after verification. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
 

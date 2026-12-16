@@ -35,7 +35,7 @@ The [RHAI UX review skill](.agents/skills/rhai-ux-review/SKILL.md) covers comman
 
 ### Delivery and validation
 
-12. [Helm transition pilot](docs/pilot-proposal.md) — current validation baseline; its bundle and environment scope will be revised in a follow-on PR after the architecture review.
+12. [Product and feature bundle pilot](docs/pilot-proposal.md) — validation plan for Model serving on OpenShift plus Inference serving and Agent sandboxing on portable xKS lanes.
 13. [Feature bundle implementation guide](docs/feature-bundle-implementation-guide.md) — source map, schema and resolver guidance, reuse opportunities, and proposed work breakdown.
 14. [Forge transition practices](docs/forge-practices-for-helm-transition.md) — supporting precedent and gap analysis.
 
