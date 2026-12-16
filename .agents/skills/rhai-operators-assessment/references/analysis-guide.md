@@ -118,8 +118,11 @@ controller duty can be removed with that evidence named.
 
 Before classifying the disposal, evaluate whether the CR/CRD itself
 **genuinely adds value**. If it doesn't, the disposal is trivially
-"replace with Helm values + Argo CD" regardless of cardinality or
-controller complexity.
+"replace with Helm values + Argo CD" — but only when every remaining
+controller duty (migrations, rotation, gating, cluster-state reaction)
+has an established alternative in the report's
+`Reconciliation necessity and alternatives` table; otherwise the duty
+gate in the disposal table below keeps the controller.
 
 ### CRD value test (apply before the disposal mechanism)
 
@@ -182,7 +185,7 @@ is an abstraction. If no, it's just configuration with extra steps.
 | --- | --- |
 | Intent test + at least one practical question | **CRD earns its place.** Keep it; determine who reconciles it (controller stays or upstream). |
 | Fails intent test but passes audience/frequency (self-service for end users) | **CRD is debatable.** The API exists for UX, not abstraction. Consider whether a better UI over Helm would serve equally. |
-| Fails intent test, fails all practical questions | **CRD should not exist.** Replace with Helm values + Argo CD; delete the CRD. The controller was an indirection layer over what Argo CD already does. |
+| Fails intent test, fails all practical questions | **CRD should not exist.** Replace with Helm values + Argo CD; delete the CRD. The controller was an indirection layer over what Argo CD already does — subject to the duty gate in the Argo CD row below: any remaining controller duty without an established alternative keeps the controller. |
 
 #### The ongoing-cost dimension
 
