@@ -42,9 +42,10 @@ If you are unsure what is installed or who manages it, run `rhai status`. To ins
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
 | `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
+| `rhai product list --format json` | [List products and promoted releases](#rhai-product-list) | Enumerates stable product IDs and available promoted product-release variants without contacting a cluster. |
 | `rhai feature-bundle list --release 3.7.0` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens the cluster picker when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
-| `rhai install` | [Install a product](#rhai-install) | Select a product, cluster, and feature bundles. Review dependencies and confirm before installation. |
+| `rhai install --installation rhoai-default` | [Install a product](#rhai-install) | Select a product, stable installation identity, cluster, and feature bundles. Review dependencies and confirm before installation. |
 | `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. The OLM example first hands off to `3.7.0`. |
 | `rhai remove --installation rhoai-default` | [Remove managed state](#rhai-remove) | Plans complete-product, named-instance, or unused-provider removal with retained data and shared resources disclosed before confirmation. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
@@ -63,8 +64,9 @@ Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable pla
 | `cat install.json` | [Inspect raw JSON](#rhai-apply) | Displays the recorded plan and changes locally. |
 | `rhai apply install.json --approved-digest sha256:...` | [Apply it](#rhai-apply) | Verifies approval of the exact plan digest, rechecks the cluster, and executes the direct plan. |
 | `rhai apply gitops-plan.json --approved-digest sha256:... --output ./gitops/` | [Generate for Argo CD](#rhai-apply) | Verifies approval and writes staged, pinned GitOps configuration. |
+| `rhai stage authorize ./gitops/stages/prepare.yaml --context demo-gitops --approved-digest sha256:...` | [Authorize a GitOps stage](#rhai-stage-authorize) | Verifies one inert request against live state, creates one-use ephemeral RBAC and its Job, then cleans them up. |
 | `rhai images --help` | [Find mirror inventory options](#rhai-images) | Shows the inputs for generating a pinned mirror inventory. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
-| `rhai support-bundle collect --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a redacted archive. Use `--dry-run` to inspect its proposed contents first. |
+| `rhai support-bundle collect --installation rhoai-default --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a product-scoped redacted archive. Use `--dry-run` to inspect its proposed contents first. |
 | `rhai support-bundle analyze run.tar.gz` | [Analyze a bundle](#rhai-support-bundle) | Reads the saved diagnostic evidence locally. |
 | `rhai version` | [Check the CLI build](#rhai-version) | Reports the CLI build and supported artifact versions. |
 | `rhai completion zsh` | [Enable shell completion](#rhai-completion) | Prints a completion script for the selected shell. |
@@ -73,6 +75,16 @@ Use `--dry-run` to preview changes. Add `--output FILE` to save a reviewable pla
 Commands appear in Bash blocks; the following text blocks show example output.
 
 ## Command reference
+
+### rhai product list
+
+List products and promoted product releases available from a connected or local release source. This read-only command requires no kubeconfig or cluster connection and is the machine-readable discovery step before planning.
+
+**Usage** `rhai product list [--product ID] [--channel CHANNEL] [--source REF] [--format text|json]`
+
+Without `--product`, return stable product IDs, display names, channels, and the newest discoverable promoted product release for each product. With `--product`, list every discoverable product version and its promoted architecture and accelerator slots; an unpromoted candidate is reported as unavailable, never as installable. `--channel` filters mutable discovery labels but every result includes immutable parent, variant, and promotion digests. `--source` accepts the configured catalog or a pinned local catalog for disconnected use.
+
+JSON includes `products` entries with `id`, `displayName`, and `releases`; each release contains `productVersion`, `channel`, `parentDigest`, and `variants` with normalized slot, availability, `variantDigest`, and `promotionDigest`. Unknown product IDs report `TARGET_NOT_FOUND`. Missing or unverifiable catalog data fails rather than returning a partial installable result.
 
 ### rhai feature-bundle list
 
@@ -88,16 +100,16 @@ The [local mock](../../cmd/rhai/README.md) defaults to `3.7.1`. Both `3.7.0` and
 
 ```text
 Product          OpenShift AI · 3.7.0
-Bundle                Selection
-model-serving         default
-optimized-inference   optional
-agent-ops             optional
-agent-sandboxing      optional
+Bundle                Selection   Instantiation
+model-serving         default     single
+optimized-inference   optional    single
+agent-ops             optional    single
+agent-sandboxing      optional    single
 ```
 
 Use the verified parent release from the connected default source or the version or local release bundle selected by `--release`. List installer-managed feature bundles at Technology Preview or later with their effective `required`, `default`, or `optional` policy. Use the parent composition when it declares no named profiles. Select a designated default profile when available. For ambiguous products or profiles, report the choices and require `--product` or `--profile` without prompting. A local bundle with verified release metadata works without network access. Report unavailable or incomplete metadata, including unknown support levels, as an error.
 
-Planning checks platform, variant, dependency provider, entitlement, and cluster compatibility. Use `rhai status` to inspect the committed installation. JSON includes `product`, `productVersion`, `productProfile` when selected, and `featureBundles` entries with stable `id`, `selection`, and `supportLevel` fields.
+Planning checks platform, variant, dependency provider, entitlement, and cluster compatibility. Use `rhai status` to inspect the committed installation. JSON includes `product`, `productVersion`, `productProfile` when selected, and `featureBundles` entries with stable `id`, `selection`, `instantiation`, and `supportLevel` fields. `instantiation` is `single` or `named`; a named bundle may be selected more than once only when the product release qualifies that policy.
 
 ### rhai status
 
@@ -186,7 +198,7 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 **Cluster and installation fields**
 
 - Cluster discovery defaults to the current kubeconfig context. Filter by product with `--product` or select an installation with `--installation`. If the installation is unknown or the product and installation do not match, report the lookup failure instead of suggesting a fresh install. A run outside either filter fails lookup.
-- Show the committed product release, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, and support verdict when known. Show each managed Helm release's name, namespace, and revision separately from the product release. Live Helm and workload state is read from the cluster; run history and checkpoints come from the journal, which does not cache current status ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
+- Show the committed product release, normalized architecture and accelerator variant, parent-release digest, variant-manifest digest, promotion-record digest, channel, support verdict, install-time trust-policy identity and verdict, and separately derived current trust-policy identity and verdict when known. For each managed unit, show its deployer identity separately from the product release: native Helm release name, namespace, and revision in direct mode, or independently reconcilable application identity, tracking/prune scope, source revision, and observed sync identity in GitOps mode. Live deployer and workload state is read from the cluster; run history and checkpoints come from the journal, which does not cache current status ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 - Show the named profile when used and the effective feature bundles with readiness and selection reasons when known. Details show resolved components and dependency providers, their ownership, and health. Mark unavailable evidence as unverified and report workload verification separately.
 - For one installation, show the product name, version, and management method in the summary. Include the installation ID in `--verbose` output, TUI details, and JSON.
 - For multiple installations, list each ID with its product, namespace, version, and owner. Suggested installation commands include the context and installation ID.
@@ -198,11 +210,15 @@ Next             rhai status --context demo-direct --run upg-demo-01 --watch
 - For a transition path, show the requested final target, current hop, remaining hops, and whether the next upgrade is eligible. Show each migration stage's type and state, any known Job reference, blocking reason, and next action. When a revisioned rollout is used, show the component revisions and their routing or workload assignment when known.
 - The source stays the last committed release through verification and rollback. At commit, report the target as committed even if source cleanup is pending.
 - For a failed or blocked run, show the recorded reason, a plain-language description, the affected resource's kind, namespace, and name when known, the last checkpoint, and the eligible next action. Print the exact recovery command with context and run ID when eligibility is known.
-- When more diagnosis is needed or recovery eligibility is unverified, say so and suggest `rhai doctor` with the context and run ID. For a GitOps-owned run, identify the owning application and the Git action needed. Status reports available evidence without running additional diagnostic checks. A recovery command rechecks eligibility before making changes.
+- When more diagnosis is needed or recovery eligibility is unverified, say so and suggest `rhai doctor` with the context and run ID. For a GitOps-owned run, identify every affected independently reconcilable application and the Git action needed. Status reports available evidence without running additional diagnostic checks. A recovery command rechecks eligibility before making changes.
 
 **JSON fields**
 
-For each installation, include `selectedFeatureBundles`, `featureBundleInstances`, `managedUnits`, `resolvedComponents`, and `resolvedDependencies`. Named-instance entries include the stable installation ID, bundle ID, and instance name plus resolved namespace and unit identities; output includes the copyable selector. Bundle entries identify the effective bundle, selection reasons, and readiness. Component entries identify the exact component release and artifact digests. Dependency entries identify the requirement, selected provider, management mode, and lifecycle owner. A selected provider result includes its stable ID, engineering and release owner, signer namespace, advisory owner, cluster lifecycle manager, deployer and Helm release or GitOps application/source identity, exact digests, recorded and discovered consumers, active lock and run, deletion policy, support state, and eligible action. Include `productProfile` when a named profile is committed. Omit it for a release with no named profiles. For a legacy OLM source with unknown composition, report the source selection as unverified and present any proposed target selection only in the handoff preview.
+For each installation, include `selectedFeatureBundles`, `featureBundleInstances`, `managedUnits`, `resolvedComponents`, and `resolvedDependencies`. Named-instance entries include the stable installation ID, bundle ID, and instance name plus resolved namespace and unit identities; output includes the copyable selector. Bundle entries identify the effective bundle, selection reasons, and readiness. Component entries identify the exact component release and artifact digests. Dependency entries identify the requirement, selected provider, `managementMode`, and lifecycle owner.
+
+Every selected-provider result is discriminated by `managementMode`. An `installer-managed` result includes its stable ID; immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; cluster lifecycle manager; native Helm or independently reconcilable GitOps deployer identity; exact executable digests; recorded and discovered consumers; each consumer's parent, variant, and promotion qualification tuple; active lock and run; deletion policy; derived per-consumer support eligibility; and eligible action. A `customer-owned` result includes its stable discovered reference, external owner, provider kind and observed version, contract version, discovery and conformance evidence, consumers, health, and eligible administrator action. For an OLM-backed provider this evidence includes its Subscription, CSV, package, channel, catalog, namespace, install mode, target namespaces, and provided APIs. Installer component release, deployer, Lease, run, deletion policy, and RHAI support-authority fields are omitted as inapplicable; `rhai` does not adopt or upgrade it.
+
+Installation and installer-managed provider results include `trustPolicyDigest`, `trustPolicyVersion`, and `installTimeTrustVerdict`, plus a separately derived `currentTrustPolicyDigest`, `currentTrustPolicyVersion`, and `currentTrustVerdict`. Include `productProfile` when a named profile is committed. Omit it for a release with no named profiles. For a legacy OLM source with unknown composition, report the source selection as unverified and present any proposed target selection only in the handoff preview.
 
 For a selected run, include `planDigest` and `approvalMode`. For an upgrade or migration run, also include:
 
@@ -236,7 +252,7 @@ Publication      amd64 published · arm64 pending
 
 ### rhai doctor
 
-**Usage** `rhai doctor [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID]`. Run read-only diagnostic checks on a cluster, installation, named bundle instance, shared provider, or run. A bundle-instance selector requires its installation. If an instance name is omitted or ambiguous, list exact selectors and exit `1` without checks that imply a target. A provider selector remains valid after the originating product is removed and cannot be combined with installation or run selectors. If both installation and run selectors are supplied, the run must belong to that installation. An unknown or mismatched selector exits `1`.
+**Usage** `rhai doctor [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID]`. Run read-only diagnostic checks on a cluster, installation, named bundle instance, shared provider, or run. A bundle-instance selector requires its installation. If an instance name is omitted or ambiguous, list exact selectors, report `TARGET_AMBIGUOUS`, and exit `1` without checks that imply a target. A provider selector remains valid after the originating product is removed and cannot be combined with installation or run selectors. If both installation and run selectors are supplied, the run must belong to that installation. An unknown selector reports `TARGET_NOT_FOUND`; selectors from different scopes report `TARGET_MISMATCH`. Both exit `1`.
 
 ```bash
 rhai doctor --context demo-olm-rollback --run mig-demo-03
@@ -263,7 +279,7 @@ Install a product on a selected cluster. In a terminal, cluster changes begin af
 **Usage**
 
 ```text
-rhai install [--context NAME] [--product ID] [--profile ID] [--release REF]
+rhai install [--context NAME] [--product ID] [--installation ID] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--config FILE] [--save-config FILE]
   [--deployer direct|argocd] [--registry HOST]
   [--yes | --dry-run [--output FILE] | --output PATH]
@@ -275,8 +291,24 @@ See the [fresh install walkthrough](cli-walkthrough.md#fresh-direct-install) and
 rhai install --product openshift-ai --context demo-direct --release 3.7.0 --config ./serving.yaml --dry-run
 ```
 
+For a release that qualifies multiple named instances, guided installation writes the same canonical `bundleInstances` input used by automation:
+
+```yaml
+product: openshift-ai
+installationId: rhoai-default
+featureBundles:
+  - model-serving
+bundleInstances:
+  - bundle: experiment-tracking
+    name: research
+    namespace: research-mlflow
+```
+
+The tuple `experiment-tracking/research` becomes the stable public selector after installation. The namespace and resolved managed units are recorded details. `--enable` selects only single-instantiation bundles; named instances are created through `bundleInstances` so every instance has an explicit name and, when required, namespace.
+
 ```text
 Target           OpenShift AI · demo-direct (api.demo-direct.invalid) · 3.7.0 · amd64/cpu
+Installation     rhoai-default
 Cluster ID       11111111-2222-4333-8444-555555555555
 Feature bundles  model-serving
 Changes          install core, KServe, and pinned cert-manager · reuse shared gateway
@@ -287,33 +319,35 @@ Next             rhai install --product openshift-ai --context demo-direct --rel
 
 **Guided install**
 
-- Choose the kubeconfig context and feature bundles. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. If the release offers named profiles, select its designated default or ask for a choice. With no named profiles, use the parent composition directly. The illustrative 3.7 catalog preselects model serving and offers optimized inference as an option. The plan includes the foundation internally.
+- Choose the kubeconfig context, stable installation identity, and feature bundles. Use the configured release catalog or the supplied release source; in disconnected mode, select the prepared source before choosing a product. If no product is supplied, select the only product automatically or choose among several. If the source is unavailable or identifies none, report the issue and stop. Suggest `<product>-default` as the installation ID when it is unused and allow the administrator to edit it; a collision requires another ID rather than silent renaming. If the release offers named profiles, select its designated default or ask for a choice. With no named profiles, use the parent composition directly. For a named-instantiation bundle, collect an instance name and each contract-required namespace or configuration field, reject duplicates, and allow another instance only when the product release qualifies it. The illustrative 3.7 catalog preselects model serving and offers optimized inference as an option. The plan includes the foundation internally.
 - Show each context's name and API server. Enter accepts the current context when available; otherwise require an explicit choice. If none are configured, explain how to configure kubeconfig and stop.
 - Apply the chosen context to the invocation and saved plan. Show the context, API server, and canonical plan digest in the preview. Record confirmation of the digest before execution. Cancellation leaves the cluster untouched.
 
 **Feature bundle validation**
 
 - Use the parent release's catalog and selection policy, any selected named profile, and the promoted variant to validate picker choices, `--enable`, and saved configurations. Expand each selected bundle directly into qualified component releases and dependencies. Compute the smallest qualified change closure and explain transitive inclusions. Report a bundle's component and dependency details in the plan.
+- Validate `bundleInstances` against the bundle's instantiation policy. Each entry requires a stable bundle ID and instance name; require a namespace only when its managed-unit contract needs one. Reject named entries for single-instantiation bundles, duplicate instance selectors, ambiguous namespaces, and instance combinations absent from the immutable product release.
 - The catalog contains installer-managed feature bundles at Technology Preview or later. Developer Preview feature bundles are excluded, even when similarly named.
 - Revalidate the selection against the target. If a feature bundle is unavailable, identify it and the target release, profile when applicable, and variant, block writes, and offer a revised selection or compatible release.
 
 | Install option | Behavior |
 | --- | --- |
 | `--product ID` | Select a product explicitly. The proposed OpenShift AI identifier is `openshift-ai`. |
+| `--installation ID` | Set the durable product-installation identity used by status and lifecycle selectors. It must be unique for that product on the canonical cluster. Guided mode suggests `<product>-default`; automation must supply it explicitly. |
 | `--profile ID` | Select a named product composition when the release offers profiles. Reject the option for a release with no named profiles. Hardware profiles are a separate configuration input. |
-| `--enable BUNDLE` | Add a bundle to the effective default selection. Repeat the flag for multiple feature bundles. An explicit selection skips the feature bundle picker. |
-| `--config FILE` | Read the product, `productProfile`, `featureBundles`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, or override names block execution. |
-| `--save-config FILE` | Export the product, any selected named profile, the chosen feature bundles, and any explicit `dependencyProvisioning` choices for reuse. Include secret references and omit secret values. |
+| `--enable BUNDLE` | Add a single-instantiation bundle to the effective default selection. Repeat the flag for multiple feature bundles. A named-instantiation bundle requires `bundleInstances` in the configuration file. An explicit selection skips the feature bundle picker. |
+| `--config FILE` | Read the product, `installationId`, `productProfile`, `featureBundles`, `bundleInstances`, `dependencyProvisioning`, named image overrides, and hardware profile inputs from YAML. Conflicting flags and file selections, unknown IDs, duplicate instance selectors, or override names block execution. |
+| `--save-config FILE` | Export the product, stable `installationId`, any selected named profile, the chosen feature bundles and named bundle instances, and any explicit `dependencyProvisioning` choices for reuse. Include secret references and omit secret values. |
 | `--deployer direct\|argocd` | Use direct installation by default or choose Argo CD to generate GitOps configuration. |
 
 **Automation and results**
 
-- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning. Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies.
+- Non-interactive planning, including JSON output, requires `--context NAME`, an unambiguous product, an explicit `--installation ID` or `installationId`, and a pinned release. Infer a single product and, for a release with profiles, its designated default. Require a selector or config for any remaining ambiguity. Report a missing or unreadable release source before planning. Omitted selections use the effective required and default bundles. An empty `featureBundles` list starts with required bundles and their dependencies. Every named instance must appear explicitly in `bundleInstances`; automation never invents an installation ID, instance name, or namespace.
 - To run a direct install without prompting, supply the required inputs and `--yes`:
 
   ```bash
   rhai install --context demo-direct \
-    --release 3.7.0 --config ./serving.yaml --yes
+    --installation rhoai-default --release 3.7.0 --config ./serving.yaml --yes
   ```
 
 - This example assumes the release source identifies only OpenShift AI. The preview still shows the selected product.
@@ -358,7 +392,7 @@ Add `--verbose` to the preview command to include the component and resource det
 | Invocation | Target selection and result |
 | --- | --- |
 | `rhai upgrade` | In a terminal, choose a supported target release for the installation. If none is available, show the installed version and explain why. |
-| `rhai upgrade --config FILE` | Change settings or supply transition inputs, including dependency provisioning choices. Add a target release to upgrade and change settings together. |
+| `rhai upgrade --config FILE` | Change settings or supply transition inputs, including dependency provisioning choices. A new `bundleInstances` entry creates a named instance only when the target product release qualifies it; an existing entry must match its recorded stable selector. Add a target release to upgrade and change settings together. |
 | `rhai upgrade --enable BUNDLE` | Add an allowed feature bundle to the installed selection on the current release, or on the selected target release if one is supplied. |
 | `rhai upgrade --disable BUNDLE` | Remove an installed bundle that the target policy permits disabling. Repeat the flag to remove multiple feature bundles; combine it with `--release` to remove them during an upgrade. |
 | `rhai upgrade --release REF` | Preview the selected product release and confirm to execute. Keep installed feature bundles unless the administrator changes them. |
@@ -372,7 +406,7 @@ Add `--verbose` to the preview command to include the component and resource det
 - Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature bundle, a feature bundle required by another selected feature bundle, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature bundle is disabled.
 - Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
-- When targeting a named bundle instance, use its stable `BUNDLE/INSTANCE` selector with `--installation`. Namespace and managed units are resolved from the installation record. An omitted or ambiguous instance blocks before planning writes, and preview names the retained peers and their non-mutation checks.
+- When targeting an existing named bundle instance, use its stable `BUNDLE/INSTANCE` selector with `--installation`. Namespace and managed units are resolved from the installation record. An omitted or ambiguous instance blocks before planning writes with `TARGET_AMBIGUOUS`; an unknown exact selector reports `TARGET_NOT_FOUND`; selectors outside the installation report `TARGET_MISMATCH`. Preview names the retained peers and their non-mutation checks. To create another instance, add a new explicit `bundleInstances` entry through `--config`; `--bundle-instance` never creates one implicitly.
 - Resolve a pinned target release for a version change or handoff. In non-interactive use, supply the target or an applicable release-discovery filter.
 
 For a GitOps-managed installation, save an upgrade plan:
@@ -438,7 +472,7 @@ For an OLM-managed source, `rhai upgrade` discovers the source, resolves a suppo
 
 - When several installations match, choose one in the picker or supply its ID.
 - Map source settings and resources to the target release's bundles, supported configuration, and dependency provider choices. Resolve a named profile only when the target offers profiles. Honor an explicit compatible selection or infer a unique compatible profile or compatible designated default. Prompt interactively or require `--profile` in automation when the choice remains ambiguous. Show preserved state and block unresolved or conflicting mappings before ownership changes. [DSC and DSCI field mapping](https://github.com/red-hat-data-services/rhai-install/issues/19)
-- Infer Argo CD when the source has one verified owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
+- Infer Argo CD when every targetable deployment has a verified independently reconcilable owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
@@ -538,7 +572,7 @@ Exit `0` here means verification passed. The operator still decides whether to c
 
 ### rhai remove
 
-Create an explicit removal plan. Exactly one target is required: a complete product installation, one named bundle instance within an installation, or one unused installer-managed provider. Customer data, PVCs, custom resources, CRDs, and shared providers are retained by default. Unknown consumers, ambiguous instance identity, or unresolved ownership block before mutation.
+Create an explicit removal plan. Exactly one target is required: a complete product installation, one named bundle instance within an installation, or one unused installer-managed provider. Customer data, PVCs, custom resources, CRDs, and shared providers are retained by default. Unknown consumers, ambiguous instance identity, or unresolved ownership block before mutation. Target ambiguity, absence, or mismatch uses `TARGET_AMBIGUOUS`, `TARGET_NOT_FOUND`, or `TARGET_MISMATCH` with exact candidate selectors where available.
 
 **Usage**
 
@@ -551,7 +585,7 @@ rhai remove --context NAME --provider ID
   [--yes | --dry-run [--output FILE] | --output PATH]
 ```
 
-Product removal requires `--installation`. Named-instance removal additionally requires its stable `BUNDLE/INSTANCE` selector; namespace is resolved rather than accepted as a substitute. Provider removal requires zero recorded and discovered consumers and cannot be combined with installation selectors. Preview classifies each resource and field as delete, retain, orphan to the customer, or transfer owner; shows data, endpoints, finalizers, shared consumers, Helm release or GitOps application changes, recovery class, and commit boundary; and prints the exact status or recovery command. GitOps output requires a reviewed application/source handoff and prune policy before the consumer declaration can disappear.
+Product removal requires `--installation`. Named-instance removal additionally requires its stable `BUNDLE/INSTANCE` selector; namespace is resolved rather than accepted as a substitute. Provider removal requires zero recorded and discovered consumers and cannot be combined with installation selectors. Preview classifies each resource and field as delete, retain, orphan to the customer, or transfer owner; shows data, endpoints, finalizers, shared consumers, Helm release or independently reconcilable GitOps application changes, recovery class, and commit boundary; and prints the exact status or recovery command. GitOps output requires a reviewed application handoff, tracking scope, and prune policy before the consumer declaration can disappear.
 
 <a id="work-with-a-saved-plan"></a>
 
@@ -612,6 +646,26 @@ Next             Review the configuration in Git, then sync through Argo CD.
 
 See the [GitOps execution contract](cli-automation-and-recovery.md#gitops-execution) for stage progression and recovery.
 
+<a id="rhai-stage-authorize"></a>
+
+### rhai stage authorize
+
+Submit one inert GitOps stage request through a finite administrator or CI invocation to the configured customer-owned stage authorizer and durable cleanup backend. This command is the reference client for the one-use stage-authorizer contract; a customer-owned approval system may implement the same versioned request and result schema. For a privileged stage, the finite client is never the sole cleanup actor. Effective RBAC and the privileged Job are created through the selected cluster connection by the accepted authorization, never from Git desired state.
+
+**Usage**
+
+```text
+rhai stage authorize REQUEST --context NAME --approved-digest DIGEST [--format text|json]
+```
+
+`REQUEST` is the exact stage-request document generated by `rhai apply`. `--approved-digest` binds approval to its canonical `stageDigest`, not merely the enclosing plan. The command verifies the request signature and expiry; policy-bounded hard grant deadline and cleanup-owner acceptance; canonical cluster identity; plan and run; stage digest and unique nonce; live journal eligibility; independently reconcilable owning applications; required Leases and fencing epochs; and `SelfSubjectAccessReview` results. A mismatch creates no grant or Job.
+
+When eligible, the backend durably accepts cleanup responsibility before the authorization becomes `active`, creates only the exact disclosed ephemeral Roles, bindings, service account, and Job, and exposes the durable stage result. At every terminal outcome, on heartbeat loss, or at the hard deadline, the backend compare-and-swaps to `closing` and consumes the nonce, then idempotently removes those resources and records `terminal` only after verifying their absence. The submitting command may exit without weakening cleanup. Repeating the same command while `active` observes the existing stage; repeating it while `closing` observes or requests cleanup without rerunning mutation; repeating it after `terminal` reports the recorded outcome without recreating privilege.
+
+For advancement, commit, or rollback, review the corresponding Git change, obtain its newly generated request and digest, and invoke `stage authorize` again. Rollback never reuses a forward-stage nonce. A customer-owned automation service may perform these calls without retaining an RHAI credential; the selected identity supplies privilege only for the finite authorization. A GitOps environment without a qualified authorizer and durable cleanup backend can execute only plans whose stages require no additional mutation privilege.
+
+Text and JSON results include `requestDigest`, `planDigest`, `stageDigest`, `nonce`, `authorizationState`, `cleanupOwner`, `grantDeadline`, `jobRef` when created, `cleanupState`, `reason`, and `nextAction`. Exit `0` means the stage reached its expected successful or already-completed outcome and cleanup is verified. Exit `1` covers an ineligible, failed, interrupted, or cleanup-incomplete stage and emits the exact retry, recovery, or replan action. Invalid request syntax or flag combinations exit `2`.
+
 <a id="recover-a-run"></a>
 
 ### rhai resume, rhai commit, and rhai rollback
@@ -665,12 +719,12 @@ Use `rhai upgrade --dry-run --from-olm FILE --release REF --registry HOST` again
 
 ### rhai support-bundle
 
-**Usage** `rhai support-bundle collect [--context NAME] [--run ID] [--dry-run] [--output FILE]`. Use `--dry-run` to preview the proposed contents and redactions without collecting an archive. With `--dry-run --output FILE`, save the redacted preview as JSON, not an archive. Without `--dry-run`, `--output FILE` is required and writes the redacted archive. If neither is supplied, exit `2` without collecting. Use `rhai support-bundle analyze FILE` to inspect an archive locally.
+**Usage** `rhai support-bundle collect [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--run ID] [--dry-run] [--output FILE]`. Use `--dry-run` to preview the proposed contents and redactions without collecting an archive. With `--dry-run --output FILE`, save the redacted preview as JSON, not an archive. Without `--dry-run`, `--output FILE` is required and writes the redacted archive. If neither is supplied, exit `2` without collecting. Use `rhai support-bundle analyze FILE` to inspect an archive locally.
 
-Collection is limited to the base installation, its installer-managed components and dependencies, and the selected run. It does not discover, identify, or intentionally collect Developer Preview resources or namespaces. This example uses a separate paused run.
+Collection is limited to the selected product installation, its installer-managed components and dependencies, and the selected run. When `--bundle-instance` is supplied, `--installation` is required and collection narrows to that instance's declared managed-unit and dependency closure; shared-provider identity and health may be referenced, but unrelated instance resources and fields are excluded. A selected run identifies its installation; any supplied installation or bundle selector must match the run or collection fails with `TARGET_MISMATCH`. When no run is supplied and several installations match, require `--installation` and return `TARGET_AMBIGUOUS` with copyable candidates. The preview and archive manifest include canonical cluster identity, product, installation ID, named-instance selector when present, managed-unit identities, parent/variant/promotion tuple, install-time trust-policy identity and verdict, current trust-policy identity and re-verification verdict, and run ID when selected. Collection does not discover, identify, or intentionally collect Developer Preview resources or namespaces. This example uses a separate paused run.
 
 ```bash
-rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run
+rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run
 ```
 
 ```text
@@ -679,7 +733,7 @@ Redaction        credentials and workload data omitted
 ```
 
 ```bash
-rhai support-bundle collect --context demo-olm --run mig-demo-04 --dry-run --output bundle-preview.json
+rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run --output bundle-preview.json
 ```
 
 ```text
@@ -687,7 +741,7 @@ Preview          bundle-preview.json · redacted JSON
 ```
 
 ```bash
-rhai support-bundle collect --context demo-olm --run mig-demo-04 --output run.tar.gz
+rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --output run.tar.gz
 ```
 
 ```text
@@ -825,6 +879,8 @@ See the [failed migration example](cli-walkthrough.md#resume-an-interrupted-run-
 
 Reason codes describe the reported condition.
 
+Target-selection failures include `requestedTarget` and, when discovery found possible matches, a `candidates` array containing copyable product, installation, bundle-instance, provider, or run selectors. Automation must use the reason code rather than parse the human message.
+
 | Reason code | Trigger | Required action |
 | --- | --- | --- |
 | `PLAN_APPROVAL_REQUIRED` | Non-interactive execution has no acceptable approval binding. | Obtain approval for the reviewed plan digest. |
@@ -833,6 +889,9 @@ Reason codes describe the reported condition.
 | `PLAN_STALE` | Live state invalidates the reviewed plan. | Create and review a new plan. |
 | `OPERATION_IN_PROGRESS` | Another holder owns a required Lease. | Inspect `rhai status` for the holder and next action. |
 | `LEASE_LOST` | Lease renewal, fencing, or journal compare-and-swap fails. | Inspect the run and follow its reported recovery action. |
+| `TARGET_AMBIGUOUS` | A required installation, named-instance, provider, or run selector was omitted and more than one candidate matches. | Choose one selector from `candidates` and repeat the read or plan. |
+| `TARGET_NOT_FOUND` | The exact supplied selector does not exist in the selected canonical cluster or release source. | Correct the selector or inspect status/catalog output before retrying. |
+| `TARGET_MISMATCH` | Supplied product, installation, named-instance, provider, or run selectors resolve to different scopes. | Use selectors from the same reported target; no fallback or partial match is performed. |
 | `DEPLOYER_CONFLICT` | Resource ownership conflicts with the proposed deployer. | Follow the owning application's workflow. |
 | `FEATURE_BUNDLE_UNAVAILABLE` | A requested or retained feature bundle is not supported by the target composition or variant. | Choose a supported selection or target and preview again. |
 | `PROVIDER_CONFLICT` | A dependency has no permitted compatible provider or its ownership cannot be resolved. | Supply a qualified provider or resolve ownership, then preview again. |

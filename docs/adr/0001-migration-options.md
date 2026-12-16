@@ -15,15 +15,15 @@ This record proposed the target end state for replacing the product's OLM instal
 
 Install the individual components directly, with bounded runtime companions.
 
-- The installer — directly or through the approved GitOps executor — installs and upgrades the individual components through Helm, each component chart as its own release in dependency order. Shared dependencies resolve once, under a single lifecycle owner. [ADR 0003](0003-helm-orchestration-and-journal.md) defines this orchestration machinery.
+- The installer — directly or through the approved GitOps executor — installs and upgrades the individual components through Helm. Shared dependencies resolve once, under a single lifecycle owner.
 - Domain controllers and shared-service controllers that reconcile their own runtime resources keep their legitimate responsibilities. This decision does not delete all operators; it removes operators whose business is installing other operators.
-- Bounded runtime companions are optional: one ships beside a component only where continuous platform-integration duties justify it. Companions never install or upgrade components, never sequence upgrades, and own no other component's lifecycle.
-- There is no `FeatureBundle` projection surface. The product's status surfaces and support tooling read observed state from the live cluster — Helm release records, workload health, and the installation record — and components watch no aggregation resource. [ADR 0003](0003-helm-orchestration-and-journal.md) records this boundary.
-- The installer's plan and installation record remain the sole installation authority.
+- Bounded runtime companions reconcile the platform integration that must keep reacting between install windows, and represent observed state by projecting conditions and releases to a `FeatureBundle` custom resource.
+- That projection is read by the product's status surfaces and support tooling. Components do not watch it, and it is not desired installation intent.
+- Companions never install or upgrade components, never sequence upgrades, and own no other component's lifecycle. The installer's plan and installation record remain the sole installation authority.
 
-![Target end state: the rhai CLI installs the individual components directly through Helm, one release per component chart; an optional companion controller — never installing or upgrading anything — observes a component and carries bounded runtime integration toward the platform services; the product's status surfaces read the live cluster; no module operator remains.](assets/target-end-state.png)
+![Target end state: the rhai CLI installs the individual components directly through Helm; a companion controller — never installing or upgrading anything — observes a component, carries bounded runtime integration toward the platform services, and represents observed state; no module operator remains.](assets/target-end-state.png)
 
-This sketch simplifies the illustration — one observe path, no drawn status reading. The [Option C figure in the source proposal](../architecture/operator-migration-options.md#option-c-direct-components-with-runtime-companions) shows the full shape. Neither figure contains a projection surface: [ADR 0003](0003-helm-orchestration-and-journal.md) removes the `FeatureBundle` custom resource this record originally proposed, and observed state is derived from the live cluster.
+This sketch simplifies the illustration — one observe path, no drawn projection target. The [Option C figure in the source proposal](../architecture/operator-migration-options.md#option-c-direct-components-with-runtime-companions) shows the full shape, including the `FeatureBundle` projection surface, whose schema remains open design.
 
 ## Context and decision drivers
 
@@ -47,11 +47,11 @@ The installer resolves the selected feature bundles into their individual compon
 
 ### Install the individual components directly, with runtime companions (Option C)
 
-This option decomposes as Option B does, then answers the question Option B leaves open: where do the duties the wrappers carried go? Beside the components, an optional companion controller may ship where continuous duties remain, small by responsibility rather than by resource count. It reconciles bounded platform integration and never installs or upgrades anything; observed state is read from the live cluster rather than projected to a custom resource. Goal adherence: high.
+This option decomposes as Option B does, then answers the question Option B leaves open: where do the duties the wrappers carried go? Beside the components ships a companion controller, small by responsibility rather than by resource count. It reconciles bounded platform integration and projects observed state to a `FeatureBundle` custom resource, and it never installs or upgrades anything. Goal adherence: high.
 
 ## Why direct installation with companions
 
-Direct installation with companions is the only option that both removes the operator-installation chain and names a destination for the duties that chain carried. Retaining the module operators preserves machinery by preserving the problem. Installing the components directly, without companions, removes the layer but scatters the consequences. This option keeps installation authority where the architecture already places it — the installer — while giving the continuous integration duties an accountable home that does not rebuild the wrapper layer, provided its bounds hold.
+Direct installation with companions is the only option that both removes the operator-installation chain and names a destination for the duties that chain carried. Retaining the module operators preserves machinery by preserving the problem. Installing the components directly, without companions, removes the layer but scatters the consequences. This option keeps installation authority where the architecture already places it — the installer — while giving the continuous integration and status duties an accountable home that does not rebuild the wrapper layer, provided its bounds hold.
 
 ## Consequences
 
@@ -59,27 +59,27 @@ Direct installation with companions is the only option that both removes the ope
 
 - No operator installs another operator; installation belongs to the installer, and domain controllers manage only their own runtime resources.
 - Every displaced wrapper duty has a candidate destination at the cutover instead of a per-component improvisation.
-- Status is read from the live cluster from day one — Helm release records, workload health, and the installation record — replacing the module custom resource, and each bundle's upgrade gains a readable progress signal.
+- The observed-state surface replaces the module custom resource with something the product can read from day one, and each bundle's upgrade gains a readable progress signal.
 - Upgrade validation and logic move to one place: the installer sequences every component's upgrade with explicit ordering, verification, and recovery.
 
 ### Negative
 
 - A new class of machinery must be built, qualified, and kept honest — new code where direct installation without companions prescribes none and retention reuses existing code.
 - A companion that drifts past its declared bounds rebuilds the wrapper layer under a friendlier name. The boundary between its integration writes and the installer's installation authority must be enforced in RBAC and reviewed at every release, not merely promised.
-- Live-state status proves nothing about health coverage until qualified against the failures the old conditions caught.
+- The projected resource proves nothing about health coverage until qualified against the failures the old conditions caught.
 - Product-wide upgrade refusal, lost with the RHAI Operator under every option including retention, is not restored by this decision and must be designed separately if it is wanted.
 
 ## Adoption conditions
 
 - The companion's write boundaries are explicit, enforced in RBAC, and re-reviewed at every release qualification.
-- The live-state status surfaces are qualified against the failures the old module conditions caught before any status surface relies on them.
-- Existing machine readers of module, DSC, and DSCI status have tested replacements before those surfaces are retired; the replacements are owned by status surfaces and support tooling, not watched by components as a shortcut.
+- The `FeatureBundle` projection is qualified against the failures the old module conditions caught before any status surface relies on it.
+- Existing machine readers of module, DSC, and DSCI status have tested replacements before those surfaces are retired; components are not routed to the new projection as a shortcut.
 - Product-wide upgrade refusal, if retained as a requirement, is designed against this decision explicitly rather than assumed.
 
 ## Relationship to existing work
 
-Adopting this end state does not change the transition. The [3.7 hybrid management proposal](../architecture/rhoai-3.7-hybrid-management-decision.md) remains the transition mechanics: component groups migrate release by release behind one product interface, each wrapper or API — DSC and DSCI included — retired only after its runtime duties and consumers have a tested replacement, with fresh workload evidence and verified pre-commit rollback before each commit. Supported DSC/DSCI and GitOps workflows, customer workloads, data, and endpoints are preserved throughout; one writer is maintained for every resource and field; shared services are never left without their reconciler and never given two; and live owner references and finalizers are inspected and cleared before anything is deleted. Ratifying this decision would supersede the hybrid proposal's end state — the hybrid profile as the permanent model — not its transition mechanics. This record ratifies nothing: the [operator migration options](../architecture/operator-migration-options.md) proposal it derives from and the [module operator inventory](../architecture/module-operator-inventory.md) that supplies its per-module evidence remain drafts under broader review. Retiring the product's OLM installation chain does not remove cluster OLM or forbid qualified OLM-backed dependencies; the externally installed Kueue operator remains detected and planned against, never installed by the product's operators. [ADR 0003](0003-helm-orchestration-and-journal.md) refines this record's companion story — companions are optional, nothing projects to a `FeatureBundle` custom resource, and the installer orchestrates one Helm release per component chart — without reopening this decision.
+Adopting this end state does not change the transition. The [3.7 hybrid management proposal](../architecture/rhoai-3.7-hybrid-management-decision.md) remains the transition mechanics: component groups migrate release by release behind one product interface, each wrapper or API — DSC and DSCI included — retired only after its runtime duties and consumers have a tested replacement, with fresh workload evidence and verified pre-commit rollback before each commit. Supported DSC/DSCI and GitOps workflows, customer workloads, data, and endpoints are preserved throughout; one writer is maintained for every resource and field; shared services are never left without their reconciler and never given two; and live owner references and finalizers are inspected and cleared before anything is deleted. Ratifying this decision would supersede the hybrid proposal's end state — the hybrid profile as the permanent model — not its transition mechanics. This record ratifies nothing: the [operator migration options](../architecture/operator-migration-options.md) proposal it derives from and the [module operator inventory](../architecture/module-operator-inventory.md) that supplies its per-module evidence remain drafts under broader review. Retiring the product's OLM installation chain does not remove cluster OLM or forbid qualified OLM-backed dependencies; the externally installed Kueue operator remains detected and planned against, never installed by the product's operators.
 
 ## Deferred design work
 
-This record decides the target, not its realization. Companion deployment topology, the companion's detailed permission boundaries, and per-component duty assignments remain open design items for follow-up proposals, to be qualified through the [pilot](../pilot-proposal.md) before anything ships. [ADR 0003](0003-helm-orchestration-and-journal.md) records the orchestration and status boundaries this record leaves open.
+This record decides the target, not its realization. Companion deployment topology, the `FeatureBundle` API schema, the companion's detailed permission boundaries, and per-component duty assignments remain open design items for follow-up proposals, to be qualified through the [pilot](../pilot-proposal.md) before anything ships.

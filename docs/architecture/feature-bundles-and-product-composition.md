@@ -116,9 +116,9 @@ Component and dependency contracts declare the lifecycle units they contribute. 
 
 A cluster-scoped dependency does not make a consuming feature bundle cluster-scoped. Several named bundle instances or namespace-scoped unit instances may reference one provider when its contract permits sharing and their exact version, API, webhook, field-ownership, and configuration requirements are compatible. The provider retains one lifecycle owner. Plans calculate all known consumers and choose one qualified action: install, adopt, reuse, or bind to a customer-owned provider. Disablement and removal retain the provider while another qualified or unmanaged consumer needs it.
 
-Cross-product reuse does not make the first consuming product the permanent implicit owner. An installer-managed shared provider has a stable provider record and cluster lifecycle manager independent of product installation identity. Its component contract separately names the engineering and release owner, signer namespace, and security-advisory owner; transferring cluster lifecycle management does not transfer artifact or support authority. Removing the product that first requested it either preserves an independent provider Helm release or GitOps application, performs a qualified ownership handoff while holding every provider and consumer lock, or blocks. Customer-owned providers retain their external owner and are referenced, never adopted merely because several products consume them.
+Cross-product reuse does not make the first consuming product the permanent implicit owner. An installer-managed shared provider has a stable provider record and cluster lifecycle manager independent of product installation identity. Its immutable component release names the engineering owner, publishing authority, signer namespace, and security-advisory owner; each consuming parent, variant, and promotion tuple separately establishes product support eligibility. Transferring cluster lifecycle management changes neither artifact publication authority nor any consuming product's support qualification. Removing the product that first requested it either preserves an independent provider Helm release or GitOps application, performs a qualified ownership handoff while holding every provider and consumer lock, or blocks. Customer-owned providers retain their external owner and are referenced, never adopted merely because several products consume them.
 
-Every consuming parent product release pins the same exact provider component release, and each promoted variant pins the same executable manifest digests for its shared provider slot. A provider upgrade may commit only when every installed consumer already qualifies the target component release and applicable manifest digests; otherwise the installer blocks or uses one explicit aggregate cross-product plan and commit boundary. A provider-only security fix is published through a new z-stream of each consuming product, while unchanged product artifacts carry forward and architecture or accelerator variants promote independently.
+Every consuming parent product release pins the same exact provider component release, and each promoted variant pins the same executable manifest digests for its shared provider slot. A provider upgrade may commit only when every installed consumer already qualifies the target component release and applicable manifest digests; otherwise the installer blocks or uses one explicit aggregate cross-product plan and commit boundary. That aggregate transaction holds the provider and all consumer Leases, records the provider and consumer targets as pending under one transition ID, and commits them through one compare-and-swap decision and epoch before idempotent record finalization; failure before that decision can roll back, while failure after it can only resume finalization. A provider-only security fix is published through a new z-stream of each consuming product, while unchanged product artifacts carry forward and architecture or accelerator variants promote independently.
 
 The metadata model must express mixed-scope graphs, but a product release supports only the exact bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints it qualifies. Expressiveness is not permission for arbitrary combinations.
 
@@ -126,12 +126,12 @@ The metadata model must express mixed-scope graphs, but a product release suppor
 
 The proposed default is:
 
-- One primary chart per independently owned component, applied as its own Helm release in dependency order by the installer ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
+- One primary chart artifact per component release. Each independently targetable managed-unit instance receives a stable native Helm release in direct mode or independently reconcilable application identity in GitOps mode; a source inside a multi-source application is not an independent lifecycle boundary ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
 - No authoritative product-wide umbrella chart.
 - Product composition and feature bundles declared by signed release metadata.
 - Product installation records contain the identity, scope, cardinality, and owner of every resolved managed-unit instance.
 - Small coordination charts only for proven lockstep groups, as the rare exception to independent chart lifecycles.
-- One installer plan and product commit point for an operation, even when the plan applies several Helm releases.
+- One installer plan and product commit point for an operation, even when the plan applies several native Helm releases or independently reconcilable GitOps applications.
 - Resolver-derived change closures for incremental upgrades, subject to complete product qualification.
 
 ## 6. Logical model
@@ -203,7 +203,7 @@ Separate them when most of the following are true:
 
 ### 7.3 When to use a coordination chart
 
-A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and the parent product release must still identify every exact artifact. It is the exception to the one-release-per-component rule that [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes, justified group by group with the inseparability signals above — never a product- or bundle-level composition mechanism.
+A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and its exact executable artifacts must remain visible in the variant manifest. It is the exception to the independently targetable deployment rule that [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes, justified group by group with shared targeting and recovery boundaries — never a product- or bundle-level composition mechanism.
 
 Do not use a coordination chart merely to obtain one command. `rhai` already provides the product-level command and can coordinate several releases with better ordering, recovery, and status than a large umbrella chart.
 
@@ -272,7 +272,7 @@ The dependency inventory and this proposal describe different layers:
 | Question answered | What external operators and APIs does this component require or consume? | What does the customer select, and what is the qualified component and dependency graph? |
 | Primary key | Implementation component | Product release, feature bundle, component, and dependency |
 | Dependency shape | Flat, transitively complete operator list with conditions | Qualified graph with composition, lifecycle, and compatibility constraints |
-| Install mechanism | Evidence for OLM or Helm alternatives | Dependency definition lists qualified platform, external, OLM, or Helm choices |
+| Install mechanism | Evidence for OLM or Helm alternatives | Dependency definition distinguishes installer-managed Helm from customer-owned external choices, including discovery-only OLM providers |
 | Version meaning | Research pins, OLM channels, chart versions | Exact qualified release artifacts and supported transitions |
 | Upgrade boundary | Not represented | Resolver-derived change closure and product commit behavior |
 | Status | Research; explicitly not installable release metadata | Proposed supported release model |
@@ -438,7 +438,7 @@ rhai install --product rhai-inference --enable model-serving
 rhai upgrade --installation <id> --enable experiment-tracking --config tracking-research.yaml --dry-run
 ```
 
-In this illustration, `tracking-research.yaml` identifies the named bundle instance and its requested namespace where the bundle contract permits one. The exact unit-instance configuration schema remains an open CLI decision. The CLI contract defines plan digest, approval, direct/GitOps parity, and immutable product resolution.
+In this illustration, `tracking-research.yaml` uses the canonical `bundleInstances` list to identify the bundle ID, instance name, and requested namespace where the contract requires one. Guided installation produces the same fields. The stable public selector is installation ID plus bundle ID and instance name; namespaces and managed units are resolved details. The CLI contract defines plan digest, approval, direct/GitOps parity, and immutable product resolution.
 
 Status should show both views:
 
@@ -555,7 +555,7 @@ The design is successful when:
 - One feature bundle or named instance's derived change closure can be upgraded without changing its peers or unrelated Helm revisions when one product release qualifies the complete resulting graph.
 - Multiple named bundle instances or namespace-scoped unit instances retain independent identity, status, upgrade, and removal boundaries while reusing qualified cluster-scoped providers in the same product.
 - Tightly coupled components can coordinate several charts and one recovery boundary without requiring a product-wide umbrella chart.
-- Direct and GitOps modes produce equivalent resolved artifacts, stages, and installation records.
+- Direct and GitOps modes produce the same normalized qualification projection: qualified product graph, executable artifact digests, customer-visible behavior, lifecycle checkpoints, recovery outcomes, and product support state. Deployer identities, field managers, native Helm revisions versus GitOps sync identities, and equivalent hook-versus-Job mechanics remain mode-specific and are compared only against their declared ownership, isolation, and cleanup invariants.
 - The public interface uses product and installation language while plans and diagnostics retain feature-bundle and component-level detail.
 
 Open decisions:

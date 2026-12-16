@@ -26,7 +26,7 @@ A mutable channel or availability catalog may index promotions for discovery. It
 The parent declares everything that must mean the same across all variants of a product version:
 
 - Product version, channel, release reason, and advisories.
-- Component defaults and exact qualified compatibility envelopes using architecture-independent component-release identities or multi-architecture artifact digests.
+- Component defaults and exact qualified compatibility envelopes using architecture-independent component-release identities. Executable artifact digests belong only to variant manifests.
 - Component manager assignments and shared-service contracts.
 - Supported source versions and transition recovery contracts.
 - Feature bundle definitions and support levels.

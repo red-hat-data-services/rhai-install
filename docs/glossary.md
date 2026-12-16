@@ -51,7 +51,7 @@ The explicit operation boundary after which the target becomes the last committe
 
 ### Companion
 
-A small controller shipped beside a component to reconcile bounded platform integration that must keep reacting between install windows, such as bindings and configuration. A companion is optional, never installs or upgrades components, never sequences upgrades, owns no other component's lifecycle, and connects to no `FeatureBundle` custom resource. See [ADR 0001](adr/0001-migration-options.md) and [ADR 0003](adr/0003-helm-orchestration-and-journal.md).
+A small controller shipped beside a component for one named continuous product-domain duty that cannot be maintained by Kubernetes built-ins, customer GitOps, or finite lifecycle stages. A companion is optional, has declared resource and field ownership with narrowly scoped RBAC, never installs or upgrades another controller or product, never sequences upgrades, owns no customer infrastructure, and connects to no `FeatureBundle` custom resource. See [ADR 0003](adr/0003-helm-orchestration-and-journal.md) and [ADR 0004](adr/0004-product-scoped-installation.md).
 
 ### Compatibility envelope
 
@@ -87,7 +87,7 @@ The kubeconfig context used to locate and authenticate to a target cluster. A sa
 
 ### Coordination chart
 
-A small chart that renders a genuinely inseparable lockstep group of components as one Helm release. It is the narrow exception to the one-release-per-component rule, justified by a shared owner, release cadence, compatibility boundary, health boundary, and recovery boundary — never a product- or feature-bundle-level composition mechanism. See [ADR 0003](adr/0003-helm-orchestration-and-journal.md).
+A small chart that renders a genuinely inseparable lockstep group as one deployment. It is the narrow exception to the independently targetable deployment rule, justified by a shared owner, release cadence, compatibility boundary, health boundary, targeting boundary, and recovery boundary — never a product- or feature-bundle-level composition mechanism. See [ADR 0003](adr/0003-helm-orchestration-and-journal.md).
 
 ### Developer Preview
 
@@ -99,11 +99,15 @@ The mechanism responsible for applying an approved plan. The proposed deployers 
 
 ### Dependency
 
-A named component or feature-bundle requirement, such as certificate issuance, Gateway API, object storage, or workload queueing. Release metadata can define qualified provider choices for a dependency, including platform-provided, installer-managed Helm or OLM, adopted, and external modes. Discovering a compatible API does not by itself authorize adoption or lifecycle management.
+A named component or feature-bundle requirement, such as certificate issuance, Gateway API, object storage, or workload queueing. Product release metadata can define qualified provider choices for a dependency, including installer-managed Helm, adopted under an explicit ownership-transfer contract, and customer-owned external modes. An existing OLM-backed provider is customer-owned external infrastructure unless a separate decision defines and qualifies a first-class OLM provider contract. Discovering a compatible API does not by itself authorize adoption or lifecycle management.
 
 ### Direct mode
 
 Execution in which the approved `rhai` plan directly calls the Kubernetes API and Helm while holding the required Leases and fencing epochs.
+
+### Deployer identity
+
+The stable execution-owner identity for one independently targetable managed-unit instance or shared provider. Direct mode records a native Helm release name, namespace, revision, and storage identity. GitOps mode records an independently reconcilable application's identity, tracking and prune scope, source revision, and observed sync identity and may have no native Helm release. A source inside a multi-source application is artifact input, not an independently reconcilable deployer identity. A deployer identity is implementation state, not a component release, product release, or product installation identity.
 
 ### Envelope
 
@@ -195,7 +199,7 @@ The canonical digest of the executable content of a plan. Interactive confirmati
 
 ### Platform payload
 
-The signed release metadata — the parent product release, variant manifest, and promotion record, with their activation and compatibility rules — resolved and pinned as one artifact before planning. Umbrella synonyms in other documents include *release record*; the installer consumes it as the platform payload.
+The verified three-digest tuple of parent product release, variant manifest, and promotion record, with their activation and compatibility rules, resolved and pinned before planning. These remain three separate immutable artifacts: the variant references its parent, and the promotion record references both parent and variant. Umbrella synonyms in other documents include *release record*; the installer consumes the tuple as the platform payload.
 
 ### Platform operator
 
@@ -263,11 +267,15 @@ A product or customer-provided capability consumed by multiple components, such 
 
 ### Shared-provider record
 
-Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; engineering, release, signer, advisory, and cluster-lifecycle authority; exact component release and executable digests; deployer and desired-state owner; Lease and active run; deletion and support state; and recorded plus discovered consumers. It is not a runtime control plane. Customer-owned providers remain external and are referenced rather than adopted into this record.
+Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; exact executable digests; install-time trust-policy identity and verdict; cluster lifecycle manager and deployer identity; Lease and active run; deletion policy; recorded plus discovered consumers; and each consumer's parent, variant, and promotion tuple from which product support eligibility is derived. It is not a runtime control plane or a support authority. Customer-owned providers remain external and are referenced rather than adopted into this record.
 
 ### Source and target
 
 The source is the last committed product state from which an operation starts. The target is the pinned proposed state. During verification the source remains committed until an explicit commit point makes the target authoritative.
+
+### Stage authorizer
+
+A qualified customer-owned approval service with a durable cleanup backend that turns an inert GitOps stage request into one-use ephemeral RBAC and a Job only after checking cluster identity, the live journal, Lease fencing, eligibility, nonce, and digest-bound approval. Its authorization is outside Git desired state, so reverting or resyncing an old commit cannot recreate effective privilege. The cleanup owner enforces a policy-bounded hard deadline and removes the grant when the Job terminates, hangs, or loses its authorizer worker. A finite administrator or CI invocation may submit to the service but cannot be the sole cleanup actor for a privileged stage. It is not an RHAI runtime controller or retained credential.
 
 ### Support level
 

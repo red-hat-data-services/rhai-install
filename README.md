@@ -47,7 +47,7 @@ Run `go -C cmd/rhai run .` from a terminal with Go 1.26 or later. The [mock walk
 
 ### Decision records
 
-17. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0004 is the current product-composition target proposal, ADR 0003 defines compatible Helm orchestration and journal machinery, ADR 0001 preserves the withdrawn companion-controller proposal, and ADR 0002 proposes using this repository as the installer POC monorepo.
+17. [Architecture decision records](docs/adr/README.md) — numbered decision records; ADR 0004 is the current product-composition target proposal, ADR 0003 defines compatible deployer-aware chart orchestration and journal machinery, ADR 0001 preserves the withdrawn companion-controller proposal, and ADR 0002 proposes using this repository as the installer POC monorepo.
 
 ## Document roles
 

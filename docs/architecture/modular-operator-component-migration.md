@@ -124,7 +124,7 @@ Use when the component manages a domain API, external systems, long-running orch
 
 ### 5.3 Existing standalone component controller
 
-Retain an existing controller only when it directly reconciles product-domain resources and satisfies the target controller contract. A retained runtime identity cannot install or upgrade another controller, mutate its own RBAC, or perform installer-wide assembly. Charts and finite installer stages own CRDs, RBAC, controller installation, and platform integration. An existing module operator that still performs any of those administrative duties must be split or replaced before it can become a retained component controller.
+Retain an existing controller only when it directly reconciles product-domain resources and satisfies the target controller contract. A retained runtime identity cannot install or upgrade another controller, mutate its own RBAC, or perform installer-wide assembly. Charts and finite installer stages own CRDs, RBAC, controller installation, and product-side integration bindings; customer-owned infrastructure remains outside product lifecycle authority. An existing module operator that still performs any of those administrative duties must be split or replaced before it can become a retained component controller.
 
 ### 5.4 Shared platform service
 
@@ -353,7 +353,7 @@ Component, installer, QE, security, support, and product owners approve the evid
 
 One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it has one source-installation commit point. The approved plan can request a pause there for a separate decision.
 
-When one source RHOAI installation maps to more than one target product, the plan contains an aggregate transition manifest: the pinned source identity; every target product release and installation identity; the responsibility mapping; all installation and provider Lease scopes; aggregate verification; and rollback actions for every target. Each target installation record remains pending under that transition until the aggregate journal commits. A failure restores every target and the source graph; no target closes its rollback window independently. Source cleanup begins only after aggregate commit. A release may instead qualify separate migrations only when the source manager can remain authoritative for the unmigrated responsibilities without overlapping target ownership.
+When one source RHOAI installation maps to more than one target product, the plan contains an aggregate transition manifest: the pinned source identity; every target product release and installation identity; the responsibility mapping; all installation and provider Lease scopes; aggregate verification; and rollback actions for every target. Each target installation record remains pending under that transition. After aggregate verification, one compare-and-swap commit decision and monotonic epoch in the aggregate transition record closes the shared rollback window atomically; target records then finalize idempotently with that epoch. Status reports a committed transition as `finalizing_records` and blocks new lifecycle work and source cleanup until every target record verifies the epoch. A replacement runner resumes partial fan-out. Before that decision, a failure restores every target and the source graph; no target closes its rollback window independently. A release may instead qualify separate migrations only when the source manager can remain authoritative for the unmigrated responsibilities without overlapping target ownership.
 
 ### 12.1 Discover
 
@@ -380,13 +380,14 @@ No mutation occurs until validation succeeds.
 
 - Before the first cluster mutation or reviewed source Git change, establish the independent source-baseline workload probe with its predefined request rate, observation window, endpoint identity, correctness, latency, error, and timeout thresholds. Keep it running continuously through target preparation, fencing, handoff, verification, commit and cleanup, and through the complete separate rollback run.
 - Before the first cluster mutation, acquire every installation and shared-dependency Lease in deterministic name order and record its fencing epoch. If any scope is unavailable, release all acquired Leases and report `OPERATION_IN_PROGRESS` without changing ownership or workloads.
+- Create one durable writer-handoff record per transferred writer, bound to the held Lease and fencing epoch. Its state machine is `source_active → quiesced → target_active`; rollback fences the target through `target_active → quiesced → source_active`. Every transition is a `resourceVersion` compare-and-swap that verifies the expected state and fencing epoch. A source or target process may write only while the record names it active at the current epoch.
 - Back up irreconstructible data.
 - Export customer custom resources and effective configuration.
 - Record stable endpoints, identities, certificates, and data checksums.
 - Verify the documented restore procedure.
 - Verify that the pinned source operator and all artifacts needed to resume OLM reconciliation are available by digest.
 - Rehearse or prove the component rollback steps that restore source-compatible ownership, APIs, and data state without a backup restore.
-- For every quiesced continuous duty, arm a runner-independent fail-safe before fencing. A source-side self-expiring fence may resume only while the target-active marker is provably false. Otherwise, a stage-scoped watchdog with its own expiring token and least-privileged RBAC uses compare-and-swap on the fencing epoch and writer-state marker to restore the source at the deadline only when target ownership is inactive. If neither design can prevent both an unbounded no-writer interval and dual writers after runner loss, classify the duty as unable to quiesce and require the qualified atomic-takeover or temporary-writer path before mutation.
+- For every quiesced continuous duty, arm a runner-independent fail-safe before fencing. A source-side self-expiring fence or stage-scoped watchdog may restore source writes only by winning `quiesced → source_active` at the current fencing epoch. Once `target_active` is durable, source restoration is forbidden until rollback first fences the target and wins `target_active → quiesced`. If neither this state machine nor a qualified atomic-takeover or temporary-writer path prevents both an unbounded no-writer interval and dual writers after runner loss, classify the duty as unable to quiesce before mutation.
 - Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
 ### 12.4 Prepare compatible APIs and the suspended target manager
@@ -403,7 +404,8 @@ No mutation occurs until validation succeeds.
 - For a GitOps-managed OLM source, advance the reviewed Git declaration that suspends or transfers source reconciliation and prevents the GitOps controller from recreating the old writer. For a directly managed source, activate the equivalent supported fence.
 - Prevent OLM or another mechanism from restarting an active old writer unexpectedly.
 - Verify that the source controller is no longer mutating the component.
-- Start the tested quiescence timer for every paused continuous duty. Exceeding a bound, losing the workload probe, runner loss, or observing a duty that cannot safely pause triggers the armed fail-safe or qualified temporary-writer or atomic-takeover path. The source may resume only after a fencing-epoch and writer-state check proves that target ownership is inactive.
+- After source writes are observably stopped, win the compare-and-swap from `source_active` to `quiesced` at the held fencing epoch. A stale or failed transition blocks target activation.
+- Start the tested quiescence timer for every paused continuous duty. Exceeding a bound, losing the workload probe, runner loss, or observing a duty that cannot safely pause triggers the armed fail-safe or qualified temporary-writer or atomic-takeover path. The source may resume only by winning `quiesced → source_active`; observing `target_active` forbids restoration.
 
 ### 12.6 Transfer ownership
 
@@ -425,7 +427,8 @@ Record `adopted` after the approved ownership changes are durable and before any
 
 ### 12.8 Enable target reconciliation
 
-- Start the suspended controller or switch it from observe-only to active reconciliation, then grant its planned write ownership.
+- Prepare the suspended target so it is ready to write immediately, then have the target controller or qualified takeover stage win `quiesced → target_active` at the current fencing epoch before it performs its first write. A stale target cannot win. Its restart and failover behavior must keep the no-writer interval inside the qualified bound; otherwise use a temporary writer or stronger atomic-takeover mechanism.
+- Start the suspended controller or switch it from observe-only to active reconciliation only under that active writer state, then grant its planned write ownership.
 - Verify expected conditions and absence of ownership conflicts.
 - Confirm that the old manager remains fenced.
 
@@ -441,7 +444,7 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. A direct run commits automatically unless the approved plan requests a pause for `rhai commit` or `rhai rollback`. Record `committed` only after checking the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership for the complete installation; the rollback window closes at that point. Reacquire Leases if the run paused.
+Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. A direct run commits automatically unless the approved plan requests a pause for `rhai commit` or `rhai rollback`. For one target installation, record `committed` only after checking the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership. For one source transition with several targets, first compare-and-swap the aggregate decision and commit epoch, then idempotently finalize each target record with that epoch; partial finalization is `committed · finalizing_records`, not a new rollback window. Reacquire Leases if the run paused.
 
 ### 12.10 Clean up
 
@@ -519,7 +522,7 @@ Select components with little persistent data, few shared writes, no critical we
 
 ### Wave 2: existing standalone component controllers
 
-Move CRD, RBAC, controller installation, and platform integration from the meta-operator and module wrappers into charts and finite installer stages. Retain only direct product-domain reconciliation, under a scoped service account. The exit gate proves that no retained runtime identity can install or upgrade another controller, mutate its own RBAC, or exercise installer-wide privilege.
+Move CRD, RBAC, controller installation, and product-side integration bindings from the meta-operator and module wrappers into charts and finite installer stages while leaving customer-owned provider lifecycle external. Retain only direct product-domain reconciliation, under a scoped service account. The exit gate proves that no retained runtime identity can install or upgrade another controller, mutate its own RBAC, or exercise installer-wide privilege.
 
 ### Wave 3: embedded stateful component reconcilers
 
@@ -539,10 +542,10 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 From `prepared`, `adopted`, or `verified`, installation-level rollback must be able to:
 
-1. Stop target writes.
+1. Stop target writes, verify quiescence, and win `target_active → quiesced` at the current fencing epoch.
 2. Restore source-compatible CRD and data state without restoring application data or losing writes accepted during the handoff.
 3. Return fields, owner references, and finalizers to the old manager.
-4. Re-enable the pinned old modular-operator reconciler and prove that it can reconcile a controlled change.
+4. Win `quiesced → source_active`, re-enable the pinned old modular-operator reconciler under that writer state, and prove that it can reconcile a controlled change.
 5. Verify workloads, endpoints, data, and source status before recording `rolled_back`.
 
 The installation migration commit point occurs only after:
@@ -587,6 +590,7 @@ Each lane verifies:
 - Lease-renewal loss, fencing-epoch mismatch, and journal compare-and-swap failure stop a stale writer before its next mutation.
 - Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
 - Runner death immediately after fencing and during ownership transfer triggers the self-expiring fence, watchdog, qualified temporary writer, or atomic-takeover behavior within the declared maximum quiescence interval without creating dual writers.
+- Writer-handoff compare-and-swap rejects stale epochs and illegal transitions, target writes begin only after `quiesced → target_active`, source restoration succeeds only through `quiesced → source_active`, and rollback fences the target before restoring the source.
 - Least-privileged target RBAC.
 - Interruption and idempotent resume from `prepared`, `adopted`, and `verified`.
 - In-place rollback from `prepared`, `adopted`, and `verified`, including source reconciliation without backup restoration, plus separately tested recovery after commit.
