@@ -1,13 +1,15 @@
 ---
 title: Operator Migration Options
 status: draft
-date: 2026-12-13
+date: 2026-12-15
 role: migration options proposal
 ---
 
 # Operator Migration Options
 
-Today OLM installs the RHAI Operator. The RHAI Operator installs and supervises sixteen module operators, and those module operators in turn install the components that do the actual work. The initiative behind this proposal sets one goal for the transition: **no operator installs other operators.** Operators that reconcile their own runtime resources — serving, training, notebooks, pipelines, databases — are legitimate and stay. The chain of one operator installing and upgrading another is what goes. The chain is the product's own: OLM installing the RHAI Operator, which installs the module operators, which install the components. Retiring it does not remove cluster OLM and does not forbid qualified OLM-backed dependencies — those remain external, adopted, or installer-managed choices in release metadata, never installed by the product's operators. The externally installed Kueue operator is the standing example: every option detects it and plans against it; none installs it. This document assesses honestly what is lost if the module-operator layer is removed, states what remains the platform, and compares the three options under discussion. Terminology follows the [shared glossary](../glossary.md). The feature-bundle and component vocabulary comes from the [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md) proposal, which remains the authority for it.
+> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independent products composed from explicitly scoped lifecycle units, without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated only through a separate, time-bounded release decision; it is not an acceptable target end state.
+
+Today OLM installs the RHAI Operator. The RHAI Operator installs and supervises sixteen module operators, and those module operators in turn install the components that do the actual work. The target now sets a stronger security requirement: **RHAI must not require privileged assembly controllers, including module operators.** Operators that reconcile a product's own domain resources — serving, training, notebooks, pipelines, or databases — may remain only with narrowly scoped RBAC. The product's chain of OLM installing the RHAI Operator, which installs module operators, which install components, must go. Retiring it does not remove cluster OLM or forbid externally owned OLM-backed dependencies. This document assesses honestly what is lost if the module-operator layer is removed and preserves the three previously discussed implementation options. Terminology follows the [shared glossary](../glossary.md).
 
 ## What removing module operators loses
 
@@ -36,20 +38,20 @@ Observation can detect a failure. Only a reconciler repairs it. Removing the wat
 
 One set of losses must not be misattributed here. Two product-owned machine readers lose their source when DSC and DSCI are removed. The dashboard operand polls DSC and DSCI status at runtime. The model controller locates its registry namespace from DSC status. The product-wide status aggregate and the distributed upgrade-readiness handshake separately lose their consumer when the RHAI Operator is removed. Both losses occur **under every option, A included**. Retaining module operators does not retain product-wide upgrade refusal once nothing consumes the release stamps. Whatever restores that property must be designed against the option actually chosen.
 
-## What remains the platform
+## Preserve functionality, not the platform machinery
 
-A platform is not a count of operators. After decomposition, the platform is the qualified composition. The platform is:
+The target architecture no longer assumes that one RHAI platform must remain after decomposition. RHAI Inference, RHAI Training, RHAI Agentic, and other offerings are independent products that may each contain cluster-scoped and namespace-scoped lifecycle units. Each product retains the capabilities required for its supported outcome:
 
-- **Signed release metadata** defining what a supported selection is.
-- **Shared services** — identity, trust, gateways, storage, observability — each with one lifecycle owner and explicit consumer contracts.
-- **Integration and configuration contracts** that keep components wired without the installer running.
-- **An operational contract** of reasoned health, failure detection, repair where repair is promised, recovery, and support.
+- **Signed product release metadata** defining the qualified product composition.
+- **Integration contracts** for infrastructure owned by the cluster administrator or another product.
+- **A product-specific operational contract** for health, failure detection, recovery, diagnosis, and support.
+- **Explicit scope, cardinality, and identity for each managed unit** so shared cluster machinery and multiple namespace instances can coexist safely inside and across products.
 
-The installer — direct or through an approved GitOps executor — owns deployment and upgrade. That authority is not what anyone else loses.
+Reuse is permitted, but a product is not required to adopt today's RHAI-owned gateway, authentication, monitoring, certificate, storage, or status machinery. The product preserves the customer-facing function and declares the interface it consumes. The infrastructure provider retains lifecycle ownership.
 
-Setup moves to the user and the CLI in every option. `DataScienceCluster` and `DSCInitialization` were user-created declarations, and they were mainly passthrough: the operator projected each DSC component stanza into the module CR (`BuildModuleCR`), and DSCI's spec fed the service CRs its controllers created — the domain logic always lived in the per-module and service controllers, not in DSC or DSCI. The options keep that division of labor and remove the passthrough hop. Installer input — CLI flags, values, Git declarations — becomes the intent surface. The installer authors the intent custom resources from it at plan time: module CRs under Option A, and the service CRs the platform operator used to synthesize, `GatewayConfig` and the Auth service CR included. Each is then reconciled continuously by its own controller, and operator-synthesized instances on an existing cluster are translated into installer-declared ones during migration. The installer never authors the user's runtime resources — notebooks, pipelines, inference services — nor observed-state projections, which their owning controller writes. GitOps continuity through that translation is owned by the [automation and recovery contract](../cli/cli-automation-and-recovery.md): translated declarations land as reviewed, digest-pinned stages; the sequence suspends or transfers the source reconciliation without deleting resources that must survive, so a shared service is never without its reconciler and never has two; and rollback is a reviewed stage change that restores Git declarations and live ownership together before commit.
+`DataScienceCluster` and `DSCInitialization` were user-created declarations, but much of their behavior was passthrough to module and service controllers. Installer input — CLI flags, configuration files, and Git declarations — becomes the product intent surface. The new design does not automatically recreate `GatewayConfig` or another platform service CR. For an ingress example, an Inference product exposes supported Service and `HTTPRoute` attachment points; `rhai` discovers compatible Gateway API infrastructure and generates or applies approved bindings, while the cluster administrator retains ownership of the Gateway implementation, listeners, DNS, and policy.
 
-Helm charts and signed metadata carry the composition and the artifacts, but charts and catalogs alone are packaging. What makes the decomposed system still a platform is that every continuous duty above has an accountable implementation: an existing domain controller, a shared service with a contract, or a purpose-built controller. The options differ on where those duties live — and that difference, not operator count, is the actual decision.
+The installer — direct or through an approved GitOps executor — owns finite deployment and upgrade operations. It does not remain as a privileged runtime controller. Every continuous duty removed with a wrapper still needs an accountable destination: an existing product-domain controller, an externally owned capability, a narrowly scoped new controller justified by a concrete duty, or an explicit decision to retire the behavior.
 
 ## Option A: retain the module operators
 
@@ -73,7 +75,7 @@ The installer installs every module operator through Helm. The module operators 
 - Whatever the RHAI Operator supplied — status aggregation, upgrade ordering, platform integration for modules that lack their own — must still be replaced by something else.
 - The double qualification questions of a later migration are deferred, not resolved.
 
-**Goal adherence: Low.** Module operators still install other operators — the chain the initiative sets out to remove.
+**Target adherence: None.** Module operators retain the privileged management layer the target requires RHAI to remove. Option A may be considered only as a time-bounded bridge that removes the RHAI Operator and RHAI's OLM installation path while preserving module operators temporarily.
 
 ## Option B: install the individual components directly
 
@@ -97,13 +99,13 @@ The module-operator layer is removed. The installer resolves the selected featur
 - Every module's proven upgrade machinery must be rebuilt as chart hooks, migration Jobs, and installer stages — all sixteen upgrade paths requalified in the same release.
 - The qualification surface is the whole platform at once, so a missed checkpoint risks the whole release.
 
-**Goal adherence: High.** No operator installs other operators; installation belongs to the installer and domain controllers manage only their own runtime.
+**Target adherence: Conditional.** Direct installation meets the assembly-controller security goal when every selected lifecycle unit has declared scope and ownership, infrastructure integrations remain externally owned, and all required continuous duties have a safe destination.
 
 ## Option C: direct components with runtime companions
 
 ![Option C end state: the rhai CLI installs the individual components through Helm, one release per component chart; an optional companion controller — never installing or upgrading anything — carries bounded runtime integration toward the platform services; the product's status surfaces read observed state from the live cluster; no component watches an aggregation surface; no module operator remains.](images/migration-option-c.png)
 
-Option C decomposes as B does, then answers the question B leaves open: where do the duties the wrappers carried go? Beside the components, an optional companion controller may ship where continuous duties remain, small by responsibility rather than by resource count. It reconciles bounded platform integration — bindings and configuration that must react between install windows — and never installs or upgrades components, owning no other component's lifecycle. Observed state is not a projection resource: the product's status surfaces and support tooling read the live cluster — Helm release records, workload health, and the installation record — and no component watches an aggregation surface. The installer's plan and the installation record remain the sole installation authority.
+Option C decomposes as B does, then gives displaced integration and status duties a uniform home. Beside the components ships a companion controller, small by responsibility rather than by resource count. In the original proposal it reconciles platform integration and projects conditions and releases to a `FeatureBundle` custom resource. It never installs or upgrades components, and it owns no other component's lifecycle.
 
 **Pros**
 
@@ -121,8 +123,10 @@ Option C decomposes as B does, then answers the question B leaves open: where do
 - The companion must stay out of upgrade orchestration: it reports progress during upgrades but never sequences them, the same boundary as its other duties.
 - The boundary between the companion's integration writes and the installer's installation authority must be enforced in RBAC and reviewed at every release, not merely promised.
 
-**Goal adherence: High.** Like B, no operator installs another operator; the companion manages runtime integration and observed state, never installation.
+**Target adherence: Not the default.** A uniform companion and cluster-wide `FeatureBundle` projection reintroduce shared runtime machinery before product-specific needs are known. A narrowly scoped controller remains possible only when a product proves a continuous duty that its domain controllers or customer-owned integrations cannot satisfy.
 
 ## Relationship to existing work
 
-The [module operator inventory](module-operator-inventory.md) is the per-module evidence base for the re-homing work each option requires. The [installer architecture](installer-architecture.md) defines the installer core, recovery, and execution modes all three options share; [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines the orchestration machinery — one orchestrated Helm release per component chart, status derived from the live cluster — that Options B and C install through. The [3.7 hybrid management proposal](rhoai-3.7-hybrid-management-decision.md) describes the transition phase: a supported hybrid profile in which component groups migrate release by release behind one product interface. This document describes candidate end states. Ratifying one of them supersedes the hybrid proposal's end state — the hybrid profile as the permanent model — not its transition mechanics, which remain the path by which any option is reached. The option figures depict those end states, not the transition. The transition runs structurally, not on a schedule: read-only planning against the existing OLM installation; one ownership handoff qualified at a time — the [pilot proposal](../pilot-proposal.md) scopes the first — while the existing managers stay for everything else; supported DSC/DSCI and GitOps workflows, endpoints, and data preserved throughout; fresh workload evidence and a verified rollback before each commit; each wrapper or API retired only after its runtime duties and consumers have a tested replacement. Any of the options may be the end state; the transition does not presuppose which. This document does not modify other drafts; nothing here is pushed, dated, or estimated as effort.
+The [module operator inventory](module-operator-inventory.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) governs the proposed product, ownership, and controller boundaries. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
+
+Migration is planned product by product: discover the current OLM-managed state, map it to one or more target products, preserve declared APIs, data, endpoints, and workloads, and transfer ownership with a verified recovery boundary. Selecting any bridge requires a separate release decision, a qualified manager graph, named exit criteria, and a final removal release; it does not relax the target security requirement.
