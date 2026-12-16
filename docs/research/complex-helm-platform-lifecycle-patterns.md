@@ -496,7 +496,7 @@ For every supported common path:
 - The plan should state the commit point, recovery class, and expected background work before approval.
 - Documentation should explain prerequisites and exceptions rather than serving as the executable upgrade engine.
 
-These criteria should be exercised in the [Helm transition pilot](../pilot-proposal.md) and included in release qualification.
+These criteria should be exercised in the [Product and feature bundle pilot](../pilot-proposal.md) and included in release qualification.
 
 ## 13. Conclusion
 

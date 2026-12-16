@@ -7,7 +7,7 @@ role: migration design proposal
 
 # Migrating RHOAI Modular Operator Components to the New Installer
 
-> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The [pilot](../pilot-proposal.md) will be revised separately after the architecture review. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
+> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The [Product and feature bundle pilot](../pilot-proposal.md) uses Model serving on OpenShift for OLM migration and rollback. Inference serving and Agent sandboxing exercise portable xKS deployments. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
 
 ## How to review this document
 
