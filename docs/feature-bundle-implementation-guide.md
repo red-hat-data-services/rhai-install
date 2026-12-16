@@ -45,6 +45,7 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
 | [Independent variant promotion](architecture/independent-variant-promotion-decision.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
+| [MLflow namespaced installation deep dive](architecture/mlflow-namespaced-installation.md) | Current singleton constraints, upstream chart evidence, desired named-instance units, replacement owners, and migration gates |
 | [Pilot proposal](pilot-proposal.md) | Current validation baseline; bundle and environment scope will be revised in a follow-on change |
 
 Two existing statements should remain invariant:
