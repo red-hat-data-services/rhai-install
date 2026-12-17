@@ -163,3 +163,59 @@ func TestGuidedPreflightInvalidatesOnlyOnce(t *testing.T) {
 		t.Fatal("retry replaced another preview's output")
 	}
 }
+
+func TestBlockedRollbackInvalidatesPlan(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "restore.json")
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	invoke(t, store, 0, "convert", "--context", "demo-olm", "--release", mock.GA, "--yes")
+	for _, tc := range []struct{ context, run, reason string }{
+		{"demo-olm", "mig-demo-99", "RUN_NOT_FOUND"},
+		{"demo-olm-rollback", "mig-demo-03", "STAGE_BLOCKED"},
+		{"missing", "mig-demo-01", "CONTEXT_NOT_FOUND"},
+	} {
+		invoke(t, store, 0, "rollback", "--context", "demo-olm", "--run", "mig-demo-01", "--output", path)
+		if !verifiedPlan(path) {
+			t.Fatal("expected executable recovery plan")
+		}
+		result := invoke(t, store, 1, "rollback", "--context", tc.context, "--run", tc.run, "--output", path)
+		if _, err := os.Stat(path); !os.IsNotExist(err) || result["reason"] != tc.reason {
+			t.Fatalf("blocked preview left a plan at %s: %v %+v", path, err, result)
+		}
+	}
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, store, 1, "rollback", "--context", "demo-olm", "--run", "mig-demo-01", "--output", path)
+	if got, err := os.ReadFile(path); err != nil || string(got) != "keep" {
+		t.Fatal("replaced unrelated file")
+	}
+}
+
+func TestFailedPlanPublicationCleansOnlyOwnSelection(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "selection.yaml")
+	// A missing parent fails publication after the YAML has been created.
+	if err := exportPlan(filepath.Join(dir, "missing", "plan.json"), config, mock.Plan{}); err == nil {
+		t.Fatal("published to a missing directory")
+	}
+	if _, err := os.Stat(config); !os.IsNotExist(err) {
+		t.Fatal("selection left behind after plan publication failed")
+	}
+	created, err := (selection{}).create(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(config, filepath.Join(dir, "moved.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if discardSelection(config, created) == nil {
+		t.Fatal("missed replacement")
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != "replacement" {
+		t.Fatal("removed another writer's selection")
+	}
+}

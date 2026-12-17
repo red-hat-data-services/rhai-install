@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,7 +161,7 @@ func TestRollbackApprovalBoundary(t *testing.T) {
 		t.Fatal("exported pending rollback")
 	}
 	invoke(t, store, 0, "commit", "--context", "demo-olm", "--run", id)
-	denied := invoke(t, store, 1, args...)
+	denied := invoke(t, store, 1, append(args, "--pause")...)
 	if denied["reason"] != "PLAN_APPROVAL_REQUIRED" {
 		t.Fatal(denied)
 	}
@@ -168,7 +169,16 @@ func TestRollbackApprovalBoundary(t *testing.T) {
 	if status["checkpoint"] != "committed" || status["runId"] != id {
 		t.Fatal(status)
 	}
-	preview := invoke(t, store, 0, append(args, "--output", path, "--pause")...)
+	retry := strings.Fields(denied["nextAction"].(string))[1:]
+	for i, arg := range retry {
+		if arg == "restore.json" {
+			retry[i] = path
+		}
+	}
+	preview := invoke(t, store, 0, retry...)
+	if preview["pauseBeforeCommit"] != true || preview["conversionRunId"] != id {
+		t.Fatal(preview)
+	}
 	if preview["planDigest"] == result["planDigest"] || preview["targetManager"] != "OLM" {
 		t.Fatal(preview)
 	}
@@ -180,8 +190,126 @@ func TestRollbackApprovalBoundary(t *testing.T) {
 	}
 	invoke(t, store, 0, "rollback", "--context", "demo-olm", "--run", started["runId"].(string))
 	invoke(t, store, 0, append(args, "--dry-run")...)
+	m := &ui{store: store, width: 60, height: 18}
+	m.startTask("demo-olm", "manage")
+	m.activate("rollback")
+	requireContent(t, m.View().Content, id, m.plan.Payload.Installation)
 	replay := invoke(t, store, 0, append(apply, preview["planDigest"].(string))...)
 	if replay["runId"] != started["runId"] || replay["checkpoint"] != "rolled_back" {
 		t.Fatal("replayed approval started another rollback", replay)
+	}
+}
+
+func TestReleaseEditKeepsDeployer(t *testing.T) {
+	for _, tc := range []struct{ context, deployer, label string }{
+		{"demo-direct", "argocd", "Render GitOps stages"},
+		{"demo-gitops", "direct", "Install on demo-gitops"},
+	} {
+		t.Run(tc.context, func(t *testing.T) {
+			m := taskUI(t, tc.context, "install")
+			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+			m.key(enter)
+			m.activate("options")
+			m.activate("deployer")
+			m.activate(tc.deployer)
+			dir := filepath.Join(t.TempDir(), "stages")
+			if tc.deployer == "argocd" {
+				m.activate("approve")
+				m.pathInput = []rune(dir)
+				m.key(enter)
+			}
+			before := m.plan.Digest
+			m.activate("options")
+			m.activate("release")
+			m.activate(mock.GA)
+			m.key(enter)
+			if m.screen != screenReview || m.plan.Payload.Deployer != tc.deployer ||
+				m.plan.Digest == before || m.plan.Payload.TargetRelease != mock.GA || m.cursor != 0 {
+				t.Fatal(m.View().Content)
+			}
+			requireContent(t, m.View().Content, tc.label)
+			if tc.deployer == "argocd" {
+				result, ok := m.execute().(operationDone)
+				if !ok || result.err != nil {
+					t.Fatal(result)
+				}
+				if _, err := os.Stat(filepath.Join(dir, "stage-preview.json")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+					t.Fatal("render wrote fixture state")
+				}
+			} else if m.flow.output != "" {
+				t.Fatal("direct installation retained a GitOps destination")
+			}
+		})
+	}
+}
+
+func TestConfigureCannotChangeRelease(t *testing.T) {
+	m := taskUI(t, "demo-direct", "manage")
+	invoke(t, m.store, 0, "install", "--context", "demo-direct", "--release", mock.EarlyAccess, "--yes")
+	m.startTask("demo-direct", "configure")
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.activate("options")
+	expectActions(t, m, "back", "bundles")
+	for _, item := range m.menu() {
+		if item.key == "release" {
+			t.Fatal("configuration offered an upgrade")
+		}
+	}
+	m.startTask("demo-direct", "upgrade")
+	m.activate(mock.GA)
+	m.key(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	m.activate("options")
+	expectActions(t, m, "back", "release")
+	m.activate("release")
+	m.activate(mock.LatestPatch)
+	if m.screen != screenReview || !m.plan.Payload.Pause || m.plan.Payload.TargetRelease != mock.LatestPatch {
+		t.Fatal(m.View().Content)
+	}
+}
+
+func TestRetryPlanWithEditedSelection(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "existing.json")
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dir, "selection.yaml")
+	m := taskUI(t, "demo-direct", "install")
+	m.flow.saveConfig = config
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m.key(enter)
+	m.activate("save-plan")
+	m.pathInput = []rune(path)
+	if m.key(enter) != nil || m.screen != screenSavePlan || m.flow.saveConfig != config {
+		t.Fatal(m.View().Content)
+	}
+	if _, err := os.Stat(config); !os.IsNotExist(err) {
+		t.Fatal("selection published after a failed plan save")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.activate("options")
+	m.activate("bundles")
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	m.key(enter)
+	m.activate("save-plan")
+	next := filepath.Join(dir, "new.json")
+	m.pathInput = []rune(next)
+	if m.key(enter) == nil || m.savedPlan != next {
+		t.Fatal(m.View().Content)
+	}
+	var plan mock.Plan
+	if err := decodeJSON(next, &plan); err != nil || plan.Digest != m.plan.Digest {
+		t.Fatal("wrong plan", err)
+	}
+	got, err := readSelection(config)
+	if err != nil || !slices.Equal(got.Bundles, plan.Payload.Requested) || got.Provision[mock.AgentSandbox] != plan.Payload.Provision {
+		t.Fatalf("mismatched exports: %+v %+v %v", got, plan.Payload, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+		t.Fatal("original output modified")
 	}
 }

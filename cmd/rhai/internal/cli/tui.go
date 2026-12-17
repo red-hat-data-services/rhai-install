@@ -852,7 +852,10 @@ func (m *ui) activate(key string) tea.Cmd {
 		m.loadContext()
 	case screenRelease:
 		if m.flow.request.Release != key {
-			m.flow.request = m.initial
+			// Reset release-specific inputs without reverting reviewed execution choices.
+			request := m.initial
+			request.Deployer, request.Pause = m.flow.request.Deployer, m.flow.request.Pause
+			m.flow.request = request
 			m.bundles = nil
 		}
 		m.flow.request.Release = key

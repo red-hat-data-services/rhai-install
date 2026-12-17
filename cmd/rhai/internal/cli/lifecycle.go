@@ -251,7 +251,9 @@ func preview(plan mock.Plan, details bool) string {
 		"Management    " + deployerLabel(p.TargetManager()),
 		"Bundles       " + strings.Join(p.Effective, ", "),
 	}
-	if details {
+	if p.ConversionRunID != "" {
+		lines = append(lines, "Conversion    "+p.ConversionRunID+" · "+p.Installation)
+	} else if details {
 		lines = append(lines, "Installation ID  "+p.Installation)
 	}
 	if p.Registry != "" {
@@ -304,6 +306,9 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
 	fields["operation"] = p.Operation
+	if p.ConversionRunID != "" {
+		fields["conversionRunId"] = p.ConversionRunID
+	}
 	if p.Conversion != nil {
 		fields["conversion"], fields["targetManager"] = p.Conversion, p.TargetManager()
 	}
@@ -318,14 +323,16 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {
-		if err := writeSelection(f.saveConfig, plan); err != nil {
-			return a.fail(cmd, err)
+		if f.output == "" {
+			if err := writeSelection(f.saveConfig, plan); err != nil {
+				return a.fail(cmd, err)
+			}
 		}
-		text += "\nSelection     " + f.saveConfig
+		text += "\nSelection     " + displayField(f.saveConfig)
 	}
 	switch {
 	case f.output != "":
-		if err := publishPlan(f.output, plan); err != nil {
+		if err := exportPlan(f.output, f.saveConfig, plan); err != nil {
 			return a.fail(cmd, err)
 		}
 		text += "\nSaved plan    " + displayField(f.output)
@@ -366,19 +373,27 @@ func writeSelection(path string, plan mock.Plan) error {
 }
 
 func (config selection) save(path string) error {
+	_, err := config.create(path)
+	return err
+}
+
+func (config selection) create(path string) (os.FileInfo, error) {
+	data, err := yaml.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, err := yaml.Marshal(config)
+	info, err := file.Stat()
 	if err == nil {
 		_, err = file.Write(data)
 	}
 	if err := errors.Join(err, file.Close()); err != nil {
-		_ = os.Remove(path)
-		return err
+		return nil, errors.Join(err, discardSelection(path, info))
 	}
-	return nil
+	return info, nil
 }
 
 func (a *app) applyCommand() *cobra.Command {

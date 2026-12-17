@@ -116,9 +116,9 @@ Omit `--config` to explore the full picker. Model serving is already checked. Fo
 
 ## Review and apply a saved plan
 
-From guided review, **Edit options** lets you change eligible inputs and creates a fresh review. Choose **Save plan** and a new JSON file to exit without applying or rendering. The CLI prints the digest and a command to reopen that exact plan. A saved plan is read-only during approval.
+From guided review, **Edit options** lets you change eligible inputs and creates a fresh review. Changing release preserves the chosen deployer and pause setting. **Manage feature bundles** keeps the installed release. Use **Upgrade installation** to change versions. Choose **Save plan** and a new JSON file to exit without applying or rendering. The CLI prints the digest and a command to reopen that exact plan. A saved plan is read-only during approval.
 
-Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install, conversion and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`.
+Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install, conversion and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`. If **Save plan** encounters an existing file, you can edit the selection and retry with a new path. Both exports use the final reviewed selection.
 
 The saved plan determines what `rhai apply PLAN` does after approval. Direct plans update local fixture state. Argo CD plans write `stage-preview.json` in a new directory. See the [execution modes](../../docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation).
 
@@ -148,7 +148,7 @@ The mock reads older pilot state using the new product versions. You can resume 
 
 ## Rehearse OLM handoff and recovery
 
-The mock rehearses the proposal in [ADR 0005](../../docs/adr/0005-same-minor-olm-helm-conversion.md). Commands, dates and versions are illustrative. Use fresh state for this exercise. Older combined handoff plans must be regenerated. Existing journals remain recoverable.
+The mock rehearses the proposal in [ADR 0005](../../docs/adr/0005-same-minor-olm-helm-conversion.md). Commands, dates and versions are illustrative. Use fresh state for this exercise. Older combined handoff plans must be regenerated. Existing journals remain recoverable. For older state, the mock can identify the original conversion from a matching committed journal. An already paused reverse handoff keeps its own run ID and approved digest. Regenerate any unexecuted reverse plan that lacks `conversionRunId` before seeking approval.
 
 1. Inspect `demo-olm-earlier`. Reaching the transition version requires an upgrade through OLM outside the installer. Switch to `demo-olm` to start from that baseline.
 2. Choose **Convert OLM to Helm** and confirm the qualified target. This example accepts only the exact `3.7.0` pair and the installed Model serving selection. Press **d** to compare retained component identities and digests. The preview identifies the mock variant and promotion in JSON. `demo-olm-drift` demonstrates why a version match alone is insufficient.
@@ -169,7 +169,7 @@ rhai rollback --context demo-olm --run mig-demo-01 --dry-run
 rhai upgrade --context demo-olm --release 3.7.1 --dry-run
 ```
 
-Before commit, `rhai rollback` reverses the pending run. After conversion commits, the same command prepares a separate reverse handoff with its own digest. An unattended request to roll back the original run cannot authorize that new plan. Use the conversion run ID from status and have the new digest approved independently.
+Before commit, `rhai rollback` reverses the pending run. After conversion commits, the same command prepares a separate reverse handoff with its own digest. Check the original conversion run ID and installation at review. JSON previews identify the original run in `conversionRunId`. An unattended request to roll back the original run cannot authorize that new plan. Use the conversion run ID from status and have the new digest approved independently.
 
 ```bash
 rhai rollback --context demo-olm --run mig-demo-01 --output restore.json
@@ -184,7 +184,7 @@ Conversion and upgrade previews with `--format json` include `recoveryClass`, `p
 
 The TUI review shows source and target management, what the handoff preserves, and when commit ends pre-commit rollback. Returning to OLM after commit requires a new plan. For a direct conversion or upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
 
-For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks the source release. Use [serving-only.yaml](testdata/serving-only.yaml) for the matching selection. A combined inventory does not qualify a bundle change during conversion. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata.
+For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks the source release. Use [serving-only.yaml](testdata/serving-only.yaml) for the matching selection. A combined inventory does not qualify a bundle change during conversion. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata. `rhai support analyze FILE` shows the recorded release and planned bundle components when available. Conversion evidence also includes the qualified variant and retained workload versions and digests.
 
 ## Preview OpenShell adoption
 
@@ -200,7 +200,7 @@ The mock simulates Subscription creation. In the [live pilot](../../docs/pilot-p
 
 In the mock, a missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
 
-To rehearse recovery, add `--pause` and choose rollback after verification. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
+To rehearse recovery, add `--pause` and choose rollback after verification. Run `rhai rollback --context NAME --run ID --dry-run --format json` and inspect the `dependencies` array for the Agent Sandbox owner and the `remove` or `retain` action. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
 
 For an unattended preview, pass a config containing the provisioning choice. `--yes` approves the resolved plan and still requires explicit provisioning intent for a missing provider.
 

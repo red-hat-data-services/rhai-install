@@ -55,6 +55,9 @@ func approvalSummary(p mock.Payload, compact bool) string {
 	if compact {
 		lines = []string{p.Context, releaseLine(p) + " · " + owner}
 	}
+	if p.ConversionRunID != "" {
+		lines = append(lines, "Conversion   "+p.ConversionRunID+" · "+p.Installation)
+	}
 	switch {
 	case len(p.Changes) == 0:
 		return strings.Join(lines, "\n")
@@ -198,11 +201,8 @@ func recoverySummary(c mock.Cluster, action string) string {
 		default:
 			lines = append(lines, "Cancel the upgrade to "+target+".")
 		}
-		for _, dep := range p.Dependencies {
-			if dep.ID != mock.AgentSandbox {
-				continue
-			}
-			if c.RollbackRemovesAgentSandbox() {
+		for _, dep := range rollbackDependencies(c) {
+			if dep.Action == "remove" {
 				lines = append(lines, "Remove Agent Sandbox created by this run.")
 			} else {
 				lines = append(lines, "Keep Agent Sandbox installed.")

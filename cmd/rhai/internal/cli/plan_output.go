@@ -119,6 +119,42 @@ func discardClaimedPlan(path, claimed string, original os.FileInfo) error {
 	return conflict
 }
 
+// Publish the executable artifact last. A failed save must leave the next
+// review free to export a different selection to the original YAML path.
+func exportPlan(path, configPath string, plan mock.Plan) error {
+	if configPath == "" {
+		return publishPlan(path, plan)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return outputConflict(path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	config := newSelection(plan.Payload.Requested, plan.Payload.Provision)
+	info, err := config.create(configPath)
+	if err != nil {
+		return err
+	}
+	if err := publishPlan(path, plan); err != nil {
+		return errors.Join(err, discardSelection(configPath, info))
+	}
+	return nil
+}
+
+func discardSelection(path string, created os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if created == nil || !os.SameFile(created, current) {
+		return outputConflict(path)
+	}
+	return os.Remove(path)
+}
+
 // Publish complete JSON without overwriting a destination that appeared
 // while the user was reviewing the plan.
 func publishPlan(path string, plan mock.Plan) error {

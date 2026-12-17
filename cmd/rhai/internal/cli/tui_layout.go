@@ -562,7 +562,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if m.screen == screenReview || m.screen == screenRecovery {
 		lineWidth := max(1, width-1)
 		var output []string
-		if m.screen == screenReview && m.flow.output != "" {
+		if m.screen == screenReview && m.plan.Payload.Deployer == "argocd" && m.flow.output != "" {
 			output = strings.Split(ansi.Hardwrap("Output  "+displayField(m.flow.output), lineWidth, true), "\n")
 		}
 		pinned := strings.Split(ansi.Wrap(header, lineWidth, ""), "\n")

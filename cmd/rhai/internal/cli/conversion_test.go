@@ -36,7 +36,7 @@ func TestConversionReturn(t *testing.T) {
 	m.startTask(context, "manage")
 	expectActions(t, m, "configure", "rollback", "upgrade")
 	m.activate("rollback")
-	requireContent(t, m.View().Content, "Helm (rhai) → OLM", "Restore OLM on demo-olm")
+	requireContent(t, m.View().Content, "Helm (rhai) → OLM", "Restore OLM on demo-olm", converted["runId"].(string), m.plan.Payload.Installation)
 	path := filepath.Join(t.TempDir(), "return.json")
 	review := invoke(t, m.store, 0, "rollback", "--context", context, "--run", converted["runId"].(string), "--output", path)
 	if review["planDigest"] != m.plan.Digest || review["targetManager"] != "OLM" {

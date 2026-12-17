@@ -145,6 +145,7 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 			return Cluster{}, fmt.Errorf("invalid mock state for %s", name)
 		}
 		normalizeVersions(&saved)
+		saved.restoreConversionID()
 		return saved, nil
 	}
 	return c, nil
@@ -344,8 +345,17 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		if !slices.Contains(Actions(run), action) {
 			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
 		}
-		if action != "rollback" && run.Plan.Payload.Conversion != nil {
-			if err := c.checkOperation(Request{Operation: run.Plan.Payload.Operation}); err != nil {
+		p := run.Plan.Payload
+		if action != "rollback" && p.Conversion != nil {
+			if p.Operation == "return" {
+				if ok, reason := c.returnConditions(); !ok {
+					return false, Block("RETURN_UNAVAILABLE", "Cannot continue OLM restoration. "+reason, "Inspect conversion eligibility in status.")
+				}
+				if p.Installation != c.Return.Source.ID || p.Context != c.Context ||
+					(p.ConversionRunID != "" && p.ConversionRunID != c.Return.RunID) {
+					return false, Block("PLAN_STALE", "The pinned conversion changed.", "Review the run in status.")
+				}
+			} else if err := c.checkOperation(Request{Operation: p.Operation}); err != nil {
 				return false, err
 			}
 		}

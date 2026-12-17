@@ -697,9 +697,9 @@ rhai commit [--context NAME] [--run ID]
 rhai rollback [--context NAME] [--run ID] [--dry-run] [--output FILE] [--pause]
 ```
 
-**Before commit**, rollback operates on the pending run. Use `--dry-run` to inspect the effect. **After a management conversion commits**, rollback requires a new plan while the pinned OLM source is eligible. The original run stays committed. A Helm upgrade or configuration change closes eligibility when it changes managed state. Expiry also closes eligibility. A rollback of that later change cannot reopen it.
+**Before commit**, rollback operates on the pending run. Use `--dry-run` to inspect the effect. For OpenShell, the mock reports the Agent Sandbox provider and its removal or retention in both text and JSON (`dependencies`). **After a management conversion commits**, rollback requires a new plan while the pinned OLM source is eligible. The original run stays committed. A Helm upgrade or configuration change closes eligibility when it changes managed state. Expiry also closes eligibility. A rollback of that later change cannot reopen it.
 
-Interactive rollback presents the reverse handoff for approval. For automation, name the committed conversion and save a fresh plan. Only this new recovery plan accepts `--output` and `--pause`. Verify the digest independently before applying it.
+Interactive rollback identifies the installation and original conversion run before asking for approval. The mock includes `conversionRunId` in the reverse plan and JSON preview. For automation, name the committed conversion and save a fresh plan. Only this new recovery plan accepts `--output` and `--pause`. Verify the digest independently before applying it.
 
 ```bash
 rhai rollback --context demo-olm --run mig-demo-01 --output restore.json

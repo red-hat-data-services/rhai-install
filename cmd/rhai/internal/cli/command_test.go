@@ -233,6 +233,19 @@ func TestOpenShellRollback(t *testing.T) {
 				t.Fatalf("expected verified adoption with provider: %+v %v", c, err)
 			}
 			requireContent(t, recoverySummary(c, "rollback"), tc.summary)
+			preview := invoke(t, store, 0, "rollback", "--context", tc.context, "--run", c.Run.ID, "--dry-run")
+			deps := preview["dependencies"].([]any)
+			want := "retain"
+			if tc.owner == "" {
+				want = "remove"
+			}
+			if len(deps) != 1 || deps[0].(map[string]any)["id"] != mock.AgentSandbox || deps[0].(map[string]any)["action"] != want {
+				t.Fatal(preview)
+			}
+			after, err := store.Get(tc.context)
+			if err != nil || after.Provider != c.Provider || after.Run.Checkpoint != "verified" {
+				t.Fatal("preview changed the pending run", err)
+			}
 			invoke(t, store, 0, "rollback", "--context", tc.context, "--run", paused["runId"].(string))
 			c, err = store.Get(tc.context)
 			if err != nil || c.Provider != tc.owner || c.Installation == nil || c.Installation.Manager != "standalone Helm" {

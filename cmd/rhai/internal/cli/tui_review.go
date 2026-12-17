@@ -15,7 +15,7 @@ func (m *ui) reviewOptions() []menuItem {
 	items := []menuItem{{"Back to review", "back"}}
 	if p.Operation == "install" || p.Operation == "upgrade" {
 		items = append(items, menuItem{"Edit feature bundles", "bundles"})
-		if p.Operation == "install" || len(m.cluster.Capabilities().Upgrades) > 1 {
+		if p.Operation == "install" || (m.flow.action != "configure" && len(m.cluster.Capabilities().Upgrades) > 1) {
 			items = append(items, menuItem{"Change release", "release"})
 		}
 	}
@@ -37,13 +37,9 @@ func (m *ui) saveReviewedPlan(path string) error {
 		if err := checkPlanDestinations(path, m.flow.saveConfig); err != nil {
 			return err
 		}
-		if err := writeSelection(m.flow.saveConfig, m.plan); err != nil {
-			return err
-		}
-		m.flow.saveConfig = ""
 	}
 	// The path was supplied after preflight. Never replace an existing file.
-	if err := publishPlan(path, m.plan); err != nil {
+	if err := exportPlan(path, m.flow.saveConfig, m.plan); err != nil {
 		return err
 	}
 	m.savedPlan = path

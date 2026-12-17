@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -90,6 +92,9 @@ func displayField(value string) string {
 
 func evidenceText(e mock.Evidence) string {
 	lines := []string{"Context       " + displayField(e.Context)}
+	if e.Release != "" {
+		lines = append(lines, "Release       "+displayField(e.Release))
+	}
 	if e.RunID != "" {
 		lines = append(lines, "Run           "+displayField(e.RunID), "Checkpoint    "+displayField(e.Checkpoint), "Plan digest   "+displayField(e.PlanDigest))
 	}
@@ -101,6 +106,15 @@ func evidenceText(e mock.Evidence) string {
 	}
 	if e.NextAction != "" {
 		lines = append(lines, "Next          "+displayField(e.NextAction))
+	}
+	if e.Variant != "" {
+		lines = append(lines, "Variant       "+displayField(e.Variant))
+	}
+	for _, w := range e.Workloads {
+		lines = append(lines, "Retained      "+displayField(w.Component+" "+w.Release+" "+w.Digest))
+	}
+	for _, id := range slices.Sorted(maps.Keys(e.BundleComponents)) {
+		lines = append(lines, "Planned       "+displayField(id+" · "+strings.Join(e.BundleComponents[id], ", ")))
 	}
 	return strings.Join(lines, "\n")
 }
