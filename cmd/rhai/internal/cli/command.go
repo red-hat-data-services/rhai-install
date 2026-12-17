@@ -55,7 +55,7 @@ func New(store mock.Store, terminal bool) *cobra.Command {
 	root.PersistentFlags().StringVar(&a.context, "context", "", "fixture context")
 	root.PersistentFlags().StringVar(&a.format, "format", "text", "result format (text or json)")
 	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
-	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.applyCommand(),
+	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.lifecycle("convert"), a.applyCommand(),
 		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
 		a.images(), a.support())
 	for _, action := range []string{"resume", "commit", "rollback"} {

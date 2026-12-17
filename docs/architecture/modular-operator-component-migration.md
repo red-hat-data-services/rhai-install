@@ -532,6 +532,8 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 ## 17. Rollback and commit point
 
+[ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md) narrows the general migration procedure for management conversion. Only a qualified same-minor pair retaining every installed workload is eligible. Product splitting, data migration, API changes and workload upgrades require separate transitions. The commit point closes rollback for this run. Preserve the pinned source and recovery content for a newly reviewed conversion return until its window closes.
+
 Rollback from `prepared`, `adopted` or `verified` uses each writer's durable state and observed activity. An installation checkpoint alone cannot tell which writers moved. The independent recovery mechanism uses the same procedure after runner loss.
 
 1. Reconcile the journal, handoff records and live state. Hold all required Leases, taking over expired ones under the [Lease recovery rules](installer-architecture.md#116-installation-record-and-migration-journal). Claim recovery with compare-and-swap on each affected record, preserving observed state and pending fences while binding the current epoch. This excludes further forward transitions. If activation won a race, reread the state and handle the active target.

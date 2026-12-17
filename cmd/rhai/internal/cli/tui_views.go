@@ -31,7 +31,7 @@ func prerequisiteSummary(c mock.Cluster) string {
 			lines = append(lines, "Agent Ops · Agent Sandbox is missing", "  Choose provisioning or ask an administrator.")
 		}
 	}
-	if c.NeedsHandoff() {
+	if c.NeedsHandoff() && c.Capabilities().Blocker == nil {
 		lines = append(lines, "Handoff · "+c.Installation.Manager+" "+c.Installation.Release+" → "+mock.GA)
 	}
 	return strings.Join(lines, "\n")
@@ -39,7 +39,7 @@ func prerequisiteSummary(c mock.Cluster) string {
 
 func releaseLine(p mock.Payload) string {
 	source, target := p.ProductVersions()
-	if source == "" {
+	if source == "" || p.Conversion != nil {
 		return target
 	}
 	return source + " → " + target
@@ -47,8 +47,8 @@ func releaseLine(p mock.Payload) string {
 
 // Keep the decision visible alongside the full digest and scrollable changes.
 func approvalSummary(p mock.Payload, compact bool) string {
-	owner := deployerLabel(p.Deployer)
-	if p.SourceManager != "" && p.SourceManager != p.Deployer {
+	owner := deployerLabel(p.TargetManager())
+	if p.SourceManager != "" && p.SourceManager != p.TargetManager() {
 		owner = deployerLabel(p.SourceManager) + " → " + owner
 	}
 	lines := []string{p.Context + " · " + productName + " " + releaseLine(p), "Management   " + owner}
@@ -60,7 +60,7 @@ func approvalSummary(p mock.Payload, compact bool) string {
 		return strings.Join(lines, "\n")
 	case p.Deployer == "argocd":
 		lines = append(lines, "Render GitOps stages only.")
-	case p.Operation == "upgrade":
+	case p.Operation != "install":
 		effect := "Commit after verification closes the rollback window"
 		if compact {
 			effect = "Auto-commit closes rollback."
@@ -73,12 +73,27 @@ func approvalSummary(p mock.Payload, compact bool) string {
 		}
 		lines = append(lines, effect)
 	}
+	if notice := p.ReturnNotice(); notice != "" {
+		lines = append(lines, notice)
+	}
 	for _, dep := range p.Dependencies {
 		if dep.ID == mock.AgentSandbox && dep.Action == "install" {
 			lines = append(lines, "+ Agent Sandbox OLM Subscription")
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func retainedWorkloads(p mock.Payload, details bool) []string {
+	var lines []string
+	for _, w := range p.Conversion.Workloads {
+		line := "Retain        " + w.Component + " " + w.Release
+		if details {
+			line += " " + w.Digest
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func reviewView(plan mock.Plan, details bool) (header, body string) {
@@ -88,6 +103,9 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	action, preserves := p.Handoff()
 	if action != "" {
 		lines = append(lines, "↗ "+action, "  Preserve "+preserves)
+	}
+	if p.Conversion != nil {
+		lines = append(lines, retainedWorkloads(p, details)...)
 	}
 	for _, dep := range p.Dependencies {
 		if dep.Action == "install" {
@@ -170,7 +188,7 @@ func recoverySummary(c mock.Cluster, action string) string {
 	case "rollback":
 		lines = append(lines, "Restore "+deployerLabel(p.SourceManager)+" on "+source+".")
 		switch {
-		case p.SourceManager != p.Deployer:
+		case p.SourceManager != p.TargetManager():
 			lines = append(lines, "Cancel the handoff to "+target+".")
 		case source == target:
 			lines = append(lines, "Restore the previous selection.")
@@ -188,14 +206,17 @@ func recoverySummary(c mock.Cluster, action string) string {
 			}
 		}
 	case "commit":
-		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.Deployer), "Rollback closes on commit.")
+		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.TargetManager()), "Rollback closes on commit.")
 	case "resume":
-		lines = append(lines, "Verify "+target+" · "+deployerLabel(p.Deployer))
+		lines = append(lines, "Verify "+target+" · "+deployerLabel(p.TargetManager()))
 		if p.Pause {
 			lines = append(lines, "Pause before commit.")
 		} else {
 			lines = append(lines, "Commit on success.", "Rollback closes on commit.")
 		}
+	}
+	if action != "rollback" && p.ReturnNotice() != "" {
+		lines = append(lines, p.ReturnNotice())
 	}
 	return strings.Join(lines, "\n")
 }
@@ -215,6 +236,9 @@ func statusView(c mock.Cluster, details bool) string {
 	} else {
 		lines = append(lines, "  None")
 	}
+	if status := c.ReturnStatus(); status != "" {
+		lines = append(lines, "  Return to OLM    "+status)
+	}
 	run := c.Run
 	if run != nil {
 		header := "Last run"
@@ -224,14 +248,14 @@ func statusView(c mock.Cluster, details bool) string {
 			_, release = run.Plan.Payload.ProductVersions()
 		}
 		lines = append(lines, "", header, "  "+run.ID+" · "+run.Checkpoint,
-			"  Target "+releaseLine(run.Plan.Payload)+" · "+deployerLabel(run.Plan.Payload.Deployer))
+			"  Target "+releaseLine(run.Plan.Payload)+" · "+deployerLabel(run.Plan.Payload.TargetManager()))
 		switch run.Checkpoint {
 		case "verified":
 			lines = append(lines, "  Rollback available until commit")
 		case "adopted":
 			lines = append(lines, "  Rollback available · restores source management")
 		case "committed":
-			if run.Plan.Payload.Operation == "upgrade" {
+			if run.Plan.Payload.Operation != "install" {
 				lines = append(lines, "  Rollback window closed")
 			}
 		case "rolled_back":
@@ -302,7 +326,7 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 	if checkpoint == "verified" {
 		lines = append(lines, "", "Rollback available until commit")
 	}
-	if checkpoint == "committed" && p.Operation == "upgrade" {
+	if checkpoint == "committed" && p.Operation != "install" {
 		lines = append(lines, "", "Rollback window closed")
 	}
 	return strings.Join(lines, "\n")

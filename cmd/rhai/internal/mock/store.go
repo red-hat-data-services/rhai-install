@@ -14,7 +14,7 @@ type Store struct{ Path string }
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
 	"demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible",
-	"demo-argocd",
+	"demo-argocd", "demo-olm-earlier", "demo-olm-drift", "demo-return-expired",
 }
 
 func fixture(name string) (Cluster, error) {
@@ -28,10 +28,21 @@ func fixture(name string) (Cluster, error) {
 		c.Installation = &Installation{DefaultInstallationID, GA, "argocd", []string{"model-serving"}}
 	case "demo-helm":
 		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
-	case "demo-olm", "demo-olm-rollback":
+	case "demo-olm-earlier":
 		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "OLM", []string{"model-serving"}}
-		if name == "demo-olm-rollback" {
-			plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Pause: true})
+	case "demo-olm", "demo-olm-rollback", "demo-olm-drift", "demo-return-expired":
+		c.Installation = &Installation{DefaultInstallationID, GA, "OLM", []string{"model-serving"}}
+		c.Workloads = qualifiedPair().Workloads
+		c.FixtureDate = "2027-01-01"
+		switch name {
+		case "demo-olm-drift":
+			c.Workloads[1].Digest = digest("unqualified")
+		case "demo-return-expired":
+			c.Return = &ReturnWindow{Source: *c.Installation}
+			c.Installation.Manager = "direct"
+			c.FixtureDate = supportEnd
+		case "demo-olm-rollback":
+			plan, err := Build(c, Request{Operation: "convert", Release: GA, Pause: true})
 			if err != nil {
 				return Cluster{}, err
 			}
@@ -240,6 +251,10 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 		} else if prefix == "upgrade" {
 			prefix = "upg"
 		}
+		if p.Operation == "upgrade" && c.Return != nil {
+			c.Return.Closed = true
+			c.Workloads = nil
+		}
 		c.Sequence++
 		c.Run = &Run{ID: fmt.Sprintf("%s-demo-%02d", prefix, c.Sequence),
 			Checkpoint: "verified", Approval: approval, Plan: plan, Source: c.Installation, SourceObserved: c.Observed}
@@ -275,6 +290,13 @@ func observeVerified(c *Cluster) {
 func commit(c *Cluster) {
 	p := c.Run.Plan.Payload
 	c.Installation = &Installation{p.Installation, p.TargetRelease, p.Deployer, p.Requested}
+	switch p.Operation {
+	case "convert":
+		c.Return = &ReturnWindow{Source: *c.Run.Source}
+	case "return":
+		c.Installation = &c.Return.Source
+		c.Return = nil
+	}
 	c.Run.Checkpoint = "committed"
 }
 
@@ -321,6 +343,11 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		}
 		if !slices.Contains(Actions(run), action) {
 			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
+		}
+		if action != "rollback" && run.Plan.Payload.Conversion != nil {
+			if err := c.checkOperation(Request{Operation: run.Plan.Payload.Operation}); err != nil {
+				return false, err
+			}
 		}
 		switch action {
 		case "resume":

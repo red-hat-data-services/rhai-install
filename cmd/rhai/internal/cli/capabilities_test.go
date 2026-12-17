@@ -22,7 +22,10 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 		{"demo-gitops", "install", nil},
 		{"demo-helm", "configure", []string{mock.LatestPatch}},
 		{"demo-argocd", "configure", []string{mock.LatestPatch}},
-		{"demo-olm", "upgrade", []string{mock.GA}},
+		{"demo-olm", "convert", nil},
+		{"demo-olm-earlier", "refresh", nil},
+		{"demo-olm-drift", "refresh", nil},
+		{"demo-return-expired", "configure", []string{mock.LatestPatch}},
 		{"demo-olm-rollback", "resume", nil},
 		{"demo-openshell", "upgrade", []string{mock.GA}},
 		{"demo-openshell-reuse", "upgrade", []string{mock.GA}},
@@ -46,7 +49,7 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 			if !slices.Equal(caps.Actions, actions) || caps.Recommended != tc.primary || actions[0] != tc.primary || !slices.Equal(caps.Upgrades, tc.targets) {
 				t.Fatalf("status %+v, menu %v", caps, actions)
 			}
-			if (tc.primary == "prerequisites") != (caps.Blocker != nil) {
+			if (tc.primary == "prerequisites" || tc.primary == "refresh") != (caps.Blocker != nil) {
 				t.Fatalf("wrong blocker: %+v", caps.Blocker)
 			}
 			for _, size := range []tea.WindowSizeMsg{{Width: 36, Height: 14}, {Width: 60, Height: 18}, {Width: 80, Height: 24}} {

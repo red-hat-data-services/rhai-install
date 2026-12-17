@@ -247,6 +247,10 @@ func (m *ui) loadContext() {
 		m.set(screenCluster)
 		return
 	}
+	if r.Operation == "return" || r.Operation == "convert" && m.cluster.Capabilities().Blocker != nil {
+		m.prepare()
+		return
+	}
 	if r.Release == "" && (r.Operation == "install" || m.cluster.NeedsHandoff() || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
 		m.pickRelease()
 		return
@@ -257,7 +261,11 @@ func (m *ui) loadContext() {
 func (m *ui) pickRelease() {
 	m.releases = mock.Releases()
 	if m.cluster.Installation != nil {
-		m.releases = m.cluster.Capabilities().Upgrades
+		caps := m.cluster.Capabilities()
+		m.releases = caps.Upgrades
+		if m.flow.request.Operation == "convert" {
+			m.releases = caps.Conversions
+		}
 	}
 	if len(m.releases) == 0 {
 		m.set(screenCluster)
@@ -274,6 +282,10 @@ func (m *ui) pickRelease() {
 }
 
 func (m *ui) chooseBundles() {
+	if m.flow.request.Operation == "convert" {
+		m.prepare()
+		return
+	}
 	r, err := m.flow.inputs()
 	if err != nil {
 		m.block(err)
@@ -360,7 +372,9 @@ func (m *ui) prepare() {
 			err = mock.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
 		}
 		m.block(err)
-		m.draft = reusableSelection(c, r)
+		if r.Operation == "install" || r.Operation == "upgrade" {
+			m.draft = reusableSelection(c, r)
+		}
 		return
 	}
 	m.preflightFailed, m.problem = false, nil
@@ -413,6 +427,9 @@ func (m *ui) menu() []menuItem {
 		if m.plan.Payload.Operation == "upgrade" {
 			label = "Upgrade on " + m.plan.Payload.Context
 		}
+		if m.plan.Payload.Operation == "return" {
+			label = "Return to OLM on " + m.plan.Payload.Context
+		}
 		if m.plan.Payload.SourceManager == "OLM" {
 			label = "Start handoff on " + m.plan.Payload.Context
 		}
@@ -437,7 +454,7 @@ func (m *ui) menu() []menuItem {
 			if p.Operation == "install" || p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
 				items = append(items, menuItem{"Change deployer", "deployer"})
 			}
-			if p.Operation == "upgrade" && p.Deployer == "direct" {
+			if p.Operation != "install" && p.Deployer == "direct" {
 				label := "Pause before commit"
 				if p.Pause {
 					label = "Auto-commit after verification"
@@ -640,7 +657,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch msg.String() {
 	case "p":
-		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
+		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation != "install" && m.plan.Payload.Deployer == "direct" {
 			return m.activate("pause")
 		}
 	case "f":
@@ -753,6 +770,10 @@ func (m *ui) back() {
 	case screenReview, screenProvision:
 		if m.flow.action == "apply" {
 			m.chooseCluster()
+		} else if m.flow.request.Operation == "convert" {
+			m.pickRelease()
+		} else if m.flow.request.Operation == "return" {
+			m.startTask(m.cluster.Context, "manage")
 		} else {
 			m.editBundles()
 		}

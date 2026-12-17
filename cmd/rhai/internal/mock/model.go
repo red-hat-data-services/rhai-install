@@ -31,6 +31,9 @@ func Block(reason, message, next string) *Problem {
 }
 
 type Cluster struct {
+	FixtureDate  string              `json:"fixtureDate,omitempty"`
+	Workloads    []Workload          `json:"workloads,omitempty"`
+	Return       *ReturnWindow       `json:"returnWindow,omitempty"`
 	Context      string              `json:"context"`
 	ID           string              `json:"clusterId"`
 	Installation *Installation       `json:"installation,omitempty"`
@@ -119,6 +122,8 @@ type Provider struct {
 }
 
 type Payload struct {
+	Conversion       *Qualification      `json:"conversion,omitempty"`
+	ClosesReturn     bool                `json:"closesReturn,omitempty"`
 	Context          string              `json:"context"`
 	ClusterID        string              `json:"clusterId"`
 	SourceState      string              `json:"sourceState"`
@@ -149,9 +154,12 @@ type Plan struct {
 }
 
 func (p Payload) Handoff() (action, preserves string) {
+	if p.Operation == "return" {
+		return "Return Helm → pinned OLM", "workloads, configuration and accepted writes"
+	}
 	switch p.SourceManager {
 	case "OLM":
-		return "Handoff OLM → " + p.Deployer, "CRDs, customer resources, model data, and shared services"
+		return "Handoff OLM → " + p.Deployer, "CRDs, workloads, configuration, data and endpoints"
 	case "standalone Helm":
 		return "Adopt Helm release openshell in openshell-system", "values and customer resources"
 	default:
@@ -180,6 +188,13 @@ func Verify(plan Plan, approval string) error {
 	p := plan.Payload
 	if source, target := p.ProductVersions(); source != p.SourceRelease || target != p.TargetRelease {
 		return Block("PLAN_STALE", "This saved plan uses retired pilot versions.", "Generate and review a new plan for a supported product release.")
+	}
+	if p.SourceManager == "OLM" || p.Operation == "convert" || p.Operation == "return" {
+		q := qualifiedPair()
+		if (p.Operation != "convert" && p.Operation != "return") || p.SourceRelease != q.Source || p.TargetRelease != q.Parent ||
+			p.Conversion == nil || digest(p.Conversion) != digest(q) || !slices.Equal(p.Requested, []string{"model-serving"}) {
+			return Block("PLAN_STALE", "The conversion qualification has changed.", "Review a new management-only plan.")
+		}
 	}
 	catalog, err := Catalog(p.TargetRelease)
 	if err != nil {
@@ -292,14 +307,8 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if blocker := c.Capabilities().Blocker; blocker != nil && blocker.Dependency == "" {
 		return Plan{}, blocker
 	}
-	if r.Operation == "install" && c.Installation != nil {
-		return Plan{}, Block("DEPLOYER_CONFLICT", "An installation already exists under "+c.Installation.Manager, "Use rhai upgrade on that installation.")
-	}
-	if r.Operation == "upgrade" && c.Installation == nil {
-		return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai install.")
-	}
-	if !slices.Contains([]string{"install", "upgrade"}, r.Operation) {
-		return Plan{}, fmt.Errorf("unsupported operation %q", r.Operation)
+	if err := c.checkOperation(r); err != nil {
+		return Plan{}, err
 	}
 	p.TargetRelease = r.Release
 	if p.TargetRelease == "" {
@@ -351,6 +360,13 @@ func Build(c Cluster, r Request) (Plan, error) {
 	p.Requested, err = r.RequestedBundles(current, bundles)
 	if err != nil {
 		return Plan{}, err
+	}
+	if r.Operation == "convert" || r.Operation == "return" {
+		q := qualifiedPair()
+		if p.TargetRelease != q.Parent || !slices.Equal(p.Requested, current) || r.Provision != "" {
+			return Plan{}, Block("CONVERSION_WORKLOAD_CHANGE", "Conversion must retain the installed release and workloads.", "Plan bundle or product changes separately after conversion.")
+		}
+		p.Conversion = &q
 	}
 	if p.SourceManager == p.Deployer && !slices.Equal(p.Requested, current) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")
@@ -407,6 +423,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 			p.Changes = append(p.Changes, "Create Agent Sandbox Subscription and wait for readiness")
 		}
 		p.Dependencies = append(p.Dependencies, provider)
+	}
+	if r.Operation == "upgrade" && len(p.Changes) > 0 {
+		p.ClosesReturn, _ = c.returnEligibility()
 	}
 	return newPlan(p), nil
 }

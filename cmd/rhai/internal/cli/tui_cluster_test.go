@@ -115,7 +115,7 @@ func TestClusterActionsFollowFixture(t *testing.T) {
 
 func TestPendingAndPreviewOnlyActions(t *testing.T) {
 	m := taskUI(t, "demo-olm", "manage")
-	plan, err := mock.Build(m.cluster, mock.Request{Operation: "upgrade", Release: mock.GA, Pause: true})
+	plan, err := mock.Build(m.cluster, mock.Request{Operation: "convert", Release: mock.GA, Pause: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,13 +146,17 @@ func TestPendingAndPreviewOnlyActions(t *testing.T) {
 }
 
 func TestGuidedRemediation(t *testing.T) {
-	m := taskUI(t, "demo-olm", "upgrade")
+	m := taskUI(t, "demo-olm", "convert")
 	m.flow.request.Release = mock.LatestPatch
 	m.prepare()
 	expectActions(t, m, "release")
 	m.activate("release")
 	expectActions(t, m, mock.GA)
 	m.activate(mock.GA)
+	if m.screen != screenReview {
+		t.Fatal(m.View().Content)
+	}
+	m.startTask("demo-helm", "upgrade")
 	m.flow.request.Enable = []string{"unknown-bundle"}
 	m.prepare()
 	expectActions(t, m, "edit")

@@ -56,13 +56,17 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 | Managed installation | `rhai --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
 | Managed by Argo CD | `rhai --context demo-argocd` | Prepare bundle changes or an upgrade as GitOps stages |
 | Provider blocked | `rhai --context demo-openshell-denied` or `rhai --context demo-openshell-incompatible` | Review prerequisites and retry discovery after administrator action |
-| OLM or standalone Helm | `rhai --context demo-olm` or `rhai --context demo-openshell` | Review an OLM handoff or OpenShell adoption |
+| Upgrade through OLM first | `rhai --context demo-olm-earlier` | Read why the existing OLM upgrade path is required |
+| Qualified OLM source | `rhai --context demo-olm` | Convert the manager while retaining workloads |
+| Unqualified workload | `rhai --context demo-olm-drift` | Inspect a digest mismatch that blocks conversion |
+| Expired return period | `rhai --context demo-return-expired` | Inspect why return is unavailable |
+| Standalone Helm | `rhai --context demo-openshell` | Review OpenShell adoption |
 | Interrupted handoff | `rhai --context demo-olm-rollback` | Review resume or rollback |
 | Verified and paused | Run the paused upgrade below, then `rhai --context demo-olm` | Review commit, rollback, or another verification |
 
 Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Manage feature bundles** to stay on the installed version or choose a supported upgrade or handoff. When the installed version is current, the upgrade action disappears. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
 
-Use `rhai status --context demo-helm --format json` to inspect `capabilities.availableActions`, `recommendedAction`, `upgradeTargets`, `upToDate`, and any `blocker`. These describe the current fixture snapshot. The planner rechecks state before a change. The TUI also offers **Switch cluster** and hides recovery writes in preview mode.
+Use `rhai status --context demo-helm --format json` to inspect `capabilities.availableActions`, `recommendedAction`, `upgradeTargets`, `conversionTargets`, `returnToOLM`, `upToDate`, and any `blocker`. These describe the current fixture snapshot. The planner rechecks state before a change. The TUI also offers **Switch cluster** and hides recovery writes in preview mode.
 
 Recovery review identifies the cluster, run, and effect of the action. **Back** is selected by default. Press **d** for the full status and recovery evidence. After applying a plan, the mock replays the recorded steps. Press **Enter** to skip to the result.
 
@@ -79,7 +83,7 @@ The CLI build (`0.1.0-mock`) is versioned separately from the OpenShift AI produ
 | `3.7.1` | Latest patch, first choice for a new installation | 18, including **Agent Ops** and **Agent sandboxing with OpenShell** |
 | `3.7.0` | GA, first target for both handoffs | The same 18, including both OpenShell bundles |
 | `3.7.0-ea.1` | Early Access | 16, without the two OpenShell bundles |
-| `3.6.0` | Existing OLM or standalone Helm installation | Source only, absent from the release picker |
+| `3.6.0` | Earlier OLM or standalone Helm installation | Source only, absent from the release picker |
 
 For an ordinary upgrade with one eligible patch, the cluster screen shows the target and the next screen opens the bundle selection. Handoffs still require an explicit release. The release picker shows the number of bundles in each eligible release. `rhai feature-bundle list` defaults to `3.7.1`. Use `rhai feature-bundle list --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
 
@@ -112,7 +116,7 @@ Omit `--config` to explore the full picker. Model serving is already checked. Fo
 
 ## Review and apply a saved plan
 
-Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`.
+Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install, conversion and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`.
 
 The saved plan determines what `rhai apply PLAN` does after approval. Direct plans update local fixture state. Argo CD plans write `stage-preview.json` in a new directory. See the [execution modes](../../docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation).
 
@@ -142,21 +146,36 @@ The mock reads older pilot state using the new product versions. You can resume 
 
 ## Rehearse OLM handoff and recovery
 
-For an OLM or standalone Helm handoff, choose the target release in the TUI or supply `--release` explicitly in automation. A bundle change alone cannot authorize a version and management change. Transfer ownership from `3.6.0` to `3.7.0` first. After commit, `3.7.1` becomes available as a separate patch upgrade.
+The mock rehearses the proposal in [ADR 0005](../../docs/adr/0005-same-minor-olm-helm-conversion.md). Commands, dates and versions are illustrative. Use fresh state for this exercise. Older combined handoff plans must be regenerated. Existing journals remain recoverable.
+
+1. Inspect `demo-olm-earlier`. Reaching the transition version requires an upgrade through OLM outside the installer. Switch to `demo-olm` to start from that baseline.
+2. Choose **Convert OLM to Helm** and confirm the qualified target. This example accepts only the exact `3.7.0` pair and the installed Model serving selection. Press **d** to compare retained component identities and digests. The preview identifies the mock variant and promotion in JSON. `demo-olm-drift` demonstrates why a version match alone is insufficient.
+3. Review the pause and return conditions. Before commit, choose rollback to restore the original manager or commit to open a separate return window.
 
 ```bash
-rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit
+rhai status --context demo-olm-earlier
+rhai convert --context demo-olm --release 3.7.0 --pause-before-commit
 rhai status --context demo-olm
 rhai commit --context demo-olm --run mig-demo-01
 ```
 
+After commit, compare two previews. **Return to OLM** creates a new plan that restores the pinned manager. The Helm patch changes KServe and ends return eligibility when it starts. Reads, previews and applied no-ops keep it open. The other limit is the fixture support end on 2027-06-01. The mock uses a fixed date of 2027-01-01 for the eligible source and the support end date for the expired fixture.
+
+```bash
+rhai status --context demo-olm --format json
+rhai convert --context demo-olm --to-olm --dry-run
+rhai upgrade --context demo-olm --release 3.7.1 --dry-run
+```
+
+To complete the round trip, run `rhai convert --context demo-olm --to-olm` and review the new plan. For a later Helm upgrade instead, omit `--dry-run` on the patch and review the warning. Only the direct fixture changes state. Argo CD conversion renders a stage preview. The mock cannot prove fencing, continuity, preservation of live writes or GitOps return.
+
 Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` for a recorded run fault or a discovery blocker. For example, `rhai doctor --context demo-openshell-denied` explains which prerequisite requires administrator action. The support bundle includes the reason, affected dependency and next action.
 
-Upgrade previews with `--format json` include `recoveryClass`, `pauseBeforeCommit` and `rollbackBoundary`. A direct upgrade closes rollback after verification (`automatic-commit`) or waits for a separate decision (`explicit-commit`). The other boundary values are `gitops` for reviewed stage changes and `no-op` for an unchanged plan.
+Conversion and upgrade previews with `--format json` include `recoveryClass`, `pauseBeforeCommit` and `rollbackBoundary`. A direct upgrade closes rollback after verification (`automatic-commit`) or waits for a separate decision (`explicit-commit`). The other boundary values are `gitops` for reviewed stage changes and `no-op` for an unchanged plan.
 
-The TUI review shows source and target management, what the handoff preserves, and when commit closes the rollback window. For a direct upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
+The TUI review shows source and target management, what the handoff preserves, and when commit closes the rollback window. For a direct conversion or upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
 
-For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks that the source inventory matches the fixture. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata.
+For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks the source release. Use [serving-only.yaml](testdata/serving-only.yaml) for the matching selection. A combined inventory does not qualify a bundle change during conversion. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata.
 
 ## Preview OpenShell adoption
 

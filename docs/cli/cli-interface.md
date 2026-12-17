@@ -26,7 +26,7 @@ Start with `rhai` for [guided discovery](cli-tui.md#start-at-home) or `rhai stat
 | Discovery incomplete | [Diagnose](#rhai-doctor) and retry discovery | Resolve missing access or ambiguous ownership before offering changes. |
 | No matching installation after successful discovery | [Install](#rhai-install) | Choose the product if needed, then a qualified release and the desired features. |
 | Existing installation | [Configure or upgrade](#rhai-upgrade) | Keep existing selections. Offer a newer version only when a qualified path exists. |
-| Existing OLM installation | [Preview the handoff](#rhai-upgrade) | Review the eligible target, ownership transfer, preserved data and rollback boundary. |
+| Existing OLM installation | [Preview the handoff](#rhai-convert) | Review the eligible target, ownership transfer, preserved data and rollback boundary. |
 | Interrupted or paused run | [Review recovery](#rhai-resume-rhai-commit-and-rhai-rollback) | Inspect the recorded run and fresh evidence. Offer only eligible actions before starting new work. |
 
 When several products, installations or named instances match, select the target before recommending a change. Show its identity throughout the workflow. Scripts keep their requested operation and receive a blocker if it cannot run. A guided user can explicitly switch tasks.
@@ -50,7 +50,9 @@ Use the [command reference](#command-reference) for syntax, [shared rules](#shar
 | `rhai feature-bundle list --release 3.7.0` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens the cluster picker when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install --installation rhoai-default` | [Install a product](#rhai-install) | Select a product, stable installation identity, cluster, and feature bundles. Review dependencies and confirm before installation. |
-| `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. The OLM example first hands off to `3.7.0`. |
+| `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. |
+| `rhai convert --context demo-olm --release 3.7.0` | [Convert management](#rhai-convert) | Reviews the qualified OLM source and retained workloads. |
+| `rhai convert --context demo-olm --to-olm` | [Return to OLM](#rhai-convert) | Reviews a new reverse handoff while eligible. |
 | `rhai remove --installation rhoai-default` | [Remove managed state](#rhai-remove) | Plans complete-product, named-instance, or unused-provider removal with retained data and shared resources disclosed before confirmation. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
@@ -239,7 +241,7 @@ For a fault, use `reason` and `message`. Include `affectedResource` with `kind`,
 | Hybrid bridge, only if separately qualified | Report each component manager, keep the RHOAI operator for its assigned components, state that cluster OLM and unrelated operators are retained, and suggest the next qualified product transition. |
 | Install incomplete | Identify unfinished work and give the retry or replan command. |
 | Upgrade prepared, applied, interrupted, or verified | Show its recovery class and the eligible resume, commit, rollback, restore, or forward-recovery action. |
-| OLM managed | Suggest `rhai upgrade` for a supported handoff or report the blocker. |
+| OLM managed | Report the prerequisite OLM upgrade, offer a qualified conversion or explain the blocker. |
 | Migration in progress, interrupted, or verified | Show the checkpoint and the actions available in the [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints). |
 
 **Local evidence.** `rhai status --evidence FILE` reports component digests, rebuild and test results, and publication by architecture. A valid file exits `0` even if it records a failed or pending check. An unreadable or invalid file exits `1`. Cluster selectors are `--context`, `--product`, `--installation`, and `--run`.
@@ -361,14 +363,14 @@ For a blocked preview, see [correct and retry](cli-automation-and-recovery.md#wh
 
 ### rhai upgrade
 
-Upgrade an existing installation or update its configuration. The CLI discovers its managers and resolves the appropriate transition, including an OLM handoff when required. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade) · [OLM handoff](#olm-handoff)
+Upgrade an existing installation or update its configuration. The CLI discovers the manager. For an OLM source, review the separate management conversion first. Guided execution requires confirmation. The preview below only writes the local plan. [Helm-to-Helm walkthrough](cli-walkthrough.md#helm-to-helm-upgrade) · [OLM handoff](#olm-handoff)
 
 **Usage**
 
 ```text
 rhai upgrade [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--disable BUNDLE]... [--channel CHANNEL] [--advisory ID]
-  [--from-olm FILE] [--registry HOST] [--config FILE] [--deployer direct|argocd]
+  [--registry HOST] [--config FILE] [--deployer direct|argocd]
   [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
 ```
 
@@ -468,32 +470,44 @@ Use `rhai upgrade` when the target release declares a qualified path for adoptin
 
 Resolve shared dependencies independently of the Helm adoption. For example, a plan can adopt an existing OpenShell release and reuse an existing Agent Sandbox provider under its current owner. See the [worked example](cli-walkthrough.md#preview-standalone-openshell-adoption).
 
-#### OLM handoff
+<a id="olm-handoff"></a>
 
-For an OLM-managed source, `rhai upgrade` discovers the source, resolves a supported target, and identifies settings that need mapping. If a separate release decision qualifies a temporary hybrid transition, it follows the same workflow. The handoff remains part of the reviewed plan, not a separate command.
+### rhai convert
+
+The mock uses `convert` to rehearse [ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md). The command spelling and return records are provisional. An earlier OLM release must first upgrade through the supported OLM path. A later product upgrade uses a new `rhai upgrade` plan after conversion commits.
+
+```bash
+rhai convert --context demo-olm --release 3.7.0 --dry-run
+rhai convert --context demo-olm --to-olm --dry-run
+```
+
+The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the unchanged workloads, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
 
 **Target selection**
 
+- Require an explicitly qualified pair in one product major and minor. Bind the exact OLM source and observed configuration to a target parent, variant and promotion that retain all installed component identities and executable digests. Reject changes to workload selection, effective configuration, topology, APIs, storage or endpoints.
 - When several installations match, choose one in the picker or supply its ID.
 - Map source settings and resources to the target release's bundles, supported configuration, and dependency provider choices. Resolve a named profile only when the target offers profiles. Honor an explicit compatible selection or infer a unique compatible profile or compatible designated default. Prompt interactively or require `--profile` in automation when the choice remains ambiguous. Show preserved state and block unresolved or conflicting mappings before ownership changes. [DSC and DSCI field mapping](https://github.com/red-hat-data-services/rhai-install/issues/19)
 - Infer Argo CD when every targetable deployment has a verified independently reconcilable owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
 - Use `--deployer direct|argocd` to select the target when a supported handoff needs a different deployment method. Preview the source and target owners and block any unsupported ownership transfer. In a guided session, offer the choice when it is needed; non-interactive use must supply it explicitly in that case. Other upgrades follow the current owner and reject a conflicting deployer.
 - For a disconnected OLM handoff, `--from-olm FILE` is required to supply the exact source and rollback inventory. Match it to the discovered OLM build before writes; reject it when no OLM handoff applies.
 
-For example, request a GitOps target for a direct OLM source with `rhai upgrade --context demo-olm --release 3.7.0 --deployer argocd` in a terminal. Choose a new local directory and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply migration-gitops.json --render-to ./gitops/`.
+For example, request a GitOps target for a direct OLM source with `rhai convert --context demo-olm --release 3.7.0 --deployer argocd` in a terminal. Choose a new local directory and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply migration-gitops.json --render-to ./gitops/`.
 
 **Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A temporary hybrid bridge would need a [separate release decision](../adr/0004-product-scoped-installation.md#deferred-decisions).
 
 Show the handoff and its source and target managers in the plan even when the product version is unchanged. With `--yes`, print that summary before writes; the flag authorizes the entire resolved plan, including the handoff.
 
 ```bash
-rhai upgrade --context demo-olm --release 3.7.0
+rhai convert --context demo-olm --release 3.7.0
 ```
 
 ```text
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Release          3.6.0 (OLM) → 3.7.0
+Release          3.7.0 · OLM → Helm
+Retain           foundation and KServe at installed identities and digests
+Return to OLM    until 2027-06-01 or the next managed Helm change
 Feature bundles  model-serving · mapped from source
 Changes          hand off the selected installation to approved target managers
 Commit           automatic after verification · rollback window then closes
@@ -513,13 +527,14 @@ Rollback window  closed
 For a direct unattended migration without a separate saved-plan review:
 
 ```bash
-rhai upgrade --context demo-olm --release 3.7.0 --yes
+rhai convert --context demo-olm --release 3.7.0 --yes
 ```
 
 ```text
 Source           pinned OLM-managed installation
 Target           3.7.0 · declared target managers
 Changes          hand off approved resources to target managers
+Return to OLM    until 2027-06-01 or the next managed Helm change
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Approval         cli-yes
 Run              mig-demo-02 · committed
@@ -530,7 +545,7 @@ It commits after successful verification. Add `--pause-before-commit` when a sep
 Combine both flags to run unattended through verification, then pause:
 
 ```bash
-rhai upgrade --context demo-olm --release 3.7.0 --yes --pause-before-commit
+rhai convert --context demo-olm --release 3.7.0 --yes --pause-before-commit
 ```
 
 Once all required checks pass, inspect the reported run and use `rhai commit` or `rhai rollback` as appropriate.
@@ -553,7 +568,7 @@ For an unattended `--yes --format json` run, this successful result excerpt show
 }
 ```
 
-For a plan saved with `--pause-before-commit`, `rhai apply migration.json --approved-digest "$APPROVED_PLAN_DIGEST" --format json` can return:
+For a plan saved with `--pause-before-commit`, `rhai apply migration.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST" --format json` can return:
 
 ```json
 {
@@ -689,7 +704,7 @@ rhai rollback --context demo-olm-rollback
 ```
 
 ```text
-Target           demo-olm-rollback · Red Hat OpenShift AI 3.6.0
+Target           demo-olm-rollback · Red Hat OpenShift AI 3.7.0
 Run              mig-demo-03 · eligible for rollback
 Confirm          restore source management? [y/N]
 > y
@@ -719,7 +734,7 @@ For disconnected migration, pass a local source inventory with `--from-olm FILE`
 
 For a multi-hop path, prepare the mirror for each hop, including its required migration, source, and recovery artifacts. Generate inventories from the pinned release records and verify each hop's artifacts before executing it.
 
-Use `rhai upgrade --dry-run --from-olm FILE --release REF --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
+Use `rhai convert --dry-run --from-olm FILE --release REF --registry HOST` against the target context to check the prepared mirror. Require the source inventory for disconnected migration and match it to the discovered OLM build. Use the same artifact resolution as `rhai images`. A missing artifact or digest mismatch blocks cutover. Name the artifact, its purpose, expected digest, observed digest (or `missing`), and how to repair the mirror.
 
 <a id="support-bundles"></a>
 
@@ -874,7 +889,7 @@ Keep the default preview concise: identify the context, API server, canonical cl
 
 When a concrete next action is known, print a copyable command with the relevant context, installation, and run ID. If no safe command can be determined, explain the next step instead. After saving a plan, suggest using interactive `apply` to review it. CI must supply an independently reviewed digest or trusted attestation; printing a plan digest does not constitute independent approval. Never include secret values in commands.
 
-Install, upgrade (including an OLM handoff), apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
+Install, upgrade, conversion, apply, and resume show progress for the stages that actually run, including waits, verification, failures, and available recovery actions. In a terminal, use a live checklist; for redirected output, use plain lines. Progress goes to stderr, preserving stdout for the result. If a client exits, a direct operation may need recovery from its recorded checkpoint; in-cluster Jobs continue independently.
 
 `--format json` writes a single result object to stdout when a result can be produced. Progress and diagnostic text go to stderr. JSON and redirected output use plain text for progress, without spinners, paging, or terminal escape sequences. Invalid command syntax or an early startup failure can exit with only a stderr message. Start with `schemaVersion: 1`. Additive optional fields can be introduced within a version. Consumers should tolerate additional fields and reject unsupported versions. Use structured `reason` and `nextAction` values for automation. `nextCommand` is for operator review.
 

@@ -68,7 +68,7 @@ This walkthrough uses model serving as its example workload. Use a pilot CLI bui
 | Scenario | Setup |
 | --- | --- |
 | Fresh install and Helm upgrade | Start with an empty `demo-direct` context. Select OpenShift AI, install the pinned base candidate (`3.7.0`), then upgrade to the pinned target (`3.7.1`). |
-| OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same `3.6.0` OLM source and a live endpoint. Migrate the complete installation to `3.7.0` and its declared managers. Reset the source between commit, resume, and rollback scenarios. |
+| OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same `3.7.0` OLM source and a live endpoint. Convert management on that release without changing the workload. Reset the source between commit, resume, and rollback scenarios. |
 | Shared workload | Use a lightweight ONNX model, a known-good prediction, and an independent probe. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
 
 Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. The example versions are fixture inputs. The [migration milestone](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane) leaves the 3.7 bridge decision open.
@@ -475,10 +475,10 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 Complete the [OpenShift AI migration and probe setup](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
-If a fixture declares a qualified handoff at the same product version, preview it and confirm that the ownership transfer is shown as a change. An undeclared same-version handoff must block before writes.
+First reach the transition version through OLM. Use the [mock rehearsal](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) to compare an earlier release, a digest mismatch and a qualified source. Only an explicitly qualified pair within one product minor may proceed. In this pilot example compare every observed workload identity and executable digest with the retained plan inventory. Reject any restart, rollout, configuration or API change. The proposed command names and example dates are provisional.
 
 ```bash
-rhai upgrade --context demo-olm --release 3.7.0
+rhai convert --context demo-olm --release 3.7.0
 ```
 
 <details>
@@ -489,7 +489,8 @@ Press **d** to inspect details such as the required lock scopes.
 ```text
 Target           OpenShift AI · demo-olm (api.demo-olm.invalid) · amd64/cpu
 Cluster ID       11111111-2222-4333-8444-555555555555
-Release          3.6.0 (OLM) → 3.7.0
+Release          3.7.0 · OLM → Helm
+Return to OLM    until 2027-06-01 or the next managed Helm change
 Feature bundles  model-serving · mapped from source
 Changes          hand off the complete installation to its declared target managers
                  preserve CRDs, customer resources, data, and shared services
@@ -503,7 +504,7 @@ Run              mig-demo-01
 Approval         interactive
 Cutover          source reconcilers suspended · approved UIDs adopted by target managers
 Verification     all selected managers and shared services verified
-                 known breaking setting converted · resources, data, and webhooks verified
+                 installed component identities and digests retained · resources, data, and webhooks verified
 Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
 Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
 Checkpoint       committed · rollback window closed
@@ -515,7 +516,7 @@ In a new terminal, run `rhai status --context demo-olm` to inspect the result. T
 
 ```text
 Run              mig-demo-01
-Source           OLM · 3.6.0
+Source           OLM · 3.7.0
 Target           release 3.7.0 · declared target managers
 Last committed   release 3.7.0 · declared target managers
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
@@ -531,13 +532,20 @@ rhai status --context demo-olm --run mig-demo-01
 ```text
 Run              mig-demo-01 · committed
 Last committed   release 3.7.0 · declared target managers
-Management       direct · installation-wide source cleanup complete
+Management       direct · pinned recovery content retained
 Platform         ready
 Workload         inference checks passed through verification
 Rollback window  closed
 ```
 
-Check the probe's final window to confirm continuity through commit.
+Check the probe’s final window to confirm continuity through commit. On separate copies of this committed baseline, compare the two choices below.
+
+```bash
+rhai convert --context demo-olm --to-olm --dry-run
+rhai upgrade --context demo-olm --release 3.7.1 --dry-run
+```
+
+On one copy, accept a workload write and run a no-op. Confirm that return remains available, review the reverse handoff and execute it as a new run. Verify the write, original workload digests and OLM reconciliation. On the other copy, check the warning before approving the patch. Confirm that return becomes unavailable when the change starts. Also exercise expiry with no intervening change.
 
 In a separate run, use `--pause-before-commit`, stop the probe after verification, and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting commit or rollback.
 
@@ -551,7 +559,7 @@ In separate runs, interrupt the client and inject a partial apply failure. Use t
 Use the rollback fixture and a reviewed saved plan. Arrange the interruption and fault injection in the fixture.
 
 ```bash
-rhai upgrade --context demo-olm-rollback --release 3.7.0 \
+rhai convert --context demo-olm-rollback --release 3.7.0 \
   --pause-before-commit --dry-run --output ./resume-plan.json
 ```
 
@@ -559,7 +567,7 @@ Review the handoff plan and record its full digest in the approval system, then 
 
 ```bash
 cat ./resume-plan.json
-rhai apply ./resume-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
+rhai apply ./resume-plan.json --context demo-olm-rollback --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
 Interrupt the client after adoption. In a new terminal, use `status` to find the run and its recovery commands.
@@ -601,7 +609,7 @@ Checkpoint       verified · awaiting explicit commit or rollback
 Reset the fixture to the pinned OLM baseline. Start the probes and inject a partial chart apply failure for `Deployment/kserve-controller-manager` in `redhat-ods-applications`. The failed run does not auto-commit; if resumed, it can commit only after its required checks pass and its plan permits automatic commit.
 
 ```bash
-rhai upgrade --context demo-olm-rollback --release 3.7.0 \
+rhai convert --context demo-olm-rollback --release 3.7.0 \
   --dry-run --output ./partial-apply-plan.json
 ```
 
@@ -609,7 +617,7 @@ Review the handoff plan and approve its digest, then start the run.
 
 ```bash
 cat ./partial-apply-plan.json
-rhai apply ./partial-apply-plan.json --approved-digest "$APPROVED_PLAN_DIGEST"
+rhai apply ./partial-apply-plan.json --context demo-olm-rollback --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
 Inspect the failed run with `rhai status --context demo-olm-rollback --run mig-demo-03`. Compare its recorded fault, affected resource, and eligible next command with the [status example](cli-interface.md#rhai-status). Status does not run additional diagnostics.
@@ -631,9 +639,9 @@ The following excerpt highlights the failure and recovery fields. The complete s
   "runId": "mig-demo-03",
   "planDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "approvalMode": "external",
-  "sourceRelease": "3.6.0",
+  "sourceRelease": "3.7.0",
   "targetRelease": "3.7.0",
-  "committedRelease": "3.6.0",
+  "committedRelease": "3.7.0",
   "targetInventoryDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "lastActivityTime": "2026-12-08T09:15:00Z",
   "state": "failed",
@@ -727,7 +735,7 @@ Use a reset OLM fixture and keep the independent probe running. This Bash exampl
 
 ```bash
 set -e
-rhai upgrade --context demo-olm --release 3.7.0 \
+rhai convert --context demo-olm --release 3.7.0 \
   --pause-before-commit --dry-run --output ./migration-plan.json
 cat ./migration-plan.json
 ```
@@ -736,7 +744,7 @@ After review, provide the independently approved digest to the execution job, th
 
 ```bash
 set -e
-rhai apply ./migration-plan.json \
+rhai apply ./migration-plan.json --context demo-olm \
   --approved-digest "$APPROVED_PLAN_DIGEST" --format json > migration-result.json
 run_id=$(jq -er '.runId' migration-result.json)
 rhai status --context demo-olm --run "$run_id" --format json
@@ -876,7 +884,7 @@ rhai apply ./mirror-plan.json \
 
 #### Prepare a disconnected migration and test rollback coverage
 
-To exercise disconnected migration preflight, use a separate `3.6.0` OLM fixture at `demo-olm-disconnected`. Pin `./fixtures/release-target.yaml` to `3.7.0` for this handoff. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
+To exercise disconnected migration preflight, use a separate `3.7.0` OLM fixture at `demo-olm-disconnected`. Pin `./fixtures/release-target.yaml` to `3.7.0` for this handoff. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
 
 ```bash
 rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml \
@@ -886,11 +894,11 @@ rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-t
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
 
 ```bash
-rhai upgrade --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+rhai convert --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
 ```
 
 ```text
-Target           OpenShift AI · demo-olm-disconnected · OLM 3.6.0 → Helm 3.7.0
+Target           OpenShift AI · demo-olm-disconnected · 3.7.0 · OLM → Helm
 Blockers         source operator image unavailable · required for rollback
 Expected         mirror.demo.invalid/rhods-operator@sha256:9e41…
 Observed         missing

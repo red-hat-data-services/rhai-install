@@ -13,7 +13,8 @@ func pendingRun(c mock.Cluster) bool {
 
 func wrongOperation(operation string, c mock.Cluster) bool {
 	return operation == "install" && c.Installation != nil ||
-		operation == "upgrade" && c.Installation == nil
+		operation == "upgrade" && (c.Installation == nil || c.Installation.Manager == "OLM") ||
+		operation == "convert" && (c.Installation == nil || c.Installation.Manager != "OLM")
 }
 
 func (m *ui) gitOps() bool {
@@ -39,7 +40,7 @@ func (m *ui) startTask(context, task string) {
 	m.progress, m.runError = "", nil
 	m.details = false
 	switch task {
-	case "install", "upgrade":
+	case "install", "upgrade", "convert", "return":
 		m.flow.request.Operation = task
 	case "configure":
 		m.flow.action = task
@@ -90,10 +91,12 @@ func actionLabel(c mock.Cluster, action string) string {
 			return "Prepare GitOps bundle changes"
 		}
 		return "Manage feature bundles"
+	case "convert":
+		return "Convert OLM to Helm"
+	case "return":
+		return "Return to OLM"
 	case "upgrade":
 		switch c.Installation.Manager {
-		case "OLM":
-			return "Preview OLM migration"
 		case "standalone Helm":
 			return "Preview OpenShell adoption"
 		case "argocd":
@@ -156,6 +159,9 @@ func (m *ui) clusterView() (string, string, string) {
 			message = "Agent Sandbox · incompatible"
 		}
 		lines = append(lines, message)
+		if caps.Blocker.Reason == "OLM_UPGRADE_REQUIRED" || caps.Blocker.Reason == "CONVERSION_UNQUALIFIED" {
+			lines = append(lines, caps.Blocker.NextAction)
+		}
 	case caps.Current:
 		lines = append(lines, "Up to date · no newer release")
 	case len(caps.Upgrades) > 0 && !c.NeedsHandoff():
@@ -167,6 +173,9 @@ func (m *ui) clusterView() (string, string, string) {
 			}
 		}
 		lines = append(lines, target)
+	}
+	if caps.ReturnStatus != "" {
+		lines = append(lines, "OLM return · "+caps.ReturnStatus)
 	}
 	if pendingRun(c) {
 		title = "Review pending operation"
@@ -216,7 +225,8 @@ func (m *ui) blockedMenu() []menuItem {
 		items = append(items, menuItem{"View installation status", "status"})
 	case "SOURCE_INVENTORY_CONFLICT":
 		items = append(items, menuItem{"Continue without OLM inventory", "clear-source"})
-	case "CONTEXT_NOT_FOUND", "SOURCE_INVENTORY_REQUIRED", "UNKNOWN_RELEASE":
+	case "CONTEXT_NOT_FOUND", "SOURCE_INVENTORY_REQUIRED", "UNKNOWN_RELEASE",
+		"OLM_UPGRADE_REQUIRED", "CONVERSION_UNQUALIFIED", "RETURN_UNAVAILABLE":
 		// Offer the cluster or context picker below.
 	default:
 		items = append(items, menuItem{"Retry checks", "retry"})

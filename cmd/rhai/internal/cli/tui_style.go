@@ -85,13 +85,14 @@ var (
 	}
 )
 
-// Size the banner against the whole catalog, so typing a filter never
-// expands the artwork. Reserve the heading, API address and key hints.
+// Reserve ten rows for scenarios before sizing the banner. Longer catalogs
+// scroll without moving the artwork as the filter changes.
 func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image) {
 	if !m.welcome() || height < 10 {
 		return nil, nil
 	}
-	room := height - len(m.contexts) - 3
+	rows := min(len(m.contexts), max(10, height-11)) // Eight banner lines plus three fixed rows.
+	room := height - rows - 3
 	if width < contextColumns {
 		room-- // The highlighted scenario gets its own line.
 	}
@@ -120,7 +121,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 		lines = []string{title, mode}
 	}
 	right := min(width-2, headerWidth)
-	// In short panes, prioritize the compact hat and every cluster row.
+	// In short panes, prioritize the compact hat and cluster rows.
 	if height >= 16 && len(lines) < room && (len(mark) == 0 || len(lines)+1 < room) {
 		lines = append(lines, m.divider(width))
 	}

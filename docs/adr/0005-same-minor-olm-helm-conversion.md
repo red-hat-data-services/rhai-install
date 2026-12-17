@@ -126,7 +126,7 @@ This record preserves the target architecture of [ADR 0004](0004-product-scoped-
 
 It narrows and extends the existing migration material rather than superseding it. The [installer architecture](../architecture/installer-architecture.md) describes post-commit recovery as forward repair or restore; this record adds the bounded conversion-return exception for the conversion operation only, and the [component migration design](../architecture/modular-operator-component-migration.md) keeps its commit-point semantics for the conversion run itself.
 
-The same-minor restriction and the post-commit return differ from current illustrative examples, which combine an OLM `3.6.0` source with a `3.7.0` Helm target. Aligning those examples, the glossary's commit-point and recovery entries, the CLI interface and walkthrough, the mock fixtures and their tests, and the pilot migration-lane evidence remain follow-up work outside this record.
+The [local mock](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) illustrates discovery, conversion, pre-commit rollback and post-commit return. Its commands, fixture pair and dates are examples. The [pilot migration lane](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane) defines the live evidence needed to qualify a pair.
 
 ## Deferred decisions
 

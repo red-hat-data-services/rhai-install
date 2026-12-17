@@ -63,6 +63,9 @@ func TestUpgradePreviewRecovery(t *testing.T) {
 		{"demo-helm", mock.GA, "no-op", false},
 	} {
 		args := []string{"upgrade", "--context", tc.context, "--release", tc.release, "--dry-run"}
+		if tc.context == "demo-olm" {
+			args[0] = "convert"
+		}
 		if tc.pause {
 			args = append(args, "--pause-before-commit")
 		}
@@ -248,7 +251,7 @@ func TestOpenShellRollback(t *testing.T) {
 func TestOLMHandoffRecovery(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	paused := invoke(t, store, 0, "upgrade", "--context", "demo-olm", "--release", mock.GA,
+	paused := invoke(t, store, 0, "convert", "--context", "demo-olm", "--release", mock.GA,
 		"--pause-before-commit", "--yes")
 	if paused["checkpoint"] != "verified" {
 		t.Fatalf("wanted verified checkpoint: %v", paused)

@@ -46,7 +46,13 @@ func contextState(c mock.Cluster) string {
 	case "direct":
 		return "Manage Helm · " + inst.Release
 	case "OLM":
-		return "Migrate OLM · " + inst.Release
+		if blocker := c.Capabilities().Blocker; blocker != nil {
+			if blocker.Reason == "OLM_UPGRADE_REQUIRED" {
+				return "Upgrade via OLM first"
+			}
+			return "Conversion blocked"
+		}
+		return "Convert OLM · " + inst.Release
 	case "standalone Helm":
 		switch c.Provider {
 		case "external", "installer":
@@ -113,6 +119,8 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		"refresh":       "Repeat discovery",
 		"configure":     "Change the selection",
 		"upgrade":       "Review target release",
+		"convert":       "Retain workloads",
+		"return":        "Restore pinned manager",
 		"status":        "Health and ownership",
 		"doctor":        "Find the next step",
 		"collect":       "Save local evidence",
@@ -443,7 +451,7 @@ func (m *ui) render(title, header, body, note, footer string) (tea.View, scrollB
 	case m.help:
 		shortcuts := strings.Split(footer, "    ")
 		shortcuts = append(shortcuts, "PgUp/PgDn Scroll content", "Ctrl+C Exit")
-		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
+		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation != "install" && m.plan.Payload.Deployer == "direct" {
 			shortcuts = append(shortcuts, "p Toggle pause before commit")
 		}
 		lines := []string{" " + m.styled(headingStyle, "Keyboard shortcuts"), ""}

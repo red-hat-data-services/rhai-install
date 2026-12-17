@@ -5,15 +5,18 @@ import "slices"
 // Capabilities describes the current fixture snapshot. Building a plan still
 // checks the latest state, permissions and explicit provisioning choices.
 type Capabilities struct {
-	Actions     []string `json:"availableActions"`
-	Recommended string   `json:"recommendedAction"`
-	Upgrades    []string `json:"upgradeTargets"`
-	Current     bool     `json:"upToDate"`
-	Blocker     *Problem `json:"blocker,omitempty"`
+	Conversions  []string `json:"conversionTargets,omitempty"`
+	ReturnStatus string   `json:"returnToOLM,omitempty"`
+	Actions      []string `json:"availableActions"`
+	Recommended  string   `json:"recommendedAction"`
+	Upgrades     []string `json:"upgradeTargets"`
+	Current      bool     `json:"upToDate"`
+	Blocker      *Problem `json:"blocker,omitempty"`
 }
 
 func (c Cluster) Capabilities() Capabilities {
-	caps := Capabilities{Upgrades: []string{}}
+	eligible, message := c.returnEligibility()
+	caps := Capabilities{Upgrades: []string{}, ReturnStatus: message}
 	inst := c.Installation
 	switch {
 	case c.Run != nil && len(Actions(c.Run)) > 0:
@@ -22,10 +25,16 @@ func (c Cluster) Capabilities() Capabilities {
 		caps.Blocker = Block("UNKNOWN_CHECKPOINT", "The last run has an unknown checkpoint.", "Inspect the run before making changes.")
 	case inst == nil:
 		caps.Actions = []string{"install", "prerequisites"}
-	case c.NeedsHandoff():
-		if inst.Manager == "standalone Helm" {
-			caps.Blocker = c.AgentSandboxBlocker()
+	case inst.Manager == "OLM":
+		caps.Blocker = c.conversionBlocker()
+		if caps.Blocker == nil {
+			caps.Actions = []string{"convert"}
+			caps.Conversions = []string{GA}
+		} else {
+			caps.Actions = []string{"refresh"}
 		}
+	case inst.Manager == "standalone Helm":
+		caps.Blocker = c.AgentSandboxBlocker()
 		if caps.Blocker != nil {
 			caps.Actions = []string{"prerequisites"}
 		} else {
@@ -42,6 +51,9 @@ func (c Cluster) Capabilities() Capabilities {
 			if target != inst.Release {
 				caps.Upgrades = append(caps.Upgrades, target)
 			}
+		}
+		if eligible {
+			caps.Actions = append(caps.Actions, "return")
 		}
 		caps.Current = len(caps.Upgrades) == 0
 		if !caps.Current {

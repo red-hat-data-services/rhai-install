@@ -44,7 +44,7 @@ func Images(release, registry string, bundles []string, includeRollback bool) ([
 		images = append(images, fixtureImage(registry, component, version, "target"))
 	}
 	if includeRollback {
-		images = append(images, fixtureImage(registry, "rhods-operator", MigrationSource, "rollback"))
+		images = append(images, fixtureImage(registry, "rhods-operator", GA, "rollback"))
 	}
 	return images, nil
 }

@@ -99,10 +99,16 @@ func (f *flow) inputs() (mock.Request, error) {
 func (a *app) lifecycle(operation string) *cobra.Command {
 	f := flow{request: mock.Request{Operation: operation}}
 	var product string
-	var yes bool
+	var yes, toOLM bool
 	cmd := &cobra.Command{
 		Use: operation, Short: "Preview or simulate " + operation + " for a local fixture", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if toOLM {
+				if f.request.Release != "" || f.olmSource != "" {
+					return fmt.Errorf("--to-olm uses the pinned source. Omit --release and --from-olm")
+				}
+				f.request.Operation = "return"
+			}
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
@@ -127,9 +133,9 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 				if f.context == "" {
 					return fmt.Errorf("unattended planning requires --context")
 				}
-				if f.request.Release == "" && (operation == "install" ||
+				if f.request.Release == "" && !toOLM && (operation == "install" || operation == "convert" ||
 					(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
-					return fmt.Errorf("supply --release or choose a same-release configuration change")
+					return fmt.Errorf("supply --release for this operation")
 				}
 			}
 			if f.output != "" {
@@ -174,7 +180,9 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&f.request.Release, "release", "", "target fixture release")
 	flags.StringVar(&f.request.Deployer, "deployer", "", "owner for install or handoff (direct or argocd)")
-	flags.StringArrayVar(&f.request.Enable, "enable", nil, "add this feature bundle (repeatable)")
+	if operation != "convert" {
+		flags.StringArrayVar(&f.request.Enable, "enable", nil, "add this feature bundle (repeatable)")
+	}
 	flags.StringVar(&f.config, "config", "", "read selection and dependency intent from YAML")
 	flags.StringVar(&f.request.Registry, "registry", "", "fixture mirror prefix")
 	flags.BoolVar(&f.dryRun, "dry-run", false, "preview without changing fixture state")
@@ -187,12 +195,18 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
 		cmd.Example = `  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
-  rhai upgrade --context demo-olm --release 3.7.0 --pause-before-commit --output migration.json`
+  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
 		product = mock.Product
-		flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
+		if operation == "convert" {
+			cmd.Short = "Rehearse a management-only handoff between OLM and Helm"
+			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause-before-commit --output conversion.json
+  rhai convert --context demo-olm --to-olm --dry-run`
+			flags.BoolVar(&toOLM, "to-olm", false, "plan a return to the pinned OLM source")
+			flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
+		} else {
+			flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
+		}
 		flags.StringVar(&f.installation, "installation", "", "fixture installation ID")
-		flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
 		flags.BoolVar(&f.request.Pause, "pause-before-commit", false, "leave the run verified for a separate commit")
 	}
 	return cmd
@@ -233,14 +247,14 @@ func rollbackBoundary(p mock.Payload) (code, description string) {
 func preview(plan mock.Plan, details bool) string {
 	p := plan.Payload
 	target := p.TargetRelease
-	if p.SourceRelease != "" {
+	if p.SourceRelease != "" && p.Conversion == nil {
 		target = p.SourceRelease + " → " + target
 	}
 	lines := []string{
 		"Target        " + productName + " · " + p.Context,
 		"Cluster ID    " + p.ClusterID,
 		"Release       " + target,
-		"Management    " + deployerLabel(p.Deployer),
+		"Management    " + deployerLabel(p.TargetManager()),
 		"Bundles       " + strings.Join(p.Effective, ", "),
 	}
 	if details {
@@ -270,7 +284,13 @@ func preview(plan mock.Plan, details bool) string {
 	for _, change := range p.Changes {
 		lines = append(lines, "Change        "+change)
 	}
-	if p.Operation == "upgrade" {
+	if notice := p.ReturnNotice(); notice != "" {
+		lines = append(lines, "Policy        "+notice)
+	}
+	if p.Conversion != nil {
+		lines = append(lines, retainedWorkloads(p, details)...)
+	}
+	if p.Operation != "install" {
 		_, boundary := rollbackBoundary(p)
 		lines = append(lines, "Recovery      "+p.RecoveryClass+" · "+boundary)
 	}
@@ -289,7 +309,14 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"bundleComponents": p.BundleComponents,
 		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
-	if p.Operation == "upgrade" {
+	fields["operation"] = p.Operation
+	if p.Conversion != nil {
+		fields["conversion"], fields["targetManager"] = p.Conversion, p.TargetManager()
+	}
+	if notice := p.ReturnNotice(); notice != "" {
+		fields["returnNotice"], fields["closesReturn"] = notice, p.ClosesReturn
+	}
+	if p.Operation != "install" {
 		boundary, _ := rollbackBoundary(p)
 		fields["recoveryClass"] = p.RecoveryClass
 		fields["pauseBeforeCommit"] = p.Pause

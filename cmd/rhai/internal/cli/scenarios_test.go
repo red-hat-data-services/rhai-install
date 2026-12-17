@@ -84,7 +84,7 @@ func TestPilotPreviews(t *testing.T) {
 
 func TestHandoffNeedsExplicitTarget(t *testing.T) {
 	for _, tc := range []struct{ context, bundle string }{
-		{"demo-olm", "model-serving"}, {"demo-openshell-reuse", "agent-ops"},
+		{"demo-openshell-reuse", "agent-ops"},
 	} {
 		t.Run(tc.context, func(t *testing.T) {
 			m := taskUI(t, tc.context, "upgrade")
@@ -198,13 +198,20 @@ func TestDisconnectedMigration(t *testing.T) {
 			dir := t.TempDir()
 			store := mock.Store{Path: filepath.Join(dir, "state.json")}
 			inputs := []string{"--release", mock.GA, "--registry", registry, "--config", tc.config}
-			args := append([]string{"upgrade", "--context", "demo-olm", "--dry-run"}, inputs...)
+			args := append([]string{"convert", "--context", "demo-olm", "--dry-run"}, inputs...)
 			if got := invoke(t, store, 1, args...); got["reason"] != "SOURCE_INVENTORY_REQUIRED" {
 				t.Fatal(got)
 			}
-			preview := invoke(t, store, 0, append(args, "--from-olm", olmSource)...)
-			if preview["sourceRelease"] != mock.MigrationSource || preview["targetRelease"] != mock.GA {
-				t.Fatal(preview)
+			if tc.config == pilotSelection {
+				got := invoke(t, store, 1, append(args, "--from-olm", olmSource)...)
+				if got["reason"] != "CONVERSION_WORKLOAD_CHANGE" {
+					t.Fatal(got)
+				}
+			} else {
+				preview := invoke(t, store, 0, append(args, "--from-olm", olmSource)...)
+				if preview["sourceRelease"] != mock.GA || preview["targetRelease"] != mock.GA {
+					t.Fatal(preview)
+				}
 			}
 			path := filepath.Join(dir, "images.json")
 			invoke(t, store, 0, append([]string{"images", "--from-olm", olmSource, "--output", path}, inputs...)...)
@@ -218,7 +225,7 @@ func TestDisconnectedMigration(t *testing.T) {
 			if err := decodeJSON(path, &inventory); err != nil {
 				t.Fatal(err)
 			}
-			if !inventory.Mock || inventory.SchemaVersion != 1 || inventory.Registry != registry || inventory.Release != preview["targetRelease"] {
+			if !inventory.Mock || inventory.SchemaVersion != 1 || inventory.Registry != registry || inventory.Release != mock.GA {
 				t.Fatal(inventory)
 			}
 			want := map[string]string{"rhods-operator": "rollback"}
@@ -227,9 +234,6 @@ func TestDisconnectedMigration(t *testing.T) {
 			}
 			for _, image := range inventory.Images {
 				version := mock.GA
-				if image.Purpose == "rollback" {
-					version = mock.MigrationSource
-				}
 				input := fmt.Sprintf(`["%s","%s"]`, image.Component, version)
 				ref := fmt.Sprintf("%s/rhai-mock/%s@sha256:%x", registry, image.Component, sha256.Sum256([]byte(input)))
 				if purpose, ok := want[image.Component]; !ok || purpose != image.Purpose || image.Reference != ref {

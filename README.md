@@ -15,7 +15,7 @@ go -C cmd/rhai run . upgrade --context demo-helm --release 3.7.1 --dry-run
 
 Look for OpenShift AI `3.7.0` managed by Helm, then a preview of `3.7.1` with the planned changes and a plan digest. Neither command applies the upgrade.
 
-For a guided rehearsal, run `go -C cmd/rhai run .` in a terminal. Choose **demo-direct** for a fresh install, **demo-helm** for an existing installation or **demo-olm-rollback** to explore an interrupted migration. Check the target before confirming any change.
+For a guided rehearsal, run `go -C cmd/rhai run .` in a terminal. Choose **demo-direct** for a fresh install, **demo-helm** for an existing installation, **demo-olm** to convert management or **demo-olm-rollback** for an interrupted handoff. Check the target before confirming any change.
 
 [Mock walkthrough](cmd/rhai/README.md) · [Generated command and bundle reference](cmd/rhai/reference.md) · [Codex UX review skill](.agents/skills/rhai-ux-review/SKILL.md)
 
@@ -37,7 +37,7 @@ For a guided rehearsal, run `go -C cmd/rhai run .` in a terminal. Choose **demo-
 
 The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
 
-The current proposal uses independently managed products. The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
+The current proposal uses independently managed products. [ADR 0005](docs/adr/0005-same-minor-olm-helm-conversion.md) separates an upgrade through OLM, management conversion within one product minor and a later Helm upgrade. Try the [local conversion and return rehearsal](cmd/rhai/README.md#rehearse-olm-handoff-and-recovery). The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
 
 ## Runnable examples
 
