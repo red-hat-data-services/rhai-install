@@ -39,7 +39,7 @@ func prerequisiteSummary(c mock.Cluster) string {
 
 func releaseLine(p mock.Payload) string {
 	source, target := p.ProductVersions()
-	if source == "" || p.Conversion != nil {
+	if source == "" || p.Conversion != nil || configurationChange(p) {
 		return target
 	}
 	return source + " → " + target
@@ -70,6 +70,9 @@ func approvalSummary(p mock.Payload, compact bool) string {
 			if compact {
 				effect = "Pause before commit."
 			}
+		}
+		if p.Operation == "convert" && !p.Pause {
+			effect = "Commit after verification"
 		}
 		lines = append(lines, effect)
 	}
@@ -206,7 +209,10 @@ func recoverySummary(c mock.Cluster, action string) string {
 			}
 		}
 	case "commit":
-		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.TargetManager()), "Rollback closes on commit.")
+		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.TargetManager()))
+		if p.Operation != "convert" {
+			lines = append(lines, "Rollback closes on commit.")
+		}
 	case "resume":
 		lines = append(lines, "Verify "+target+" · "+deployerLabel(p.TargetManager()))
 		if p.Pause {
@@ -237,7 +243,7 @@ func statusView(c mock.Cluster, details bool) string {
 		lines = append(lines, "  None")
 	}
 	if status := c.ReturnStatus(); status != "" {
-		lines = append(lines, "  Return to OLM    "+status)
+		lines = append(lines, "  Roll back to OLM  "+status)
 	}
 	run := c.Run
 	if run != nil {
@@ -255,7 +261,7 @@ func statusView(c mock.Cluster, details bool) string {
 		case "adopted":
 			lines = append(lines, "  Rollback available · restores source management")
 		case "committed":
-			if run.Plan.Payload.Operation != "install" {
+			if run.Plan.Payload.Operation != "install" && run.Plan.Payload.Operation != "convert" {
 				lines = append(lines, "  Rollback window closed")
 			}
 		case "rolled_back":
@@ -326,7 +332,9 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 	if checkpoint == "verified" {
 		lines = append(lines, "", "Rollback available until commit")
 	}
-	if checkpoint == "committed" && p.Operation != "install" {
+	if checkpoint == "committed" && p.Operation == "convert" {
+		lines = append(lines, "", p.ReturnNotice())
+	} else if checkpoint == "committed" && p.Operation != "install" {
 		lines = append(lines, "", "Rollback window closed")
 	}
 	return strings.Join(lines, "\n")

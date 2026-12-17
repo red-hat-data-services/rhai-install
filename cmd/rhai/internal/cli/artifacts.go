@@ -106,7 +106,7 @@ func evidenceText(e mock.Evidence) string {
 }
 
 func (a *app) support() *cobra.Command {
-	group := &cobra.Command{Use: "support-bundle", Short: "Preview, collect, and inspect local fixture evidence"}
+	group := &cobra.Command{Use: "support", Short: "Preview, collect, and inspect local fixture evidence"}
 	var run, output string
 	var dry bool
 	collect := &cobra.Command{

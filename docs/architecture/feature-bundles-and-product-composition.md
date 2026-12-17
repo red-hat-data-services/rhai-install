@@ -430,7 +430,7 @@ One product operation retains the installation-level checkpoint and recovery mod
 
 The public selection model should begin with a product and product release. A profile or feature-bundle choice appears only when that product offers it. Instance names and namespaces are requested only when the feature-bundle contract exposes named instances; the resolver maps that intent to the appropriate managed units. Component and dependency details remain visible in plans, status, and diagnostics for administrators, but they are not the normal configuration surface.
 
-These illustrative commands use the [draft CLI contract](../cli/cli-interface.md#rhai-feature-bundle-list). The example product in section 11 already requires `inference-serving`, so the administrator does not need to enable it. The product and bundle IDs are examples outside the local mock catalog.
+These illustrative commands use the [draft CLI contract](../cli/cli-interface.md#rhai-bundles). The example product in section 11 already requires `inference-serving`, so the administrator does not need to enable it. The product and bundle IDs are examples outside the local mock catalog.
 
 ```text
 rhai product list

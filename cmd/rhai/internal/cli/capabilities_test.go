@@ -23,8 +23,8 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 		{"demo-helm", "configure", []string{mock.LatestPatch}},
 		{"demo-argocd", "configure", []string{mock.LatestPatch}},
 		{"demo-olm", "convert", nil},
-		{"demo-olm-earlier", "refresh", nil},
-		{"demo-olm-drift", "refresh", nil},
+		{"demo-olm-earlier", "prerequisites", nil},
+		{"demo-olm-drift", "prerequisites", nil},
 		{"demo-return-expired", "configure", []string{mock.LatestPatch}},
 		{"demo-olm-rollback", "resume", nil},
 		{"demo-openshell", "upgrade", []string{mock.GA}},
@@ -75,7 +75,7 @@ func TestCurrentReleaseAndEmptySelectionChange(t *testing.T) {
 	m.activate("configure")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectActions(t, m, "back", "manage")
-	if len(m.menu()) != 2 || m.activate("approve") != nil || m.screen != screenReview {
+	if len(m.menu()) != 3 || m.activate("approve") != nil || m.screen != screenReview {
 		t.Fatal("offered empty apply")
 	}
 	requireContent(t, m.View().Content, "nothing to apply")
@@ -128,8 +128,8 @@ func TestManagedGitOpsOnlyRenders(t *testing.T) {
 	m := taskUI(t, "demo-argocd", "manage")
 	requireContent(t, m.View().Content, "Prepare GitOps bundle changes", "Prepare GitOps upgrade")
 	m.activate("upgrade")
-	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.plan.Payload.Deployer != "argocd" || len(m.menu()) != 2 {
+	expectActions(t, m, "back", "approve", "options", "save-plan")
+	if m.plan.Payload.Deployer != "argocd" || m.screen != screenReview {
 		t.Fatal(m.View().Content)
 	}
 	requireContent(t, m.View().Content, "Choose GitOps directory")
@@ -172,13 +172,14 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 			m := taskUI(t, context, "manage")
 			if context == "demo-gitops" {
 				m.activate("install")
-				m.activate(mock.GA)
 				m.flow.saveConfig = filepath.Join(dir, "selection.yaml")
 			} else {
 				m.activate("upgrade")
 			}
 			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-			m.key(enter)
+			if context == "demo-gitops" {
+				m.key(enter)
+			}
 			digest := m.plan.Digest
 			m.activate("approve")
 			m.pathInput = []rune(used)

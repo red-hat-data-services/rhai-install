@@ -35,6 +35,9 @@ func (m *ui) recoveryMenu() []menuItem {
 // Preserve preview-only intent even when the user changes operation or cluster.
 func (m *ui) startTask(context, task string) {
 	m.flow = flow{context: context, dryRun: m.flow.dryRun}
+	if task == "return" && m.cluster.Return != nil {
+		m.flow.run = m.cluster.Return.RunID
+	}
 	m.bundles, m.releases, m.selected = nil, nil, nil
 	m.plan, m.problem, m.draft = mock.Plan{}, nil, nil
 	m.progress, m.runError = "", nil
@@ -93,8 +96,6 @@ func actionLabel(c mock.Cluster, action string) string {
 		return "Manage feature bundles"
 	case "convert":
 		return "Convert OLM to Helm"
-	case "return":
-		return "Return to OLM"
 	case "upgrade":
 		switch c.Installation.Manager {
 		case "standalone Helm":
@@ -104,6 +105,12 @@ func actionLabel(c mock.Cluster, action string) string {
 		}
 		return "Upgrade installation"
 	case "prerequisites":
+		if c.Installation != nil && c.Installation.Manager == "OLM" {
+			if c.Installation.Release == mock.MigrationSource {
+				return "Review OLM upgrade steps"
+			}
+			return "Review conversion blocker"
+		}
 		return "Review prerequisites"
 	case "refresh":
 		return "Refresh cluster state"
@@ -114,6 +121,9 @@ func actionLabel(c mock.Cluster, action string) string {
 	case "collect":
 		return "Collect a support bundle"
 	case "commit", "resume", "rollback":
+		if action == "rollback" && !pendingRun(c) {
+			return "Roll back to OLM"
+		}
 		return recoveryLabel(action)
 	}
 	return action
@@ -137,7 +147,7 @@ func (m *ui) clusterView() (string, string, string) {
 	title := "Cluster actions"
 	lines := []string{"No installation found."}
 	if c.Installation == nil && c.ResolveDeployer("") == "argocd" {
-		lines = append(lines, "Argo CD by default · Change deployer at plan review.")
+		lines = append(lines, "Argo CD by default · Edit options → Change deployer.")
 	}
 	if inst := c.Installation; inst != nil {
 		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
@@ -175,7 +185,7 @@ func (m *ui) clusterView() (string, string, string) {
 		lines = append(lines, target)
 	}
 	if caps.ReturnStatus != "" {
-		lines = append(lines, "OLM return · "+caps.ReturnStatus)
+		lines = append(lines, "OLM rollback · "+caps.ReturnStatus)
 	}
 	if pendingRun(c) {
 		title = "Review pending operation"
@@ -265,6 +275,10 @@ func (m *ui) clusterAction(key string) {
 	case "files":
 		m.startTask("", "files")
 	case "resume", "rollback", "commit":
+		if key == "rollback" && !pendingRun(m.cluster) && m.cluster.Return != nil {
+			m.startTask(m.cluster.Context, "return")
+			return
+		}
 		m.flow.action, m.flow.run = key, m.cluster.Run.ID
 		m.set(screenRecovery)
 	default:

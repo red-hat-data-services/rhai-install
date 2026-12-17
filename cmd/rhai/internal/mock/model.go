@@ -327,7 +327,7 @@ func Build(c Cluster, r Request) (Plan, error) {
 		return Plan{}, fmt.Errorf("unsupported deployer %q", p.Deployer)
 	}
 	if p.Deployer == "argocd" && p.Pause {
-		return Plan{}, Block("DEPLOYER_CONFLICT", "Argo CD commit requires a reviewed stage change.", "Remove --pause-before-commit for a GitOps plan.")
+		return Plan{}, Block("DEPLOYER_CONFLICT", "Argo CD commit requires a reviewed stage change.", "Remove --pause for a GitOps plan.")
 	}
 	if c.Installation != nil {
 		p.Installation = c.Installation.ID

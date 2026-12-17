@@ -59,7 +59,7 @@ rhai status --context demo-helm
 rhai upgrade --context demo-helm --release 3.7.1 --dry-run
 ```
 
-For an OLM source, follow the [handoff rehearsal](#migrate-from-olm-and-commit). A direct in-place upgrade normally commits after verification. To retain the rollback option, select `--pause-before-commit` when planning. Use the run ID and eligible actions returned by [status](#start-with-rhai-status).
+For an OLM source, follow the [handoff rehearsal](#migrate-from-olm-and-commit). A direct in-place upgrade normally commits after verification. To retain the rollback option, select `--pause` when planning. Use the run ID and eligible actions returned by [status](#start-with-rhai-status).
 
 ## Pilot test setup
 
@@ -113,10 +113,10 @@ For the support rehearsal, use the fixture’s diagnostic identity. Preview and 
 
 ```bash
 run_id='mig-demo-03'
-rhai support-bundle collect --context demo-olm-rollback --run "$run_id" --dry-run
-rhai support-bundle collect --context demo-olm-rollback --run "$run_id" \
+rhai support collect --context demo-olm-rollback --run "$run_id" --dry-run
+rhai support collect --context demo-olm-rollback --run "$run_id" \
   --output ./mig-demo-03.tar.gz
-rhai support-bundle analyze ./mig-demo-03.tar.gz
+rhai support analyze ./mig-demo-03.tar.gz
 ```
 
 If the analysis confirms the failure and an open rollback window, run the recovery command from the diagnostic result.
@@ -219,7 +219,7 @@ Create and review the first hop's plan:
 
 ```bash
 rhai upgrade --context demo-direct --installation rhoai-default \
-  --release 3.8.0 --pause-before-commit --dry-run --output ./hop-1.json
+  --release 3.8.0 --pause --dry-run --output ./hop-1.json
 jq . ./hop-1.json
 ```
 
@@ -256,7 +256,7 @@ Allow the fixture's background migration to finish and use `rhai status --contex
 
 ```bash
 rhai upgrade --context demo-direct --installation rhoai-default \
-  --release 3.8.0 --pause-before-commit --dry-run --output ./hop-2.json
+  --release 3.8.0 --pause --dry-run --output ./hop-2.json
 jq . ./hop-2.json
 rhai apply ./hop-2.json --approved-digest "$APPROVED_HOP_2_DIGEST"
 ```
@@ -267,7 +267,7 @@ Confirm the second run reaches `verified`, repeat the workload check, and commit
 
 #### Rehearse upgrade rollback
 
-On a reset copy of the same fixture, repeat the upgrade with `--pause-before-commit` as `upg-demo-02`, then roll back before commit:
+On a reset copy of the same fixture, repeat the upgrade with `--pause` as `upg-demo-02`, then roll back before commit:
 
 ```bash
 rhai rollback --context demo-direct --run upg-demo-02
@@ -494,7 +494,7 @@ Return to OLM    until 2027-06-01 or the next managed Helm change
 Feature bundles  model-serving · mapped from source
 Changes          hand off the complete installation to its declared target managers
                  preserve CRDs, customer resources, data, and shared services
-Commit           automatic after verification · rollback window then closes
+Commit           automatic after verification · rollback to OLM then requires a new plan
 Blockers         none · CRD, gateway, and webhook preflight passed
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Review           [ Back ]    Start handoff on demo-olm
@@ -507,7 +507,7 @@ Verification     all selected managers and shared services verified
                  installed component identities and digests retained · resources, data, and webhooks verified
 Workload         600 requests during cutover · zero errors, timeouts, resets, or wrong predictions
 Latency          p99 41 ms baseline → 49 ms cutover · limit 75 ms
-Checkpoint       committed · rollback window closed
+Checkpoint       committed · rollback to OLM requires a new plan
 ```
 
 </details>
@@ -520,7 +520,7 @@ Source           OLM · 3.7.0
 Target           release 3.7.0 · declared target managers
 Last committed   release 3.7.0 · declared target managers
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
-Checkpoint       committed · rollback window closed
+Checkpoint       committed · rollback to OLM requires a new plan
 ```
 
 With the probe still running, inspect the completed run.
@@ -535,19 +535,19 @@ Last committed   release 3.7.0 · declared target managers
 Management       direct · pinned recovery content retained
 Platform         ready
 Workload         inference checks passed through verification
-Rollback window  closed
+Rollback to OLM  new plan required · until 2027-06-01 or the next managed Helm change
 ```
 
 Check the probe’s final window to confirm continuity through commit. On separate copies of this committed baseline, compare the two choices below.
 
 ```bash
-rhai convert --context demo-olm --to-olm --dry-run
+rhai rollback --context demo-olm --run mig-demo-01 --dry-run
 rhai upgrade --context demo-olm --release 3.7.1 --dry-run
 ```
 
 On one copy, accept a workload write and run a no-op. Confirm that return remains available, review the reverse handoff and execute it as a new run. Verify the write, original workload digests and OLM reconciliation. On the other copy, check the warning before approving the patch. Confirm that return becomes unavailable when the change starts. Also exercise expiry with no intervening change.
 
-In a separate run, use `--pause-before-commit`, stop the probe after verification, and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting commit or rollback.
+In a separate run, use `--pause`, stop the probe after verification, and let the evidence expire. Confirm commit is blocked and the source management resources remain available for rollback. When fresh probe evidence is available, run the `rhai resume` command printed by `status`. Check that it refreshes the evidence without repeating the handoff and leaves the run awaiting commit or rollback.
 
 ### Resume an interrupted run or roll back before commit
 
@@ -560,7 +560,7 @@ Use the rollback fixture and a reviewed saved plan. Arrange the interruption and
 
 ```bash
 rhai convert --context demo-olm-rollback --release 3.7.0 \
-  --pause-before-commit --dry-run --output ./resume-plan.json
+  --pause --dry-run --output ./resume-plan.json
 ```
 
 Review the handoff plan and record its full digest in the approval system, then start the run with that independent binding.
@@ -736,7 +736,7 @@ Use a reset OLM fixture and keep the independent probe running. This Bash exampl
 ```bash
 set -e
 rhai convert --context demo-olm --release 3.7.0 \
-  --pause-before-commit --dry-run --output ./migration-plan.json
+  --pause --dry-run --output ./migration-plan.json
 cat ./migration-plan.json
 ```
 

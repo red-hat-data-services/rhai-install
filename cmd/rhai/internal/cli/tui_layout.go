@@ -120,7 +120,6 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		"configure":     "Change the selection",
 		"upgrade":       "Review target release",
 		"convert":       "Retain workloads",
-		"return":        "Restore pinned manager",
 		"status":        "Health and ownership",
 		"doctor":        "Find the next step",
 		"collect":       "Save local evidence",
@@ -129,6 +128,12 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		"rollback":      "Restore prior state",
 		"resume":        "Check the target again",
 	}[item.key]
+	if item.key == "prerequisites" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "OLM" {
+		hint = "External prerequisites"
+	}
+	if item.key == "rollback" && !pendingRun(m.cluster) {
+		hint = "Review a new plan"
+	}
 	if hint == "" {
 		return item.label
 	}

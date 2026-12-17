@@ -26,7 +26,7 @@ func TestSupportEvidenceRoundTrip(t *testing.T) {
 	if strings.Count(text, "\n") != 4 || !strings.Contains(text, "line one\\nline two") {
 		t.Fatal(text)
 	}
-	result := invoke(t, mock.Store{Path: filepath.Join(dir, "state.json")}, 0, "support-bundle", "analyze", path)
+	result := invoke(t, mock.Store{Path: filepath.Join(dir, "state.json")}, 0, "support", "analyze", path)
 	if result["evidence"].(map[string]any)["reason"] != e.Reason {
 		t.Fatal("text formatting changed JSON")
 	}

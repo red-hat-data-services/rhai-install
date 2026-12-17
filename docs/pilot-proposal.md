@@ -190,7 +190,9 @@ Use the same pinned inputs and unchanged cluster state for each preview. Compare
 | --- | --- |
 | CLI, TUI and CI preview | The same selection, defaults and provider choices produce the same executable plan digest. CLI JSON and guided review agree on blockers and next actions. |
 | Independent CI approval | Apply accepts the reviewed digest. A mismatched digest fails before cluster writes or GitOps output. |
-| Direct upgrade | The default run commits after verification. With `--pause-before-commit`, the verified run waits for an explicit commit or rollback. Exercise both decisions on separate copies. |
+| Direct upgrade | The default run commits after verification. With `--pause`, the verified run waits for an explicit commit or rollback. Exercise both decisions on separate copies. |
+| Plan export | Edit a selection, save the revised plan in the TUI, compare the CLI digest and verify that saving did not apply changes or render files. |
+| Rollback across commit | Use `rhai rollback` before and after conversion commit on separate copies. A stale request must never authorize a reverse handoff. Require a new digest and verify both eligibility limits. |
 | Recovery across interfaces | Interrupt a CLI run and resume it in the TUI. Repeat in reverse. Both interfaces report the same eligible actions and final result without repeating completed work. |
 | Diagnosis | An administrator uses a redacted support bundle to identify the failed checkpoint and verify the recommended next action against live status. |
 

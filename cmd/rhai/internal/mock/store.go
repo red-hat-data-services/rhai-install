@@ -38,7 +38,7 @@ func fixture(name string) (Cluster, error) {
 		case "demo-olm-drift":
 			c.Workloads[1].Digest = digest("unqualified")
 		case "demo-return-expired":
-			c.Return = &ReturnWindow{Source: *c.Installation}
+			c.Return = &ReturnWindow{RunID: "mig-demo-01", Source: *c.Installation}
 			c.Installation.Manager = "direct"
 			c.FixtureDate = supportEnd
 		case "demo-olm-rollback":
@@ -292,7 +292,7 @@ func commit(c *Cluster) {
 	c.Installation = &Installation{p.Installation, p.TargetRelease, p.Deployer, p.Requested}
 	switch p.Operation {
 	case "convert":
-		c.Return = &ReturnWindow{Source: *c.Run.Source}
+		c.Return = &ReturnWindow{RunID: c.Run.ID, Source: *c.Run.Source}
 	case "return":
 		c.Installation = &c.Return.Source
 		c.Return = nil

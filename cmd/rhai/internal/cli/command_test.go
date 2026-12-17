@@ -67,7 +67,7 @@ func TestUpgradePreviewRecovery(t *testing.T) {
 			args[0] = "convert"
 		}
 		if tc.pause {
-			args = append(args, "--pause-before-commit")
+			args = append(args, "--pause")
 		}
 		got := invoke(t, store, 0, args...)
 		if got["recoveryClass"] != "in_place" || got["pauseBeforeCommit"] != tc.pause || got["rollbackBoundary"] != tc.boundary {
@@ -227,7 +227,7 @@ func TestOpenShellRollback(t *testing.T) {
 		t.Run(tc.context, func(t *testing.T) {
 			store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
 			paused := invoke(t, store, 0, "upgrade", "--context", tc.context, "--release", mock.GA,
-				"--config", "../../examples/two-bundle-pilot.yaml", "--pause-before-commit", "--yes")
+				"--config", "../../examples/two-bundle-pilot.yaml", "--pause", "--yes")
 			c, err := store.Get(tc.context)
 			if err != nil || c.Provider == "" || paused["checkpoint"] != "verified" {
 				t.Fatalf("expected verified adoption with provider: %+v %v", c, err)
@@ -252,7 +252,7 @@ func TestOLMHandoffRecovery(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
 	paused := invoke(t, store, 0, "convert", "--context", "demo-olm", "--release", mock.GA,
-		"--pause-before-commit", "--yes")
+		"--pause", "--yes")
 	if paused["checkpoint"] != "verified" {
 		t.Fatalf("wanted verified checkpoint: %v", paused)
 	}
@@ -321,7 +321,7 @@ func TestFeatureBundleDiscovery(t *testing.T) {
 		filter string
 		count  int
 	}{{"", 18}, {"OpEnShElL", 2}, {"Agent Ops", 1}, {"agent-ops", 1}, {"missing", 0}} {
-		args := []string{"feature-bundle", "list", "--filter", tc.filter}
+		args := []string{"bundles", "--filter", tc.filter}
 		got := invoke(t, store, 0, args...)
 		matches, ok := got["featureBundles"].([]any)
 		if !ok || len(matches) != tc.count {

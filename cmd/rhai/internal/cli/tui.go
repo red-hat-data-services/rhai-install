@@ -25,6 +25,8 @@ const (
 	screenProvision
 	screenPreviewDone
 	screenReview
+	screenOptions
+	screenSavePlan
 	screenDeployer
 	screenOutput
 	screenSaveSelection
@@ -64,6 +66,7 @@ type ui struct {
 	draft            *selection
 	editor           []string
 	feedback         string
+	savedPlan        string
 	reopen           string
 	preflightFailed  bool
 	details          bool
@@ -120,6 +123,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 		if f.output == "" || m.flow.output == f.output {
 			return nil
 		}
+	}
+	if m.savedPlan != "" {
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Saved plan    %s\nPlan digest   %s\nNext          %s\n", displayField(m.savedPlan), m.plan.Digest, displayField(applyHint(m.plan, m.savedPlan)))
+		return err
 	}
 	if m.reopen != "" {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Selection saved. Preflight is still blocked.\nReopen with\n"+m.reopen); err != nil {
@@ -197,6 +204,10 @@ func (m *ui) loadContext() {
 		m.block(err)
 		return
 	}
+	if m.flow.request.Operation == "return" {
+		m.prepare()
+		return
+	}
 	if err := checkSelectors(m.cluster, m.flow.installation, m.flow.run, ""); err != nil {
 		m.block(err)
 		return
@@ -247,8 +258,14 @@ func (m *ui) loadContext() {
 		m.set(screenCluster)
 		return
 	}
-	if r.Operation == "return" || r.Operation == "convert" && m.cluster.Capabilities().Blocker != nil {
+	if r.Operation == "convert" && m.cluster.Capabilities().Blocker != nil {
 		m.prepare()
+		return
+	}
+	if r.Release == "" && r.Operation == "install" && !m.flow.dryRun {
+		m.releases = mock.Releases()
+		m.flow.request.Release = m.releases[0]
+		m.chooseBundles()
 		return
 	}
 	if r.Release == "" && (r.Operation == "install" || m.cluster.NeedsHandoff() || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
@@ -271,8 +288,8 @@ func (m *ui) pickRelease() {
 		m.set(screenCluster)
 		return
 	}
-	// A handoff always asks for the migration target, even with one candidate.
-	if len(m.releases) == 1 && m.cluster.Installation != nil && !m.cluster.NeedsHandoff() {
+	// A qualified conversion still requires explicit review of the handoff.
+	if len(m.releases) == 1 && m.cluster.Installation != nil && m.cluster.Installation.Manager != "standalone Helm" {
 		m.flow.request.Release = m.releases[0]
 		m.releases = nil
 		m.chooseBundles()
@@ -282,7 +299,9 @@ func (m *ui) pickRelease() {
 }
 
 func (m *ui) chooseBundles() {
-	if m.flow.request.Operation == "convert" {
+	if m.flow.request.Operation == "convert" || m.flow.request.Operation == "return" ||
+		(m.flow.request.Operation == "upgrade" && m.flow.action != "configure" && !m.flow.dryRun &&
+			!m.cluster.NeedsHandoff() && m.cluster.Installation != nil && m.flow.request.Release != "" && m.flow.request.Release != m.cluster.Installation.Release) {
 		m.prepare()
 		return
 	}
@@ -347,6 +366,10 @@ func (m *ui) prepare() {
 	c, err := m.store.Get(m.flow.context)
 	if err != nil {
 		m.block(err)
+		return
+	}
+	if m.flow.request.Operation == "return" && (c.Return == nil || c.Return.RunID != m.flow.run) {
+		m.block(mock.Block("PLAN_STALE", "The original conversion has changed.", "rhai status --context "+c.Context))
 		return
 	}
 	if err := checkSelectors(c, m.flow.installation, "", ""); err != nil {
@@ -419,16 +442,25 @@ func (m *ui) menu() []menuItem {
 		return items
 	case screenProvision:
 		return []menuItem{{m.problem.Choices[0], "allow-install"}, {m.problem.Choices[1], "reuse-only"}}
+	case screenOptions:
+		return m.reviewOptions()
 	case screenReview:
 		if len(m.plan.Payload.Changes) == 0 {
-			return []menuItem{{"Back", "back"}, {"Cluster actions", "manage"}}
+			items := []menuItem{{"Back", "back"}, {"Cluster actions", "manage"}}
+			if m.flow.action != "apply" {
+				items = append(items, menuItem{"Save plan", "save-plan"})
+			}
+			return items
 		}
 		label := "Install on " + m.plan.Payload.Context
 		if m.plan.Payload.Operation == "upgrade" {
 			label = "Upgrade on " + m.plan.Payload.Context
 		}
+		if configurationChange(m.plan.Payload) {
+			label = "Apply configuration on " + m.plan.Payload.Context
+		}
 		if m.plan.Payload.Operation == "return" {
-			label = "Return to OLM on " + m.plan.Payload.Context
+			label = "Restore OLM on " + m.plan.Payload.Context
 		}
 		if m.plan.Payload.SourceManager == "OLM" {
 			label = "Start handoff on " + m.plan.Payload.Context
@@ -450,17 +482,10 @@ func (m *ui) menu() []menuItem {
 			items = append(items, menuItem{"Change GitOps directory", "directory"})
 		}
 		if m.flow.action != "apply" {
-			p := m.plan.Payload
-			if p.Operation == "install" || p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
-				items = append(items, menuItem{"Change deployer", "deployer"})
+			if len(m.reviewOptions()) > 1 {
+				items = append(items, menuItem{"Edit options", "options"})
 			}
-			if p.Operation != "install" && p.Deployer == "direct" {
-				label := "Pause before commit"
-				if p.Pause {
-					label = "Auto-commit after verification"
-				}
-				items = append(items, menuItem{label, "pause"})
-			}
+			items = append(items, menuItem{"Save plan", "save-plan"})
 		}
 		return items
 	case screenDeployer:
@@ -711,7 +736,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *ui) editingPath() bool {
-	return m.screen == screenOutput || m.screen == screenSaveSelection
+	return m.screen == screenOutput || m.screen == screenSaveSelection || m.screen == screenSavePlan
 }
 
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
@@ -737,6 +762,13 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		if len(m.pathInput) > 0 {
+			if m.screen == screenSavePlan {
+				if err := m.saveReviewedPlan(string(m.pathInput)); err != nil {
+					m.feedback = "Choose a new file. " + displayField(err.Error())
+					return nil
+				}
+				return tea.Quit
+			}
 			if m.screen == screenSaveSelection {
 				path := string(m.pathInput)
 				if err := m.draft.save(path); err != nil {
@@ -770,16 +802,15 @@ func (m *ui) back() {
 	case screenReview, screenProvision:
 		if m.flow.action == "apply" {
 			m.chooseCluster()
-		} else if m.flow.request.Operation == "convert" {
-			m.pickRelease()
-		} else if m.flow.request.Operation == "return" {
+		} else if m.flow.request.Operation == "convert" || m.flow.request.Operation == "return" ||
+			(m.flow.request.Operation == "upgrade" && len(m.bundles) == 0 && m.screen == screenReview && !m.cluster.NeedsHandoff()) {
 			m.startTask(m.cluster.Context, "manage")
 		} else {
 			m.editBundles()
 		}
 	case screenRecovery:
 		m.set(screenStatus)
-	case screenDeployer:
+	case screenDeployer, screenOptions:
 		m.set(screenReview)
 	case screenArtifact:
 		if m.flow.action == "images" {
@@ -851,8 +882,17 @@ func (m *ui) activate(key string) tea.Cmd {
 	case screenProvision:
 		m.flow.request.Provision = key
 		m.prepare()
-	case screenReview:
+	case screenReview, screenOptions:
 		switch key {
+		case "options":
+			m.set(screenOptions)
+		case "save-plan":
+			m.pathInput = nil
+			m.set(screenSavePlan)
+		case "bundles":
+			m.editBundles()
+		case "release":
+			m.pickRelease()
 		case "manage":
 			m.startTask(m.plan.Payload.Context, "manage")
 		case "directory":
@@ -1083,8 +1123,24 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	case screenProvision:
 		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
 		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."
+	case screenOptions:
+		title, header = "Edit options", m.plan.Payload.Context
+		body = "Changes require a fresh review."
+	case screenSavePlan:
+		title, header = "Save plan", m.plan.Payload.Context+" · New JSON file · no installation changes"
+		body = "> " + displayField(string(m.pathInput))
+		if m.feedback != "" {
+			body = m.feedback + "\n" + body
+		}
+		footer = "Enter Save and exit    Esc Back"
 	case screenReview:
 		title = "Review and approve the plan"
+		if configurationChange(m.plan.Payload) {
+			title = "Review configuration"
+		}
+		if m.plan.Payload.Operation == "return" {
+			title = "Roll back management conversion"
+		}
 		if len(m.plan.Payload.Changes) == 0 {
 			title = "Already matches the plan"
 		}

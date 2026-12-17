@@ -44,15 +44,14 @@ Use the [command reference](#command-reference) for syntax, [shared rules](#shar
 | Example command | Task | What happens |
 | --- | --- | --- |
 | `rhai status` | [Inspect the cluster](#rhai-status) | Shows installations, who manages them, workload verification, and the next available action. Read-only. |
-| `rhai status --run upg-demo-01 --watch` | [Watch a run](#rhai-status) | Follows progress until the run needs a decision, fails, or finishes its required work. |
 | `rhai doctor` | [Diagnose a fault](#rhai-doctor) | Runs read-only checks and identifies the affected resource and next recovery step when known. |
 | `rhai product list --format json` | [List products and promoted releases](#rhai-product-list) | Enumerates stable product IDs and available promoted product-release variants without contacting a cluster. |
-| `rhai feature-bundle list --release 3.7.0` | [List feature bundles](#rhai-feature-bundle-list) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
+| `rhai bundles --release 3.7.0` | [List feature bundles](#rhai-bundles) | Lists the product release's feature bundles, with the selected profile's policy when applicable, without contacting a cluster. |
 | `rhai` | [Open the terminal UI](cli-tui.md) | Opens the cluster picker when stdin and stdout are terminals. If either is redirected, prints root help to stdout and exits zero. |
 | `rhai install --installation rhoai-default` | [Install a product](#rhai-install) | Select a product, stable installation identity, cluster, and feature bundles. Review dependencies and confirm before installation. |
 | `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. |
 | `rhai convert --context demo-olm --release 3.7.0` | [Convert management](#rhai-convert) | Reviews the qualified OLM source and retained workloads. |
-| `rhai convert --context demo-olm --to-olm` | [Return to OLM](#rhai-convert) | Reviews a new reverse handoff while eligible. |
+| `rhai rollback --context demo-olm --run mig-demo-01 --output restore.json` | [Roll back to OLM](#rhai-resume-rhai-commit-and-rhai-rollback) | Saves a new plan for approval while the committed conversion is eligible. |
 | `rhai remove --installation rhoai-default` | [Remove managed state](#rhai-remove) | Plans complete-product, named-instance, or unused-provider removal with retained data and shared resources disclosed before confirmation. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
@@ -70,8 +69,8 @@ Copy the context and run ID printed by `rhai status`. The recovery commands work
 | `rhai apply gitops-plan.json --approved-digest sha256:... --render-to ./gitops/` | [Generate for Argo CD](#rhai-apply) | Verifies approval and writes staged, pinned GitOps configuration. |
 | `rhai stage authorize ./gitops/stages/prepare.yaml --context demo-gitops --approved-digest sha256:...` | [Authorize a GitOps stage](#rhai-stage-authorize) | Verifies one inert request against live state, creates one-use ephemeral RBAC and its Job, then cleans them up. |
 | `rhai images --help` | [Find mirror inventory options](#rhai-images) | Shows the inputs for generating a pinned mirror inventory. Add `--from-olm source.yaml` to include rollback artifacts for migration. |
-| `rhai support-bundle collect --installation rhoai-default --output run.tar.gz` | [Collect diagnostics](#rhai-support-bundle) | Writes a product-scoped redacted archive. Use `--dry-run` to inspect its proposed contents first. |
-| `rhai support-bundle analyze run.tar.gz` | [Analyze a bundle](#rhai-support-bundle) | Reads the saved diagnostic evidence locally. |
+| `rhai support collect --installation rhoai-default --output run.tar.gz` | [Collect diagnostics](#rhai-support) | Writes a product-scoped redacted archive. Use `--dry-run` to inspect its proposed contents first. |
+| `rhai support analyze run.tar.gz` | [Analyze a bundle](#rhai-support) | Reads the saved diagnostic evidence locally. |
 | `rhai version` | [Check the CLI build](#rhai-version) | Reports the CLI build and supported artifact versions. |
 | `rhai completion zsh` | [Enable shell completion](#rhai-completion) | Prints a completion script for the selected shell. |
 | `rhai status --context demo-olm --format json` | [Read status in CI](#output-and-exit-status) | Writes one versioned JSON result. Exit zero means discovery succeeded, even when the reported run failed. |
@@ -90,14 +89,14 @@ Without `--product`, return stable product IDs, display names, channels, and the
 
 JSON includes `products` entries with `id`, `displayName`, and `releases`; each release contains `productVersion`, `channel`, `parentDigest`, and `variants` with normalized slot, availability, `variantDigest`, and `promotionDigest`. Unknown product IDs report `TARGET_NOT_FOUND`. Missing or unverifiable catalog data fails rather than returning a partial installable result.
 
-### rhai feature-bundle list
+### rhai bundles
 
 List the feature bundles declared by a product release. When the release offers named profiles, use the selected profile's selection policy. This read-only command requires no kubeconfig or cluster connection.
 
-**Usage** `rhai feature-bundle list [--product ID] [--profile ID] [--release REF] [--format text|json]`
+**Usage** `rhai bundles [--filter TEXT] [--product ID] [--profile ID] [--release REF] [--format text|json]`
 
 ```bash
-rhai feature-bundle list --product openshift-ai --release 3.7.0
+rhai bundles --product openshift-ai --release 3.7.0
 ```
 
 The [local mock](../../cmd/rhai/README.md) defaults to `3.7.1`. Both `3.7.0` and `3.7.1` include 18 feature bundles. This excerpt shows four of them.
@@ -122,7 +121,7 @@ Planning checks platform, variant, dependency provider, entitlement, and cluster
 **Usage**
 
 ```text
-rhai status [--context NAME] [--product ID] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID] [--watch] [--timeout DURATION] [--format text|json]
+rhai status [--context NAME] [--product ID] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--provider ID] [--run ID] [--format text|json]
 rhai status --evidence FILE [--format text|json]
 ```
 
@@ -133,22 +132,11 @@ rhai status --evidence FILE [--format text|json]
 | One named bundle instance | `rhai status --context demo-direct --installation rhoai-default --bundle-instance experiment-tracking/research` | Instance identity, resolved namespace and units, release, health, peers, and available actions. |
 | One shared provider | `rhai status --context demo-direct --provider provider-id` | Provider authority, deployer, exact artifacts, consumers, support, lock, health, and available actions. |
 | One upgrade or migration | `rhai status --context demo-direct --run upg-demo-01` | Source, target, committed release, recovery class and boundary, checkpoint, and eligible recovery commands. |
-| Watch one run | `rhai status --context demo-direct --run upg-demo-01 --watch --timeout 10m` | Follow the run and any background stage required before the next upgrade. |
 | Downloaded CI evidence | `rhai status --evidence zstream-evidence.json` | Component and architecture results from the file. Works offline. |
 
 **For automation.** Exit `0` means the read succeeded, including when a run failed, several installations matched, or nothing is installed. Inspect the reported state and next action before proceeding. An incomplete discovery, unknown run, or unmatched installation selector exits `1`. Combining `--evidence` with cluster selectors exits `2`.
 
-**Watch.** `--watch` requires `--run ID`, follows that run without prompting, and cannot be combined with `--evidence`. It reports changes until the run fails, rolls back, pauses for a decision, or commits and all stages required before the next upgrade have succeeded. A failed required stage also ends the watch; unknown or incomplete required stages keep it waiting. Other background work may continue after the watch ends. By default, wait for one of those outcomes; `--timeout` bounds the wait. A timeout exits `1` and reports the last observed state. A completed watch exits `0` when the read succeeds, even if it reports a failed run or stage; CI must inspect the final result. With `--format json`, progress goes to stderr and stdout contains one final result object. Stopping the watch does not cancel the run.
-
-For example, CI can wait for a committed hop and check eligibility for the next one:
-
-```bash
-set -o pipefail
-rhai status --context demo-direct --run upg-demo-01 --watch --timeout 30m --format json |
-  jq -e '(.checkpoint == "committed") and (.state != "failed") and (.nextUpgradeEligible == true)'
-```
-
-This check does not approve the next hop.
+**Next actions.** Status is a snapshot. Live monitoring is deferred until there is a runner whose progress can be followed. Inspect `nextCommands` for commands scoped to the selected cluster and run. Treat action IDs as intent. Only execute a recovery command after reviewing the checkpoint and effect.
 
 ```bash
 rhai status --context demo-direct
@@ -196,7 +184,7 @@ Run              upg-demo-01 · committed
 Path             3.6.0 → 3.7.0 → 3.8.0 · hop 1 committed
 Background       data migration running
 Next upgrade     STAGE_BLOCKED · data migration must complete
-Next             rhai status --context demo-direct --run upg-demo-01 --watch
+Next             rhai status --context demo-direct --run upg-demo-01
 ```
 
 **Cluster and installation fields**
@@ -272,7 +260,7 @@ Next             rhai rollback --context demo-olm-rollback --run mig-demo-03
 
 `doctor` reports the evidence it found, marks permission-limited checks as unverified, and prints the next recovery command when it can determine one. A blocker names the affected resource, issue, and next action. Where known, identify the affected feature bundles and shared provider. See the [diagnosis example](cli-walkthrough.md#diagnose-a-fault-with-rhai-doctor).
 
-A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [support bundle collection](#rhai-support-bundle).
+A detected fault exits `1`. See [exit codes](#output-and-exit-status) and [support bundle collection](#rhai-support).
 
 <a id="install-a-product"></a>
 
@@ -371,7 +359,7 @@ Upgrade an existing installation or update its configuration. The CLI discovers 
 rhai upgrade [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--profile ID] [--release REF]
   [--enable BUNDLE]... [--disable BUNDLE]... [--channel CHANNEL] [--advisory ID]
   [--registry HOST] [--config FILE] [--deployer direct|argocd]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
+  [--pause] [--yes | --dry-run [--output FILE] | --output FILE]
 ```
 
 [Release selection and shared options](#options-and-input-resolution)
@@ -407,10 +395,10 @@ Add `--verbose` to the preview command to include the component and resource det
 
 **Selection and preview**
 
-- By default, an `in_place` upgrade commits after verification passes. Use `--pause-before-commit` to review the verified run and choose commit or rollback separately.
+- By default, an `in_place` upgrade commits after verification passes. Use `--pause` to review the verified run and choose commit or rollback separately.
 - Retain a recorded named profile when the target still offers it. A supplied profile must match the recorded choice unless the release declares a supported transition. When the target has no named profiles, validate against its parent composition and require a supported transition if the recorded profile is being retired. For an OLM source, follow the [handoff](#olm-handoff). Resolve explicit removals against the installed selection, including bundles the target no longer offers. Validate the complete resulting graph against the target release and variant before writes.
 - Show additions and removals, affected workloads, data, providers, and remaining consumers before confirmation. Block removal of a required feature bundle, a feature bundle required by another selected feature bundle, or any other unsafe or unsupported removal. Never remove customer data or a customer-managed provider merely because a feature bundle is disabled.
-- Show the installed and target releases as `current → target` in every preview, including a same-release configuration update. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
+- Show `current → target` for product upgrades. Show one version and **Apply configuration** when only bundle selection changes. Discover whether the transition changes managers and show the source and target owners, affected resources, and recovery boundary before confirmation. A same-version ownership handoff is a change, not a no-op, and is allowed only when release metadata declares a qualified transition. Block unknown ownership, unsupported paths, and unresolved mappings before writes. `rhai apply` executes direct plans and generates stages for Argo CD plans.
 - When several installations match, interactive use offers a choice; use `--installation ID` from status to select one. Non-interactive planning requires an explicit context and an unambiguous installation.
 - When targeting an existing named bundle instance, use its stable `BUNDLE/INSTANCE` selector with `--installation`. Namespace and managed units are resolved from the installation record. An omitted or ambiguous instance blocks before planning writes with `TARGET_AMBIGUOUS`; an unknown exact selector reports `TARGET_NOT_FOUND`; selectors outside the installation report `TARGET_MISMATCH`. Preview names the retained peers and their non-mutation checks. To create another instance, add a new explicit `bundleInstances` entry through `--config`; `--bundle-instance` never creates one implicitly.
 - Resolve a pinned target release for a version change or handoff. In non-interactive use, supply the target or an applicable release-discovery filter.
@@ -481,16 +469,14 @@ The mock uses `convert` to rehearse [ADR 0005](../adr/0005-same-minor-olm-helm-c
 ```text
 rhai convert [--context NAME] [--installation ID] [--release REF] [--from-olm FILE]
   [--deployer direct|argocd] [--config FILE] [--registry HOST]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
-rhai convert --to-olm [--context NAME] [--installation ID] [--config FILE] [--registry HOST]
-  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
+  [--pause] [--yes | --dry-run [--output FILE] | --output FILE]
 ```
 
-Choose the conversion target in the picker or supply `--release` for automation. A supplied configuration must match the installed workload selection. Return uses the pinned source, so omit `--release` and `--from-olm`. The mock supports return on direct fixtures only.
+Review the single qualified conversion target or choose among eligible pairs. Supply `--release` for automation. A supplied configuration must match the installed workload selection. Use [rollback](#rhai-resume-rhai-commit-and-rhai-rollback) to restore the pinned source on a direct fixture.
 
 ```bash
 rhai convert --context demo-olm --release 3.7.0 --dry-run
-rhai convert --context demo-olm --to-olm --dry-run
+rhai rollback --context demo-olm --run mig-demo-01 --dry-run
 ```
 
 The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the unchanged workloads, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
@@ -506,7 +492,7 @@ The second command requires a committed conversion with an open return window. I
 
 For example, request a GitOps target for a direct OLM source with `rhai convert --context demo-olm --release 3.7.0 --deployer argocd` in a terminal. Choose a new local directory and confirm the plan to generate stages, then review them in Git and [initialize the journal](cli-automation-and-recovery.md#gitops-run-initialization) before sync. To approve a saved plan separately, use `--dry-run --output migration-gitops.json` and then `rhai apply migration-gitops.json --render-to ./gitops/`.
 
-**Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause-before-commit` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A temporary hybrid bridge would need a [separate release decision](../adr/0004-product-scoped-installation.md#deferred-decisions).
+**Terminal.** Confirm one plan to start the installation-wide handoff. A direct run commits after verification passes; `--pause` leaves the verified run available for a separate decision. A GitOps plan is rendered for review and execution through Argo CD. Component progress is journaled inside the run. A temporary hybrid bridge would need a [separate release decision](../adr/0004-product-scoped-installation.md#deferred-decisions).
 
 Show the handoff and its source and target managers in the plan even when the product version is unchanged. With `--yes`, print that summary before writes; the flag authorizes the entire resolved plan, including the handoff.
 
@@ -522,7 +508,7 @@ Retain           foundation and KServe at installed identities and digests
 Return to OLM    until 2027-06-01 or the next managed Helm change
 Feature bundles  model-serving · mapped from source
 Changes          hand off the selected installation to approved target managers
-Commit           automatic after verification · rollback window then closes
+Commit           automatic after verification · rollback to OLM then requires a new plan
 Blockers         none
 Plan digest      sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 Review           [ Back ]    Start handoff on demo-olm
@@ -531,7 +517,7 @@ After confirmation
 Run              mig-demo-01 · committed
 Approval         interactive
 Workload         independent verification passed
-Rollback window  closed
+Rollback to OLM  new plan required · until 2027-06-01 or the next managed Helm change
 ```
 
 **CI.** Use `--dry-run --output FILE` with an explicit context, an unambiguous installation, and a resolved target. Apply a direct plan to start the handoff. For GitOps, apply with `--render-to DIR`, then review the stages and initialize the journal before sync. [Saved migration plan example](cli-walkthrough.md#migration-from-a-saved-plan)
@@ -552,12 +538,12 @@ Approval         cli-yes
 Run              mig-demo-02 · committed
 ```
 
-It commits after successful verification. Add `--pause-before-commit` when a separate decision is needed.
+It commits after successful verification. Add `--pause` when a separate decision is needed.
 
 Combine both flags to run unattended through verification, then pause:
 
 ```bash
-rhai convert --context demo-olm --release 3.7.0 --yes --pause-before-commit
+rhai convert --context demo-olm --release 3.7.0 --yes --pause
 ```
 
 Once all required checks pass, inspect the reported run and use `rhai commit` or `rhai rollback` as appropriate.
@@ -580,7 +566,7 @@ For an unattended `--yes --format json` run, this successful result excerpt show
 }
 ```
 
-For a plan saved with `--pause-before-commit`, `rhai apply migration.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST" --format json` can return:
+For a plan saved with `--pause`, `rhai apply migration.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST" --format json` can return:
 
 ```json
 {
@@ -609,10 +595,10 @@ Create an explicit removal plan using the recorded owner. Exactly one target is 
 
 ```text
 rhai remove --context NAME --installation ID [--bundle-instance BUNDLE/INSTANCE]
-  [--pause-before-commit]
+  [--pause]
   [--yes | --dry-run [--output FILE] | --output FILE]
 rhai remove --context NAME --provider ID
-  [--pause-before-commit]
+  [--pause]
   [--yes | --dry-run [--output FILE] | --output FILE]
 ```
 
@@ -708,8 +694,19 @@ Text and JSON results include `requestDigest`, `planDigest`, `stageDigest`, `non
 ```text
 rhai resume [--context NAME] [--run ID]
 rhai commit [--context NAME] [--run ID]
-rhai rollback [--context NAME] [--run ID]
+rhai rollback [--context NAME] [--run ID] [--dry-run] [--output FILE] [--pause]
 ```
+
+**Before commit**, rollback operates on the pending run. Use `--dry-run` to inspect the effect. **After a management conversion commits**, rollback requires a new plan while the pinned OLM source is eligible. The original run stays committed. A Helm upgrade or configuration change closes eligibility when it changes managed state. Expiry also closes eligibility. A rollback of that later change cannot reopen it.
+
+Interactive rollback presents the reverse handoff for approval. For automation, name the committed conversion and save a fresh plan. Only this new recovery plan accepts `--output` and `--pause`. Verify the digest independently before applying it.
+
+```bash
+rhai rollback --context demo-olm --run mig-demo-01 --output restore.json
+rhai apply restore.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST"
+```
+
+To recover a pending conversion in a terminal, inspect the offered run before confirming.
 
 ```bash
 rhai rollback --context demo-olm-rollback
@@ -726,7 +723,7 @@ Checkpoint       rolled_back
 
 The run journal identifies the operation. The CLI checks the recorded plan, checkpoint, recovery class, owner, and live state before presenting or executing an action. It verifies that the selected canonical cluster identity type and value match the run before recovery writes. An unknown run or ineligible action exits nonzero with the next available action. For GitOps-owned runs, direct the administrator to the owning application and the reviewed Git stage change. The [upgrade recovery contract](cli-automation-and-recovery.md#upgrade-recovery-contract) and [migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints) define the actions available for each operation.
 
-`resume` checks the saved plan digest, durable journal, and live ownership before continuing. For interactive `resume`, `commit`, or `rollback` without `--run`, search the current or selected context for runs with an actionable step for that command. Exclude completed runs, except when cleanup is pending. If exactly one matches, show its context, installation, run ID, and intended action and ask for confirmation. If several match, list them and require `--run`; if discovery is incomplete or none match, stop and explain. An explicit run ID can still be used to repeat a completed action. Non-interactive use requires both `--context` and `--run`. Status prints commands with both values filled in. See the [recovery execution rules](cli-automation-and-recovery.md#retry-or-resume).
+`resume` checks the saved plan digest, durable journal, and live ownership before continuing. For interactive `resume`, `commit`, or `rollback` without `--run`, search the current or selected context for runs with an actionable step for that command. Exclude completed runs unless cleanup is pending or a committed conversion is eligible for a new rollback plan. If exactly one matches, show its context, installation, run ID, and intended action and ask for confirmation. If several match, list them and require `--run`; if discovery is incomplete or none match, stop and explain. An explicit run ID can still be used to repeat a completed action. Non-interactive use requires both `--context` and `--run`. Status prints commands with both values filled in. See the [recovery execution rules](cli-automation-and-recovery.md#retry-or-resume).
 
 ### rhai images
 
@@ -750,14 +747,14 @@ Use `rhai convert --dry-run --from-olm FILE --release REF --registry HOST` again
 
 <a id="support-bundles"></a>
 
-### rhai support-bundle
+### rhai support
 
-**Usage** `rhai support-bundle collect [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--run ID] [--dry-run] [--output FILE]`. Use `--dry-run` to preview the proposed contents and redactions without collecting an archive. With `--dry-run --output FILE`, save the redacted preview as JSON, not an archive. Without `--dry-run`, `--output FILE` is required and writes the redacted archive. If neither is supplied, exit `2` without collecting. Use `rhai support-bundle analyze FILE` to inspect an archive locally.
+**Usage** `rhai support collect [--context NAME] [--installation ID] [--bundle-instance BUNDLE/INSTANCE] [--run ID] [--dry-run] [--output FILE]`. Use `--dry-run` to preview the proposed contents and redactions without collecting an archive. With `--dry-run --output FILE`, save the redacted preview as JSON, not an archive. Without `--dry-run`, `--output FILE` is required and writes the redacted archive. If neither is supplied, exit `2` without collecting. Use `rhai support analyze FILE` to inspect an archive locally.
 
 Collection is limited to the selected product installation, its installer-managed components and dependencies, and the selected run. When `--bundle-instance` is supplied, `--installation` is required and collection narrows to that instance's declared managed-unit and dependency closure; shared-provider identity and health may be referenced, but unrelated instance resources and fields are excluded. A selected run identifies its installation; any supplied installation or bundle selector must match the run or collection fails with `TARGET_MISMATCH`. When no run is supplied and several installations match, require `--installation` and return `TARGET_AMBIGUOUS` with copyable candidates. The preview and archive manifest include canonical cluster identity, product, installation ID, named-instance selector when present, managed-unit identities, parent/variant/promotion tuple, install-time trust-policy identity and verdict, current trust-policy identity and re-verification verdict, and run ID when selected. Collection does not discover, identify, or intentionally collect Developer Preview resources or namespaces. This example uses a separate paused run.
 
 ```bash
-rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run
+rhai support collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run
 ```
 
 ```text
@@ -766,7 +763,7 @@ Redaction        credentials and workload data omitted
 ```
 
 ```bash
-rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run --output bundle-preview.json
+rhai support collect --context demo-olm --installation rhoai-default --run mig-demo-04 --dry-run --output bundle-preview.json
 ```
 
 ```text
@@ -774,7 +771,7 @@ Preview          bundle-preview.json · redacted JSON
 ```
 
 ```bash
-rhai support-bundle collect --context demo-olm --installation rhoai-default --run mig-demo-04 --output run.tar.gz
+rhai support collect --context demo-olm --installation rhoai-default --run mig-demo-04 --output run.tar.gz
 ```
 
 ```text
@@ -782,7 +779,7 @@ Archive          run.tar.gz
 ```
 
 ```bash
-rhai support-bundle analyze run.tar.gz
+rhai support analyze run.tar.gz
 ```
 
 ```text
@@ -807,7 +804,7 @@ The version output identifies the CLI build and supported artifact versions. Use
 
 ### rhai completion
 
-**Usage** `rhai completion bash|zsh|fish`. Print a shell completion script without contacting a cluster. For example, enable it in the current zsh session with:
+**Usage** `rhai completion bash|zsh|fish|powershell`. Print a shell completion script without contacting a cluster. For example, enable it in the current zsh session with:
 
 ```bash
 source <(rhai completion zsh)
@@ -821,21 +818,21 @@ Complete command and option names and kubeconfig contexts. Suggest product profi
 
 ### Options and input resolution
 
-**Installation selection.** On a given cluster, `--installation ID` identifies the same installation for `status`, `doctor`, `convert`, `upgrade`, `remove` and `support-bundle collect`, regardless of product. A product, instance or run supplied alongside it must agree with that installation. Report `TARGET_MISMATCH` on conflict and `TARGET_NOT_FOUND` for an unknown ID. Never fall back to another installation.
+**Installation selection.** On a given cluster, `--installation ID` identifies the same installation for `status`, `doctor`, `convert`, `upgrade`, `remove` and `support collect`, regardless of product. A product, instance or run supplied alongside it must agree with that installation. Report `TARGET_MISMATCH` on conflict and `TARGET_NOT_FOUND` for an unknown ID. Never fall back to another installation.
 
 An unfiltered `status` still lists all installations. Where a command permits inference and requires a single target, select the only match or report `TARGET_AMBIGUOUS` with candidates. Guided mode may offer a choice. Explicit targets remain mandatory for removal and named-instance operations. If discovery finds duplicate IDs across products, report the conflicting records and block operations that require a unique installation until the conflict is resolved.
 
 <a id="select-a-release-and-preview-changes"></a>
 <a id="shared-options"></a>
 
-Shared options apply where relevant to each command. `--release` selects a product release for bundle discovery, install, conversion to Helm, upgrade and image inventory. `--channel` and `--advisory` filter upgrade discovery.
+Help groups commands by task. Lifecycle help separates common options, automation, advanced options and disconnected environments. Commands expose only applicable flags. `--release` selects a product release for bundle discovery, install, conversion to Helm, upgrade and image inventory. `--channel` and `--advisory` filter upgrade discovery.
 
 | Group | Option | Behavior |
 | --- | --- | --- |
 | Global | `--kubeconfig FILE` | Use only this kubeconfig file for cluster access. If omitted, merge the paths in `KUBECONFIG` or use `$HOME/.kube/config` when the variable is unset or empty. |
-| Global | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the canonical cluster identity type and value at execution. |
-| Global | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
-| Global | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
+| Cluster | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the canonical cluster identity type and value at execution. |
+| Reporting | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |
+| Reporting | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
 | Selection | `--profile ID` | Select a named composition for a release that offers profiles. During upgrade, retain the recorded profile or use a release-qualified transition. |
@@ -847,7 +844,7 @@ Shared options apply where relevant to each command. `--release` selects a produ
 | Preview and approval | `--output FILE` | On lifecycle commands, save a JSON plan for either deployer. Implies `--dry-run`. Images and support commands write their own files. |
 | Preview and approval | `--render-to DIR` | Write Argo CD stages to a new local directory. Required for unattended GitOps `apply`. |
 | Preview and approval | `--yes` | Authorize the resolved direct-operation plan without a prompt. Supply all required inputs, including any required dependency provisioning choice. Checks and recovery boundaries still apply. |
-| Preview and approval | `--pause-before-commit` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
+| Preview and approval | `--pause` | For an `in_place` upgrade or migration, save the choice to pause at `verified` for a separate commit or rollback. Combine with `--yes` for unattended execution up to that checkpoint. |
 | Preview and approval | `--approved-digest DIGEST` | Bind a non-interactive `apply` to the exact reviewed plan. It must match the recomputed canonical digest. Interactive execution may confirm the displayed digest instead. |
 
 For cluster operations, follow the [kubectl loading order](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/). Resolve the kubeconfig files first, then select `--context` from the resulting configuration. If the explicit file cannot be read or the requested context is missing, report the error without switching clusters. `--config` supplies product and feature bundle choices. Offline commands and the [local mock](../../cmd/rhai/README.md) do not read kubeconfig.

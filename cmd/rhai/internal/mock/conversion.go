@@ -58,6 +58,7 @@ func (c Cluster) conversionBlocker() *Problem {
 
 // The pinned source survives a paused or rolled-back reverse handoff.
 type ReturnWindow struct {
+	RunID  string       `json:"conversionRunId"`
 	Source Installation `json:"source"`
 	Closed bool         `json:"closedByHelmChange,omitempty"`
 }
@@ -70,6 +71,9 @@ func (c Cluster) ReturnStatus() string {
 func (c Cluster) returnEligibility() (bool, string) {
 	if c.Return == nil {
 		return false, ""
+	}
+	if c.Return.RunID == "" {
+		return false, "Missing conversion run ID"
 	}
 	if c.Return.Closed {
 		return false, "Closed by a Helm change"
@@ -99,9 +103,9 @@ func (p Payload) TargetManager() string {
 func (p Payload) ReturnNotice() string {
 	switch {
 	case p.Operation == "convert" && p.Conversion != nil:
-		return "Return to OLM until " + p.Conversion.SupportEnd + " or the next Helm change"
+		return "Roll back to OLM until " + p.Conversion.SupportEnd + " or the next Helm change"
 	case p.ClosesReturn:
-		return "This change closes return to OLM"
+		return "This change closes rollback to OLM"
 	}
 	return ""
 }
@@ -114,7 +118,7 @@ func (c Cluster) checkOperation(r Request) error {
 		}
 	case "return":
 		if eligible, reason := c.returnEligibility(); !eligible {
-			return Block("RETURN_UNAVAILABLE", "Return to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
+			return Block("RETURN_UNAVAILABLE", "Rollback to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
 		}
 		if r.Deployer != "" && r.Deployer != "direct" {
 			return Block("DEPLOYER_CONFLICT", "Return uses the existing direct deployer.", "Use the existing deployer.")

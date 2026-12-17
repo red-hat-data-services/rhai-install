@@ -270,7 +270,7 @@ func TestInterruptedHandoff(t *testing.T) {
 			t.Fatalf("%s did not preserve the reviewed run: %v", step.action, got)
 		}
 	}
-	if got := invoke(t, store, 1, append([]string{"rollback"}, run...)...); got["reason"] != "STAGE_BLOCKED" {
+	if got := invoke(t, store, 1, append([]string{"rollback"}, run...)...); got["reason"] != "PLAN_APPROVAL_REQUIRED" {
 		t.Fatal(got)
 	}
 }
@@ -294,6 +294,7 @@ func TestGitOpsRehearsal(t *testing.T) {
 	m := taskUI(t, "demo-gitops", "manage")
 	requireContent(t, m.View().Content, "Change deployer", "Argo CD")
 	m.activate("install")
+	m.back()
 	m.activate(mock.GA)
 	m.activate("model-serving")
 	if m.screen != screenReview || m.plan.Payload.Deployer != "argocd" {
@@ -323,6 +324,7 @@ func TestGitOpsRehearsal(t *testing.T) {
 		t.Fatal("render changed fixture state")
 	}
 
+	m.activate("options")
 	m.activate("deployer")
 	if m.menu()[m.cursor].key != "argocd" {
 		t.Fatal("deployer picker lost the current choice")
@@ -461,8 +463,8 @@ func TestDiscoveryBlockerDiagnostics(t *testing.T) {
 			m.activate("doctor")
 			requireContent(t, strings.Join(strings.Fields(m.View().Content), " "), blocker.NextAction)
 			path := filepath.Join(t.TempDir(), "evidence.tar.gz")
-			invoke(t, m.store, 0, "support-bundle", "collect", "--context", context, "--output", path)
-			evidence := invoke(t, m.store, 0, "support-bundle", "analyze", path)["evidence"].(map[string]any)
+			invoke(t, m.store, 0, "support", "collect", "--context", context, "--output", path)
+			evidence := invoke(t, m.store, 0, "support", "analyze", path)["evidence"].(map[string]any)
 			if evidence["reason"] != reason || evidence["dependency"] != mock.AgentSandbox || evidence["nextAction"] != blocker.NextAction {
 				t.Fatal(evidence)
 			}

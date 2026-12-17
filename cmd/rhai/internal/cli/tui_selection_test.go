@@ -72,6 +72,7 @@ func TestConfigEditorAndRetry(t *testing.T) {
 	write("unknownKey: value\n")
 	m := taskUI(t, "demo-direct", "install")
 	m.flow.config = path
+	m.back()
 	m.activate(mock.GA)
 	expectActions(t, m, "retry", "exit")
 	if m.draft != nil || strings.Contains(m.View().Content, "Edit config") {
