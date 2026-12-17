@@ -130,12 +130,19 @@ func exportPlan(path, configPath string, plan mock.Plan) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	return withSelection(configPath, plan, func() error { return publishPlan(path, plan) })
+}
+
+func withSelection(configPath string, plan mock.Plan, publish func() error) error {
+	if configPath == "" {
+		return publish()
+	}
 	config := newSelection(plan.Payload.Requested, plan.Payload.Provision)
 	info, err := config.create(configPath)
 	if err != nil {
 		return err
 	}
-	if err := publishPlan(path, plan); err != nil {
+	if err := publish(); err != nil {
 		return errors.Join(err, discardSelection(configPath, info))
 	}
 	return nil

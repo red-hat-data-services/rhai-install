@@ -21,6 +21,7 @@ const (
 	screenContext screen = iota
 	screenCluster
 	screenRelease
+	screenUnavailable
 	screenBundles
 	screenProvision
 	screenPreviewDone
@@ -49,7 +50,8 @@ type ui struct {
 	store            mock.Store
 	screen           screen
 	flow             flow
-	initial          mock.Request
+	editing          *reviewEdit
+	releaseChange    *releaseChange
 	contexts         []mock.Cluster
 	filter           string
 	filtering        bool
@@ -74,6 +76,7 @@ type ui struct {
 	runError         error
 	progress         string
 	pathInput        []rune
+	pathTail         int
 	images           []mock.Image
 	evidence         mock.Evidence
 	height           int
@@ -95,7 +98,7 @@ type renderPathError struct{ err *os.PathError }
 
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
-	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
+	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
 	switch initial {
 	case screenContext:
 		if f.context != "" {
@@ -161,6 +164,7 @@ func (m *ui) Init() tea.Cmd {
 
 func (m *ui) set(s screen) {
 	m.screen, m.cursor, m.scroll = s, 0, 0
+	m.pathTail = 0
 	m.feedback = ""
 	switch s {
 	case screenRecovery, screenArtifact, screenResult:
@@ -250,7 +254,6 @@ func (m *ui) loadContext() {
 			return
 		}
 		m.flow.request.Release = m.cluster.Installation.Release
-		m.initial = m.flow.request
 	}
 	r := m.flow.request
 	if wrongOperation(r.Operation, m.cluster) || pendingRun(m.cluster) {
@@ -296,6 +299,7 @@ func (m *ui) pickRelease() {
 		return
 	}
 	m.set(screenRelease)
+	m.cursor = max(0, slices.Index(m.releases, m.flow.request.Release))
 }
 
 func (m *ui) chooseBundles() {
@@ -401,6 +405,7 @@ func (m *ui) prepare() {
 		return
 	}
 	m.preflightFailed, m.problem = false, nil
+	m.editing = nil
 	if m.flow.dryRun {
 		// Bubble Tea can redraw before processing Quit. The previous screen
 		// may still refer to the preflight problem we just cleared.
@@ -416,6 +421,8 @@ func (m *ui) menu() []menuItem {
 		return m.clusterMenu()
 	case screenContext:
 		return m.contextMenu()
+	case screenUnavailable:
+		return []menuItem{{"Keep current release", "keep"}, {"Continue without unavailable bundles", "continue"}}
 	case screenRelease:
 		items := []menuItem{}
 		for _, release := range m.releases {
@@ -545,7 +552,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.editingPath() {
 			path := strings.TrimRight(msg.Content, "\r\n")
 			if strings.IndexFunc(path, unicode.IsControl) < 0 {
-				m.pathInput = append(m.pathInput, []rune(path)...)
+				m.insertPath(path)
 			}
 		}
 	case configEdited:
@@ -581,11 +588,6 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.feedback = "Cannot write here. " + displayField(msg.err.Err.Error()) + ". Choose another directory."
 		if errors.Is(msg.err, os.ErrExist) {
 			m.feedback = "That path already exists. Choose a new directory."
-		}
-		if m.flow.saveConfig != "" {
-			// The selection was exported before rendering. Do not overwrite it on retry.
-			m.feedback += "\nSelection saved to " + displayField(m.flow.saveConfig)
-			m.flow.saveConfig = ""
 		}
 	case operationDone:
 		if len(msg.steps) > 0 && msg.err == nil {
@@ -642,7 +644,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.editingPath() {
+	if m.editingPath() && msg.String() != "pgup" && msg.String() != "pgdown" {
 		return m.editOutput(msg)
 	}
 	if msg.String() == "ctrl+c" {
@@ -756,9 +758,22 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 		}
 	case "ctrl+c":
 		return tea.Quit
+	case "home", "ctrl+a":
+		m.pathTail = len(m.pathInput)
+	case "end", "ctrl+e":
+		m.pathTail = 0
+	case "left":
+		m.pathTail = min(len(m.pathInput), m.pathTail+1)
+	case "right":
+		m.pathTail = max(0, m.pathTail-1)
 	case "backspace":
-		if len(m.pathInput) > 0 {
-			m.pathInput = m.pathInput[:len(m.pathInput)-1]
+		if i := m.pathIndex(); i > 0 {
+			m.pathInput = slices.Delete(m.pathInput, i-1, i)
+		}
+	case "delete":
+		if i := m.pathIndex(); i < len(m.pathInput) {
+			m.pathInput = slices.Delete(m.pathInput, i, i+1)
+			m.pathTail--
 		}
 	case "enter":
 		if len(m.pathInput) > 0 {
@@ -792,13 +807,23 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 			m.cursor = 1
 		}
 	default:
-		m.pathInput = append(m.pathInput, []rune(key.Text)...)
+		m.insertPath(key.Text)
 	}
 	return nil
 }
 
 func (m *ui) back() {
+	if m.editing != nil {
+		switch m.screen {
+		case screenRelease, screenBundles, screenDeployer, screenBlocked:
+			m.cancelEdit()
+			return
+		}
+	}
 	switch m.screen {
+	case screenUnavailable:
+		m.releaseChange = nil
+		m.pickRelease()
 	case screenReview, screenProvision:
 		if m.flow.action == "apply" {
 			m.chooseCluster()
@@ -851,22 +876,16 @@ func (m *ui) activate(key string) tea.Cmd {
 		m.flow.context = key
 		m.loadContext()
 	case screenRelease:
-		if m.flow.request.Release != key {
-			// Reset release-specific inputs without reverting reviewed execution choices.
-			request := m.initial
-			request.Deployer, request.Pause = m.flow.request.Deployer, m.flow.request.Pause
-			m.flow.request = request
-			m.bundles = nil
-		}
-		m.flow.request.Release = key
-		if m.flow.action == "images" {
-			m.editBundles()
-			return nil
-		}
-		if len(m.bundles) > 0 {
-			m.set(screenBundles)
+		m.selectRelease(key)
+	case screenUnavailable:
+		change := m.releaseChange
+		m.releaseChange = nil
+		if key == "continue" {
+			m.changeRelease(change)
+		} else if m.editing != nil {
+			m.cancelEdit()
 		} else {
-			m.chooseBundles()
+			m.set(screenBundles)
 		}
 	case screenBundles:
 		m.flow.request.Bundles = m.selectedIDs()
@@ -886,6 +905,9 @@ func (m *ui) activate(key string) tea.Cmd {
 		m.flow.request.Provision = key
 		m.prepare()
 	case screenReview, screenOptions:
+		if m.screen == screenOptions && key != "back" {
+			m.beginEdit()
+		}
 		switch key {
 		case "options":
 			m.set(screenOptions)
@@ -953,7 +975,6 @@ func (m *ui) activate(key string) tea.Cmd {
 		case "release":
 			m.flow.request.Release = ""
 			m.flow.request.Provision = ""
-			m.initial = m.flow.request
 			m.bundles = nil
 			m.pickRelease()
 		case "clear-source":
@@ -970,7 +991,6 @@ func (m *ui) activate(key string) tea.Cmd {
 				}
 			}
 			m.flow.request.Provision = ""
-			m.initial.Deployer, m.initial.Pause = m.flow.request.Deployer, m.flow.request.Pause
 			m.prepare()
 		default:
 			m.clusterAction(key)
@@ -1034,22 +1054,22 @@ func (m *ui) runArtifact() tea.Msg {
 }
 
 func (m *ui) execute() tea.Msg {
-	if path := m.flow.saveConfig; path != "" {
-		if err := writeSelection(path, m.plan); err != nil {
-			return operationDone{err: err}
-		}
-	}
 	if m.plan.Payload.Deployer == "argocd" {
 		dir := m.flow.output
 		if dir == "" {
 			return operationDone{err: fmt.Errorf("choose a new directory to render mock GitOps stages")}
 		}
-		err := renderStages(dir, m.plan, m.plan.Digest, "interactive")
+		err := renderStages(dir, m.plan, m.plan.Digest, "interactive", m.flow.saveConfig)
 		var pathErr *os.PathError
-		if errors.As(err, &pathErr) {
+		if errors.As(err, &pathErr) && pathErr.Path != m.flow.saveConfig {
 			return renderPathError{pathErr}
 		}
 		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
+	}
+	if path := m.flow.saveConfig; path != "" {
+		if err := writeSelection(path, m.plan); err != nil {
+			return operationDone{err: err}
+		}
 	}
 	result, err := m.store.Apply(m.flow.context, m.plan, m.plan.Digest, "interactive")
 	if err != nil {
@@ -1110,6 +1130,11 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 				}
 			}
 		}
+	case screenUnavailable:
+		change := m.releaseChange
+		title, header = "Review selection changes", m.flow.context+" · "+m.flow.request.Release+" → "+change.target
+		body = "Unavailable in " + change.target + "\n− " + strings.Join(change.missing, "\n− ") +
+			fmt.Sprintf("\n\nSelections to keep · %d", len(change.keep))
 	case screenRelease:
 		title, header = "Choose a target release", m.flow.context
 		if inst := m.cluster.Installation; inst != nil {
@@ -1120,7 +1145,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 	case screenBundles:
 		title = "Choose feature bundles"
-		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    " + m.pickerEscape()
+		footer = "↑↓ Move    / Filter    Space Toggle    " + m.bundleEnter() + "    " + m.pickerEscape()
 	case screenPreviewDone:
 		return tea.View{AltScreen: true}, scrollBounds{}
 	case screenProvision:
@@ -1131,11 +1156,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		body = "Changes require a fresh review."
 	case screenSavePlan:
 		title, header = "Save plan", m.plan.Payload.Context+" · New JSON file · no installation changes"
-		body = "> " + displayField(string(m.pathInput))
-		if m.feedback != "" {
-			body = m.feedback + "\n" + body
-		}
-		footer = "Enter Save and exit    Esc Back"
+		body, footer = m.feedback, "←/→ Move    Enter Save and exit    Esc Back"
 	case screenReview:
 		title = "Review and approve the plan"
 		if configurationChange(m.plan.Payload) {
@@ -1163,21 +1184,14 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		case "analyze":
 			title, header = "Mock archive to inspect", ""
 		}
-		body, footer = "> "+displayField(string(m.pathInput)), "Enter Use path    Esc Back"
-		if m.feedback != "" {
-			body = m.feedback + "\n" + body
-		}
+		body, footer = m.feedback, "←/→ Move    Enter Use path    Esc Back"
 	case screenSaveSelection:
 		title, header = "Save selection and exit", "New YAML file · no installation changes"
-		body = "> " + string(m.pathInput)
-		if m.feedback != "" {
-			body += "\n" + m.feedback
-		}
-		body += "\n\nBundles  " + strings.Join(m.draft.Bundles, ", ")
+		body = strings.TrimSpace(m.feedback + "\n\nBundles  " + strings.Join(m.draft.Bundles, ", "))
 		if consent := m.draft.Provision[mock.AgentSandbox]; consent != "" {
 			body += "\nAgent Sandbox  " + consent
 		}
-		footer = "Enter Save and exit    Esc Back"
+		footer = "←/→ Move    Enter Save and exit    Esc Back"
 	case screenBlocked:
 		title, header = "Preflight blocked", m.flow.context
 		footer += "    " + m.detailHint()
@@ -1252,9 +1266,6 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 				lines = append(lines, image.Component+" · "+image.Purpose)
 			}
 			body = strings.Join(lines, "\n")
-		}
-		if m.flow.output != "" {
-			body += "\nOutput        " + m.flow.output
 		}
 	case screenProgress:
 		title, body, footer = "Mock operation in progress", m.progress, ""

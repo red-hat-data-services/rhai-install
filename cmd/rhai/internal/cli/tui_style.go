@@ -237,9 +237,18 @@ func (m *ui) hints(width int, footer string) string {
 				}
 			}
 			if m.screen == screenBundles {
-				footer = "/ Find  Space Toggle  Enter Preview"
-				if m.filter != "" {
-					footer = "Space Toggle  Enter Next  Esc Clear"
+				footer = "/ Find  Space Toggle  " + m.bundleEnter() + "  " + m.pickerEscape() + "  ?"
+				if ansi.StringWidth(footer)+1 > width {
+					footer = "Space  " + m.bundleEnter() + "  " + m.pickerEscape()
+				}
+				if ansi.StringWidth(footer)+1 > width {
+					footer = m.bundleEnter() + "  " + m.pickerEscape()
+				}
+			}
+			if m.editingPath() {
+				footer = "←/→ Move  Enter Save  Esc Back"
+				if m.screen == screenOutput {
+					footer = "←/→ Move  Enter Use  Esc Back"
 				}
 			}
 			if m.supportsDetails() {

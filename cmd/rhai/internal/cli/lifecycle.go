@@ -461,7 +461,7 @@ func (a *app) applyCommand() *cobra.Command {
 				}}, plan)
 			}
 			if gitops {
-				if err := renderStages(renderTo, plan, approved, "external"); err != nil {
+				if err := renderStages(renderTo, plan, approved, "external", ""); err != nil {
 					return a.fail(cmd, err)
 				}
 				if len(plan.Payload.Changes) == 0 {
@@ -502,7 +502,7 @@ func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.I
 	return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, fields)
 }
 
-func renderStages(dir string, plan mock.Plan, approved, mode string) error {
+func renderStages(dir string, plan mock.Plan, approved, mode, configPath string) error {
 	if err := mock.Verify(plan, approved); err != nil {
 		return err
 	}
@@ -525,7 +525,12 @@ func renderStages(dir string, plan mock.Plan, approved, mode string) error {
 	}
 	data := map[string]any{"schemaVersion": 1, "mock": true, "deployable": false,
 		"plan": plan, "approvalMode": mode, "desiredStage": "preflight", "stages": stages}
-	if err := writeJSON(filepath.Join(dir, "stage-preview.json"), data); err != nil {
+	// Reserve the directory first. A rejected destination must leave the
+	// selection available for editing and a later, explicitly approved retry.
+	err := withSelection(configPath, plan, func() error {
+		return writeJSON(filepath.Join(dir, "stage-preview.json"), data)
+	})
+	if err != nil {
 		_ = os.Remove(dir)
 		return err
 	}

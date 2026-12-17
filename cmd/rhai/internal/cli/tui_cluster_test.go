@@ -330,7 +330,6 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 			if tc.bundle != "" {
 				m.flow.request.Enable = []string{tc.bundle}
 			}
-			m.initial = m.flow.request
 			m.loadContext()
 			if m.screen == screenBundles {
 				m.key(tea.KeyPressMsg{Code: tea.KeyEnter})

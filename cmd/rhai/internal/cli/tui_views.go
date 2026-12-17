@@ -62,7 +62,12 @@ func approvalSummary(p mock.Payload, compact bool) string {
 	case len(p.Changes) == 0:
 		return strings.Join(lines, "\n")
 	case p.Deployer == "argocd":
-		lines = append(lines, "Render GitOps stages only.")
+		const effect = "Render GitOps stages only."
+		if compact && p.ConversionRunID == "" {
+			lines = []string{p.Context + " · " + releaseLine(p), owner + " · " + effect}
+		} else {
+			lines = append(lines, effect)
+		}
 	case p.Operation != "install":
 		effect := "Commit after verification closes the rollback window"
 		if compact {
@@ -82,12 +87,33 @@ func approvalSummary(p mock.Payload, compact bool) string {
 	if notice := p.ReturnNotice(); notice != "" {
 		lines = append(lines, notice)
 	}
+	if removals := removalSummary(p); removals != "" {
+		lines = append(lines, removals)
+	}
 	for _, dep := range p.Dependencies {
 		if dep.ID == mock.AgentSandbox && dep.Action == "install" {
 			lines = append(lines, "+ Agent Sandbox OLM Subscription")
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Keep a removal visible even when only one line of evidence fits.
+func removalSummary(p mock.Payload) string {
+	var removed []string
+	for _, change := range p.Changes {
+		if strings.HasPrefix(change, "Remove ") {
+			removed = append(removed, change)
+		}
+	}
+	switch len(removed) {
+	case 0:
+		return ""
+	case 1:
+		return "− " + removed[0]
+	default:
+		return fmt.Sprintf("− Remove %d bundles · retain customer data", len(removed))
+	}
 }
 
 func retainedWorkloads(p mock.Payload, details bool) []string {
@@ -113,6 +139,33 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	if p.Conversion != nil {
 		lines = append(lines, retainedWorkloads(p, details)...)
 	}
+	selectionChange := ""
+	var removals, additions, other []string
+	for _, change := range p.Changes {
+		if change == action+" · preserve "+preserves || change == "Create Agent Sandbox Subscription and wait for readiness" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(change, "Enable "), strings.HasPrefix(change, "Install "):
+			additions = append(additions, "+ "+change)
+		case strings.HasPrefix(change, "Remove "):
+			removals = append(removals, "− "+change)
+		case change == "Update the requested feature bundle selection":
+			selectionChange = "↗ " + change
+		default:
+			other = append(other, "↗ "+change)
+		}
+	}
+	// A single removal is named in the pinned summary. A change to a
+	// requested bundle can also leave the effective set unchanged.
+	if len(removals) > 1 {
+		lines = append(lines, removals...)
+	}
+	if selectionChange != "" && len(removals)+len(additions) == 0 {
+		lines = append(lines, selectionChange)
+	}
+	lines = append(lines, additions...)
+	lines = append(lines, other...)
 	for _, dep := range p.Dependencies {
 		if dep.Action == "install" {
 			lines = append(lines, "+ Install "+dep.ID+" · owner "+dep.Owner, "  Wait for Agent Sandbox API readiness")
@@ -122,19 +175,6 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 		} else {
 			lines = append(lines, "= Reuse "+dep.ID+" · owner "+dep.Owner)
 		}
-	}
-	for _, change := range p.Changes {
-		if change == action+" · preserve "+preserves || change == "Create Agent Sandbox Subscription and wait for readiness" {
-			continue
-		}
-		marker := "↗ "
-		switch {
-		case strings.HasPrefix(change, "Enable "), strings.HasPrefix(change, "Install "):
-			marker = "+ "
-		case strings.HasPrefix(change, "Remove "):
-			marker = "− "
-		}
-		lines = append(lines, marker+change)
 	}
 	if len(p.Changes) == 0 {
 		lines = append(lines, "No changes · nothing to apply")

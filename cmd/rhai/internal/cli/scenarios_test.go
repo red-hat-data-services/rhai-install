@@ -89,7 +89,6 @@ func TestHandoffNeedsExplicitTarget(t *testing.T) {
 		t.Run(tc.context, func(t *testing.T) {
 			m := taskUI(t, tc.context, "upgrade")
 			m.flow.request.Enable = []string{tc.bundle}
-			m.initial = m.flow.request
 			m.loadContext()
 			if m.screen != screenRelease {
 				t.Fatalf("expected release choice before handoff, got %s", m.View().Content)

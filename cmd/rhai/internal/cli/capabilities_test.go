@@ -180,7 +180,7 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 			if context == "demo-gitops" {
 				m.key(enter)
 			}
-			digest := m.plan.Digest
+			digest, selectionPath := m.plan.Digest, m.flow.saveConfig
 			m.activate("approve")
 			m.pathInput = []rune(used)
 			m.key(enter)
@@ -192,6 +192,11 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 			if files, err := os.ReadDir(used); err != nil || len(files) != 0 {
 				t.Fatal("existing directory was modified")
 			}
+			if selectionPath != "" {
+				if _, err := os.Stat(selectionPath); !os.IsNotExist(err) || m.flow.saveConfig != selectionPath {
+					t.Fatal("rejected directory should leave the selection export pending")
+				}
+			}
 			m.pathInput = []rune(fresh)
 			if m.key(enter) != nil || m.screen != screenReview || m.plan.Digest != digest || m.flow.output != fresh {
 				t.Fatal("correction must preserve the plan and return to review")
@@ -200,6 +205,12 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 				t.Fatal("wrote stages before reconfirmation")
 			}
 			m.Update(m.key(enter)())
+			if selectionPath != "" {
+				selection, err := readSelection(selectionPath)
+				if err != nil || !slices.Equal(selection.Bundles, m.plan.Payload.Requested) {
+					t.Fatalf("wrong selection after retry: %v, %v", selection, err)
+				}
+			}
 			var result struct{ Plan mock.Plan }
 			data, err := os.ReadFile(filepath.Join(fresh, "stage-preview.json"))
 			if err != nil || json.Unmarshal(data, &result) != nil || result.Plan.Digest != digest || m.exitStatus() != nil {

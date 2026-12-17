@@ -34,6 +34,7 @@ func (m *ui) recoveryMenu() []menuItem {
 // Starting another task discards operation-specific flags, paths and consent.
 // Preserve preview-only intent even when the user changes operation or cluster.
 func (m *ui) startTask(context, task string) {
+	m.editing, m.releaseChange = nil, nil
 	m.flow = flow{context: context, dryRun: m.flow.dryRun}
 	if task == "return" && m.cluster.Return != nil {
 		m.flow.run = m.cluster.Return.RunID
@@ -51,7 +52,6 @@ func (m *ui) startTask(context, task string) {
 	default:
 		m.flow.action = task
 	}
-	m.initial = m.flow.request
 	m.cluster = mock.Cluster{}
 	switch task {
 	case "images":
