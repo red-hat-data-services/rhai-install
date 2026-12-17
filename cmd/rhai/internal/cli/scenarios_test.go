@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -46,7 +47,7 @@ func TestPilotPreviews(t *testing.T) {
 			saved := filepath.Join(t.TempDir(), "plan.json")
 			out := invoke(t, m.store, 0, "install", "--context", tc.context, "--config", tc.config,
 				"--release", mock.GA, "--deployer", tc.deployer, "--dry-run", "--output", saved)
-			var plan mock.Plan
+			var plan core.Plan
 			if err := decodeJSON(saved, &plan); err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +65,7 @@ func TestPilotPreviews(t *testing.T) {
 			if provider != tc.provider {
 				t.Fatalf("provider action %q, want %q", provider, tc.provider)
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatalf("preview wrote fixture state: %v", err)
 			}
 			if tc.deployer == "direct" {
@@ -101,7 +102,7 @@ func TestHandoffNeedsExplicitTarget(t *testing.T) {
 			if blocked["reason"] != "TARGET_RELEASE_REQUIRED" {
 				t.Fatalf("unexpected blocker: %v", blocked)
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatalf("implicit handoff changed state: %v", err)
 			}
 		})
@@ -215,7 +216,7 @@ func TestDisconnectedMigration(t *testing.T) {
 			path := filepath.Join(dir, "images.json")
 			invoke(t, store, 0, append([]string{"images", "--from-olm", olmSource, "--output", path}, inputs...)...)
 			var inventory struct {
-				Images        []mock.Image
+				Images        []core.Image
 				Registry      string
 				Release       string
 				SchemaVersion int
@@ -319,7 +320,7 @@ func TestGitOpsRehearsal(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(stages, "stage-preview.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("render changed fixture state")
 	}
 
@@ -354,7 +355,7 @@ func TestOutputImpliesPreview(t *testing.T) {
 			args := []string{tc.operation, "--context", tc.context, "--release", mock.LatestPatch, "--output", path}
 			explicit := invoke(t, store, 0, append(args, "--dry-run")...)
 			saved := invoke(t, store, 0, args...)
-			var plan mock.Plan
+			var plan core.Plan
 			if err := decodeJSON(path, &plan); err != nil {
 				t.Fatal(err)
 			}
@@ -439,7 +440,7 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 			if _, err := readSelection(config); err != nil {
 				t.Fatal(err)
 			}
-			if !verifiedPlan(plan) {
+			if !verifiedPlan(mock.Store{}, plan) {
 				t.Fatal("saving the selection corrupted the plan")
 			}
 		})
@@ -453,7 +454,7 @@ func TestDiscoveryBlockerDiagnostics(t *testing.T) {
 	} {
 		t.Run(context, func(t *testing.T) {
 			m := taskUI(t, context, "manage")
-			blocker := m.cluster.Capabilities().Blocker
+			blocker := m.cluster.Capabilities.Blocker
 			diagnostic := invoke(t, m.store, 1, "doctor", "--context", context)
 			if diagnostic["reason"] != reason || diagnostic["dependency"] != mock.AgentSandbox ||
 				diagnostic["finding"] != blocker.Message || diagnostic["nextAction"] != blocker.NextAction {

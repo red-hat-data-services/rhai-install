@@ -1,28 +1,20 @@
 package mock
 
-import "slices"
+import (
+	"slices"
 
-// Capabilities describes the current fixture snapshot. Building a plan still
-// checks the latest state, permissions and explicit provisioning choices.
-type Capabilities struct {
-	Conversions  []string `json:"conversionTargets,omitempty"`
-	ReturnStatus string   `json:"returnToOLM,omitempty"`
-	Actions      []string `json:"availableActions"`
-	Recommended  string   `json:"recommendedAction"`
-	Upgrades     []string `json:"upgradeTargets"`
-	Current      bool     `json:"upToDate"`
-	Blocker      *Problem `json:"blocker,omitempty"`
-}
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+)
 
-func (c Cluster) Capabilities() Capabilities {
+func (c Cluster) Capabilities() core.Capabilities {
 	eligible, message := c.returnEligibility()
-	caps := Capabilities{Upgrades: []string{}, ReturnStatus: message}
+	caps := core.Capabilities{Upgrades: []string{}, ReturnStatus: message}
 	inst := c.Installation
 	switch {
-	case c.Run != nil && len(Actions(c.Run)) > 0:
-		caps.Actions = Actions(c.Run)
+	case c.Run != nil && len(core.Actions(c.Run)) > 0:
+		caps.Actions = core.Actions(c.Run)
 	case c.Run != nil && !c.Run.Completed("commit") && !c.Run.Completed("rollback"):
-		caps.Blocker = Block("UNKNOWN_CHECKPOINT", "The last run has an unknown checkpoint.", "Inspect the run before making changes.")
+		caps.Blocker = core.Block("UNKNOWN_CHECKPOINT", "The last run has an unknown checkpoint.", "Inspect the run before making changes.")
 	case inst == nil:
 		caps.Actions = []string{"install", "prerequisites"}
 	case inst.Manager == "OLM":
@@ -42,9 +34,9 @@ func (c Cluster) Capabilities() Capabilities {
 			caps.Upgrades = Targets(inst)
 		}
 	case inst.Manager != "direct" && inst.Manager != "argocd":
-		caps.Blocker = Block("UNKNOWN_MANAGER", "Installation ownership is unknown.", "Verify the installation owner and refresh discovery.")
+		caps.Blocker = core.Block("UNKNOWN_MANAGER", "Installation ownership is unknown.", "Verify the installation owner and refresh discovery.")
 	case len(Targets(inst)) == 0:
-		caps.Blocker = Block("UNKNOWN_RELEASE", "The installed release is outside the mock catalog.", "Check the release and refresh discovery.")
+		caps.Blocker = core.Block("UNKNOWN_RELEASE", "The installed release is outside the mock catalog.", "Check the release and refresh discovery.")
 	default:
 		caps.Actions = []string{"configure"}
 		for _, target := range Targets(inst) {
@@ -70,22 +62,22 @@ func (c Cluster) Capabilities() Capabilities {
 
 // DiagnosticProblem keeps the recorded run fault ahead of discovery blockers
 // when explaining the next action in the CLI, TUI and support archive.
-func (c Cluster) DiagnosticProblem() *Problem {
+func (c Cluster) DiagnosticProblem() *core.Problem {
 	if c.Run != nil && c.Run.Fault != "" {
 		if c.Run.Fault == "TARGET_APPLY_FAILED" {
-			return Block(c.Run.Fault, "Target chart apply failed after ownership adoption.",
+			return core.Block(c.Run.Fault, "Target chart apply failed after ownership adoption.",
 				"Resume after correcting the failure or roll back to restore OLM management.")
 		}
-		return Block(c.Run.Fault, "Run failed: "+c.Run.Fault, "rhai status --context "+c.Context)
+		return core.Block(c.Run.Fault, "Run failed: "+c.Run.Fault, "rhai status --context "+c.Context)
 	}
 	return c.Capabilities().Blocker
 }
 
 // A missing provider can be resolved with consent. Only a known conflict or
 // insufficient access requires external action before selecting OpenShell.
-func (c Cluster) AgentSandboxBlocker() *Problem {
+func (c Cluster) AgentSandboxBlocker() *core.Problem {
 	_, err := resolveAgentSandbox(c, "", "direct")
-	problem, ok := err.(*Problem)
+	problem, ok := err.(*core.Problem)
 	if !ok || problem.Reason == "DEPENDENCY_PROVISIONING_REQUIRED" {
 		return nil
 	}
@@ -94,7 +86,7 @@ func (c Cluster) AgentSandboxBlocker() *Problem {
 }
 
 type BundleChoice struct {
-	Bundle
+	core.Bundle
 	Installed  bool
 	Selected   bool
 	Included   bool
@@ -104,19 +96,19 @@ type BundleChoice struct {
 
 // Group by discovered state so toggling a checkbox never moves the cursor
 // onto a different bundle. Effective selection includes transitive requirements.
-func (c Cluster) BundleChoices(catalog []Bundle, requested []string) []BundleChoice {
+func BundleChoices(c core.Cluster, catalog []core.Bundle, requested []string) []BundleChoice {
 	var installed []string
 	if c.Installation != nil {
-		installed = Expand(catalog, c.Installation.Bundles)
+		installed = core.Expand(catalog, c.Installation.Bundles)
 	}
-	effective := Expand(catalog, requested)
-	blocked := c.AgentSandboxBlocker() != nil
+	effective := core.Expand(catalog, requested)
+	blocked := c.ProviderBlocker != nil
 	var current, adoption, available, attention []BundleChoice
 	for _, b := range catalog {
 		row := BundleChoice{
 			Bundle: b, Installed: slices.Contains(installed, b.ID),
 			Selected: slices.Contains(requested, b.ID), Included: slices.Contains(effective, b.ID),
-			RequiredBy: RequiredBy(catalog, effective, b.ID),
+			RequiredBy: core.RequiredBy(catalog, effective, b.ID),
 			Blocked:    blocked && slices.Contains(b.Components, "openshell"),
 		}
 		switch {

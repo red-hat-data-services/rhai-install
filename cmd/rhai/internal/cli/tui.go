@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 )
@@ -47,24 +48,24 @@ type menuItem struct {
 
 type ui struct {
 	welcomeDismissed bool
-	store            mock.Store
+	store            Backend
 	screen           screen
 	flow             flow
 	editing          *reviewEdit
 	releaseChange    *releaseChange
-	contexts         []mock.Cluster
+	contexts         []core.Cluster
 	filter           string
 	filtering        bool
 	help             bool
 	progressIndex    int
 	completed        *operationDone
 	cursor           int
-	cluster          mock.Cluster
-	bundles          []mock.Bundle
+	cluster          core.Cluster
+	bundles          []core.Bundle
 	selected         map[string]bool
 	releases         []string
-	plan             mock.Plan
-	problem          *mock.Problem
+	plan             core.Plan
+	problem          *core.Problem
 	draft            *selection
 	editor           []string
 	feedback         string
@@ -77,8 +78,8 @@ type ui struct {
 	progress         string
 	pathInput        []rune
 	pathTail         int
-	images           []mock.Image
-	evidence         mock.Evidence
+	images           []core.Image
+	evidence         core.Evidence
 	height           int
 	width            int
 	scroll           int
@@ -90,13 +91,13 @@ type ui struct {
 type operationDone struct {
 	text    string
 	err     error
-	cluster *mock.Cluster
+	cluster *core.Cluster
 	steps   []string
 }
 
 type renderPathError struct{ err *os.PathError }
 
-func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
+func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
 	switch initial {
@@ -186,7 +187,7 @@ func (m *ui) set(s screen) {
 func (m *ui) block(err error) {
 	m.draft = nil
 	if !errors.As(err, &m.problem) {
-		m.problem = mock.Block("MOCK_ERROR", err.Error(), "Correct the fixture inputs and retry.")
+		m.problem = core.Block("MOCK_ERROR", err.Error(), "Correct the fixture inputs and retry.")
 	}
 	if len(m.problem.Choices) > 0 && m.flow.request.Provision == "" {
 		m.set(screenProvision)
@@ -217,7 +218,7 @@ func (m *ui) loadContext() {
 		return
 	}
 	if m.flow.action == "prerequisites" {
-		if problem := m.cluster.Capabilities().Blocker; problem != nil {
+		if problem := m.cluster.Capabilities.Blocker; problem != nil {
 			m.block(problem)
 			return
 		}
@@ -231,25 +232,25 @@ func (m *ui) loadContext() {
 	}
 	if m.flow.request.Operation == "" {
 		if m.flow.action == "collect" {
-			m.evidence = mock.SupportEvidence(m.cluster)
+			m.evidence = m.store.SupportEvidence(m.cluster)
 			m.set(screenArtifact)
 			return
 		}
 		switch m.flow.action {
 		case "resume", "commit", "rollback":
 			run := m.cluster.Run
-			if run != nil && (slices.Contains(mock.Actions(run), m.flow.action) || (m.flow.run != "" && run.Completed(m.flow.action))) {
+			if run != nil && (slices.Contains(core.Actions(run), m.flow.action) || (m.flow.run != "" && run.Completed(m.flow.action))) {
 				m.set(screenRecovery)
 				return
 			}
-			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "rhai status --context "+m.cluster.Context))
+			m.block(core.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "rhai status --context "+m.cluster.Context))
 			return
 		}
 		m.set(screenStatus)
 		return
 	}
 	if m.flow.action == "configure" {
-		if !slices.Contains(m.cluster.Capabilities().Actions, "configure") {
+		if !slices.Contains(m.cluster.Capabilities.Actions, "configure") {
 			m.set(screenCluster)
 			return
 		}
@@ -261,13 +262,18 @@ func (m *ui) loadContext() {
 		m.set(screenCluster)
 		return
 	}
-	if r.Operation == "convert" && m.cluster.Capabilities().Blocker != nil {
+	if r.Operation == "convert" && m.cluster.Capabilities.Blocker != nil {
 		m.prepare()
 		return
 	}
 	if r.Release == "" && r.Operation == "install" && !m.flow.dryRun {
-		m.releases = mock.Releases()
-		m.flow.request.Release = m.releases[0]
+		// Keep the choices for Back from the initial bundle picker.
+		m.releases = m.store.Releases()
+		m.flow.request.Release = m.store.DefaultRelease(m.cluster.State, "install")
+		if m.flow.request.Release == "" {
+			m.pickRelease()
+			return
+		}
 		m.chooseBundles()
 		return
 	}
@@ -279,15 +285,19 @@ func (m *ui) loadContext() {
 }
 
 func (m *ui) pickRelease() {
-	m.releases = mock.Releases()
+	m.releases = m.store.Releases()
 	if m.cluster.Installation != nil {
-		caps := m.cluster.Capabilities()
+		caps := m.cluster.Capabilities
 		m.releases = caps.Upgrades
 		if m.flow.request.Operation == "convert" {
 			m.releases = caps.Conversions
 		}
 	}
 	if len(m.releases) == 0 {
+		if m.cluster.Installation == nil {
+			m.block(core.Block("TRANSITION_PATH_UNAVAILABLE", "No installable release is available.", "Check the release source and retry."))
+			return
+		}
 		m.set(screenCluster)
 		return
 	}
@@ -324,9 +334,9 @@ func (m *ui) chooseBundles() {
 func (m *ui) editBundles() {
 	release := m.flow.request.Release
 	if release == "" {
-		release = mock.DefaultRelease(m.cluster, m.flow.request.Operation)
+		release = m.store.DefaultRelease(m.cluster.State, m.flow.request.Operation)
 	}
-	bundles, err := mock.Catalog(release)
+	bundles, err := m.store.Catalog(release)
 	if err != nil {
 		m.block(err)
 		return
@@ -343,7 +353,7 @@ func (m *ui) editBundles() {
 		current = m.cluster.Installation.Bundles
 	}
 	if current == nil && m.flow.request.Operation != "upgrade" {
-		current = mock.Defaults(bundles)
+		current = core.Defaults(bundles)
 	}
 	for _, id := range append(append([]string{}, current...), r.Enable...) {
 		m.selected[id] = true
@@ -363,7 +373,7 @@ func (m *ui) editBundles() {
 }
 
 func (m *ui) prepare() {
-	if err := m.flow.beginPreview(); err != nil {
+	if err := m.flow.beginPreview(m.store); err != nil {
 		m.block(err)
 		return
 	}
@@ -373,7 +383,7 @@ func (m *ui) prepare() {
 		return
 	}
 	if m.flow.request.Operation == "return" && (c.Return == nil || c.Return.RunID != m.flow.run) {
-		m.block(mock.Block("PLAN_STALE", "The original conversion has changed.", "rhai status --context "+c.Context))
+		m.block(core.Block("PLAN_STALE", "The original conversion has changed.", "rhai status --context "+c.Context))
 		return
 	}
 	if err := checkSelectors(c, m.flow.installation, "", ""); err != nil {
@@ -392,15 +402,15 @@ func (m *ui) prepare() {
 		m.block(err)
 		return
 	}
-	m.plan, err = mock.Build(c, r)
+	m.plan, err = m.store.Plan(c, r)
 	if err != nil {
-		var conflict mock.SelectionConflict
+		var conflict core.SelectionConflict
 		if errors.As(err, &conflict) {
-			err = mock.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
+			err = core.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
 		}
 		m.block(err)
 		if r.Operation == "install" || r.Operation == "upgrade" {
-			m.draft = reusableSelection(c, r)
+			m.draft = reusableSelection(m.store, c, r)
 		}
 		return
 	}
@@ -436,7 +446,7 @@ func (m *ui) menu() []menuItem {
 			if m.width > 0 && m.width < 42 {
 				kind = compact
 			}
-			catalog, _ := mock.Catalog(release)
+			catalog, _ := m.store.Catalog(release)
 			label := fmt.Sprintf("%-13s  %-12s  %d feature bundles", release, kind, len(catalog))
 			if m.width > 0 && m.width < 52 {
 				label = fmt.Sprintf("%s · %s · %d bundles", release, kind, len(catalog))
@@ -504,7 +514,7 @@ func (m *ui) menu() []menuItem {
 		if pendingRun(m.cluster) {
 			items = m.recoveryMenu()
 		} else if m.flow.action == "prerequisites" || m.cluster.Installation == nil {
-			action := m.cluster.Capabilities().Recommended
+			action := m.cluster.Capabilities.Recommended
 			items = append(items, menuItem{actionLabel(m.cluster, action), action})
 		}
 		return append(items, menuItem{"Cluster actions", "back"})
@@ -719,7 +729,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "space":
 		if m.screen == screenBundles {
 			key := items[m.cursor].key
-			if !m.selected[key] && m.cluster.AgentSandboxBlocker() != nil && len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
+			if !m.selected[key] && m.cluster.ProviderBlocker != nil && len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
 				return nil
 			}
 			m.selected[key] = !m.selected[key]
@@ -892,7 +902,7 @@ func (m *ui) activate(key string) tea.Cmd {
 		m.flow.request.Enable, m.flow.request.Disable = nil, nil
 		if m.flow.action == "images" {
 			var err error
-			m.images, err = mock.Images(m.flow.request.Release, "mirror.demo.invalid", m.flow.request.Bundles, false)
+			m.images, err = m.store.Images(m.flow.request.Release, "mirror.demo.invalid", m.flow.request.Bundles, false)
 			if err != nil {
 				m.block(err)
 				return nil
@@ -1059,7 +1069,7 @@ func (m *ui) execute() tea.Msg {
 		if dir == "" {
 			return operationDone{err: fmt.Errorf("choose a new directory to render mock GitOps stages")}
 		}
-		err := renderStages(dir, m.plan, m.plan.Digest, "interactive", m.flow.saveConfig)
+		err := renderStages(m.store, dir, m.plan, m.plan.Digest, "interactive", m.flow.saveConfig)
 		var pathErr *os.PathError
 		if errors.As(err, &pathErr) && pathErr.Path != m.flow.saveConfig {
 			return renderPathError{pathErr}
@@ -1089,7 +1099,7 @@ func (m *ui) recover() tea.Msg {
 		return operationDone{err: err}
 	}
 	c := result.Cluster
-	text := statusView(c, false)
+	text := statusView(m.store, c, false)
 	if c.Run.Checkpoint == "verified" || c.Run.Checkpoint == "committed" {
 		text = "Run " + c.Run.ID + " · " + c.Run.Checkpoint + "\n\n" + runChecklist(c.Run.Plan, c.Run.Checkpoint)
 	}
@@ -1119,15 +1129,15 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		footer += "    " + m.pickerEscape()
 		if items := m.menu(); m.cursor < len(items) {
 			key := items[m.cursor].key
-			note = " " + m.styled(secondaryStyle, "API  https://api."+key+".invalid")
-			if m.width > 0 && m.width < contextColumns {
-				note = " https://api." + key + ".invalid"
-				for _, c := range m.contexts {
-					if c.Context == key {
-						note = " " + m.styled(secondaryStyle, contextState(c)) + "\n" + note
-						break
-					}
+			for _, c := range m.contexts {
+				if c.Context != key {
+					continue
 				}
+				note = " " + m.styled(secondaryStyle, "API  "+c.APIServer)
+				if m.width > 0 && m.width < contextColumns {
+					note = " " + m.styled(secondaryStyle, contextState(c)) + "\n " + c.APIServer
+				}
+				break
 			}
 		}
 	case screenUnavailable:
@@ -1168,7 +1178,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if len(m.plan.Payload.Changes) == 0 {
 			title = "Already matches the plan"
 		}
-		header, body = reviewView(m.plan, m.details)
+		header, body = reviewView(m.store, m.plan, m.details)
 		if len(m.plan.Payload.Changes) > 0 || m.details {
 			note = "Plan digest " + m.plan.Digest
 		}
@@ -1231,12 +1241,12 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			note = " " + m.problem.Reason + " · No fixture changes"
 		}
 	case screenStatus:
-		title, body = "Installation status", statusView(m.cluster, m.details)
+		title, body = "Installation status", statusView(m.store, m.cluster, m.details)
 		footer += "    " + m.detailHint()
 		if m.flow.action == "prerequisites" {
 			title, body = "Prerequisites", prerequisiteSummary(m.cluster)
 			if m.details {
-				body += "\n\n" + statusView(m.cluster, true)
+				body += "\n\n" + statusView(m.store, m.cluster, true)
 			}
 		}
 		if m.flow.action == "doctor" {
@@ -1251,7 +1261,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		title = "Review " + m.flow.action
 		header = recoverySummary(m.cluster, m.flow.action)
 		if m.details {
-			body = statusView(m.cluster, true)
+			body = statusView(m.store, m.cluster, true)
 		}
 		footer += "    " + m.detailHint()
 	case screenFiles:

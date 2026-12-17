@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -122,11 +123,11 @@ func TestReviewOptionsAndSave(t *testing.T) {
 		if m.key(enter) == nil || m.savedPlan != path {
 			t.Fatal(m.View().Content)
 		}
-		var saved mock.Plan
+		var saved core.Plan
 		if err := decodeJSON(path, &saved); err != nil || mock.Verify(saved, m.plan.Digest) != nil {
 			t.Fatal("saved plan differs from review", err)
 		}
-		if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+		if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 			t.Fatal("saving plan changed state")
 		}
 	}
@@ -235,7 +236,7 @@ func TestReleaseEditKeepsDeployer(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(dir, "stage-preview.json")); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 					t.Fatal("render wrote fixture state")
 				}
 			} else if m.flow.output != "" {
@@ -300,7 +301,7 @@ func TestRetryPlanWithEditedSelection(t *testing.T) {
 	if m.key(enter) == nil || m.savedPlan != next {
 		t.Fatal(m.View().Content)
 	}
-	var plan mock.Plan
+	var plan core.Plan
 	if err := decodeJSON(next, &plan); err != nil || plan.Digest != m.plan.Digest {
 		t.Fatal("wrong plan", err)
 	}
@@ -351,7 +352,7 @@ func TestSavedPlanHintsWithLeadingDash(t *testing.T) {
 	for _, ctx := range []string{"demo-direct", "demo-gitops"} {
 		path := "-" + ctx + ".json"
 		out := invoke(t, store, 0, "install", "--context", ctx, "--release", mock.GA, "--output", path)
-		var plan mock.Plan
+		var plan core.Plan
 		if err := decodeJSON(path, &plan); err != nil {
 			t.Fatal(err)
 		}

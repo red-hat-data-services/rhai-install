@@ -7,16 +7,16 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 // Only offer a draft when the requested bundle list can be resolved without
 // guessing at conflicting or unknown inputs. Never save an approval or a plan.
-func reusableSelection(c mock.Cluster, r mock.Request) *selection {
+func reusableSelection(source releaseSource, c core.Cluster, r core.Request) *selection {
 	if r.Release == "" {
-		r.Release = mock.DefaultRelease(c, r.Operation)
+		r.Release = source.DefaultRelease(c.State, r.Operation)
 	}
-	catalog, err := mock.Catalog(r.Release)
+	catalog, err := source.Catalog(r.Release)
 	if err != nil {
 		return nil
 	}

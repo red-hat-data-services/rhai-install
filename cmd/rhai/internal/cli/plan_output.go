@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 // Check both destinations before invalidating a reviewed plan. The selection
@@ -40,7 +40,7 @@ func checkPlanDestinations(plan, selection string) error {
 
 // Inspect the destination when the command starts, without consuming a plan
 // while the user is still choosing a cluster, release or bundles.
-func inspectPlan(path string) (os.FileInfo, error) {
+func inspectPlan(backend planVerifier, path string) (os.FileInfo, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -48,7 +48,7 @@ func inspectPlan(path string) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || !verifiedPlan(path) {
+	if !info.Mode().IsRegular() || !verifiedPlan(backend, path) {
 		return nil, outputConflict(path)
 	}
 	return info, nil
@@ -56,7 +56,7 @@ func inspectPlan(path string) (os.FileInfo, error) {
 
 // Invalidate once per attempt. Never claim another preview's output while
 // retrying a blocked plan or returning from an interactive picker.
-func (f *flow) beginPreview() error {
+func (f *flow) beginPreview(backend planVerifier) error {
 	if f.previousPlan == nil {
 		return nil
 	}
@@ -86,25 +86,25 @@ func (f *flow) beginPreview() error {
 		_ = os.Remove(claimed)
 		return err
 	}
-	if err := discardClaimedPlan(path, claimed, info); err != nil {
+	if err := discardClaimedPlan(backend, path, claimed, info); err != nil {
 		return err
 	}
 	f.previousPlan = nil
 	return nil
 }
 
-func outputConflict(path string) *mock.Problem {
-	return mock.Block("OUTPUT_CONFLICT", fmt.Sprintf("Cannot replace %s with a plan.", path), "Choose a new plan file.")
+func outputConflict(path string) *core.Problem {
+	return core.Block("OUTPUT_CONFLICT", fmt.Sprintf("Cannot replace %s with a plan.", path), "Choose a new plan file.")
 }
 
-func verifiedPlan(path string) bool {
-	var plan mock.Plan
-	return decodeJSON(path, &plan) == nil && mock.Verify(plan, plan.Digest) == nil
+func verifiedPlan(backend planVerifier, path string) bool {
+	var plan core.Plan
+	return decodeJSON(path, &plan) == nil && backend.Verify(plan, plan.Digest) == nil
 }
 
-func discardClaimedPlan(path, claimed string, original os.FileInfo) error {
+func discardClaimedPlan(backend planVerifier, path, claimed string, original os.FileInfo) error {
 	info, err := os.Lstat(claimed)
-	if err == nil && os.SameFile(original, info) && verifiedPlan(claimed) {
+	if err == nil && os.SameFile(original, info) && verifiedPlan(backend, claimed) {
 		return os.Remove(claimed)
 	}
 
@@ -121,7 +121,7 @@ func discardClaimedPlan(path, claimed string, original os.FileInfo) error {
 
 // Publish the executable artifact last. A failed save must leave the next
 // review free to export a different selection to the original YAML path.
-func exportPlan(path, configPath string, plan mock.Plan) error {
+func exportPlan(path, configPath string, plan core.Plan) error {
 	if configPath == "" {
 		return publishPlan(path, plan)
 	}
@@ -133,7 +133,7 @@ func exportPlan(path, configPath string, plan mock.Plan) error {
 	return withSelection(configPath, plan, func() error { return publishPlan(path, plan) })
 }
 
-func withSelection(configPath string, plan mock.Plan, publish func() error) error {
+func withSelection(configPath string, plan core.Plan, publish func() error) error {
 	if configPath == "" {
 		return publish()
 	}
@@ -164,7 +164,7 @@ func discardSelection(path string, created os.FileInfo) error {
 
 // Publish complete JSON without overwriting a destination that appeared
 // while the user was reviewing the plan.
-func publishPlan(path string, plan mock.Plan) error {
+func publishPlan(path string, plan core.Plan) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".rhai-plan-*")
 	if err != nil {
 		return err

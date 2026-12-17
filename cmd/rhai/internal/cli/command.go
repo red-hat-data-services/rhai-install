@@ -1,4 +1,4 @@
-// Package cli adapts the fixture core to the command line and terminal UI.
+// Package cli adapts the installer backend to the command line and terminal UI.
 package cli
 
 import (
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/version"
 	"github.com/spf13/cobra"
@@ -22,14 +23,14 @@ type Exit int
 func (e Exit) Error() string { return fmt.Sprintf("exit %d", e) }
 
 type app struct {
-	store    mock.Store
+	store    Backend
 	terminal bool
 	context  string
 	format   string
 	verbose  bool
 }
 
-func New(store mock.Store, terminal bool) *cobra.Command {
+func New(store Backend, terminal bool) *cobra.Command {
 	a := &app{store: store, terminal: terminal}
 	root := &cobra.Command{
 		Use:   "rhai",
@@ -71,10 +72,10 @@ func (a *app) contextOrDefault() string {
 	if a.context != "" {
 		return a.context
 	}
-	return "demo-direct"
+	return a.store.DefaultContext()
 }
 
-func matchesBundle(b mock.Bundle, query string) bool {
+func matchesBundle(b core.Bundle, query string) bool {
 	query = strings.ToLower(query)
 	return strings.Contains(strings.ToLower(b.ID), query) ||
 		strings.Contains(strings.ToLower(b.Label), query) ||
@@ -89,13 +90,13 @@ func (a *app) catalog() *cobra.Command {
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
-			bundles, err := mock.Catalog(release)
+			bundles, err := a.store.Catalog(release)
 			if err != nil {
 				return a.fail(cmd, err)
 			}
 			const row = "%-26s %-10s %-8s %s"
 			lines := []string{"OpenShift AI · " + release, fmt.Sprintf(row, "Bundle", "Selection", "Support", "Components")}
-			matches := make([]mock.Bundle, 0, len(bundles))
+			matches := make([]core.Bundle, 0, len(bundles))
 			for _, b := range bundles {
 				if !matchesBundle(b, filter) {
 					continue
@@ -110,7 +111,7 @@ func (a *app) catalog() *cobra.Command {
 					lines = append(lines, "  Requires "+strings.Join(b.Requires, ", "))
 				}
 			}
-			if slices.ContainsFunc(matches, func(b mock.Bundle) bool { return b.SupportLevel == "Technology Preview" }) {
+			if slices.ContainsFunc(matches, func(b core.Bundle) bool { return b.SupportLevel == "Technology Preview" }) {
 				lines = append(lines, "", "TP · Technology Preview")
 			}
 			if len(matches) == 0 {
@@ -122,7 +123,7 @@ func (a *app) catalog() *cobra.Command {
 		},
 	}
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
-	list.Flags().StringVar(&release, "release", mock.LatestPatch, "fixture release")
+	list.Flags().StringVar(&release, "release", a.store.DefaultRelease(core.State{}, "install"), "fixture release")
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	return list
 }
@@ -168,9 +169,9 @@ func (a *app) output(cmd *cobra.Command, text string, fields map[string]any) err
 }
 
 func (a *app) fail(cmd *cobra.Command, err error) error {
-	var problem *mock.Problem
+	var problem *core.Problem
 	if !errors.As(err, &problem) {
-		problem = mock.Block("MOCK_ERROR", err.Error(), "Check the local mock inputs and try again.")
+		problem = core.Block("MOCK_ERROR", err.Error(), "Check the local mock inputs and try again.")
 	}
 	fields := map[string]any{"result": "blocked", "reason": problem.Reason, "message": problem.Message, "nextAction": problem.NextAction}
 	if a.context != "" {
@@ -200,7 +201,7 @@ func (a *app) inspect(name string) *cobra.Command {
 			if err := a.clusterResult(cmd, c); err != nil {
 				return err
 			}
-			if name == "doctor" && c.DiagnosticProblem() != nil {
+			if name == "doctor" && c.Diagnostic != nil {
 				return Exit(1)
 			}
 			return nil
@@ -217,13 +218,13 @@ func (a *app) inspect(name string) *cobra.Command {
 	return cmd
 }
 
-func checkSelectors(c mock.Cluster, installation, run, product string) error {
+func checkSelectors(c core.Cluster, installation, run, product string) error {
 	if product != "" && product != mock.Product ||
 		installation != "" && (c.Installation == nil || c.Installation.ID != installation) {
-		return mock.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation in "+c.Context+".", "rhai status --context "+c.Context+" --verbose")
+		return core.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation in "+c.Context+".", "rhai status --context "+c.Context+" --verbose")
 	}
 	if run != "" && (c.Run == nil || c.Run.ID != run) {
-		return mock.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "rhai status --context "+c.Context)
+		return core.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "rhai status --context "+c.Context)
 	}
 	return nil
 }
@@ -263,14 +264,14 @@ func (a *app) recovery(action string) *cobra.Command {
 	return cmd
 }
 
-func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
-	text := statusView(c, a.verbose)
-	fields := map[string]any{"context": c.Context, "clusterId": c.ID, "apiServer": c.API(), "installation": c.Installation}
+func (a *app) clusterResult(cmd *cobra.Command, c core.Cluster) error {
+	text := statusView(a.store, c, a.verbose)
+	fields := map[string]any{"context": c.Context, "clusterId": c.ID, "apiServer": c.APIServer, "installation": c.Installation}
 	fields["observedBundles"] = c.Observed
 	if cmd.Name() == "status" {
-		caps := c.Capabilities()
+		caps := c.Capabilities
 		fields["capabilities"] = caps
-		next := nextCommands(c, caps)
+		next := a.nextCommands(c, caps)
 		fields["nextCommands"] = next
 		if caps.Blocker == nil {
 			text += "\nRecommended   " + actionLabel(c, caps.Recommended)
@@ -279,7 +280,7 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 			text += "\n" + caps.Blocker.Message + "\n" + caps.Blocker.NextAction
 		}
 		if pendingRun(c) && c.Run.Fault != "" {
-			text += "\n" + c.DiagnosticProblem().NextAction
+			text += "\n" + c.Diagnostic.NextAction
 		}
 		if len(next) > 0 && !pendingRun(c) {
 			text += "\n\nNext actions"
@@ -291,7 +292,7 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 	if cmd.Name() == "doctor" {
 		finding, next := diagnosis(c)
 		fields["finding"], fields["nextAction"] = finding, next
-		if problem := c.DiagnosticProblem(); problem != nil {
+		if problem := c.Diagnostic; problem != nil {
 			fields["reason"] = problem.Reason
 			if problem.Dependency != "" {
 				fields["dependency"] = problem.Dependency
@@ -300,16 +301,16 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 		text += "\n\n" + finding + "\n" + next
 	}
 	if c.Run != nil {
-		_, fields["targetRelease"] = c.Run.Plan.Payload.ProductVersions()
+		_, fields["targetRelease"] = mock.ProductVersions(c.Run.Plan.Payload)
 		fields["runId"], fields["checkpoint"] = c.Run.ID, c.Run.Checkpoint
 		fields["planDigest"], fields["approvalMode"] = c.Run.Plan.Digest, c.Run.Approval
-		fields["eligibleActions"] = mock.Actions(c.Run)
-		if notice := c.Run.Plan.Payload.ReturnNotice(); notice != "" && cmd.Name() != "status" && cmd.Name() != "doctor" && c.Run.Checkpoint != "rolled_back" {
+		fields["eligibleActions"] = core.Actions(c.Run)
+		if notice := mock.ReturnNotice(c.Run.Plan.Payload); notice != "" && cmd.Name() != "status" && cmd.Name() != "doctor" && c.Run.Checkpoint != "rolled_back" {
 			fields["returnNotice"], fields["closesReturn"] = notice, c.Run.Plan.Payload.ClosesReturn
 		}
 		if !a.verbose {
 			text += "\nPlan digest   " + c.Run.Plan.Digest
-			for _, action := range mock.Actions(c.Run) {
+			for _, action := range core.Actions(c.Run) {
 				text += fmt.Sprintf("\nrhai %s --context %s --run %s", action, c.Context, c.Run.ID)
 			}
 		}

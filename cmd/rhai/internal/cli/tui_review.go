@@ -4,10 +4,10 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
-func configurationChange(p mock.Payload) bool {
+func configurationChange(p core.Payload) bool {
 	return p.Operation == "upgrade" && p.SourceManager == p.Deployer && p.SourceRelease == p.TargetRelease
 }
 
@@ -18,7 +18,7 @@ func (m *ui) reviewOptions() []menuItem {
 	items := []menuItem{{"Back to review", "back"}}
 	if p.Operation == "install" || p.Operation == "upgrade" {
 		items = append(items, menuItem{"Edit feature bundles", "bundles"})
-		if p.Operation == "install" || (m.flow.action != "configure" && len(m.cluster.Capabilities().Upgrades) > 1) {
+		if p.Operation == "install" || (m.flow.action != "configure" && len(m.cluster.Capabilities.Upgrades) > 1) {
 			items = append(items, menuItem{"Change release", "release"})
 		}
 	}
@@ -53,9 +53,9 @@ func (m *ui) saveReviewedPlan(path string) error {
 // edit must restore the plan, its output path and the previous provider choice.
 type reviewEdit struct {
 	flow     flow
-	plan     mock.Plan
-	cluster  mock.Cluster
-	bundles  []mock.Bundle
+	plan     core.Plan
+	cluster  core.Cluster
+	bundles  []core.Bundle
 	selected map[string]bool
 	releases []string
 	cursor   int
@@ -95,7 +95,7 @@ func (m *ui) selectRelease(target string) {
 	}
 	change := &releaseChange{target: target}
 	if selected != nil {
-		catalog, err := mock.Catalog(target)
+		catalog, err := m.store.Catalog(target)
 		if err != nil {
 			m.block(err)
 			return
@@ -103,7 +103,7 @@ func (m *ui) selectRelease(target string) {
 		// An explicit foundation-only choice is different from release defaults.
 		change.keep = []string{}
 		for _, id := range selected {
-			if slices.ContainsFunc(catalog, func(b mock.Bundle) bool { return b.ID == id }) {
+			if slices.ContainsFunc(catalog, func(b core.Bundle) bool { return b.ID == id }) {
 				change.keep = append(change.keep, id)
 			} else {
 				change.missing = append(change.missing, id)

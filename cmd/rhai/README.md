@@ -28,7 +28,16 @@ RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
   --context demo-direct --release 3.7.1 --dry-run
 ```
 
-To try a PR, replace `@main` with `@` followed by its commit SHA. This works with both `go run` and `go install`. You can also select a published version, for example `@v0.1.0-alpha.1` once available.
+To try a PR, replace `@main` with `@` followed by its commit SHA. Both `go run` and `go install` accept a commit or a published version.
+
+### Reproduce the original demo
+
+The CLI will keep its local demo as live cluster support is added. There is no separate release for the original mock. To replay the guided demo from before the installer core refactor, run the pinned commit with fresh local state.
+
+```bash
+RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
+  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@4d2a6117346d
+```
 
 ### Install with Go
 
@@ -319,6 +328,8 @@ rhai install --context demo-direct --release 3.7.0 \
 The suite also exercises interrupted runs, plan replacement after a blocked preview, empty plans, and GitOps rendering.
 
 ## Prototype scope
+
+The CLI and TUI share the [installer core](internal/core) for requests, bundle selection, dependency expansion, plan data and recovery actions. Both use the same [backend interface](internal/cli/backend.go) for discovery, release data, planning and execution. The [demo backend](internal/mock) supplies the catalog, synthetic images, local state and simulated failures.
 
 The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
 

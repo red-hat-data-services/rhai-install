@@ -1,29 +1,27 @@
 package mock
 
-import "slices"
+import (
+	"slices"
 
-type Image struct {
-	Component string `json:"component"`
-	Reference string `json:"reference"`
-	Purpose   string `json:"purpose"`
-}
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+)
 
-func Images(release, registry string, bundles []string, includeRollback bool) ([]Image, error) {
+func (Store) Images(release, registry string, bundles []string, includeRollback bool) ([]core.Image, error) {
 	catalog, err := Catalog(release)
 	if err != nil {
 		return nil, err
 	}
 	if includeRollback && release != GA {
-		return nil, Block("TRANSITION_PATH_UNAVAILABLE", "The OLM fixture qualifies only "+GA+" for handoff.", "Use --release "+GA+" to include rollback images.")
+		return nil, core.Block("TRANSITION_PATH_UNAVAILABLE", "The OLM fixture qualifies only "+GA+" for handoff.", "Use --release "+GA+" to include rollback images.")
 	}
 	if bundles == nil {
-		bundles = Defaults(catalog)
+		bundles = core.Defaults(catalog)
 	}
 	components := []string{"foundation"}
-	for _, id := range Expand(catalog, bundles) {
-		index := slices.IndexFunc(catalog, func(b Bundle) bool { return b.ID == id })
+	for _, id := range core.Expand(catalog, bundles) {
+		index := slices.IndexFunc(catalog, func(b core.Bundle) bool { return b.ID == id })
 		if index < 0 {
-			return nil, Block("FEATURE_BUNDLE_UNAVAILABLE", id+" is unavailable in "+release, "Edit the selection or choose a qualified release.")
+			return nil, core.Block("FEATURE_BUNDLE_UNAVAILABLE", id+" is unavailable in "+release, "Edit the selection or choose a qualified release.")
 		}
 		for _, name := range catalog[index].Components {
 			if !slices.Contains(components, name) {
@@ -34,7 +32,7 @@ func Images(release, registry string, bundles []string, includeRollback bool) ([
 	if slices.Contains(components, "openshell") {
 		components = append(components, "agent-sandbox-operator")
 	}
-	images := make([]Image, 0, len(components)+1)
+	images := make([]core.Image, 0, len(components)+1)
 	for _, component := range components {
 		// The KServe patch carries forward every other image from GA.
 		version := release
@@ -49,29 +47,13 @@ func Images(release, registry string, bundles []string, includeRollback bool) ([
 	return images, nil
 }
 
-func fixtureImage(registry, component, version, purpose string) Image {
+func fixtureImage(registry, component, version, purpose string) core.Image {
 	sum := digest([]string{component, version})
-	return Image{component, registry + "/rhai-mock/" + component + "@" + sum, purpose}
+	return core.Image{Component: component, Reference: registry + "/rhai-mock/" + component + "@" + sum, Purpose: purpose}
 }
 
-type Evidence struct {
-	Variant          string              `json:"variantManifest,omitempty"`
-	Workloads        []Workload          `json:"retainedWorkloads,omitempty"`
-	BundleComponents map[string][]string `json:"bundleComponents,omitempty"`
-	SchemaVersion    int                 `json:"schemaVersion"`
-	Mock             bool                `json:"mock"`
-	Context          string              `json:"context"`
-	RunID            string              `json:"runId,omitempty"`
-	Release          string              `json:"release,omitempty"`
-	Checkpoint       string              `json:"checkpoint,omitempty"`
-	Reason           string              `json:"reason,omitempty"`
-	Dependency       string              `json:"dependency,omitempty"`
-	NextAction       string              `json:"nextAction,omitempty"`
-	PlanDigest       string              `json:"planDigest,omitempty"`
-}
-
-func SupportEvidence(c Cluster) Evidence {
-	evidence := Evidence{SchemaVersion: 1, Mock: true, Context: c.Context}
+func (Store) SupportEvidence(c core.Cluster) core.Evidence {
+	evidence := core.Evidence{SchemaVersion: 1, Mock: true, Context: c.Context}
 	if c.Installation != nil {
 		evidence.Release = c.Installation.Release
 	}
@@ -85,7 +67,7 @@ func SupportEvidence(c Cluster) Evidence {
 			evidence.Workloads = p.Conversion.Workloads
 		}
 	}
-	if problem := c.DiagnosticProblem(); problem != nil {
+	if problem := c.Diagnostic; problem != nil {
 		evidence.Reason, evidence.Dependency = problem.Reason, problem.Dependency
 		evidence.NextAction = problem.NextAction
 	}

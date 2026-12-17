@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 func TestReleaseCompositions(t *testing.T) {
@@ -33,11 +35,11 @@ func TestReleaseCompositions(t *testing.T) {
 			}
 			ids = append(ids, b.ID)
 		}
-		plan, err := Build(c, Request{Operation: "install", Release: release, Bundles: ids, Provision: "allow-install"})
+		plan, err := Build(c, core.Request{Operation: "install", Release: release, Bundles: ids, Provision: "allow-install"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		images, err := Images(release, "mirror.invalid", ids, false)
+		images, err := (Store{}).Images(release, "mirror.invalid", ids, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +48,7 @@ func TestReleaseCompositions(t *testing.T) {
 				t.Fatalf("plan omits %s", b.ID)
 			}
 			for _, name := range b.Components {
-				if !slices.ContainsFunc(images, func(i Image) bool { return i.Component == name }) {
+				if !slices.ContainsFunc(images, func(i core.Image) bool { return i.Component == name }) {
 					t.Fatalf("inventory omits %s", name)
 				}
 			}
@@ -59,7 +61,7 @@ func TestSelectionRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := Request{Operation: "install", Release: GA}
+	req := core.Request{Operation: "install", Release: GA}
 	plan, err := Build(c, req)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +86,7 @@ func TestSelectionRules(t *testing.T) {
 	if _, err = Build(c, req); err == nil {
 		t.Fatal("expected a conflict disabling a required bundle")
 	}
-	req = Request{Operation: "install", Release: EarlyAccess, Enable: []string{"agent-ops"}}
+	req = core.Request{Operation: "install", Release: EarlyAccess, Enable: []string{"agent-ops"}}
 	if _, err = Build(c, req); err == nil {
 		t.Fatal("early access accepted a bundle from another release")
 	}
@@ -96,9 +98,9 @@ func TestOpenShellConsumersShareOneProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ids := range [][]string{{"agent-ops"}, {"agent-sandboxing"}, {"agent-ops", "agent-sandboxing"}} {
-		req := Request{Operation: "upgrade", Release: GA, Bundles: ids}
+		req := core.Request{Operation: "upgrade", Release: GA, Bundles: ids}
 		_, err := Build(c, req)
-		var problem *Problem
+		var problem *core.Problem
 		if !errors.As(err, &problem) || problem.Dependency != AgentSandbox || !slices.Equal(problem.Bundles, ids) {
 			t.Fatalf("wrong provider decision for %v: %+v", ids, problem)
 		}
@@ -117,7 +119,7 @@ func TestOpenShellConsumersShareOneProvider(t *testing.T) {
 			p.Dependencies[0].ID != AgentSandbox || p.Dependencies[0].Action != "install" {
 			t.Fatalf("unexpected adoption plan for %v: %+v", ids, p)
 		}
-		images, err := Images(GA, "mirror.invalid", ids, false)
+		images, err := (Store{}).Images(GA, "mirror.invalid", ids, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,11 +151,11 @@ func TestReleaseTargets(t *testing.T) {
 		if c.Installation.Release != want || !slices.Equal(Targets(c.Installation), []string{GA}) {
 			t.Fatalf("unexpected handoff for %s: %+v", name, c.Installation)
 		}
-		if _, err := Build(c, Request{Operation: "upgrade", Release: LatestPatch}); err == nil {
+		if _, err := Build(c, core.Request{Operation: "upgrade", Release: LatestPatch}); err == nil {
 			t.Fatalf("%s skipped the handoff target", name)
 		}
 	}
-	if _, err := Images(LatestPatch, "mirror.invalid", nil, true); err == nil {
+	if _, err := (Store{}).Images(LatestPatch, "mirror.invalid", nil, true); err == nil {
 		t.Fatal("accepted rollback inventory for an unavailable handoff")
 	}
 	c, err := fixture("demo-helm")
@@ -164,7 +166,7 @@ func TestReleaseTargets(t *testing.T) {
 		t.Fatal("expected a patch and same-release configuration")
 	}
 	for _, release := range []string{EarlyAccess, MigrationSource, "0.1.0-demo.1", "3.8.0"} {
-		if _, err := Build(c, Request{Operation: "upgrade", Release: release}); err == nil {
+		if _, err := Build(c, core.Request{Operation: "upgrade", Release: release}); err == nil {
 			t.Fatalf("unexpected target %s", release)
 		}
 	}
@@ -172,11 +174,11 @@ func TestReleaseTargets(t *testing.T) {
 
 func TestPatchInventoryOnlyUpdatesKServe(t *testing.T) {
 	selection := []string{"model-serving", "optimized-inference", "agent-ops"}
-	base, err := Images(GA, "mirror.invalid", selection, false)
+	base, err := (Store{}).Images(GA, "mirror.invalid", selection, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	patch, err := Images(LatestPatch, "mirror.invalid", selection, false)
+	patch, err := (Store{}).Images(LatestPatch, "mirror.invalid", selection, false)
 	if err != nil {
 		t.Fatal(err)
 	}

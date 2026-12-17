@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -36,7 +37,7 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 			m := taskUI(t, tc.context, "manage")
 			status := invoke(t, m.store, 0, "status", "--context", tc.context)
 			raw, _ := json.Marshal(status["capabilities"])
-			var caps mock.Capabilities
+			var caps core.Capabilities
 			if err := json.Unmarshal(raw, &caps); err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +58,7 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 				assertFits(t, m)
 				requireContent(t, m.View().Content, tc.context, "> ")
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatal("discovery changed state")
 			}
 		})
@@ -69,7 +70,7 @@ func TestCurrentReleaseAndEmptySelectionChange(t *testing.T) {
 	invoke(t, m.store, 0, "upgrade", "--context", "demo-helm", "--release", mock.LatestPatch, "--yes")
 	m.startTask("demo-helm", "manage")
 	requireContent(t, m.View().Content, "Up to date", "Manage feature bundles")
-	if !m.cluster.Capabilities().Current || strings.Contains(m.View().Content, "Upgrade installation") {
+	if !m.cluster.Capabilities.Current || strings.Contains(m.View().Content, "Upgrade installation") {
 		t.Fatal(m.View().Content)
 	}
 	m.activate("configure")
@@ -108,7 +109,7 @@ func TestPrerequisiteRetryRechecksState(t *testing.T) {
 	// Simulate an administrator supplying the provider between retries.
 	c := m.cluster
 	c.Provider = "external"
-	if err := writeJSON(m.store.Path, map[string]mock.Cluster{c.Context: c}); err != nil {
+	if err := writeJSON(fixturePath(t, m), map[string]core.State{c.Context: c.State}); err != nil {
 		t.Fatal(err)
 	}
 	m.activate("retry")
@@ -156,7 +157,7 @@ func TestManagedGitOpsOnlyRenders(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "stage-preview.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("directly applied a GitOps plan")
 	}
 }
@@ -211,12 +212,12 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 					t.Fatalf("wrong selection after retry: %v, %v", selection, err)
 				}
 			}
-			var result struct{ Plan mock.Plan }
+			var result struct{ Plan core.Plan }
 			data, err := os.ReadFile(filepath.Join(fresh, "stage-preview.json"))
 			if err != nil || json.Unmarshal(data, &result) != nil || result.Plan.Digest != digest || m.exitStatus() != nil {
 				t.Fatalf("retry failed: %v, %v", err, m.runError)
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatal("render changed fixture state")
 			}
 		})
@@ -225,13 +226,25 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 
 func TestUncertainStateRequiresRefresh(t *testing.T) {
 	m := taskUI(t, "demo-helm", "manage")
-	m.cluster.Installation.Manager = "unknown"
+	refresh := func(manager, provider string) {
+		t.Helper()
+		state := m.cluster.State
+		state.Installation.Manager, state.Provider = manager, provider
+		contents, err := json.Marshal(map[string]core.State{state.Context: state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixturePath(t, m), contents, 0600); err != nil {
+			t.Fatal(err)
+		}
+		m.startTask(state.Context, "manage")
+	}
+	refresh("unknown", "")
 	expectActions(t, m, "refresh", "doctor")
-	if _, err := mock.Build(m.cluster, mock.Request{Operation: "upgrade", Release: mock.LatestPatch}); err == nil {
+	if _, err := m.store.Plan(m.cluster, core.Request{Operation: "upgrade", Release: mock.LatestPatch}); err == nil {
 		t.Fatal("unknown owner allowed")
 	}
-	m.cluster.Installation.Manager = "direct"
-	m.cluster.Provider = "incompatible"
+	refresh("direct", "incompatible")
 	m.editBundles()
 	m.filter = "agent ops"
 	m.color = true

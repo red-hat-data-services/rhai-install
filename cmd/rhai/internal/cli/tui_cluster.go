@@ -4,14 +4,15 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
-func pendingRun(c mock.Cluster) bool {
-	return c.Run != nil && len(mock.Actions(c.Run)) > 0
+func pendingRun(c core.Cluster) bool {
+	return c.Run != nil && len(core.Actions(c.Run)) > 0
 }
 
-func wrongOperation(operation string, c mock.Cluster) bool {
+func wrongOperation(operation string, c core.Cluster) bool {
 	return operation == "install" && c.Installation != nil ||
 		operation == "upgrade" && (c.Installation == nil || c.Installation.Manager == "OLM") ||
 		operation == "convert" && (c.Installation == nil || c.Installation.Manager != "OLM")
@@ -24,7 +25,7 @@ func (m *ui) gitOps() bool {
 func (m *ui) recoveryMenu() []menuItem {
 	var items []menuItem
 	if !m.flow.dryRun {
-		for _, action := range mock.Actions(m.cluster.Run) {
+		for _, action := range core.Actions(m.cluster.Run) {
 			items = append(items, menuItem{recoveryLabel(action), action})
 		}
 	}
@@ -40,7 +41,7 @@ func (m *ui) startTask(context, task string) {
 		m.flow.run = m.cluster.Return.RunID
 	}
 	m.bundles, m.releases, m.selected = nil, nil, nil
-	m.plan, m.problem, m.draft = mock.Plan{}, nil, nil
+	m.plan, m.problem, m.draft = core.Plan{}, nil, nil
 	m.progress, m.runError = "", nil
 	m.details = false
 	switch task {
@@ -52,10 +53,10 @@ func (m *ui) startTask(context, task string) {
 	default:
 		m.flow.action = task
 	}
-	m.cluster = mock.Cluster{}
+	m.cluster = core.Cluster{}
 	switch task {
 	case "images":
-		m.releases = mock.Releases()
+		m.releases = m.store.Releases()
 		m.set(screenRelease)
 		return
 	case "files":
@@ -85,7 +86,7 @@ func (m *ui) chooseCluster() {
 	}
 }
 
-func actionLabel(c mock.Cluster, action string) string {
+func actionLabel(c core.Cluster, action string) string {
 	switch action {
 	case "install":
 		return "Start installation"
@@ -131,7 +132,7 @@ func actionLabel(c mock.Cluster, action string) string {
 
 func (m *ui) clusterMenu() []menuItem {
 	c := m.cluster
-	caps := c.Capabilities()
+	caps := c.Capabilities
 	var items []menuItem
 	for _, action := range caps.Actions {
 		if m.flow.dryRun && (action == "resume" || action == "commit" || action == "rollback") {
@@ -158,7 +159,7 @@ func (m *ui) clusterView() (string, string, string) {
 			title = "Existing installation detected"
 		}
 	}
-	caps := c.Capabilities()
+	caps := c.Capabilities
 	switch {
 	case caps.Blocker != nil:
 		message := caps.Blocker.Message
@@ -177,8 +178,8 @@ func (m *ui) clusterView() (string, string, string) {
 	case len(caps.Upgrades) > 0 && !c.NeedsHandoff():
 		target := "Upgrade available · " + caps.Upgrades[0]
 		if c.Installation.Release == mock.GA && caps.Upgrades[0] == mock.LatestPatch {
-			catalog, _ := mock.Catalog(c.Installation.Release)
-			if slices.Contains(mock.Expand(catalog, c.Installation.Bundles), "model-serving") {
+			catalog, _ := m.store.Catalog(c.Installation.Release)
+			if slices.Contains(core.Expand(catalog, c.Installation.Bundles), "model-serving") {
 				target += " · KServe patch"
 			}
 		}

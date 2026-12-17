@@ -10,10 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
-func invoke(t *testing.T, store mock.Store, wantExit int, args ...string) map[string]any {
+func invoke(t *testing.T, store Backend, wantExit int, args ...string) map[string]any {
 	t.Helper()
 	var out, progress bytes.Buffer
 	cmd := New(store, false)
@@ -159,14 +160,14 @@ func TestProvisioningIntentAndGitOpsPreview(t *testing.T) {
 	if err != nil || !strings.Contains(string(description), "verify-provider-ready") {
 		t.Fatalf("missing provider readiness stage: %v\n%s", err, description)
 	}
-	var stages struct{ Plan mock.Plan }
+	var stages struct{ Plan core.Plan }
 	if err := json.Unmarshal(description, &stages); err != nil {
 		t.Fatal(err)
 	}
 	if err := mock.Verify(stages.Plan, preview["planDigest"].(string)); err != nil {
 		t.Fatal(err)
 	}
-	var access *mock.ProvisioningAccess
+	var access *core.ProvisioningAccess
 	for _, dep := range stages.Plan.Payload.Dependencies {
 		if dep.ID == mock.AgentSandbox {
 			access = dep.Access
@@ -214,7 +215,7 @@ func TestGuidedProvisioningMatchesHeadlessPlan(t *testing.T) {
 	if preview["planDigest"] != m.plan.Digest {
 		t.Fatalf("headless and guided plans differ: %v vs %s", preview, m.plan.Digest)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("planning touched fixture state")
 	}
 }

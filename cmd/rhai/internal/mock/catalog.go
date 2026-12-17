@@ -1,6 +1,10 @@
 package mock
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+)
 
 // These versions describe illustrative product fixtures, independent of the CLI build.
 const (
@@ -10,15 +14,6 @@ const (
 	LatestPatch     = "3.7.1"
 )
 
-type Bundle struct {
-	ID           string   `json:"id"`
-	Label        string   `json:"label"`
-	Selection    string   `json:"selection"`
-	SupportLevel string   `json:"supportLevel"`
-	Requires     []string `json:"requiresFeatureBundles,omitempty"`
-	Components   []string `json:"components"`
-}
-
 // Releases lists installable fixtures in preferred order, newest first.
 func Releases() []string {
 	return []string{LatestPatch, GA, EarlyAccess}
@@ -26,7 +21,7 @@ func Releases() []string {
 
 // Targets also includes the installed version for same-release configuration.
 // A handoff must finish on GA before the installation can take a patch.
-func Targets(inst *Installation) []string {
+func Targets(inst *core.Installation) []string {
 	releases := Releases()
 	if inst == nil {
 		return releases
@@ -40,11 +35,11 @@ func Targets(inst *Installation) []string {
 	return nil
 }
 
-func Catalog(release string) ([]Bundle, error) {
+func Catalog(release string) ([]core.Bundle, error) {
 	if !slices.Contains(Releases(), release) {
-		return nil, Block("TRANSITION_PATH_UNAVAILABLE", "Unknown mock release "+release, "Choose a release from the mock catalog.")
+		return nil, core.Block("TRANSITION_PATH_UNAVAILABLE", "Unknown mock release "+release, "Choose a release from the mock catalog.")
 	}
-	bundles := []Bundle{
+	bundles := []core.Bundle{
 		{ID: "model-serving", Label: "Model serving", Selection: "default", Components: []string{"kserve"}},
 		{ID: "optimized-inference", Label: "Optimized inference", Requires: []string{"model-serving"}, Components: []string{"model-express"}, SupportLevel: "Technology Preview"},
 		{ID: "data-science-workspaces", Label: "Data science workspaces", Selection: "default", Components: []string{"workbenches"}},
@@ -64,8 +59,8 @@ func Catalog(release string) ([]Bundle, error) {
 	}
 	if release == GA || release == LatestPatch {
 		bundles = append(bundles,
-			Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: []string{"openshell"}},
-			Bundle{ID: "agent-ops", Label: "Agent Ops", Components: []string{"openshell"}},
+			core.Bundle{ID: "agent-sandboxing", Label: "Agent sandboxing with OpenShell", Components: []string{"openshell"}},
+			core.Bundle{ID: "agent-ops", Label: "Agent Ops", Components: []string{"openshell"}},
 		)
 	}
 	for i := range bundles {
@@ -79,22 +74,12 @@ func Catalog(release string) ([]Bundle, error) {
 	return bundles, nil
 }
 
-func bundleComponents(catalog []Bundle, effective []string) map[string][]string {
-	components := make(map[string][]string, len(effective))
-	for _, bundle := range catalog {
-		if slices.Contains(effective, bundle.ID) {
-			components[bundle.ID] = bundle.Components
-		}
-	}
-	return components
-}
-
 // OpenShellBundles identifies the consumers of a single shared OpenShell
 // release, preserving the selection order for provider diagnostics.
-func OpenShellBundles(catalog []Bundle, ids []string) []string {
+func OpenShellBundles(catalog []core.Bundle, ids []string) []string {
 	var consumers []string
 	for _, id := range ids {
-		if slices.ContainsFunc(catalog, func(b Bundle) bool {
+		if slices.ContainsFunc(catalog, func(b core.Bundle) bool {
 			return b.ID == id && slices.Contains(b.Components, "openshell")
 		}) {
 			consumers = append(consumers, id)
@@ -103,44 +88,10 @@ func OpenShellBundles(catalog []Bundle, ids []string) []string {
 	return consumers
 }
 
-func Defaults(bundles []Bundle) []string {
-	var ids []string
-	for _, b := range bundles {
-		if b.Selection == "default" {
-			ids = append(ids, b.ID)
-		}
-	}
-	return ids
+// Store exposes the same release inputs used by the demo planner.
+func (Store) Releases() []string                            { return Releases() }
+func (Store) Catalog(release string) ([]core.Bundle, error) { return Catalog(release) }
+func (Store) DefaultRelease(state core.State, operation string) string {
+	return DefaultRelease(state, operation)
 }
-
-// Expand leaves the explicit selection intact for export and subsequent upgrades.
-func Expand(bundles []Bundle, requested []string) []string {
-	effective := make(map[string]bool)
-	var include func(string)
-	include = func(id string) {
-		if effective[id] {
-			return
-		}
-		effective[id] = true
-		for _, b := range bundles {
-			if b.ID == id {
-				for _, requirement := range b.Requires {
-					include(requirement)
-				}
-			}
-		}
-	}
-	for _, id := range requested {
-		include(id)
-	}
-	return keys(effective)
-}
-
-func RequiredBy(bundles []Bundle, effective []string, id string) string {
-	for _, b := range bundles {
-		if slices.Contains(effective, b.ID) && slices.Contains(b.Requires, id) {
-			return b.ID
-		}
-	}
-	return ""
-}
+func (Store) Targets(inst *core.Installation) []string { return Targets(inst) }
