@@ -67,7 +67,7 @@ The POC's value is a working, reviewable whole: a CLI that plans, charts that in
 ## Adoption conditions
 
 - Component application code is not moved into this repository as part of adopting this decision; only the CLI, the project-maintained chart sources, and the feature-bundle content are in scope.
-- The repository's layout, module structure, and build story are proposed separately when the first implementation lands, rather than improvised alongside it.
+- [ADR 0008](0008-monorepo-layout.md) proposes the directory layout, Go module boundaries and build conventions separately.
 - Every draft status warning continues to apply to the proposals regardless of implementation presence.
 
 ## Relationship to existing work
@@ -76,4 +76,4 @@ This record decides only where the POC lives. It does not change [ADR 0001](0001
 
 ## Deferred design work
 
-The `FeatureBundle` custom resource originally proposed as a runtime-companion projection surface no longer forms part of the direction under review: [ADR 0003](0003-helm-orchestration-and-journal.md) removes it, and this record's bundle content is composition metadata that selects components and dependencies — not a Kubernetes API. Repository layout, release model, versioning, distribution, and any productization of the POC remain open items for follow-up proposals.
+[ADR 0003](0003-helm-orchestration-and-journal.md) removes the proposed runtime `FeatureBundle` custom resource. Bundle definitions are composition metadata that select components and dependencies. [ADR 0008](0008-monorepo-layout.md) proposes where that metadata lives. Release policy, versioning, distribution and productization remain separate decisions.

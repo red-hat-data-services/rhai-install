@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records
 status: draft
-date: 2026-12-15
+date: 2026-12-17
 role: adr index
 ---
 
@@ -24,6 +24,7 @@ The [earlier 3.7 hybrid proposal](../architecture/rhoai-3.7-hybrid-management-de
 | [0002](0002-poc-monorepo.md) | Use this repository as the installer POC monorepo | Proposed | 2026-12-15 |
 | [0006](0006-independent-variant-promotion.md) | Promote architecture and accelerator variants independently | Proposed | 2026-12-16 |
 | [0007](0007-cli-implementation-language.md) | Use Go for the installer core, CLI and TUI | Proposed | 2026-12-16 |
+| [0008](0008-monorepo-layout.md) | Organize the installer monorepo by ownership | Proposed | 2026-12-17 |
 
 ### Installation and migration
 
