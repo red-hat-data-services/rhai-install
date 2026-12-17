@@ -14,6 +14,7 @@ type Store struct{ Path string }
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
 	"demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible",
+	"demo-argocd", "demo-olm-earlier", "demo-olm-drift", "demo-return-expired",
 }
 
 func fixture(name string) (Cluster, error) {
@@ -23,12 +24,25 @@ func fixture(name string) (Cluster, error) {
 	}
 	c := Cluster{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}
 	switch name {
+	case "demo-argocd":
+		c.Installation = &Installation{DefaultInstallationID, GA, "argocd", []string{"model-serving"}}
 	case "demo-helm":
 		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
-	case "demo-olm", "demo-olm-rollback":
+	case "demo-olm-earlier":
 		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "OLM", []string{"model-serving"}}
-		if name == "demo-olm-rollback" {
-			plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Pause: true})
+	case "demo-olm", "demo-olm-rollback", "demo-olm-drift", "demo-return-expired":
+		c.Installation = &Installation{DefaultInstallationID, GA, "OLM", []string{"model-serving"}}
+		c.Workloads = qualifiedPair().Workloads
+		c.FixtureDate = "2027-01-01"
+		switch name {
+		case "demo-olm-drift":
+			c.Workloads[1].Digest = digest("unqualified")
+		case "demo-return-expired":
+			c.Return = &ReturnWindow{RunID: "mig-demo-01", Source: *c.Installation}
+			c.Installation.Manager = "direct"
+			c.FixtureDate = supportEnd
+		case "demo-olm-rollback":
+			plan, err := Build(c, Request{Operation: "convert", Release: GA, Pause: true})
 			if err != nil {
 				return Cluster{}, err
 			}
@@ -131,6 +145,7 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 			return Cluster{}, fmt.Errorf("invalid mock state for %s", name)
 		}
 		normalizeVersions(&saved)
+		saved.restoreConversionID()
 		return saved, nil
 	}
 	return c, nil
@@ -194,7 +209,7 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 	}
 	p := plan.Payload
 	if p.Deployer != "direct" {
-		return Result{}, Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply --output DIR.")
+		return Result{}, Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply PLAN --render-to DIR.")
 	}
 	current, err := s.Get(context)
 	if err != nil {
@@ -237,6 +252,10 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 		} else if prefix == "upgrade" {
 			prefix = "upg"
 		}
+		if p.Operation == "upgrade" && c.Return != nil {
+			c.Return.Closed = true
+			c.Workloads = nil
+		}
 		c.Sequence++
 		c.Run = &Run{ID: fmt.Sprintf("%s-demo-%02d", prefix, c.Sequence),
 			Checkpoint: "verified", Approval: approval, Plan: plan, Source: c.Installation, SourceObserved: c.Observed}
@@ -272,6 +291,13 @@ func observeVerified(c *Cluster) {
 func commit(c *Cluster) {
 	p := c.Run.Plan.Payload
 	c.Installation = &Installation{p.Installation, p.TargetRelease, p.Deployer, p.Requested}
+	switch p.Operation {
+	case "convert":
+		c.Return = &ReturnWindow{RunID: c.Run.ID, Source: *c.Run.Source}
+	case "return":
+		c.Installation = &c.Return.Source
+		c.Return = nil
+	}
 	c.Run.Checkpoint = "committed"
 }
 
@@ -304,7 +330,7 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
 		if run == nil || run.ID != id {
-			return false, Block("RUN_NOT_FOUND", "No matching run in "+context, "Use rhai status to find the run.")
+			return false, Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai status --context "+context)
 		}
 		if run.Plan.Payload.ClusterID != c.ID {
 			return false, Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
@@ -317,7 +343,21 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 			return false, nil
 		}
 		if !slices.Contains(Actions(run), action) {
-			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "Inspect the run with rhai status.")
+			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
+		}
+		p := run.Plan.Payload
+		if action != "rollback" && p.Conversion != nil {
+			if p.Operation == "return" {
+				if ok, reason := c.returnConditions(); !ok {
+					return false, Block("RETURN_UNAVAILABLE", "Cannot continue OLM restoration. "+reason, "Inspect conversion eligibility in status.")
+				}
+				if p.Installation != c.Return.Source.ID || p.Context != c.Context ||
+					(p.ConversionRunID != "" && p.ConversionRunID != c.Return.RunID) {
+					return false, Block("PLAN_STALE", "The pinned conversion changed.", "Review the run in status.")
+				}
+			} else if err := c.checkOperation(Request{Operation: p.Operation}); err != nil {
+				return false, err
+			}
 		}
 		switch action {
 		case "resume":

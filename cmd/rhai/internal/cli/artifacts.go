@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,8 +74,8 @@ func readOLMSource(path string) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return fmt.Errorf("expected one OLM source document")
 	}
-	if source.Release != mock.MigrationSource {
-		return mock.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.6.0 OLM fixture.", "Use a source YAML with release: \"3.6.0\".")
+	if source.Release != mock.GA {
+		return mock.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.7.0 OLM fixture.", "Use a source YAML with release: \"3.7.0\".")
 	}
 	return nil
 }
@@ -90,17 +92,35 @@ func displayField(value string) string {
 
 func evidenceText(e mock.Evidence) string {
 	lines := []string{"Context       " + displayField(e.Context)}
+	if e.Release != "" {
+		lines = append(lines, "Release       "+displayField(e.Release))
+	}
 	if e.RunID != "" {
 		lines = append(lines, "Run           "+displayField(e.RunID), "Checkpoint    "+displayField(e.Checkpoint), "Plan digest   "+displayField(e.PlanDigest))
 	}
 	if e.Reason != "" {
 		lines = append(lines, "Fault         "+displayField(e.Reason))
 	}
+	if e.Dependency != "" {
+		lines = append(lines, "Dependency    "+displayField(e.Dependency))
+	}
+	if e.NextAction != "" {
+		lines = append(lines, "Next          "+displayField(e.NextAction))
+	}
+	if e.Variant != "" {
+		lines = append(lines, "Variant       "+displayField(e.Variant))
+	}
+	for _, w := range e.Workloads {
+		lines = append(lines, "Retained      "+displayField(w.Component+" "+w.Release+" "+w.Digest))
+	}
+	for _, id := range slices.Sorted(maps.Keys(e.BundleComponents)) {
+		lines = append(lines, "Planned       "+displayField(id+" · "+strings.Join(e.BundleComponents[id], ", ")))
+	}
 	return strings.Join(lines, "\n")
 }
 
 func (a *app) support() *cobra.Command {
-	group := &cobra.Command{Use: "support-bundle", Short: "Preview, collect, and inspect local fixture evidence"}
+	group := &cobra.Command{Use: "support", Short: "Preview, collect, and inspect local fixture evidence"}
 	var run, output string
 	var dry bool
 	collect := &cobra.Command{

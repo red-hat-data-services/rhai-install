@@ -240,16 +240,16 @@ These compositions show how one feature bundle catalog could support the portfol
 
 | Product | Required or characteristic feature bundles | Common optional feature bundles | Executor and platform notes |
 | --- | --- | --- | --- |
-| Red Hat AI Inference | Model serving, optimized inference, health and operational integration | Managed model access, safety/evaluation, observability, model optimization, grid operations | Mixed-scope composition: shared cluster units plus namespaced workloads or configuration; Gateway and ingress providers remain customer-owned |
+| Red Hat AI Inference | Inference serving, optimized inference, health and operational integration | Managed model access, safety/evaluation, observability, model optimization, grid operations | Mixed-scope composition: shared cluster units plus namespaced workloads or configuration; Gateway and ingress providers remain customer-owned |
 | Red Hat AI Training | Distributed training and related scheduling integration | Distributed compute, data processing, tracking | Separate product boundary; cluster capabilities are consumed through explicit contracts |
-| Red Hat AI Agentic | Agent and sandbox lifecycle experiences | Safety/evaluation and observability | Separate product boundary; exact membership remains illustrative |
+| Red Hat AI Agentic | Agent sandboxing | Safety/evaluation and observability | Separate product boundary; exact membership remains illustrative |
 | Red Hat Enterprise Linux AI | Model optimization, local inference, model and runtime management | Hardware-specific acceleration and selected development workflows | Host executor rather than Helm; reuses feature bundle vocabulary and qualification concepts |
 | Red Hat AI Enterprise | Qualified enterprise composition spanning OpenShift and host AI outcomes | Product-approved combinations of OpenShift AI, inference, and RHEL AI feature bundles | Composition and entitlement policy must not duplicate component releases |
 | Red Hat AI Factory with NVIDIA | Enterprise AI composition plus NVIDIA-qualified acceleration, optimized inference, training, observability, and infrastructure integration | Product-approved workspaces, pipelines, agentic AI, safety/evaluation, and fleet operations | Accelerator variant and dependency choices; NVIDIA prerequisites attach conditionally to selected GPU workloads |
 
 ### 9.1 Red Hat AI Inference
 
-The inference product release should resolve only the serving-oriented closure: model serving, optimized runtimes, required integration contracts, appropriate observability, and any selected managed-access or safety feature bundle. It should not inherit all current OpenShift AI charts or shared services merely because those artifacts share a repository or operator today. The product exposes supported Gateway API and route attachment points; the customer owns the provider, and `rhai` assists with discovery and wiring.
+The [pilot](../pilot-proposal.md#selected-pilot-bundles) distinguishes **Inference serving** on portable Kubernetes from **Model serving** in OpenShift AI. An inference product release qualifies its own serving runtimes, integrations and optional capabilities even if it reuses a component with OpenShift AI. The product exposes supported Gateway API and route attachment points. The customer owns the provider and `rhai` assists with discovery and wiring.
 
 ### 9.2 Red Hat Enterprise Linux AI
 
@@ -311,7 +311,7 @@ product:
   version: 3.8.0
 
 featureBundles:
-  model-serving:
+  inference-serving:
     selection: required
     instantiation: SingleSelection
     components:
@@ -325,7 +325,7 @@ featureBundles:
     selection: default
     instantiation: SingleSelection
     requiresFeatureBundles:
-      - model-serving
+      - inference-serving
     components:
       - model-express
     dependencies:
@@ -430,11 +430,11 @@ One product operation retains the installation-level checkpoint and recovery mod
 
 The public selection model should begin with a product and product release. A profile or feature-bundle choice appears only when that product offers it. Instance names and namespaces are requested only when the feature-bundle contract exposes named instances; the resolver maps that intent to the appropriate managed units. Component and dependency details remain visible in plans, status, and diagnostics for administrators, but they are not the normal configuration surface.
 
-Illustrative commands follow the [draft CLI contract](../cli/cli-interface.md#rhai-feature-bundle-list):
+These illustrative commands use the [draft CLI contract](../cli/cli-interface.md#rhai-bundles). The example product in section 11 already requires `inference-serving`, so the administrator does not need to enable it. The product and bundle IDs are examples outside the local mock catalog.
 
 ```text
 rhai product list
-rhai install --product rhai-inference --enable model-serving
+rhai install --product red-hat-ai-inference --release 3.8.0 --dry-run
 rhai upgrade --installation <id> --enable experiment-tracking --config tracking-research.yaml --dry-run
 ```
 
@@ -445,7 +445,7 @@ Status should show both views:
 ```text
 Product: red-hat-ai-inference 3.8.0
 Feature bundles:
-  model-serving          Ready       components kserve, aigateway
+  inference-serving      Ready       components kserve, aigateway
   optimized-inference    Ready       component model-express
   ai-observability       Degraded    dependency coo is unavailable
 

@@ -142,7 +142,11 @@ func TestReleaseTargets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Installation.Release != "3.6.0" || !slices.Equal(Targets(c.Installation), []string{GA}) {
+		want := MigrationSource
+		if name == "demo-olm" {
+			want = GA
+		}
+		if c.Installation.Release != want || !slices.Equal(Targets(c.Installation), []string{GA}) {
 			t.Fatalf("unexpected handoff for %s: %+v", name, c.Installation)
 		}
 		if _, err := Build(c, Request{Operation: "upgrade", Release: LatestPatch}); err == nil {

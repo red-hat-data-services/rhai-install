@@ -9,11 +9,16 @@ role: proposed user-visible interface contract
 
 Run `rhai` in a terminal to choose a cluster or `rhai --context NAME` to open its actions directly. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-The animation shows an earlier pilot that started with the action and product. The [runnable mock](../../cmd/rhai/README.md) starts with the cluster. It illustrates a release source with multiple products; a single product is selected automatically. Highlighted keys show the administrator's input. The pilot images show only a subset of the full navigation proposed here.
+Start with the [current cluster-first flow](#start-at-home) or [try the local mock](../../cmd/rhai/README.md). The screenshots illustrate selected decisions. See the [glossary](../glossary.md) for terminology.
 
-Terminology follows the [shared glossary](../glossary.md). The screenshots and animation are illustrative; the written shared-core and interaction contracts define the proposal.
+<details>
+<summary>Earlier prototype animation with a different starting screen</summary>
 
-<img src="images/tui-install.gif" alt="Animated install walkthrough. The administrator chooses OpenShift AI and demo-direct, toggles model serving with Space, and reviews the dependencies before confirming." width="990">
+This recording starts with an action and product. The current proposal starts with a cluster and asks for the product only when needed.
+
+<img src="images/tui-install.gif" alt="Earlier install flow showing product and cluster selection, model serving selection and dependency review." width="990">
+
+</details>
 
 [Why a TUI?](#why-a-tui) · [Start at Home](#start-at-home) · [Choose a cluster](#choose-a-cluster) · [Choose feature bundles](#choose-feature-bundles) · [Review and approve a plan](#review-and-approve-a-plan) · [Track progress](#track-progress) · [Upgrade and OLM handoff](#upgrade-and-olm-handoff) · [Diagnose and recover](#diagnose-and-recover) · [Disconnected and support workflows](#disconnected-and-support-workflows) · [Shared-core contract](#shared-core-contract) · [Go implementation](#go-implementation)
 
@@ -33,8 +38,9 @@ Home opens the cluster picker. Check the highlighted cluster and its API address
 
 After selection, the welcome artwork disappears. The mock keeps a compact product header where space permits and uses the same focus marker and keyboard hints throughout the workflow. The selected cluster determines the next step.
 
-- On an empty cluster, choose **Start installation**.
-- On an installed cluster, manage feature bundles or choose an available upgrade or handoff.
+- On an empty cluster, choose **Start installation** or **Review prerequisites**. Start with the recommended release and offer **Esc** from the bundle picker to change it.
+- On an installed cluster, manage feature bundles at the current release. For a single eligible patch, show the target and go straight to review with the installed selection. Offer a release picker when several upgrades are available. An Argo CD installation offers stage generation.
+- For a handoff, review the migration or adoption target. If the Agent Sandbox provider blocks adoption, review prerequisites and retry after administrator action.
 - For an interrupted or paused run, review the available recovery actions.
 - For any cluster, inspect status, run diagnostics, collect a support bundle, or choose **Switch cluster**.
 
@@ -50,29 +56,42 @@ Check the API address before accepting the highlighted context. The current kube
 
 <img src="images/tui-components.png" alt="Feature bundle picker for demo-direct. Model serving is checked and focused. Optimized inference is unchecked and requires Model serving." width="990">
 
-The image shows the two bundles used in the KServe pilot. The mock release picker lists `3.7.1` and `3.7.0` with 18 bundles each, including Agent Ops, and `3.7.0-ea.1` with 16. For the serving-only example, select `3.7.0`, keep **Model serving** checked, and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and preflight the cluster. The product foundation appears in the resolved plan.
+The image shows a subset of the [mock release catalog](../../cmd/rhai/reference.md#feature-bundles-by-release). For a serving-only rehearsal, keep **Model serving** checked and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and check the cluster. The product foundation appears in the plan.
 
-The picker uses the signed parent release, promoted variant, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its parent composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-feature-bundle-list) is also available without opening the TUI.
+The picker uses the signed parent release, promoted variant, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its parent composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-bundles) is also available without opening the TUI.
 
 Upgrade and configuration flows start with the committed bundle selection and show additions, removals, affected workloads, and remaining consumers of shared providers. Migration maps the discovered source to the target composition, supported configuration, and dependency choices. Unresolved mappings block handoff. Each operation has one installation-level commit decision.
 
 ### Resolve a missing provider
 
-If a qualified provider already exists, show its reuse and owner in the plan. When a provider is missing and provisioning is permitted, say which feature bundle needs it and offer **Add Agent Sandbox to the plan** or **I’ll ask my administrator**. The first choice adds the action to the preview. The second shows the prerequisite and offers **Retry checks** after the administrator completes it. If policy or permissions prevent installer provisioning, show the specific blocker and corrective action. Keep the current selection as the user retries.
+Show the affected bundle, who owns its prerequisite and what the administrator can do next. Keep the current selection through **Retry checks**.
 
-Show the provider action in the main review. Put implementation details such as the Subscription, operator namespace, and required access under **Details**. The provider choice feeds into the same final plan confirmation. [Dependency provisioning contract](cli-interface.md#provision-missing-dependency-providers)
+| Discovery result | Guided behavior |
+| --- | --- |
+| Compatible provider | Show reuse and the existing owner in the plan. Skip the provisioning prompt. |
+| Missing customer-owned OLM provider | Show the package, channel, operator namespace, target namespaces and required APIs. Ask the administrator to install it and offer **Retry checks**. Never offer to create a Subscription. |
+| Missing installer-managed Helm provider | When the release, policy and permissions allow it, offer **Add to plan** or **I’ll ask my administrator**. Otherwise explain the administrator action. Show the readiness check and require final plan approval. |
+| Incomplete discovery, incompatible provider or unclear ownership | Explain the failed check and how to resolve it before retrying. |
+
+Keep ownership and the proposed action visible at review. Use **Details** for the exact permissions and readiness checks. The [provider contract](cli-interface.md#provision-missing-dependency-providers) applies to both interfaces.
+
+The [local OpenShell demo](../../cmd/rhai/README.md#preview-openshell-adoption) simulates Subscription creation. The [live pilot](../pilot-proposal.md#2-pass-connected-direct-installation) requires customer ownership of OLM providers even with `allow-install`.
 
 ## Review and approve a plan
 
 <img src="images/tui-review.png" alt="Review for demo-direct showing the core, KServe, and cert-manager to install, a shared gateway to reuse, and no blockers. Back has focus." width="990">
 
-The review summarizes the target, any named profile, selected and transitive feature bundles, material changes, provider ownership, blockers, recovery boundary, and commit behavior, and shows the full canonical plan digest. Press **d** for details of the same plan, including selection reasons, exact component artifacts, dependency providers and owners, resource changes, and lock scopes. The [CLI output rules](cli-interface.md#output-and-exit-status) identify what must remain visible before approval. **Back** revises the selection and asks the core to create a new plan. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
+The review summarizes the target, any named profile, selected and transitive feature bundles, material changes, provider ownership, blockers, recovery boundary, and commit behavior, and shows the full canonical plan digest. Press **d** for details of the same plan, including selection reasons, exact component artifacts, dependency providers and owners, resource changes, and lock scopes. The [CLI output rules](cli-interface.md#output-and-exit-status) identify what must remain visible before approval. Keep the removal summary and output destination visible alongside the approval action, even when other details scroll.
+
+**Edit options** opens the applicable release, bundle, deployer and pause choices. Cancel a picker with **Esc** to restore the reviewed plan and return to **Edit options**. Clear any filter first. A release edit preserves compatible bundle selections, the deployer and the pause setting. List unavailable selections and default to **Keep current release**. Drop them only with explicit confirmation. Same-release configuration keeps the release fixed.
+
+**Save plan** writes the reviewed JSON to a new file and exits. An invalid path stays editable. Keep the insertion point visible when a long path scrolls. **Back** leaves review without approval. A saved plan opened with `apply` cannot be edited. Any change to executable inputs or actions changes the digest and invalidates the previous confirmation.
 
 When preflight is blocked, offer the applicable **Edit selection**, **Edit config**, and **Retry checks** actions described in the [blocked-preview contract](cli-automation-and-recovery.md#when-a-preview-is-blocked). Managed dependencies to be installed remain part of the reviewed plan.
 
 When no blocker remains, the action button names the operation and target, such as **Install on demo-direct**. Selecting it confirms the reviewed plan and its displayed digest; no second confirmation screen is needed. Irreversible stages and support-status changes require their own explicit confirmation at the point identified by the plan. Canceling or leaving review makes no cluster change.
 
-For an Argo CD plan, approval enables **Render GitOps stages** instead of direct execution. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`; it does not directly mutate resources owned by GitOps. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
+Guided installation, upgrade and `rhai apply PLAN` use the same Argo CD directory picker. Select **Choose GitOps directory** and enter a path. Enter accepts the path and Esc cancels it. Both return to review without writing files. Show the local destination alongside **Render GitOps stages** before confirmation. Use **Change GitOps directory** to correct the path before rendering. If the destination already exists or cannot be written, edit the path and confirm again. The plan and digest stay the same. A rejected directory leaves the selection export pending so that the saved configuration reflects the final plan. A saved plan opened with `rhai apply PLAN --render-to DIR` already supplies the destination. The TUI writes the same immutable, digest-pinned stage bundles as `rhai apply`. The customer’s GitOps workflow controls sync. Rendering alone leaves the cluster unchanged. [GitOps execution](cli-automation-and-recovery.md#gitops-execution)
 
 ## Track progress
 
@@ -88,7 +107,7 @@ For a failed or blocked run, the status view shows the recorded fault, affected 
 
 ## Upgrade and OLM handoff
 
-Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. The review shows `current → target`, including for a same-version configuration change. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
+Upgrade uses the same selection, plan, digest review, and execution flow as install. Target selection can filter qualified releases by channel or security advisory. Product upgrades show `current → target`. A same-release change shows the current release once, **Review configuration** and **Apply configuration**. For an incremental release it summarizes direct, transitive, and retained components; details show their versions and qualification and explain constraints behind transitive changes. Deployment follows the discovered owner; GitOps-owned changes are rendered for its application.
 
 When a target needs intermediate releases, show the full path, required stops, and recovery boundary for each hop. Identify the current hop as the only one being approved, then offer the next plan after its prerequisites pass. [Transition paths](cli-automation-and-recovery.md#supported-transition-paths)
 
@@ -96,7 +115,7 @@ When the target qualifies standalone Helm adoption, show the discovered Helm rel
 
 The review also shows the recovery class, rollback boundary, retained source artifacts, and any recovery point, recovery time, or data-loss statement. For a direct `in_place` upgrade, show that successful verification automatically commits and closes the rollback window. Offer a choice to pause before commit; a paused run offers **Commit upgrade**, **Roll back upgrade**, and **Refresh verification**. A `restore` or `forward_only` upgrade shows its recovery procedure and requires confirmation at the declared boundary. See the [compatibility and recovery contracts](cli-automation-and-recovery.md#compatibility-and-recovery-contracts).
 
-For an OLM-managed or hybrid source, upgrade discovers whether a qualified handoff is needed and shows the source and target managers, preserved resources, and recovery boundary before confirmation. It offers a target deployment choice when needed and displays component and dependency progress within one installation-wide run. A direct run commits automatically after verification unless the reviewed plan chose to pause; GitOps stages advance through reviewed Git changes. A paused run offers **Commit installation**, **Roll back installation**, and **Refresh verification**, with aggregate probe evidence. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
+For an OLM source, explain any required external upgrade or qualification blocker. **Convert OLM to Helm** goes directly to review for a single qualified pair with the installed selection fixed. Show retained identities and digests in details, both managers, the pause choice and the two limits on return before approval. A paused run offers commit or rollback. After commit, **Roll back to OLM** opens a fresh review while eligible. Show the support deadline and warn when a proposed Helm change will end eligibility. Reads and no-ops preserve it. [Migration checkpoints](cli-automation-and-recovery.md#migration-checkpoints)
 
 ## Diagnose and recover
 
@@ -120,7 +139,7 @@ The [shared installer core](../architecture/installer-architecture.md) owns plan
 
 ## Go implementation
 
-For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../architecture/cli-implementation-language-decision.md).
+For the rationale behind Bubble Tea v2 and the shared installer core, see the [CLI Implementation Language Decision](../adr/0007-cli-implementation-language.md).
 
 - **Terminal detection.** Open a screen only when both stdin and stdout are terminals. If either is redirected, bare `rhai` prints root help to stdout and exits `0`. [Command behavior](cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 - **Keyboard and color.** Honor `NO_COLOR`. Use distinct focus and selection markers in monochrome, such as `>` for focus and `[x]` for selection. Keep all actions keyboard-accessible and full identifiers available in the details view on narrow terminals.

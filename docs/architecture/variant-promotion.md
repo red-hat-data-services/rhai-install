@@ -1,25 +1,13 @@
 ---
-title: Independent Architecture and Accelerator Variant Promotion
+title: Variant promotion and qualification
 status: draft
-date: 2026-12-11
-role: proposed decision record
+date: 2026-12-16
+role: release artifact contract
 ---
 
-# Independent Architecture and Accelerator Variant Promotion
+# Variant promotion and qualification
 
-Terminology follows the [shared glossary](../glossary.md).
-
-## Proposed decision
-
-Represent one product version with three immutable, signed artifact types:
-
-1. A **parent product release** defines the common product graph and the permitted architecture and accelerator variant slots.
-2. A **variant manifest** materializes the exact artifacts and constraints for one permitted slot and references the parent digest.
-3. A **promotion record** binds one qualified variant-manifest digest to one parent and slot when that variant passes its release gates.
-
-This permits, for example, the `3.8.0` AMD64 CPU variant to become available before the `3.8.0` NVIDIA or ARM64 variants without modifying the parent or an already promoted child.
-
-A mutable channel or availability catalog may index promotions for discovery. It is not authoritative release identity. Plans and installation records pin the immutable parent, variant, and promotion digests.
+[ADR 0006](../adr/0006-independent-variant-promotion.md) proposes independent promotion for each permitted architecture and accelerator combination. This contract defines the signed records, their validation and the evidence required to qualify each combination. See the [glossary](../glossary.md) for terminology.
 
 ## Parent product release
 
@@ -150,23 +138,6 @@ If a late variant requires a component version, manager assignment, shared API, 
 Each slot declares its required lanes. Promotion verifies those lanes independently while retaining common product gates. Evidence identifies the parent, child, platform, configuration, architecture, accelerator, and affected upgrade and rollback paths.
 
 Support attaches to the exact promoted child, not to an unpromoted candidate or a version string alone. A parent may therefore have a promoted AMD64 CPU child while its NVIDIA child is still pending without making either artifact mutable.
-
-## Consequences
-
-### Positive
-
-- Variants ship as soon as their own required lanes pass.
-- Product version and common compatibility policy remain immutable.
-- Failed late-variant qualification can produce new candidates without disturbing released variants.
-- Installation, support, mirroring, and reproduction pin an exact materialized bill of materials.
-- A correction to a released variant has an unambiguous z-stream identity.
-
-### Negative
-
-- Release tooling manages three artifact types and verifies their relationship.
-- Availability catalogs and channel pointers are mutable discovery state that must never be mistaken for release identity.
-- Documentation and support communication must qualify availability by variant.
-- The parent must anticipate every permitted slot; adding an unplanned slot requires a new product version.
 
 ## Required controls
 

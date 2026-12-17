@@ -21,9 +21,13 @@ const (
 	screenContext screen = iota
 	screenCluster
 	screenRelease
+	screenUnavailable
 	screenBundles
 	screenProvision
+	screenPreviewDone
 	screenReview
+	screenOptions
+	screenSavePlan
 	screenDeployer
 	screenOutput
 	screenSaveSelection
@@ -46,7 +50,8 @@ type ui struct {
 	store            mock.Store
 	screen           screen
 	flow             flow
-	initial          mock.Request
+	editing          *reviewEdit
+	releaseChange    *releaseChange
 	contexts         []mock.Cluster
 	filter           string
 	filtering        bool
@@ -63,14 +68,15 @@ type ui struct {
 	draft            *selection
 	editor           []string
 	feedback         string
+	savedPlan        string
 	reopen           string
 	preflightFailed  bool
 	details          bool
-	exitPreview      bool
 	result           string
 	runError         error
 	progress         string
 	pathInput        []rune
+	pathTail         int
 	images           []mock.Image
 	evidence         mock.Evidence
 	height           int
@@ -88,9 +94,11 @@ type operationDone struct {
 	steps   []string
 }
 
+type renderPathError struct{ err *os.PathError }
+
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
-	m := &ui{initial: f.request, store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
+	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
 	switch initial {
 	case screenContext:
 		if f.context != "" {
@@ -104,20 +112,33 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 	case screenRecovery:
 		m.loadContext()
 	}
-	if m.exitPreview {
+	if m.screen == screenPreviewDone {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
 	p := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
 	if _, err := p.Run(); err != nil {
 		return a.fail(cmd, err)
 	}
-	if m.exitPreview {
-		return a.finish(cmd, m.flow, m.plan, false, "")
+	if m.screen == screenPreviewDone {
+		if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
+			return err
+		}
+		if f.output == "" || m.flow.output == f.output {
+			return nil
+		}
+	}
+	if m.savedPlan != "" {
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Saved plan    %s\nPlan digest   %s\nNext          %s\n", displayField(m.savedPlan), m.plan.Digest, displayField(a.applyHint(m.plan, m.savedPlan, "", false)))
+		return err
 	}
 	if m.reopen != "" {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Selection saved. Preflight is still blocked.\nReopen with\n"+m.reopen); err != nil {
 			return err
 		}
+	}
+	if f.dryRun && f.output != "" {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No new plan saved to "+displayField(f.output)+".")
+		return Exit(1)
 	}
 	return m.exitStatus()
 }
@@ -143,6 +164,7 @@ func (m *ui) Init() tea.Cmd {
 
 func (m *ui) set(s screen) {
 	m.screen, m.cursor, m.scroll = s, 0, 0
+	m.pathTail = 0
 	m.feedback = ""
 	switch s {
 	case screenRecovery, screenArtifact, screenResult:
@@ -186,8 +208,21 @@ func (m *ui) loadContext() {
 		m.block(err)
 		return
 	}
+	if m.flow.request.Operation == "return" {
+		m.prepare()
+		return
+	}
 	if err := checkSelectors(m.cluster, m.flow.installation, m.flow.run, ""); err != nil {
 		m.block(err)
+		return
+	}
+	if m.flow.action == "prerequisites" {
+		if problem := m.cluster.Capabilities().Blocker; problem != nil {
+			m.block(problem)
+			return
+		}
+		m.preflightFailed, m.problem = false, nil
+		m.set(screenStatus)
 		return
 	}
 	if m.flow.action == "manage" {
@@ -207,11 +242,18 @@ func (m *ui) loadContext() {
 				m.set(screenRecovery)
 				return
 			}
-			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "Inspect the current checkpoint with rhai status."))
+			m.block(mock.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "rhai status --context "+m.cluster.Context))
 			return
 		}
 		m.set(screenStatus)
 		return
+	}
+	if m.flow.action == "configure" {
+		if !slices.Contains(m.cluster.Capabilities().Actions, "configure") {
+			m.set(screenCluster)
+			return
+		}
+		m.flow.request.Release = m.cluster.Installation.Release
 	}
 	r := m.flow.request
 	if wrongOperation(r.Operation, m.cluster) || pendingRun(m.cluster) {
@@ -219,7 +261,17 @@ func (m *ui) loadContext() {
 		m.set(screenCluster)
 		return
 	}
-	if r.Release == "" && (r.Operation == "install" || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
+	if r.Operation == "convert" && m.cluster.Capabilities().Blocker != nil {
+		m.prepare()
+		return
+	}
+	if r.Release == "" && r.Operation == "install" && !m.flow.dryRun {
+		m.releases = mock.Releases()
+		m.flow.request.Release = m.releases[0]
+		m.chooseBundles()
+		return
+	}
+	if r.Release == "" && (r.Operation == "install" || m.cluster.NeedsHandoff() || len(r.Enable)+len(r.Disable) == 0 && m.flow.config == "") {
 		m.pickRelease()
 		return
 	}
@@ -227,15 +279,36 @@ func (m *ui) loadContext() {
 }
 
 func (m *ui) pickRelease() {
-	m.releases = mock.Targets(m.cluster.Installation)
+	m.releases = mock.Releases()
+	if m.cluster.Installation != nil {
+		caps := m.cluster.Capabilities()
+		m.releases = caps.Upgrades
+		if m.flow.request.Operation == "convert" {
+			m.releases = caps.Conversions
+		}
+	}
 	if len(m.releases) == 0 {
-		m.block(mock.Block("UNKNOWN_RELEASE", "Unrecognized installed release.", "Inspect the cluster status."))
+		m.set(screenCluster)
+		return
+	}
+	// A qualified conversion still requires explicit review of the handoff.
+	if len(m.releases) == 1 && m.cluster.Installation != nil && m.cluster.Installation.Manager != "standalone Helm" {
+		m.flow.request.Release = m.releases[0]
+		m.releases = nil
+		m.chooseBundles()
 		return
 	}
 	m.set(screenRelease)
+	m.cursor = max(0, slices.Index(m.releases, m.flow.request.Release))
 }
 
 func (m *ui) chooseBundles() {
+	if m.flow.request.Operation == "convert" || m.flow.request.Operation == "return" ||
+		(m.flow.request.Operation == "upgrade" && m.flow.action != "configure" && !m.flow.dryRun &&
+			!m.cluster.NeedsHandoff() && m.cluster.Installation != nil && m.flow.request.Release != "" && m.flow.request.Release != m.cluster.Installation.Release) {
+		m.prepare()
+		return
+	}
 	r, err := m.flow.inputs()
 	if err != nil {
 		m.block(err)
@@ -282,12 +355,25 @@ func (m *ui) editBundles() {
 		m.selected["agent-ops"] = true
 	}
 	m.set(screenBundles)
+	if m.cluster.NeedsHandoff() && m.cluster.Installation.Manager == "standalone Helm" {
+		m.cursor = max(0, slices.IndexFunc(m.menu(), func(item menuItem) bool {
+			return item.key == "agent-ops" && m.selected[item.key]
+		}))
+	}
 }
 
 func (m *ui) prepare() {
+	if err := m.flow.beginPreview(); err != nil {
+		m.block(err)
+		return
+	}
 	c, err := m.store.Get(m.flow.context)
 	if err != nil {
 		m.block(err)
+		return
+	}
+	if m.flow.request.Operation == "return" && (c.Return == nil || c.Return.RunID != m.flow.run) {
+		m.block(mock.Block("PLAN_STALE", "The original conversion has changed.", "rhai status --context "+c.Context))
 		return
 	}
 	if err := checkSelectors(c, m.flow.installation, "", ""); err != nil {
@@ -296,7 +382,7 @@ func (m *ui) prepare() {
 	}
 	m.cluster = c
 	// Recheck when state has changed since the picker was opened.
-	if wrongOperation(m.flow.request.Operation, c) || pendingRun(c) {
+	if wrongOperation(m.flow.request.Operation, c) || pendingRun(c) || (m.flow.action == "configure" && c.Installation.Release != m.flow.request.Release) {
 		m.preflightFailed = true
 		m.set(screenCluster)
 		return
@@ -313,12 +399,17 @@ func (m *ui) prepare() {
 			err = mock.Block("SELECTION_CONFLICT", err.Error(), "Edit the bundle selection and review the plan again.")
 		}
 		m.block(err)
-		m.draft = reusableSelection(c, r)
+		if r.Operation == "install" || r.Operation == "upgrade" {
+			m.draft = reusableSelection(c, r)
+		}
 		return
 	}
 	m.preflightFailed, m.problem = false, nil
-	if m.flow.dryRun || (m.flow.output != "" && m.plan.Payload.Deployer == "direct") {
-		m.exitPreview = true
+	m.editing = nil
+	if m.flow.dryRun {
+		// Bubble Tea can redraw before processing Quit. The previous screen
+		// may still refer to the preflight problem we just cleared.
+		m.set(screenPreviewDone)
 		return
 	}
 	m.set(screenReview)
@@ -330,6 +421,8 @@ func (m *ui) menu() []menuItem {
 		return m.clusterMenu()
 	case screenContext:
 		return m.contextMenu()
+	case screenUnavailable:
+		return []menuItem{{"Keep current release", "keep"}, {"Continue without unavailable bundles", "continue"}}
 	case screenRelease:
 		items := []menuItem{}
 		for _, release := range m.releases {
@@ -343,9 +436,6 @@ func (m *ui) menu() []menuItem {
 			if m.width > 0 && m.width < 42 {
 				kind = compact
 			}
-			if m.cluster.Installation != nil && release == m.cluster.Installation.Release {
-				kind = "Installed"
-			}
 			catalog, _ := mock.Catalog(release)
 			label := fmt.Sprintf("%-13s  %-12s  %d feature bundles", release, kind, len(catalog))
 			if m.width > 0 && m.width < 52 {
@@ -355,13 +445,29 @@ func (m *ui) menu() []menuItem {
 		}
 		return items
 	case screenBundles:
-		return m.bundleMenu()
+		items, _ := m.bundleRows()
+		return items
 	case screenProvision:
 		return []menuItem{{m.problem.Choices[0], "allow-install"}, {m.problem.Choices[1], "reuse-only"}}
+	case screenOptions:
+		return m.reviewOptions()
 	case screenReview:
+		if len(m.plan.Payload.Changes) == 0 {
+			items := []menuItem{{"Back", "back"}, {"Cluster actions", "manage"}}
+			if m.flow.action != "apply" {
+				items = append(items, menuItem{"Save plan", "save-plan"})
+			}
+			return items
+		}
 		label := "Install on " + m.plan.Payload.Context
 		if m.plan.Payload.Operation == "upgrade" {
 			label = "Upgrade on " + m.plan.Payload.Context
+		}
+		if configurationChange(m.plan.Payload) {
+			label = "Apply configuration on " + m.plan.Payload.Context
+		}
+		if m.plan.Payload.Operation == "return" {
+			label = "Restore OLM on " + m.plan.Payload.Context
 		}
 		if m.plan.Payload.SourceManager == "OLM" {
 			label = "Start handoff on " + m.plan.Payload.Context
@@ -371,23 +477,22 @@ func (m *ui) menu() []menuItem {
 		}
 		if m.plan.Payload.Deployer == "argocd" {
 			label = "Render GitOps stages"
+			if m.flow.output == "" {
+				label = "Choose GitOps directory"
+			}
 		}
 		if m.width > 0 && ansi.StringWidth(label)+3 > m.width {
 			label = strings.Split(label, " on ")[0]
 		}
 		items := []menuItem{{"Back", "back"}, {label, "approve"}}
+		if m.plan.Payload.Deployer == "argocd" && m.flow.output != "" {
+			items = append(items, menuItem{"Change GitOps directory", "directory"})
+		}
 		if m.flow.action != "apply" {
-			p := m.plan.Payload
-			if p.Operation == "install" || p.SourceManager == "OLM" || p.SourceManager == "standalone Helm" {
-				items = append(items, menuItem{"Change deployer", "deployer"})
+			if len(m.reviewOptions()) > 1 {
+				items = append(items, menuItem{"Edit options", "options"})
 			}
-			if p.Operation == "upgrade" && p.Deployer == "direct" {
-				label := "Pause before commit"
-				if p.Pause {
-					label = "Auto-commit after verification"
-				}
-				items = append(items, menuItem{label, "pause"})
-			}
+			items = append(items, menuItem{"Save plan", "save-plan"})
 		}
 		return items
 	case screenDeployer:
@@ -398,8 +503,9 @@ func (m *ui) menu() []menuItem {
 		items := []menuItem{}
 		if pendingRun(m.cluster) {
 			items = m.recoveryMenu()
-		} else if m.cluster.Installation == nil {
-			items = append(items, menuItem{"Start installation", "install"})
+		} else if m.flow.action == "prerequisites" || m.cluster.Installation == nil {
+			action := m.cluster.Capabilities().Recommended
+			items = append(items, menuItem{actionLabel(m.cluster, action), action})
 		}
 		return append(items, menuItem{"Cluster actions", "back"})
 	case screenRecovery:
@@ -438,12 +544,15 @@ func recoveryLabel(action string) string {
 }
 
 func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.screen == screenPreviewDone {
+		return m, tea.Quit
+	}
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
 		if m.editingPath() {
 			path := strings.TrimRight(msg.Content, "\r\n")
 			if strings.IndexFunc(path, unicode.IsControl) < 0 {
-				m.pathInput = append(m.pathInput, []rune(path)...)
+				m.insertPath(path)
 			}
 		}
 	case configEdited:
@@ -451,7 +560,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback = "Editor failed. Correct the file and retry checks. " + displayField(msg.err.Error())
 		} else {
 			m.retryChecks()
-			if m.exitPreview {
+			if m.screen == screenPreviewDone {
 				return m, tea.Quit
 			}
 		}
@@ -470,6 +579,15 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nextStep()
 			}
 			m.finishResult(*m.completed)
+		}
+	case renderPathError:
+		m.runError = msg.err
+		m.pathInput = []rune(m.flow.output)
+		m.flow.output = ""
+		m.set(screenOutput)
+		m.feedback = "Cannot write here. " + displayField(msg.err.Err.Error()) + ". Choose another directory."
+		if errors.Is(msg.err, os.ErrExist) {
+			m.feedback = "That path already exists. Choose a new directory."
 		}
 	case operationDone:
 		if len(msg.steps) > 0 && msg.err == nil {
@@ -526,7 +644,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.editingPath() {
+	if m.editingPath() && msg.String() != "pgup" && msg.String() != "pgdown" {
 		return m.editOutput(msg)
 	}
 	if msg.String() == "ctrl+c" {
@@ -566,7 +684,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch msg.String() {
 	case "p":
-		if m.screen == screenReview && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
+		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation != "install" && m.plan.Payload.Deployer == "direct" {
 			return m.activate("pause")
 		}
 	case "f":
@@ -601,6 +719,9 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "space":
 		if m.screen == screenBundles {
 			key := items[m.cursor].key
+			if !m.selected[key] && m.cluster.AgentSandboxBlocker() != nil && len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
+				return nil
+			}
 			m.selected[key] = !m.selected[key]
 			if len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
 				m.flow.request.Provision = ""
@@ -608,7 +729,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		cmd := m.activate(items[m.cursor].key)
-		if m.exitPreview {
+		if m.screen == screenPreviewDone {
 			return tea.Quit
 		}
 		return cmd
@@ -617,7 +738,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *ui) editingPath() bool {
-	return m.screen == screenOutput || m.screen == screenSaveSelection
+	return m.screen == screenOutput || m.screen == screenSaveSelection || m.screen == screenSavePlan
 }
 
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
@@ -637,12 +758,32 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 		}
 	case "ctrl+c":
 		return tea.Quit
+	case "home", "ctrl+a":
+		m.pathTail = len(m.pathInput)
+	case "end", "ctrl+e":
+		m.pathTail = 0
+	case "left":
+		m.pathTail = min(len(m.pathInput), m.pathTail+1)
+	case "right":
+		m.pathTail = max(0, m.pathTail-1)
 	case "backspace":
-		if len(m.pathInput) > 0 {
-			m.pathInput = m.pathInput[:len(m.pathInput)-1]
+		if i := m.pathIndex(); i > 0 {
+			m.pathInput = slices.Delete(m.pathInput, i-1, i)
+		}
+	case "delete":
+		if i := m.pathIndex(); i < len(m.pathInput) {
+			m.pathInput = slices.Delete(m.pathInput, i, i+1)
+			m.pathTail--
 		}
 	case "enter":
 		if len(m.pathInput) > 0 {
+			if m.screen == screenSavePlan {
+				if err := m.saveReviewedPlan(string(m.pathInput)); err != nil {
+					m.feedback = "Choose a new file. " + displayField(err.Error())
+					return nil
+				}
+				return tea.Quit
+			}
 			if m.screen == screenSaveSelection {
 				path := string(m.pathInput)
 				if err := m.draft.save(path); err != nil {
@@ -666,22 +807,35 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 			m.cursor = 1
 		}
 	default:
-		m.pathInput = append(m.pathInput, []rune(key.Text)...)
+		m.insertPath(key.Text)
 	}
 	return nil
 }
 
 func (m *ui) back() {
+	if m.editing != nil {
+		switch m.screen {
+		case screenRelease, screenBundles, screenDeployer, screenBlocked:
+			m.cancelEdit()
+			return
+		}
+	}
 	switch m.screen {
+	case screenUnavailable:
+		m.releaseChange = nil
+		m.pickRelease()
 	case screenReview, screenProvision:
 		if m.flow.action == "apply" {
 			m.chooseCluster()
+		} else if m.flow.request.Operation == "convert" || m.flow.request.Operation == "return" ||
+			(m.flow.request.Operation == "upgrade" && len(m.bundles) == 0 && m.screen == screenReview && !m.cluster.NeedsHandoff()) {
+			m.startTask(m.cluster.Context, "manage")
 		} else {
 			m.editBundles()
 		}
 	case screenRecovery:
 		m.set(screenStatus)
-	case screenDeployer:
+	case screenDeployer, screenOptions:
 		m.set(screenReview)
 	case screenArtifact:
 		if m.flow.action == "images" {
@@ -722,19 +876,16 @@ func (m *ui) activate(key string) tea.Cmd {
 		m.flow.context = key
 		m.loadContext()
 	case screenRelease:
-		if m.flow.request.Release != key {
-			m.flow.request = m.initial
-			m.bundles = nil
-		}
-		m.flow.request.Release = key
-		if m.flow.action == "images" {
-			m.editBundles()
-			return nil
-		}
-		if len(m.bundles) > 0 {
-			m.set(screenBundles)
+		m.selectRelease(key)
+	case screenUnavailable:
+		change := m.releaseChange
+		m.releaseChange = nil
+		if key == "continue" {
+			m.changeRelease(change)
+		} else if m.editing != nil {
+			m.cancelEdit()
 		} else {
-			m.chooseBundles()
+			m.set(screenBundles)
 		}
 	case screenBundles:
 		m.flow.request.Bundles = m.selectedIDs()
@@ -753,9 +904,29 @@ func (m *ui) activate(key string) tea.Cmd {
 	case screenProvision:
 		m.flow.request.Provision = key
 		m.prepare()
-	case screenReview:
+	case screenReview, screenOptions:
+		if m.screen == screenOptions && key != "back" {
+			m.beginEdit()
+		}
 		switch key {
+		case "options":
+			m.set(screenOptions)
+		case "save-plan":
+			m.pathInput = nil
+			m.set(screenSavePlan)
+		case "bundles":
+			m.editBundles()
+		case "release":
+			m.pickRelease()
+		case "manage":
+			m.startTask(m.plan.Payload.Context, "manage")
+		case "directory":
+			m.pathInput = []rune(m.flow.output)
+			m.set(screenOutput)
 		case "approve":
+			if len(m.plan.Payload.Changes) == 0 {
+				return nil
+			}
 			if m.plan.Payload.Deployer == "argocd" && m.flow.output == "" {
 				m.pathInput = nil
 				m.set(screenOutput)
@@ -766,6 +937,9 @@ func (m *ui) activate(key string) tea.Cmd {
 			return m.execute
 		case "deployer":
 			m.set(screenDeployer)
+			if m.plan.Payload.Deployer == "argocd" {
+				m.cursor = 1
+			}
 		case "pause":
 			m.flow.request.Pause = !m.plan.Payload.Pause
 			m.prepare()
@@ -773,7 +947,7 @@ func (m *ui) activate(key string) tea.Cmd {
 			m.back()
 		}
 	case screenDeployer:
-		if m.flow.request.Deployer != key {
+		if m.plan.Payload.Deployer != key {
 			m.flow.output = ""
 			m.flow.request.Provision = ""
 		}
@@ -801,22 +975,22 @@ func (m *ui) activate(key string) tea.Cmd {
 		case "release":
 			m.flow.request.Release = ""
 			m.flow.request.Provision = ""
-			m.initial = m.flow.request
 			m.bundles = nil
 			m.pickRelease()
 		case "clear-source":
 			m.flow.olmSource = ""
 			m.prepare()
 		case "fix-deployer":
-			if m.flow.request.Deployer == "argocd" && m.flow.request.Pause {
+			if m.gitOps() && m.flow.request.Pause {
 				m.flow.request.Pause = false
 			} else {
-				m.flow.dryRun = m.previewOnly()
 				m.flow.request.Deployer = ""
-				m.flow.output = ""
+				// A dry run saves JSON regardless of the corrected owner.
+				if !m.flow.dryRun {
+					m.flow.output = ""
+				}
 			}
 			m.flow.request.Provision = ""
-			m.initial.Deployer, m.initial.Pause = m.flow.request.Deployer, m.flow.request.Pause
 			m.prepare()
 		default:
 			m.clusterAction(key)
@@ -880,18 +1054,22 @@ func (m *ui) runArtifact() tea.Msg {
 }
 
 func (m *ui) execute() tea.Msg {
+	if m.plan.Payload.Deployer == "argocd" {
+		dir := m.flow.output
+		if dir == "" {
+			return operationDone{err: fmt.Errorf("choose a new directory to render mock GitOps stages")}
+		}
+		err := renderStages(dir, m.plan, m.plan.Digest, "interactive", m.flow.saveConfig)
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Path != m.flow.saveConfig {
+			return renderPathError{pathErr}
+		}
+		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
+	}
 	if path := m.flow.saveConfig; path != "" {
 		if err := writeSelection(path, m.plan); err != nil {
 			return operationDone{err: err}
 		}
-	}
-	if m.plan.Payload.Deployer == "argocd" {
-		dir := m.flow.output
-		if dir == "" {
-			return operationDone{err: fmt.Errorf("run install or upgrade with --deployer argocd --output DIR to render mock stages")}
-		}
-		err := renderStages(dir, m.plan, m.plan.Digest, "interactive")
-		return operationDone{text: "Rendered mock stage descriptions to " + dir, err: err}
 	}
 	result, err := m.store.Apply(m.flow.context, m.plan, m.plan.Digest, "interactive")
 	if err != nil {
@@ -938,7 +1116,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		} else if m.flow.request.Operation != "" {
 			title += " for " + m.flow.request.Operation
 		}
-		footer += "    " + m.contextEscape()
+		footer += "    " + m.pickerEscape()
 		if items := m.menu(); m.cursor < len(items) {
 			key := items[m.cursor].key
 			note = " " + m.styled(secondaryStyle, "API  https://api."+key+".invalid")
@@ -952,44 +1130,68 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 				}
 			}
 		}
+	case screenUnavailable:
+		change := m.releaseChange
+		title, header = "Review selection changes", m.flow.context+" · "+m.flow.request.Release+" → "+change.target
+		body = "Unavailable in " + change.target + "\n− " + strings.Join(change.missing, "\n− ") +
+			fmt.Sprintf("\n\nSelections to keep · %d", len(change.keep))
 	case screenRelease:
 		title, header = "Choose a target release", m.flow.context
+		if inst := m.cluster.Installation; inst != nil {
+			body = "Installed · " + inst.Release + " · " + deployerLabel(inst.Manager)
+			if len(m.releases) > 0 {
+				body += "\nRecommended · " + m.releases[0]
+			}
+		}
 	case screenBundles:
 		title = "Choose feature bundles"
-		footer = "↑↓ Move    / Filter    Space Toggle    Enter Preview    Esc Back"
+		footer = "↑↓ Move    / Filter    Space Toggle    " + m.bundleEnter() + "    " + m.pickerEscape()
+	case screenPreviewDone:
+		return tea.View{AltScreen: true}, scrollBounds{}
 	case screenProvision:
 		title, header = "Agent Sandbox is missing", m.flow.context+" · "+strings.Join(m.problem.Bundles, ", ")
 		body = m.problem.Message + "\n\nReview the OLM Subscription in the plan before approving any changes."
+	case screenOptions:
+		title, header = "Edit options", m.plan.Payload.Context
+		body = "Changes require a fresh review."
+	case screenSavePlan:
+		title, header = "Save plan", m.plan.Payload.Context+" · New JSON file · no installation changes"
+		body, footer = m.feedback, "←/→ Move    Enter Save and exit    Esc Back"
 	case screenReview:
 		title = "Review and approve the plan"
+		if configurationChange(m.plan.Payload) {
+			title = "Review configuration"
+		}
+		if m.plan.Payload.Operation == "return" {
+			title = "Roll back management conversion"
+		}
+		if len(m.plan.Payload.Changes) == 0 {
+			title = "Already matches the plan"
+		}
 		header, body = reviewView(m.plan, m.details)
-		note = "Plan digest " + m.plan.Digest
-		if m.flow.output != "" {
-			body += "\nOutput        " + m.flow.output
+		if len(m.plan.Payload.Changes) > 0 || m.details {
+			note = "Plan digest " + m.plan.Digest
 		}
 		footer = "↑↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:
 		title = "Choose a deployer"
 	case screenOutput:
 		title = "GitOps output directory"
+		header = m.plan.Payload.Context + " · New local directory · review before writing"
 		switch m.flow.action {
 		case "collect", "images":
-			title = "Output file"
+			title, header = "Output file", ""
 		case "analyze":
-			title = "Mock archive to inspect"
+			title, header = "Mock archive to inspect", ""
 		}
-		body, footer = "> "+string(m.pathInput), "Enter Use path    Esc Back"
+		body, footer = m.feedback, "←/→ Move    Enter Use path    Esc Back"
 	case screenSaveSelection:
 		title, header = "Save selection and exit", "New YAML file · no installation changes"
-		body = "> " + string(m.pathInput)
-		if m.feedback != "" {
-			body += "\n" + m.feedback
-		}
-		body += "\n\nBundles  " + strings.Join(m.draft.Bundles, ", ")
+		body = strings.TrimSpace(m.feedback + "\n\nBundles  " + strings.Join(m.draft.Bundles, ", "))
 		if consent := m.draft.Provision[mock.AgentSandbox]; consent != "" {
 			body += "\nAgent Sandbox  " + consent
 		}
-		footer = "Enter Save and exit    Esc Back"
+		footer = "←/→ Move    Enter Save and exit    Esc Back"
 	case screenBlocked:
 		title, header = "Preflight blocked", m.flow.context
 		footer += "    " + m.detailHint()
@@ -1031,6 +1233,12 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	case screenStatus:
 		title, body = "Installation status", statusView(m.cluster, m.details)
 		footer += "    " + m.detailHint()
+		if m.flow.action == "prerequisites" {
+			title, body = "Prerequisites", prerequisiteSummary(m.cluster)
+			if m.details {
+				body += "\n\n" + statusView(m.cluster, true)
+			}
+		}
 		if m.flow.action == "doctor" {
 			title = "Diagnose or recover a run"
 			finding, next := diagnosis(m.cluster)
@@ -1058,9 +1266,6 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 				lines = append(lines, image.Component+" · "+image.Purpose)
 			}
 			body = strings.Join(lines, "\n")
-		}
-		if m.flow.output != "" {
-			body += "\nOutput        " + m.flow.output
 		}
 	case screenProgress:
 		title, body, footer = "Mock operation in progress", m.progress, ""

@@ -2,14 +2,14 @@
 title: Operator Migration Options
 status: draft
 date: 2026-12-15
-role: migration options proposal
+role: historical transition analysis
 ---
 
 # Operator Migration Options
 
-> **Direction update, 2026-12-15:** [ADR 0004](../adr/0004-product-scoped-installation.md) replaces Option C as the current target proposal. The target is independent products composed from explicitly scoped lifecycle units, without the RHAI Operator, module operators, a replacement meta-operator, or a required cluster-wide `FeatureBundle` status resource. The three options below remain useful analysis for transition planning. Option A may be evaluated only through a separate, time-bounded release decision; it is not an acceptable target end state.
+> **Historical analysis.** [ADR 0001](../adr/0001-migration-options.md) proposed Option C and was withdrawn. [ADR 0004](../adr/0004-product-scoped-installation.md) defines the current target proposal. Any temporary use of Option A requires a separate release decision with an exit plan.
 
-Today OLM installs the RHAI Operator. The RHAI Operator installs and supervises sixteen module operators, and those module operators in turn install the components that do the actual work. The target now sets a stronger security requirement: **RHAI must not require privileged assembly controllers, including module operators.** Operators that reconcile a product's own domain resources — serving, training, notebooks, pipelines, or databases — may remain only with narrowly scoped RBAC. The product's chain of OLM installing the RHAI Operator, which installs module operators, which install components, must go. Retiring it does not remove cluster OLM or forbid externally owned OLM-backed dependencies. This document assesses honestly what is lost if the module-operator layer is removed and preserves the three previously discussed implementation options. Terminology follows the [shared glossary](../glossary.md).
+Use this comparison to identify responsibilities that need a new owner when module operators retire. The [operator inventory](module-operator-inventory.md) records current behavior. The [migration design](modular-operator-component-migration.md) explains how to transfer that behavior and verify workloads.
 
 ## What removing module operators loses
 

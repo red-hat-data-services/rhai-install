@@ -8,22 +8,22 @@ These commands use local fixtures. See the [walkthrough](README.md) for runnable
 
 | Command | Purpose |
 | --- | --- |
-| [`rhai`](#rhai) | Red Hat AI Install · mock CLI and terminal UI |
+| [`rhai`](#rhai) | Red Hat OpenShift AI · local mock |
 | [`rhai apply`](#rhai-apply) | Apply or render an approved mock plan |
-| [`rhai commit`](#rhai-commit) | Perform the commit action on a fixture run |
+| [`rhai bundles`](#rhai-bundles) | Explore feature bundles by release, name or component |
+| [`rhai commit`](#rhai-commit) | Finalize a verified run and close pre-commit rollback |
 | [`rhai completion`](#rhai-completion) | Generate a shell completion script |
+| [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm |
 | [`rhai doctor`](#rhai-doctor) | Explain a fixture fault and its recovery options |
-| [`rhai feature-bundle`](#rhai-feature-bundle) | Discover feature bundles |
-| [`rhai feature-bundle list`](#rhai-feature-bundle-list) | List the bundles in a fixture release |
 | [`rhai images`](#rhai-images) | Write an offline inventory of fixture image references |
-| [`rhai install`](#rhai-install) | Preview or simulate install for a local fixture |
-| [`rhai resume`](#rhai-resume) | Perform the resume action on a fixture run |
-| [`rhai rollback`](#rhai-rollback) | Perform the rollback action on a fixture run |
+| [`rhai install`](#rhai-install) | Install OpenShift AI on an empty fixture |
+| [`rhai resume`](#rhai-resume) | Continue a run or refresh verification |
+| [`rhai rollback`](#rhai-rollback) | Roll back a pending run or plan restoration of OLM management |
 | [`rhai status`](#rhai-status) | Inspect local fixture status and recovery actions |
-| [`rhai support-bundle`](#rhai-support-bundle) | Preview, collect, and inspect local fixture evidence |
-| [`rhai support-bundle analyze`](#rhai-support-bundle-analyze) | Validate and inspect a local mock support archive |
-| [`rhai support-bundle collect`](#rhai-support-bundle-collect) | Collect redacted mock run evidence |
-| [`rhai upgrade`](#rhai-upgrade) | Preview or simulate upgrade for a local fixture |
+| [`rhai support`](#rhai-support) | Preview, collect, and inspect local fixture evidence |
+| [`rhai support analyze`](#rhai-support-analyze) | Validate and inspect a local mock support archive |
+| [`rhai support collect`](#rhai-support-collect) | Collect redacted mock run evidence |
+| [`rhai upgrade`](#rhai-upgrade) | Upgrade a release or change feature bundles |
 | [`rhai version`](#rhai-version) | Show the mock build version |
 
 [Feature bundles by release](#feature-bundles-by-release)
@@ -31,31 +31,43 @@ These commands use local fixtures. See the [walkthrough](README.md) for runnable
 ### rhai
 
 ```text
-Red Hat AI Install · mock CLI and terminal UI
+Red Hat OpenShift AI · local mock
+Run rhai to choose a demo cluster or use a command below.
 
 Usage:
   rhai [flags]
   rhai [command]
 
-Available Commands:
-  apply          Apply or render an approved mock plan
-  commit         Perform the commit action on a fixture run
-  completion     Generate a shell completion script
-  doctor         Explain a fixture fault and its recovery options
-  feature-bundle Discover feature bundles
-  help           Help about any command
-  images         Write an offline inventory of fixture image references
-  install        Preview or simulate install for a local fixture
-  resume         Perform the resume action on a fixture run
-  rollback       Perform the rollback action on a fixture run
-  status         Inspect local fixture status and recovery actions
-  support-bundle Preview, collect, and inspect local fixture evidence
-  upgrade        Preview or simulate upgrade for a local fixture
-  version        Show the mock build version
+Examples:
+  rhai --context demo-helm
+  rhai status --context demo-helm --verbose
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+
+Getting started
+  convert     Rehearse a management-only handoff between OLM and Helm
+  install     Install OpenShift AI on an empty fixture
+  status      Inspect local fixture status and recovery actions
+  upgrade     Upgrade a release or change feature bundles
+
+Review and automation
+  apply       Apply or render an approved mock plan
+  bundles     Explore feature bundles by release, name or component
+
+Recovery
+  commit      Finalize a verified run and close pre-commit rollback
+  resume      Continue a run or refresh verification
+  rollback    Roll back a pending run or plan restoration of OLM management
+
+Diagnostics and tools
+  completion  Generate a shell completion script
+  doctor      Explain a fixture fault and its recovery options
+  help        Help about any command
+  images      Write an offline inventory of fixture image references
+  support     Preview, collect, and inspect local fixture evidence
+  version     Show the mock build version
 
 Flags:
       --context string   fixture context
-      --format string    result format (text or json) (default "text")
   -h, --help             help for rhai
   -v, --verbose          show plan and status details, including the installation ID
 
@@ -67,35 +79,57 @@ Use "rhai [command] --help" for more information about a command.
 ```text
 Apply or render an approved mock plan
 
-Usage:
+Usage
   rhai apply PLAN [flags]
 
-Flags:
-      --approved-digest string   full digest from plan review
-  -h, --help                     help for apply
-      --output string            new directory for mock GitOps stage descriptions
+Examples
+  rhai apply install-plan.json --context demo-direct
+  rhai apply gitops-plan.json
+  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"
 
-Global Flags:
+Common options
       --context string   fixture context
+  -h, --help             help for apply
+
+Automation
+      --approved-digest string   full digest from plan review
+      --format string            result format (text or json) (default "text")
+      --render-to string         new local directory for Argo CD stages
+                                 (required unattended)
+
+Advanced options
+  -v, --verbose   show plan and status details, including the installation ID
+```
+
+### rhai bundles
+
+```text
+Explore feature bundles by release, name or component
+
+Usage:
+  rhai bundles [flags]
+
+Flags:
+      --filter string    match a bundle ID, name, or component (case-insensitive)
       --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+  -h, --help             help for bundles
+      --product string   product ID (default "openshift-ai")
+      --release string   fixture release (default "3.7.1")
 ```
 
 ### rhai commit
 
 ```text
-Perform the commit action on a fixture run
+Finalize a verified run and close pre-commit rollback
 
 Usage:
   rhai commit [flags]
 
 Flags:
-  -h, --help         help for commit
-      --run string   fixture run ID
-
-Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
+  -h, --help             help for commit
+      --run string       fixture run ID (required unattended)
   -v, --verbose          show plan and status details, including the installation ID
 ```
 
@@ -109,11 +143,41 @@ Usage:
 
 Flags:
   -h, --help   help for completion
+```
 
-Global Flags:
+### rhai convert
+
+```text
+Rehearse a management-only handoff between OLM and Helm
+
+Usage
+  rhai convert [flags]
+
+Examples
+  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json
+
+Common options
+      --config string    read selection and dependency intent from YAML
       --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+      --dry-run          preview without changing fixture state
+  -h, --help             help for convert
+      --output string    save a JSON plan for either deployer (implies --dry-run)
+      --release string   target fixture release
+
+Automation
+      --format string   result format (text or json) (default "text")
+      --yes             approve the resolved direct plan
+
+Advanced options
+      --deployer string       owner for install or handoff (direct or argocd)
+      --installation string   fixture installation ID
+      --pause                 leave the run verified for a separate commit
+  -v, --verbose               show plan and status details, including the
+                              installation ID
+
+Disconnected environments
+      --from-olm string   fixture source inventory YAML
+      --registry string   fixture mirror prefix
 ```
 
 ### rhai doctor
@@ -125,56 +189,12 @@ Usage:
   rhai doctor [flags]
 
 Flags:
+      --context string        fixture context
+      --format string         result format (text or json) (default "text")
   -h, --help                  help for doctor
       --installation string   inspect this fixture installation
       --run string            inspect this fixture run
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
-```
-
-### rhai feature-bundle
-
-```text
-Discover feature bundles
-
-Usage:
-  rhai feature-bundle [command]
-
-Available Commands:
-  list        List the bundles in a fixture release
-
-Flags:
-  -h, --help   help for feature-bundle
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
-
-Use "rhai feature-bundle [command] --help" for more information about a command.
-```
-
-### rhai feature-bundle list
-
-```text
-List the bundles in a fixture release
-
-Usage:
-  rhai feature-bundle list [flags]
-
-Flags:
-      --filter string    match a bundle ID, name, or component (case-insensitive)
-  -h, --help             help for list
-      --product string   product ID (default "openshift-ai")
-      --release string   fixture release (default "3.7.1")
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+  -v, --verbose               show plan and status details, including the installation ID
 ```
 
 ### rhai images
@@ -187,79 +207,92 @@ Usage:
 
 Flags:
       --config string     feature selection YAML
+      --format string     result format (text or json) (default "text")
       --from-olm string   fixture source inventory YAML
   -h, --help              help for images
       --output string     new JSON inventory file
       --registry string   mirror prefix for synthetic references
       --release string    fixture catalog release
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai install
 
 ```text
-Preview or simulate install for a local fixture
+Install OpenShift AI on an empty fixture
 
-Usage:
+Usage
   rhai install [flags]
 
-Flags:
+Examples
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json
+
+Common options
       --config string        read selection and dependency intent from YAML
-      --deployer string      deployment owner (direct or argocd)
+      --context string       fixture context
       --dry-run              preview without changing fixture state
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        plan file or mock GitOps output directory
-      --product string       product ID (default "openshift-ai")
-      --registry string      fixture mirror prefix
+      --output string        save a JSON plan for either deployer (implies --dry-run)
       --release string       target fixture release
-      --save-config string   export the reviewed bundle and dependency selection
-      --yes                  approve the resolved direct plan
 
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+Automation
+      --format string   result format (text or json) (default "text")
+      --yes             approve the resolved direct plan
+
+Advanced options
+      --deployer string      owner for install or handoff (direct or argocd)
+      --product string       product ID (default "openshift-ai")
+      --save-config string   export the reviewed bundle and dependency selection
+  -v, --verbose              show plan and status details, including the
+                             installation ID
+
+Disconnected environments
+      --registry string   fixture mirror prefix
 ```
 
 ### rhai resume
 
 ```text
-Perform the resume action on a fixture run
+Continue a run or refresh verification
 
 Usage:
   rhai resume [flags]
 
 Flags:
-  -h, --help         help for resume
-      --run string   fixture run ID
-
-Global Flags:
       --context string   fixture context
       --format string    result format (text or json) (default "text")
+  -h, --help             help for resume
+      --run string       fixture run ID (required unattended)
   -v, --verbose          show plan and status details, including the installation ID
 ```
 
 ### rhai rollback
 
 ```text
-Perform the rollback action on a fixture run
+Roll back a pending run or plan restoration of OLM management
 
-Usage:
+Usage
   rhai rollback [flags]
 
-Flags:
-  -h, --help         help for rollback
-      --run string   fixture run ID
+Examples
+  rhai rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
+  rhai rollback --context demo-olm --run mig-demo-01 --output restore.json
 
-Global Flags:
+Common options
       --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+      --dry-run          preview recovery without writing fixture state
+  -h, --help             help for rollback
+      --output string    save a new post-commit recovery plan for independent
+                         approval
+      --run string       fixture run ID (required unattended)
+
+Automation
+      --format string   result format (text or json) (default "text")
+
+Advanced options
+      --pause     pause the new recovery run after verification
+  -v, --verbose   show plan and status details, including the installation ID
 ```
 
 ### rhai status
@@ -271,105 +304,101 @@ Usage:
   rhai status [flags]
 
 Flags:
+      --context string        fixture context
+      --format string         result format (text or json) (default "text")
   -h, --help                  help for status
       --installation string   inspect this fixture installation
       --product string        filter by product ID
       --run string            inspect this fixture run
-      --watch                 report the fixture run at its current stopping checkpoint
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+  -v, --verbose               show plan and status details, including the installation ID
 ```
 
-### rhai support-bundle
+### rhai support
 
 ```text
 Preview, collect, and inspect local fixture evidence
 
 Usage:
-  rhai support-bundle [command]
+  rhai support [command]
 
 Available Commands:
   analyze     Validate and inspect a local mock support archive
   collect     Collect redacted mock run evidence
 
 Flags:
-  -h, --help   help for support-bundle
+  -h, --help   help for support
 
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
-
-Use "rhai support-bundle [command] --help" for more information about a command.
+Use "rhai support [command] --help" for more information about a command.
 ```
 
-### rhai support-bundle analyze
+### rhai support analyze
 
 ```text
 Validate and inspect a local mock support archive
 
 Usage:
-  rhai support-bundle analyze FILE [flags]
+  rhai support analyze FILE [flags]
 
 Flags:
-  -h, --help   help for analyze
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+      --format string   result format (text or json) (default "text")
+  -h, --help            help for analyze
 ```
 
-### rhai support-bundle collect
+### rhai support collect
 
 ```text
 Collect redacted mock run evidence
 
-Usage:
-  rhai support-bundle collect [flags]
+Usage
+  rhai support collect [flags]
 
-Flags:
-      --dry-run         preview evidence without collecting an archive
-  -h, --help            help for collect
-      --output string   new archive or dry-run JSON file
-      --run string      fixture run ID
-
-Global Flags:
+Common options
       --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+      --dry-run          preview evidence without collecting an archive
+  -h, --help             help for collect
+      --output string    new archive or dry-run JSON file
+      --run string       fixture run ID
+
+Automation
+      --format string   result format (text or json) (default "text")
 ```
 
 ### rhai upgrade
 
 ```text
-Preview or simulate upgrade for a local fixture
+Upgrade a release or change feature bundles
 
-Usage:
+Usage
   rhai upgrade [flags]
 
-Flags:
+Examples
+  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
+
+Common options
       --config string         read selection and dependency intent from YAML
-      --deployer string       deployment owner (direct or argocd)
+      --context string        fixture context
       --disable stringArray   remove this feature bundle (repeatable)
       --dry-run               preview without changing fixture state
       --enable stringArray    add this feature bundle (repeatable)
-      --from-olm string       fixture source inventory YAML
   -h, --help                  help for upgrade
-      --installation string   fixture installation ID
-      --output string         plan file or mock GitOps output directory
-      --pause-before-commit   leave the run verified for a separate commit
-      --registry string       fixture mirror prefix
+      --output string         save a JSON plan for either deployer (implies
+                              --dry-run)
       --release string        target fixture release
-      --yes                   approve the resolved direct plan
 
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+Automation
+      --format string   result format (text or json) (default "text")
+      --yes             approve the resolved direct plan
+
+Advanced options
+      --deployer string       owner for install or handoff (direct or argocd)
+      --installation string   fixture installation ID
+      --pause                 leave the run verified for a separate commit
+  -v, --verbose               show plan and status details, including the
+                              installation ID
+
+Disconnected environments
+      --registry string   fixture mirror prefix
 ```
 
 ### rhai version
@@ -381,12 +410,8 @@ Usage:
   rhai version [flags]
 
 Flags:
-  -h, --help   help for version
-
-Global Flags:
-      --context string   fixture context
-      --format string    result format (text or json) (default "text")
-  -v, --verbose          show plan and status details, including the installation ID
+      --format string   result format (text or json) (default "text")
+  -h, --help            help for version
 ```
 
 ## Feature bundles by release

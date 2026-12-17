@@ -57,6 +57,7 @@ type flow struct {
 	lastConfig   *selection
 	olmSource    string
 	output       string
+	previousPlan os.FileInfo
 	saveConfig   string
 	dryRun       bool
 	action       string
@@ -100,24 +101,54 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	var product string
 	var yes bool
 	cmd := &cobra.Command{
-		Use: operation, Short: "Preview or simulate " + operation + " for a local fixture", Args: cobra.NoArgs,
+		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Install OpenShift AI on an empty fixture"}[operation], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
-			if yes && (f.dryRun || f.output != "" || f.request.Deployer == "argocd") {
+			if cmd.Flags().Changed("output") {
+				if f.output == "" {
+					return fmt.Errorf("--output needs a plan file, for example --output plan.json")
+				}
+				if cmd.Flags().Changed("dry-run") && !f.dryRun {
+					return fmt.Errorf("--output saves a preview. Remove --dry-run=false")
+				}
+				f.dryRun = true
+			}
+			if yes && (f.dryRun || f.request.Deployer == "argocd") {
 				return fmt.Errorf("--yes requires a direct operation without --dry-run or --output")
 			}
+			if cmd.Flags().Changed("save-config") && f.saveConfig == "" {
+				return fmt.Errorf("--save-config needs a selection file, for example --save-config selection.yaml")
+			}
 			f.context = a.context
-			if a.guided() && !yes {
+			guided := a.guided() && !yes
+			if !guided {
+				if f.context == "" {
+					return fmt.Errorf("unattended planning requires --context")
+				}
+				if f.request.Release == "" && (operation == "install" || operation == "convert" ||
+					(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
+					return fmt.Errorf("supply --release for this operation")
+				}
+			}
+			if f.output != "" {
+				if f.saveConfig != "" {
+					if err := checkPlanDestinations(f.output, f.saveConfig); err != nil {
+						return err
+					}
+				}
+				previous, err := inspectPlan(f.output)
+				if err != nil {
+					return a.fail(cmd, err)
+				}
+				f.previousPlan = previous
+			}
+			if guided {
 				return a.runUI(cmd, screenContext, f)
 			}
-			if f.context == "" {
-				return fmt.Errorf("unattended planning requires --context")
-			}
-			if f.request.Release == "" && (operation == "install" ||
-				(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
-				return fmt.Errorf("supply --release or choose a same-release configuration change")
+			if err := f.beginPreview(); err != nil {
+				return a.fail(cmd, err)
 			}
 			c, err := a.store.Get(f.context)
 			if err != nil {
@@ -142,22 +173,33 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	}
 	flags := cmd.Flags()
 	flags.StringVar(&f.request.Release, "release", "", "target fixture release")
-	flags.StringVar(&f.request.Deployer, "deployer", "", "deployment owner (direct or argocd)")
-	flags.StringArrayVar(&f.request.Enable, "enable", nil, "add this feature bundle (repeatable)")
+	flags.StringVar(&f.request.Deployer, "deployer", "", "owner for install or handoff (direct or argocd)")
+	if operation != "convert" {
+		flags.StringArrayVar(&f.request.Enable, "enable", nil, "add this feature bundle (repeatable)")
+	}
 	flags.StringVar(&f.config, "config", "", "read selection and dependency intent from YAML")
 	flags.StringVar(&f.request.Registry, "registry", "", "fixture mirror prefix")
 	flags.BoolVar(&f.dryRun, "dry-run", false, "preview without changing fixture state")
-	flags.StringVar(&f.output, "output", "", "plan file or mock GitOps output directory")
+	flags.StringVar(&f.output, "output", "", "save a JSON plan for either deployer (implies --dry-run)")
 	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
 	if operation == "install" {
+		cmd.Example = `  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
 		flags.StringVar(&product, "product", mock.Product, "product ID")
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
+		cmd.Example = `  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
 		product = mock.Product
-		flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
+		if operation == "convert" {
+			cmd.Short = "Rehearse a management-only handoff between OLM and Helm"
+			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
+			flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
+		} else {
+			flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
+		}
 		flags.StringVar(&f.installation, "installation", "", "fixture installation ID")
-		flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
-		flags.BoolVar(&f.request.Pause, "pause-before-commit", false, "leave the run verified for a separate commit")
+		flags.BoolVar(&f.request.Pause, "pause", false, "leave the run verified for a separate commit")
 	}
 	return cmd
 }
@@ -180,20 +222,38 @@ func providerDetails(dep mock.Provider, indent string) []string {
 	return lines
 }
 
+// Keep the machine-readable boundary and the text explanation together.
+func rollbackBoundary(p mock.Payload) (code, description string) {
+	switch {
+	case len(p.Changes) == 0:
+		return "no-op", "no changes to commit"
+	case p.Deployer == "argocd":
+		return "gitops", "advance stages through reviewed Git changes"
+	case p.Pause:
+		return "explicit-commit", "pause at verified · commit or roll back"
+	case p.Operation == "convert":
+		return "automatic-commit", "automatic after verification · OLM rollback requires a new plan"
+	default:
+		return "automatic-commit", "automatic after verification · closes rollback window"
+	}
+}
+
 func preview(plan mock.Plan, details bool) string {
 	p := plan.Payload
 	target := p.TargetRelease
-	if p.SourceRelease != "" {
+	if p.SourceRelease != "" && p.Conversion == nil && !configurationChange(p) {
 		target = p.SourceRelease + " → " + target
 	}
 	lines := []string{
 		"Target        " + productName + " · " + p.Context,
 		"Cluster ID    " + p.ClusterID,
 		"Release       " + target,
-		"Management    " + deployerLabel(p.Deployer),
+		"Management    " + deployerLabel(p.TargetManager()),
 		"Bundles       " + strings.Join(p.Effective, ", "),
 	}
-	if details {
+	if p.ConversionRunID != "" {
+		lines = append(lines, "Conversion    "+p.ConversionRunID+" · "+p.Installation)
+	} else if details {
 		lines = append(lines, "Installation ID  "+p.Installation)
 	}
 	if p.Registry != "" {
@@ -220,14 +280,14 @@ func preview(plan mock.Plan, details bool) string {
 	for _, change := range p.Changes {
 		lines = append(lines, "Change        "+change)
 	}
-	if p.Operation == "upgrade" {
-		boundary := "automatic after verification · closes rollback window"
-		if p.Pause {
-			boundary = "pause at verified · commit or roll back"
-		}
-		if p.Deployer == "argocd" {
-			boundary = "advance stages through reviewed Git changes"
-		}
+	if notice := p.ReturnNotice(); notice != "" {
+		lines = append(lines, "Policy        "+notice)
+	}
+	if p.Conversion != nil {
+		lines = append(lines, retainedWorkloads(p, details)...)
+	}
+	if p.Operation != "install" {
+		_, boundary := rollbackBoundary(p)
 		lines = append(lines, "Recovery      "+p.RecoveryClass+" · "+boundary)
 	}
 	return strings.Join(append(lines, "Blockers      none", "Plan digest   "+plan.Digest), "\n")
@@ -235,13 +295,8 @@ func preview(plan mock.Plan, details bool) string {
 
 func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, mode string) error {
 	p := plan.Payload
-	if p.Deployer == "argocd" && f.output == "" && !f.dryRun {
-		return fmt.Errorf("mock GitOps rendering requires --output DIR")
-	}
-	savePlan := f.output != "" && (f.dryRun || p.Deployer == "direct")
-	render := f.output != "" && !savePlan
-	if !approved && !f.dryRun && !savePlan {
-		return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a plan using --dry-run --output FILE, then run rhai apply with its reviewed digest."))
+	if !approved && !f.dryRun {
+		return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a preview with --output plan.json and review it before running rhai apply."))
 	}
 	fields := map[string]any{
 		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
@@ -250,33 +305,78 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"bundleComponents": p.BundleComponents,
 		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
+	fields["operation"] = p.Operation
+	if p.ConversionRunID != "" {
+		fields["conversionRunId"] = p.ConversionRunID
+	}
+	if p.Conversion != nil {
+		fields["conversion"], fields["targetManager"] = p.Conversion, p.TargetManager()
+	}
+	if notice := p.ReturnNotice(); notice != "" {
+		fields["returnNotice"], fields["closesReturn"] = notice, p.ClosesReturn
+	}
+	if p.Operation != "install" {
+		boundary, _ := rollbackBoundary(p)
+		fields["recoveryClass"] = p.RecoveryClass
+		fields["pauseBeforeCommit"] = p.Pause
+		fields["rollbackBoundary"] = boundary
+	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {
-		if err := writeSelection(f.saveConfig, plan); err != nil {
-			return a.fail(cmd, err)
+		if f.output == "" {
+			if err := writeSelection(f.saveConfig, plan); err != nil {
+				return a.fail(cmd, err)
+			}
 		}
-		text += "\nSelection     " + f.saveConfig
+		text += "\nSelection     " + displayField(f.saveConfig)
 	}
 	switch {
-	case savePlan:
-		if err := writeJSON(f.output, plan); err != nil {
+	case f.output != "":
+		if err := exportPlan(f.output, f.saveConfig, plan); err != nil {
 			return a.fail(cmd, err)
 		}
-		text += "\nSaved plan    " + f.output
+		text += "\nSaved plan    " + displayField(f.output)
 		fields["output"] = f.output
-	case render:
-		if err := renderStages(f.output, plan, plan.Digest, mode); err != nil {
-			return a.fail(cmd, err)
-		}
-		text += "\nRendered      " + f.output
-		fields["result"], fields["output"] = "rendered", f.output
+		next := a.applyHint(plan, f.output, "", a.format == "json")
+		fields["nextAction"] = next
+		text += "\nNext          " + displayField(next)
 	case approved && !f.dryRun:
+		if a.format == "json" && p.ReturnNotice() != "" {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), p.ReturnNotice())
+		}
 		if a.format == "text" {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
 		}
 		return a.applyDirect(cmd, f.context, plan, plan.Digest, mode)
 	}
 	return a.output(cmd, text, fields)
+}
+
+func (a *app) applyHint(plan mock.Plan, path, renderTo string, unattended bool) string {
+	// A positional filename starting with a dash would be parsed as a flag.
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
+	args := []string{"rhai", "apply", path}
+	if plan.Payload.Deployer == "direct" {
+		target := plan.Payload.Context
+		if unattended && a.context != "" {
+			target = a.context
+		}
+		args = append(args, "--context", target)
+	} else if unattended {
+		if renderTo == "" {
+			renderTo = "./gitops"
+		}
+		args = append(args, "--render-to", renderTo)
+	}
+	if !unattended {
+		return commandLine(args...)
+	}
+	if a.format == "json" {
+		args = append(args, "--format", "json")
+	}
+	return commandLine(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
 }
 
 func newSelection(ids []string, provision string) selection {
@@ -292,42 +392,67 @@ func writeSelection(path string, plan mock.Plan) error {
 }
 
 func (config selection) save(path string) error {
+	_, err := config.create(path)
+	return err
+}
+
+func (config selection) create(path string) (os.FileInfo, error) {
+	data, err := yaml.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, err := yaml.Marshal(config)
+	info, err := file.Stat()
 	if err == nil {
 		_, err = file.Write(data)
 	}
 	if err := errors.Join(err, file.Close()); err != nil {
-		_ = os.Remove(path)
-		return err
+		return nil, errors.Join(err, discardSelection(path, info))
 	}
-	return nil
+	return info, nil
 }
 
 func (a *app) applyCommand() *cobra.Command {
-	var approved, output string
+	var approved, renderTo string
 	cmd := &cobra.Command{
 		Use: "apply PLAN", Short: "Apply or render an approved mock plan", Args: cobra.ExactArgs(1),
+		Example: `  rhai apply install-plan.json --context demo-direct
+  rhai apply gitops-plan.json
+  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var plan mock.Plan
 			if err := decodeJSON(args[0], &plan); err != nil {
 				return a.fail(cmd, err)
 			}
-			if approved == "" && !a.guided() {
-				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", "Pass --approved-digest with the reviewed mock plan digest."))
+			if cmd.Flags().Changed("approved-digest") && approved == "" {
+				return fmt.Errorf("--approved-digest needs the digest from the reviewed plan")
 			}
-			if (plan.Payload.Deployer == "argocd") != (output != "") {
-				return fmt.Errorf("argocd plans require --output DIR and direct plans execute without --output")
+			gitops := plan.Payload.Deployer == "argocd"
+			if gitops && a.context != "" && a.context != plan.Payload.Context {
+				return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The GitOps plan targets "+plan.Payload.Context+".", "Omit --context for offline rendering or select the recorded context."))
+			}
+			guided := approved == "" && a.guided()
+			if gitops && renderTo == "" && (!guided || cmd.Flags().Changed("render-to")) {
+				return fmt.Errorf("choose a new GitOps directory with --render-to DIR, for example %s", a.applyHint(plan, args[0], "", true))
+			}
+			if !gitops && cmd.Flags().Changed("render-to") {
+				return fmt.Errorf("--render-to is only for Argo CD plans. Review the direct plan before applying it without --render-to")
+			}
+			if !guided && approved == "" {
+				next := a.applyHint(plan, args[0], renderTo, true)
+				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", next))
 			}
 			context := a.contextOrDefault()
-			if approved == "" {
+			if guided {
 				if err := mock.Verify(plan, plan.Digest); err != nil {
 					return a.fail(cmd, err)
 				}
-				if output == "" {
+				if gitops {
+					context = plan.Payload.Context
+				} else {
 					cluster, err := a.store.Get(context)
 					if err != nil {
 						return a.fail(cmd, err)
@@ -336,21 +461,24 @@ func (a *app) applyCommand() *cobra.Command {
 						return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The plan targets "+plan.Payload.Context+" rather than "+context, "Select the plan's fixture context using --context."))
 					}
 				}
-				return a.runUI(cmd, screenReview, flow{context: context, output: output, action: "apply", request: mock.Request{
+				return a.runUI(cmd, screenReview, flow{context: context, output: renderTo, action: "apply", request: mock.Request{
 					Operation: plan.Payload.Operation,
 				}}, plan)
 			}
-			if output != "" {
-				if err := renderStages(output, plan, approved, "external"); err != nil {
+			if gitops {
+				if err := renderStages(renderTo, plan, approved, "external", ""); err != nil {
 					return a.fail(cmd, err)
 				}
-				return a.output(cmd, "Rendered      "+output, map[string]any{"result": "rendered", "output": output, "planDigest": plan.Digest})
+				if len(plan.Payload.Changes) == 0 {
+					return a.noChanges(cmd, plan, nil)
+				}
+				return a.output(cmd, "Rendered      "+renderTo, map[string]any{"result": "rendered", "output": renderTo, "planDigest": plan.Digest})
 			}
 			return a.applyDirect(cmd, context, plan, approved, "external")
 		},
 	}
 	cmd.Flags().StringVar(&approved, "approved-digest", "", "full digest from plan review")
-	cmd.Flags().StringVar(&output, "output", "", "new directory for mock GitOps stage descriptions")
+	cmd.Flags().StringVar(&renderTo, "render-to", "", "new local directory for Argo CD stages (required unattended)")
 	return cmd
 }
 
@@ -359,18 +487,36 @@ func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, ap
 	if err != nil {
 		return a.fail(cmd, err)
 	}
+	if len(plan.Payload.Changes) == 0 {
+		return a.noChanges(cmd, plan, result.Cluster.Installation)
+	}
 	for _, event := range result.Events {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Mock · "+event)
 	}
 	return a.clusterResult(cmd, result.Cluster)
 }
 
-func renderStages(dir string, plan mock.Plan, approved, mode string) error {
+func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.Installation) error {
+	fields := map[string]any{
+		"result": "no-op", "context": plan.Payload.Context, "clusterId": plan.Payload.ClusterID,
+		"planDigest": plan.Digest, "changes": plan.Payload.Changes,
+	}
+	if installation != nil {
+		fields["installation"] = installation
+	}
+	return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, fields)
+}
+
+func renderStages(dir string, plan mock.Plan, approved, mode, configPath string) error {
 	if err := mock.Verify(plan, approved); err != nil {
 		return err
 	}
 	if plan.Payload.Deployer != "argocd" {
 		return fmt.Errorf("stage previews require an argocd plan")
+	}
+	// Empty plans still require a matching approval, but have no stages.
+	if len(plan.Payload.Changes) == 0 {
+		return nil
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
@@ -384,7 +530,12 @@ func renderStages(dir string, plan mock.Plan, approved, mode string) error {
 	}
 	data := map[string]any{"schemaVersion": 1, "mock": true, "deployable": false,
 		"plan": plan, "approvalMode": mode, "desiredStage": "preflight", "stages": stages}
-	if err := writeJSON(filepath.Join(dir, "stage-preview.json"), data); err != nil {
+	// Reserve the directory first. A rejected destination must leave the
+	// selection available for editing and a later, explicitly approved retry.
+	err := withSelection(configPath, plan, func() error {
+		return writeJSON(filepath.Join(dir, "stage-preview.json"), data)
+	})
+	if err != nil {
 		_ = os.Remove(dir)
 		return err
 	}

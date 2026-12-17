@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,12 +16,25 @@ const (
 	scenarioColumn = 32 // Three cells for focus, then the context and a gutter.
 )
 
-func (m *ui) contextEscape() string {
+func (m *ui) bundleEnter() string {
+	if m.flow.dryRun {
+		if m.flow.output != "" {
+			return "Enter Save preview"
+		}
+		return "Enter Preview"
+	}
+	return "Enter Review"
+}
+
+func (m *ui) pickerEscape() string {
 	if m.filter != "" || m.filtering {
 		return "Esc Clear"
 	}
 	if m.atHome() {
 		return "Esc Exit"
+	}
+	if m.screen == screenBundles && m.editing == nil && len(m.releases) > 0 {
+		return "Esc Release"
 	}
 	return "Esc Back"
 }
@@ -34,16 +48,24 @@ func contextState(c mock.Cluster) string {
 	}
 	inst := c.Installation
 	if inst == nil {
-		if c.Context == "demo-gitops" {
+		if c.ResolveDeployer("") == "argocd" {
 			return "Rehearse GitOps"
 		}
 		return "Fresh install"
 	}
 	switch inst.Manager {
+	case "argocd":
+		return "GitOps · " + inst.Release
 	case "direct":
 		return "Manage Helm · " + inst.Release
 	case "OLM":
-		return "Migrate OLM · " + inst.Release
+		if blocker := c.Capabilities().Blocker; blocker != nil {
+			if blocker.Reason == "OLM_UPGRADE_REQUIRED" {
+				return "Upgrade via OLM first"
+			}
+			return "Conversion blocked"
+		}
+		return "Convert OLM · " + inst.Release
 	case "standalone Helm":
 		switch c.Provider {
 		case "external", "installer":
@@ -105,17 +127,26 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		return item.label
 	}
 	hint := map[string]string{
-		"install":   "Release and bundles",
-		"configure": "Change the selection",
-		"upgrade":   "Review target release",
-		"status":    "Health and ownership",
-		"doctor":    "Find the next step",
-		"collect":   "Save local evidence",
-		"switch":    "Back to demo clusters",
-		"commit":    "Close rollback window",
-		"rollback":  "Restore prior state",
-		"resume":    "Check the target again",
+		"install":       "Release and bundles",
+		"prerequisites": "Cluster dependencies",
+		"refresh":       "Repeat discovery",
+		"configure":     "Change the selection",
+		"upgrade":       "Review target release",
+		"convert":       "Retain workloads",
+		"status":        "Health and ownership",
+		"doctor":        "Find the next step",
+		"collect":       "Save local evidence",
+		"switch":        "Back to demo clusters",
+		"commit":        "Close rollback window",
+		"rollback":      "Restore prior state",
+		"resume":        "Check the target again",
 	}[item.key]
+	if item.key == "prerequisites" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "OLM" {
+		hint = "External prerequisites"
+	}
+	if item.key == "rollback" && !pendingRun(m.cluster) {
+		hint = "Review a new plan"
+	}
 	if hint == "" {
 		return item.label
 	}
@@ -159,30 +190,67 @@ func (m *ui) selectedIDs() []string {
 	return ids
 }
 
-func (m *ui) bundleMenu() []menuItem {
-	effective := mock.Expand(m.bundles, m.selectedIDs())
+// Headings are presentation only. Keep the filter, cursor and activation
+// indexed by bundle even when one group scrolls out of view.
+func (m *ui) bundleRows() ([]menuItem, []string) {
 	var items []menuItem
-	for _, b := range m.bundles {
-		if !matchesBundle(b, m.filter) {
+	var groups []string
+	for _, row := range m.cluster.BundleChoices(m.bundles, m.selectedIDs()) {
+		if !matchesBundle(row.Bundle, m.filter) {
 			continue
 		}
-		mark := "[ ]"
-		label := b.Label
-		if m.width > 0 && m.width < 39 && b.ID == "agent-sandboxing" {
-			label = "Agent sandboxing"
+		group, state, mark := "Available", "", "[ ]"
+		if row.Installed {
+			group = "Installed"
 		}
-		if m.selected[b.ID] {
+		if row.Selected {
 			mark = "[x]"
-		} else if slices.Contains(effective, b.ID) {
+		} else if row.Included {
 			mark = "[+]"
-			label += " · required by " + mock.RequiredBy(m.bundles, effective, b.ID)
 		}
-		if b.SupportLevel == "Technology Preview" {
+		switch {
+		case row.Blocked:
+			group, state = "Requires attention", "Admin required"
+			if !row.Selected {
+				mark = "[-]"
+			}
+		case row.Installed && !row.Included:
+			state = "Will be removed"
+		case row.RequiredBy != "" && !row.Selected:
+			state = "Required by " + row.RequiredBy
+		case row.Selected && !row.Installed:
+			state = "Will be added"
+			if m.cluster.Installation == nil && row.Selection == "default" {
+				state = "Default"
+			}
+		case len(row.Requires) > 0 && !row.Included:
+			state = "Requires " + row.Requires[0]
+		case m.flow.action != "images" && slices.Contains(row.Components, "openshell"):
+			state = "Requires Agent Sandbox"
+			if m.cluster.Provider == "external" || m.cluster.Provider == "installer" {
+				state = "Reuse Agent Sandbox"
+			}
+		}
+		label := mark + " " + row.Label
+		if m.width > 0 && m.width < 39 && row.ID == "agent-sandboxing" {
+			label = mark + " Agent sandboxing"
+		}
+		if row.SupportLevel == "Technology Preview" {
 			label += " · TP"
 		}
-		items = append(items, menuItem{mark + " " + label, b.ID})
+		if state != "" && m.flow.action != "images" {
+			if m.width >= 68 {
+				label = fmt.Sprintf("%-36s %s", label, state)
+			} else if ansi.StringWidth(label+state)+6 <= m.width {
+				label += " · " + state
+			} else if row.Installed && !row.Included {
+				label = "[-] " + row.Label + " · remove"
+			}
+		}
+		items = append(items, menuItem{label, row.ID})
+		groups = append(groups, group)
 	}
-	return items
+	return items, groups
 }
 
 // Describe the focused row even before it is selected. The review screen
@@ -208,11 +276,17 @@ func (m *ui) bundlePreview(id string, width int) []string {
 		requirement := ""
 		if len(b.Requires) > 0 {
 			requirement = "Requires " + strings.Join(b.Requires, ", ")
+			if !m.selected[b.Requires[0]] {
+				requirement = "Includes " + b.Requires[0] + " automatically"
+			}
 		}
 		if m.flow.action != "images" {
 			switch {
 			case b.ID == "model-serving":
 				requirement = "Reuse Gateway API · platform"
+				if by := mock.RequiredBy(m.bundles, mock.Expand(m.bundles, m.selectedIDs()), id); by != "" {
+					requirement = "Required by " + by
+				}
 			case b.ID == "distributed-training":
 				requirement = "Reuse Kueue · external"
 			case slices.Contains(b.Components, "openshell"):
@@ -230,6 +304,9 @@ func (m *ui) bundlePreview(id string, width int) []string {
 				}
 			}
 		}
+		if inst := m.cluster.Installation; inst != nil && !m.selected[id] && slices.Contains(inst.Bundles, id) && !slices.Contains(mock.Expand(m.bundles, m.selectedIDs()), id) {
+			requirement = m.styled(warningStyle, "Remove · retain customer data")
+		}
 		if requirement != "" {
 			lines = append(lines, " "+requirement)
 		}
@@ -239,15 +316,36 @@ func (m *ui) bundlePreview(id string, width int) []string {
 }
 
 func (m *ui) bundlePanel(width, height int, title, footer string) string {
-	items := m.bundleMenu()
+	items, groups := m.bundleRows()
 	release := m.flow.request.Release
 	if release == "" {
 		release = mock.DefaultRelease(m.cluster, m.flow.request.Operation)
 	}
 	ids := m.selectedIDs()
 	summary := fmt.Sprintf("%s · %d selected", release, len(ids))
-	if required := len(mock.Expand(m.bundles, ids)) - len(ids); required > 0 {
+	effective := mock.Expand(m.bundles, ids)
+	if required := len(effective) - len(ids); required > 0 {
 		summary += fmt.Sprintf(" · %d required", required)
+	}
+	if inst := m.cluster.Installation; inst != nil {
+		previous := mock.Expand(m.bundles, inst.Bundles)
+		added, removed := 0, 0
+		for _, id := range effective {
+			if !slices.Contains(previous, id) {
+				added++
+			}
+		}
+		for _, id := range previous {
+			if !slices.Contains(effective, id) {
+				removed++
+			}
+		}
+		if added+removed > 0 {
+			delta := fmt.Sprintf(" · +%d −%d", added, removed)
+			if ansi.StringWidth(summary+delta)+1 <= width {
+				summary += delta
+			}
+		}
 	}
 	lines := m.taskBanner(width, height)
 	heading := " " + m.styled(headingStyle, title)
@@ -294,9 +392,6 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	if m.filtering {
 		footer = "Enter Apply filter    Esc Clear"
 	} else {
-		if m.filter != "" {
-			footer = strings.Replace(footer, "Esc Back", "Esc Clear", 1)
-		}
 		footer += "    ? Help"
 	}
 	hint := m.hints(width, footer)
@@ -304,11 +399,32 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 		return fitLines(append(lines, "", " No matches. Esc clears the filter.", "", hint), width, height)
 	}
 	preview := m.bundlePreview(items[m.cursor].key, width)
-	// Reserve the largest preview so moving the cursor doesn't shift the list.
-	rows := min(len(items), max(1, height-len(lines)-6))
-	first := max(0, min(m.cursor-rows/2, len(items)-rows))
-	end := first + rows
+	// Budget for the focused preview and footer first. Keep a heading
+	// visible for the first group even when starting midway through it.
+	budget := max(1, height-len(lines)-6)
+	grouped := budget >= 3 && (m.cluster.Installation != nil || groups[len(groups)-1] == "Requires attention")
+	rows := min(len(items), budget)
+	var first, end int
+	for {
+		first = max(0, min(m.cursor-rows/2, len(items)-rows))
+		end = first + rows
+		used := rows
+		if grouped {
+			for i := first; i < end; i++ {
+				if i == first || groups[i] != groups[i-1] {
+					used++
+				}
+			}
+		}
+		if used <= budget {
+			break
+		}
+		rows--
+	}
 	for i := first; i < end; i++ {
+		if grouped && (i == first || groups[i] != groups[i-1]) {
+			lines = append(lines, " "+m.styled(headingStyle, groups[i]))
+		}
 		lines = append(lines, m.menuLine(items[i].label, i == m.cursor))
 	}
 	count := fmt.Sprintf("%d–%d of %d", first+1, end, len(items))
@@ -353,7 +469,7 @@ func (m *ui) render(title, header, body, note, footer string) (tea.View, scrollB
 	case m.help:
 		shortcuts := strings.Split(footer, "    ")
 		shortcuts = append(shortcuts, "PgUp/PgDn Scroll content", "Ctrl+C Exit")
-		if m.screen == screenReview && m.flow.action != "apply" && m.plan.Payload.Operation == "upgrade" && m.plan.Payload.Deployer == "direct" {
+		if m.screen == screenReview && len(m.plan.Payload.Changes) > 0 && m.flow.action != "apply" && m.plan.Payload.Operation != "install" && m.plan.Payload.Deployer == "direct" {
 			shortcuts = append(shortcuts, "p Toggle pause before commit")
 		}
 		lines := []string{" " + m.styled(headingStyle, "Keyboard shortcuts"), ""}
@@ -389,7 +505,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		lines = m.taskBanner(width, height)
 	}
 	titleLine := len(lines)
-	if m.screen == screenReview && width < 48 {
+	if m.screen == screenReview && width < 48 && len(m.plan.Payload.Changes) > 0 {
 		title = "Review plan"
 	}
 	heading := " " + m.styled(style, title)
@@ -432,12 +548,15 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if m.filter != "" && len(items) == 0 {
 		body = "No matches. Esc clears the filter."
 	}
-	if m.screen == screenReview && width < 86 {
+	if m.screen == screenReview && width < 86 && note != "" {
 		note = m.plan.Digest
 	}
 	var tail []string
 	if note != "" {
 		tail = strings.Split(ansi.Hardwrap(note, width, true), "\n")
+	}
+	if m.editingPath() {
+		tail = append(tail, m.pathLine(width))
 	}
 	if footer != "" {
 		tail = append(tail, m.hints(width, footer))
@@ -451,15 +570,32 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	menuRows := min(len(items), max(1, height-len(lines)-len(tail)-bodyReserve))
 	available := height - len(lines) - len(tail) - menuRows
-	if available > 5 && height > 16 && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
+	compactReview := m.screen == screenReview && height <= 18
+	if available > 5 && height > 16 && !compactReview && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
 		lines = append(lines, "")
 		available--
 	}
 	// Keep the target and consequences outside the scrollable evidence.
-	if m.screen == screenReview || m.screen == screenRecovery {
-		pinned := strings.Split(ansi.Wrap(header, max(1, width-1), ""), "\n")
-		if m.screen == screenReview && (width < 48 || len(pinned) >= available) {
-			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), max(1, width-1), ""), "\n")
+	if m.screen == screenReview || m.screen == screenRecovery || m.screen == screenArtifact {
+		lineWidth := max(1, width-1)
+		var output []string
+		if m.flow.output != "" && (m.screen == screenArtifact || (m.screen == screenReview && m.plan.Payload.Deployer == "argocd")) {
+			output = strings.Split(ansi.Hardwrap("Output  "+displayField(m.flow.output), lineWidth, true), "\n")
+		}
+		var pinned []string
+		if header != "" {
+			pinned = strings.Split(ansi.Wrap(header, lineWidth, ""), "\n")
+		}
+		if m.screen == screenReview && (width < 48 || len(pinned)+len(output) >= available) {
+			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), lineWidth, ""), "\n")
+		}
+		if len(output) > 0 {
+			if len(output) > 1 && len(pinned)+len(output) >= available {
+				// Keep the full path reachable even if it cannot fit above the changes.
+				body = strings.Join(output, "\n") + "\n" + body
+				output = []string{"Output  …/" + pathSuffix(displayField(filepath.Base(m.flow.output)), lineWidth-10)}
+			}
+			pinned = append(pinned, output...)
 		}
 		if len(pinned) < available || (len(pinned) == available && body == "") {
 			for _, line := range pinned {
@@ -467,6 +603,8 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			}
 			header = ""
 			available -= len(pinned)
+		} else if len(output) > 0 {
+			header += "\n" + strings.Join(output, "\n")
 		}
 	}
 	text := strings.TrimSpace(header + "\n" + body)
@@ -483,7 +621,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			if ansi.StringWidth(lines[titleLine])+ansi.StringWidth(indicator) <= width {
 				lines[titleLine] += indicator
 			}
-			if footer != "" && !m.filtering {
+			if footer != "" && !m.filtering && !m.editingPath() {
 				hint := "PgUp/PgDn Scroll    Enter Select    ? Help"
 				if m.supportsDetails() {
 					hint = "PgUp/PgDn Scroll    " + m.detailHint() + "    Enter Select    Esc Back    ? Help"

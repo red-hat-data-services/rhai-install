@@ -241,21 +241,13 @@ A failed or interrupted run retains its last completed checkpoint and component-
 
 ### 8.1 Saved-plan workflow
 
-The concrete workflow follows the [CLI interface](../cli/cli-interface.md):
-
-1. `rhai upgrade --dry-run --output migration.json` discovers the source, resolves the target, and saves the proposed handoff.
-2. Inspect the exact actions and embedded `planDigest` locally with `jq . migration.json`. The approval system records that digest independently from the artifact.
-3. `rhai apply migration.json --approved-digest DIGEST` recomputes and verifies the digest, revalidates the cluster, acquires the required Leases and fencing epochs, records `prepared`, and begins the handoff.
-4. `rhai status --run RUN` and `rhai doctor --run RUN` report the last checkpoint and available actions.
-5. `rhai resume`, `rhai commit`, or `rhai rollback` reacquires the run's required Leases, records and verifies fresh fencing epochs, checks journal state, and acts on that recorded run.
-
-Guided CLI and TUI sessions may perform planning and initial execution together, but they create the same plan and run records.
+Use the [saved-plan workflow](../cli/cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval and the [CI walkthrough](../cli/cli-walkthrough.md#review-and-apply-from-ci) for commands. Guided and unattended handoffs produce the same plan and run records. Before recording `prepared`, the direct executor verifies the approved digest, revalidates the cluster and acquires the required Leases and fencing epochs. Recovery reacquires those Leases and checks fresh fencing epochs against the recorded run.
 
 ### 8.2 Direct and GitOps execution
 
 Direct execution and GitOps use the same migration contract, canonical plan model, checkpoints, and postconditions. The direct executor acquires the required Leases and advances the journal through the shared core.
 
-For GitOps, `rhai apply` verifies the approved plan digest and emits immutable, digest-pinned steady-state chart declarations plus finite lifecycle stages. The customer GitOps controller owns chart-rendered fields. Each mutation or verification stage contains a Job with only the namespaced and, when disclosed, cluster-scoped RBAC and field ownership declared for that stage. The Job uses an expiring projected service-account token, acquires the required Leases, checks fencing epochs, performs one idempotent action, writes its durable result with `resourceVersion` compare-and-swap, and exits. Every terminal outcome selects cleanup that removes every stage grant, binding, service account, and Job; a completed stage digest cannot be replayed without a new identity and fresh approval. A reviewed Git change advances or commits the installation only after its prerequisite journal results pass. Rollback is also a reviewed stage change and may start from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
+For GitOps, follow the [shared execution contract](../cli/cli-automation-and-recovery.md#gitops-execution) for rendering, initialization and authorization. The customer GitOps controller owns chart-rendered fields. The authorizer creates a short-lived Job only for an eligible stage. It acquires the required Leases, checks fencing epochs, performs one idempotent action and records the durable result with `resourceVersion` compare-and-swap. Rollback requires a reviewed stage change from an eligible checkpoint with verified recovery prerequisites.
 
 Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
 
@@ -539,6 +531,8 @@ Move remaining DSCI and DSC assembly, aggregate status, support behavior, and cl
 Wave order may change based on the dependency graph, but shared services and final platform removal should not be used as the first proof point.
 
 ## 17. Rollback and commit point
+
+[ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md) narrows the general migration procedure for management conversion. Only a qualified same-minor pair retaining every installed workload is eligible. Product splitting, data migration, API changes and workload upgrades require separate transitions. The commit point closes rollback for this run. Preserve the pinned source and recovery content for a newly reviewed conversion return until its window closes.
 
 Rollback from `prepared`, `adopted` or `verified` uses each writer's durable state and observed activity. An installation checkpoint alone cannot tell which writers moved. The independent recovery mechanism uses the same procedure after runner loss.
 

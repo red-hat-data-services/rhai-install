@@ -43,7 +43,7 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Component dependency inventory](inventory/dependencies.md) | Evidence-based external operator and API requirements for component-contract seeding and provider resolution |
 | [Dependency inventory YAML](inventory/dependencies.yaml) | Machine-readable research input; not used directly as qualified release metadata |
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
-| [Independent variant promotion](architecture/independent-variant-promotion-decision.md) | Exact architecture and accelerator artifacts for resolved components |
+| [Independent variant promotion](architecture/variant-promotion.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
 | [Product and feature bundle pilot](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
 
