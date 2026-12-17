@@ -122,10 +122,10 @@ func (c Cluster) checkOperation(r core.Request) error {
 		}
 	case "upgrade":
 		if c.Installation == nil {
-			return core.Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai install.")
+			return core.Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai --demo install.")
 		}
 		if c.Installation.Manager == "OLM" {
-			return core.Block("CONVERSION_REQUIRED", "Change management separately from a product upgrade.", "rhai convert --context "+c.Context+" --release "+GA+" --dry-run")
+			return core.Block("CONVERSION_REQUIRED", "Change management separately from a product upgrade.", "rhai --demo convert --context "+c.Context+" --release "+GA+" --dry-run")
 		}
 	case "install":
 		if c.Installation != nil {

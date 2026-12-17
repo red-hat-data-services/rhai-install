@@ -46,7 +46,7 @@ func TestBlockedSelectionSaveAndReopen(t *testing.T) {
 	if m.key(enter) == nil || m.exitStatus() != Exit(1) {
 		t.Fatal("save should exit with the unresolved blocker")
 	}
-	requireContent(t, m.reopen, "rhai upgrade --context demo-openshell", "--release "+mock.GA, "--config '"+path+"'", "--dry-run")
+	requireContent(t, m.reopen, "rhai --demo upgrade --context demo-openshell", "--release "+mock.GA, "--config '"+path+"'", "--dry-run")
 	saved, err := readSelection(path)
 	if err != nil || !slices.Equal(saved.Bundles, []string{"agent-ops", "model-serving"}) || saved.Provision[mock.AgentSandbox] != "reuse-only" {
 		t.Fatalf("unexpected saved selection %+v: %v", saved, err)

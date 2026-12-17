@@ -243,7 +243,7 @@ func (m *ui) loadContext() {
 				m.set(screenRecovery)
 				return
 			}
-			m.block(core.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, "rhai status --context "+m.cluster.Context))
+			m.block(core.Block("STAGE_BLOCKED", "No eligible run for "+m.flow.action, demoCommand("status", "--context", m.cluster.Context)))
 			return
 		}
 		m.set(screenStatus)
@@ -383,7 +383,7 @@ func (m *ui) prepare() {
 		return
 	}
 	if m.flow.request.Operation == "return" && (c.Return == nil || c.Return.RunID != m.flow.run) {
-		m.block(core.Block("PLAN_STALE", "The original conversion has changed.", "rhai status --context "+c.Context))
+		m.block(core.Block("PLAN_STALE", "The original conversion has changed.", demoCommand("status", "--context", c.Context)))
 		return
 	}
 	if err := checkSelectors(c, m.flow.installation, "", ""); err != nil {

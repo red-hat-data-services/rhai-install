@@ -68,7 +68,7 @@ func (c Cluster) DiagnosticProblem() *core.Problem {
 			return core.Block(c.Run.Fault, "Target chart apply failed after ownership adoption.",
 				"Resume after correcting the failure or roll back to restore OLM management.")
 		}
-		return core.Block(c.Run.Fault, "Run failed: "+c.Run.Fault, "rhai status --context "+c.Context)
+		return core.Block(c.Run.Fault, "Run failed: "+c.Run.Fault, "rhai --demo status --context "+c.Context)
 	}
 	return c.Capabilities().Blocker
 }

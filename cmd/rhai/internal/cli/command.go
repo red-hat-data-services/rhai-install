@@ -24,6 +24,7 @@ func (e Exit) Error() string { return fmt.Sprintf("exit %d", e) }
 
 type app struct {
 	store    Backend
+	demo     bool
 	terminal bool
 	context  string
 	format   string
@@ -35,16 +36,21 @@ func New(store Backend, terminal bool) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "rhai",
 		Short: "Red Hat OpenShift AI · local mock",
-		Long:  "Red Hat OpenShift AI · local mock\nRun rhai to choose a demo cluster or use a command below.",
-		Example: `  rhai --context demo-helm
-  rhai status --context demo-helm --verbose
-  rhai install --context demo-direct --release 3.7.1 --dry-run --format json`,
+		Long:  "Red Hat OpenShift AI · local mock\nRun rhai --demo to choose a demo cluster. This build works offline only.",
+		Example: `  rhai --demo --context demo-helm
+  rhai --demo status --context demo-helm --verbose
+  rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
-		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if a.format != "text" && a.format != "json" {
 				return fmt.Errorf("--format must be text or json")
+			}
+			// Keep the offline default until live discovery is available.
+			// An explicit opt-out must never run against fixtures.
+			if !a.demo && cmd.Name() != "help" && cmd.Name() != "version" && cmd.Name() != "completion" {
+				return errors.New("live cluster access is unavailable in this build. Use --demo for local fixtures")
 			}
 			return nil
 		},
@@ -55,6 +61,7 @@ func New(store Backend, terminal bool) *cobra.Command {
 			return a.runUI(cmd, screenContext, flow{context: a.context, action: "manage"})
 		},
 	}
+	root.PersistentFlags().BoolVar(&a.demo, "demo", true, "use local fixtures without reading kubeconfig")
 	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.lifecycle("convert"), a.applyCommand(),
 		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
 		a.images(), a.support())
@@ -221,10 +228,10 @@ func (a *app) inspect(name string) *cobra.Command {
 func checkSelectors(c core.Cluster, installation, run, product string) error {
 	if product != "" && product != mock.Product ||
 		installation != "" && (c.Installation == nil || c.Installation.ID != installation) {
-		return core.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation in "+c.Context+".", "rhai status --context "+c.Context+" --verbose")
+		return core.Block("INSTALLATION_NOT_FOUND", "No matching fixture installation in "+c.Context+".", demoCommand("status", "--context", c.Context, "--verbose"))
 	}
 	if run != "" && (c.Run == nil || c.Run.ID != run) {
-		return core.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, "rhai status --context "+c.Context)
+		return core.Block("RUN_NOT_FOUND", "No matching run in "+c.Context, demoCommand("status", "--context", c.Context))
 	}
 	return nil
 }
@@ -255,8 +262,8 @@ func (a *app) recovery(action string) *cobra.Command {
 	cmd.Flags().StringVar(&run, "run", "", "fixture run ID (required unattended)")
 	if action == "rollback" {
 		cmd.Short = "Roll back a pending run or plan restoration of OLM management"
-		cmd.Example = `  rhai rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
-  rhai rollback --context demo-olm --run mig-demo-01 --output restore.json`
+		cmd.Example = `  rhai --demo rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
+  rhai --demo rollback --context demo-olm --run mig-demo-01 --output restore.json`
 		cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "preview recovery without writing fixture state")
 		cmd.Flags().StringVar(&f.output, "output", "", "save a new post-commit recovery plan for independent approval")
 		cmd.Flags().BoolVar(&f.request.Pause, "pause", false, "pause the new recovery run after verification")
@@ -311,7 +318,7 @@ func (a *app) clusterResult(cmd *cobra.Command, c core.Cluster) error {
 		if !a.verbose {
 			text += "\nPlan digest   " + c.Run.Plan.Digest
 			for _, action := range core.Actions(c.Run) {
-				text += fmt.Sprintf("\nrhai %s --context %s --run %s", action, c.Context, c.Run.ID)
+				text += "\n" + demoCommand(action, "--context", c.Context, "--run", c.Run.ID)
 			}
 		}
 		if c.Run.Checkpoint == "verified" || c.Run.Checkpoint == "committed" {

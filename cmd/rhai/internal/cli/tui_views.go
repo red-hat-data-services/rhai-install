@@ -335,7 +335,7 @@ func statusView(source releaseSource, c core.Cluster, details bool) string {
 		if run != nil {
 			lines = append(lines, "Plan digest "+run.Plan.Digest)
 			for _, action := range core.Actions(run) {
-				lines = append(lines, fmt.Sprintf("rhai %s --context %s --run %s", action, c.Context, run.ID))
+				lines = append(lines, demoCommand(action, "--context", c.Context, "--run", run.ID))
 			}
 		}
 	}

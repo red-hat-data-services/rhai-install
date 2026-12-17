@@ -16,15 +16,25 @@ type nextCommand struct {
 	Command string `json:"command"`
 }
 
+// Keep copied commands on fixtures even when live discovery becomes the default.
+func demoCommand(args ...string) string {
+	for i, arg := range args {
+		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
+		}
+	}
+	return "rhai --demo " + strings.Join(args, " ")
+}
+
 // Action IDs describe intent. Include the actual command path for each
 // preview or recovery choice instead of treating IDs as command names.
 func (a *app) nextCommands(c core.Cluster, caps core.Capabilities) []nextCommand {
 	var steps []nextCommand
 	for _, action := range caps.Actions {
-		args := []string{"rhai", action, "--context", c.Context}
+		args := []string{action, "--context", c.Context}
 		switch action {
 		case "configure":
-			args = []string{"rhai", "--context", c.Context}
+			args = []string{"--context", c.Context}
 		case "install":
 			args = append(args, "--release", a.store.DefaultRelease(c.State, "install"), "--dry-run")
 		case "upgrade":
@@ -47,7 +57,7 @@ func (a *app) nextCommands(c core.Cluster, caps core.Capabilities) []nextCommand
 		default:
 			continue
 		}
-		steps = append(steps, nextCommand{action, commandLine(args...)})
+		steps = append(steps, nextCommand{action, demoCommand(args...)})
 	}
 	return steps
 }
@@ -116,6 +126,9 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 }
 
 func (a *app) suggestions(cmd *cobra.Command, key string) []string {
+	if !a.demo {
+		return nil
+	}
 	switch key {
 	case "format":
 		return []string{"text", "json"}

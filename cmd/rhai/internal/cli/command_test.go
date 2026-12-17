@@ -32,14 +32,69 @@ func invoke(t *testing.T, store Backend, wantExit int, args ...string) map[strin
 	return result
 }
 
+func TestDemoMode(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("KUBECONFIG", filepath.Join(dir, "missing-kubeconfig"))
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	args := []string{"install", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run"}
+	implicit := invoke(t, store, 0, args...)
+	explicit := invoke(t, store, 0, append([]string{"--demo"}, args...)...)
+	if explicit["mock"] != true || explicit["target"] != "demo-direct" || explicit["planDigest"] == nil || explicit["planDigest"] != implicit["planDigest"] {
+		t.Fatalf("demo mode changed the preview: %v", explicit)
+	}
+	unknown := invoke(t, store, 1, "status", "--demo", "--context", "not-a-fixture")
+	if unknown["reason"] != "CONTEXT_NOT_FOUND" || unknown["mock"] != true {
+		t.Fatalf("unexpected demo context result: %v", unknown)
+	}
+	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+		t.Fatalf("demo preview wrote state: %v", err)
+	}
+}
+
+func TestDemoStateIsolation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", dir)
+	t.Setenv("LocalAppData", dir)
+	cache, err := os.UserCacheDir()
+	if err != nil || !filepath.IsAbs(cache) || !strings.HasPrefix(cache, dir) {
+		t.Fatalf("cannot isolate demo cache: %q, %v", cache, err)
+	}
+	store := mock.Store{}
+	invoke(t, store, 0, "--demo", "install", "--context", "demo-direct", "--release", mock.LatestPatch, "--yes")
+	status := []string{"--demo", "status", "--context", "demo-direct"}
+	if got := invoke(t, store, 0, status...); got["checkpoint"] != "committed" {
+		t.Fatalf("default demo state was lost: %v", got)
+	}
+	separate := mock.Store{Path: filepath.Join(dir, "separate.json")}
+	if got := invoke(t, separate, 0, status...); got["installation"] != nil {
+		t.Fatalf("custom demo state inherited the previous install: %v", got)
+	}
+}
+
+func TestDemoOptOutStopsBeforePlanning(t *testing.T) {
+	dir := t.TempDir()
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	path := filepath.Join(dir, "plan.json")
+	invoke(t, store, 0, "--demo", "install", "--context", "demo-direct", "--release", mock.GA, "--output", path)
+	cmd := New(store, false)
+	cmd.SetArgs([]string{"install", "--demo=false", "--context", "demo-direct", "--release", mock.GA, "--output", path})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "Use --demo") {
+		t.Fatalf("expected demo opt-out to stop before accessing fixtures: %v", err)
+	}
+	if !verifiedPlan(store, path) {
+		t.Fatal("opting out invalidated the existing demo plan")
+	}
+}
+
 func TestStatusHintsKeepContext(t *testing.T) {
 	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
 	for _, tc := range []struct{ command, hint string }{
-		{"status --context demo-helm --installation missing", "rhai status --context demo-helm --verbose"},
-		{"doctor --context demo-olm-rollback --run missing", "rhai status --context demo-olm-rollback"},
-		{"resume --context demo-olm-rollback --run missing", "rhai status --context demo-olm-rollback"},
-		{"commit --context demo-olm-rollback --run mig-demo-03", "rhai status --context demo-olm-rollback"},
-		{"upgrade --context demo-olm-rollback --release 3.7.0 --dry-run", "rhai status --context demo-olm-rollback"},
+		{"status --context demo-helm --installation missing", "rhai --demo status --context demo-helm --verbose"},
+		{"doctor --context demo-olm-rollback --run missing", "rhai --demo status --context demo-olm-rollback"},
+		{"resume --context demo-olm-rollback --run missing", "rhai --demo status --context demo-olm-rollback"},
+		{"commit --context demo-olm-rollback --run mig-demo-03", "rhai --demo status --context demo-olm-rollback"},
+		{"upgrade --context demo-olm-rollback --release 3.7.0 --dry-run", "rhai --demo status --context demo-olm-rollback"},
 	} {
 		blocked := invoke(t, store, 1, strings.Fields(tc.command)...)
 		if blocked["nextAction"] != tc.hint {

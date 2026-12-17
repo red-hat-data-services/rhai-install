@@ -41,11 +41,11 @@ func (a *app) rollback(cmd *cobra.Command, f flow) error {
 			return a.fail(cmd, err)
 		}
 		if !f.dryRun {
-			args := []string{"rhai", "rollback", "--context", c.Context, "--run", f.run, "--output", "restore.json"}
+			args := []string{"rollback", "--context", c.Context, "--run", f.run, "--output", "restore.json"}
 			if f.request.Pause {
 				args = append(args, "--pause")
 			}
-			next := commandLine(args...)
+			next := demoCommand(args...)
 			return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "Conversion committed. Restoring OLM management requires separate approval.", next))
 		}
 		return a.finish(cmd, f, plan, false, "")
@@ -54,11 +54,11 @@ func (a *app) rollback(cmd *cobra.Command, f flow) error {
 		return a.fail(cmd, err)
 	}
 	if f.output != "" || f.request.Pause {
-		return a.fail(cmd, core.Block("STAGE_BLOCKED", "Only a committed conversion can create a new recovery plan.", "rhai status --context "+c.Context))
+		return a.fail(cmd, core.Block("STAGE_BLOCKED", "Only a committed conversion can create a new recovery plan.", demoCommand("status", "--context", c.Context)))
 	}
 	if f.dryRun {
 		if !pendingRun(c) || !slices.Contains(core.Actions(c.Run), "rollback") {
-			return a.fail(cmd, core.Block("STAGE_BLOCKED", "No pending rollback.", "rhai status --context "+c.Context))
+			return a.fail(cmd, core.Block("STAGE_BLOCKED", "No pending rollback.", demoCommand("status", "--context", c.Context)))
 		}
 		return a.output(cmd, recoverySummary(c, "rollback"), map[string]any{
 			"result": "preview", "operation": "rollback", "context": c.Context,

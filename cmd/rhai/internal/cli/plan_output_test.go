@@ -124,7 +124,7 @@ func TestGuidedPreviewDestination(t *testing.T) {
 			cmd.SetIn(strings.NewReader(tc.keys))
 			cmd.SetOut(&screen)
 			cmd.SetErr(&notices)
-			cmd.SetArgs([]string{tc.operation, "--context", "demo-helm", "--release", mock.LatestPatch, "--output", path})
+			cmd.SetArgs([]string{"--demo", tc.operation, "--context", "demo-helm", "--release", mock.LatestPatch, "--output", path})
 			if err := cmd.Execute(); !errors.Is(err, Exit(1)) || !strings.Contains(notices.String(), "No new plan saved") {
 				t.Fatalf("expected abandoned output to be reported: %v, %s", err, notices.String())
 			}

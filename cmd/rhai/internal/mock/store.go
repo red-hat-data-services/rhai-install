@@ -13,6 +13,19 @@ import (
 
 type Store struct{ Path string }
 
+// Resolve the default only when accessing fixtures. Help, version and
+// command construction work without a home directory or a state file.
+func (s Store) statePath() (string, error) {
+	if s.Path != "" {
+		return s.Path, nil
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("set RHAI_MOCK_STATE to a local state file: %w", err)
+	}
+	return filepath.Join(dir, "rhai-mock", "state.json"), nil
+}
+
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
 	"demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible",
@@ -22,7 +35,7 @@ var contexts = []string{
 func fixture(name string) (Cluster, error) {
 	index := slices.Index(contexts, name)
 	if index < 0 {
-		return Cluster{}, core.Block("CONTEXT_NOT_FOUND", "Unknown mock context "+name, "Select one of the demo contexts from rhai.")
+		return Cluster{}, core.Block("CONTEXT_NOT_FOUND", "Unknown mock context "+name, "Run rhai --demo to choose a fixture.")
 	}
 	c := Cluster{State: core.State{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}}
 	switch name {
@@ -63,7 +76,11 @@ func fixture(name string) (Cluster, error) {
 }
 
 func (s Store) load() (map[string]Cluster, error) {
-	data, err := os.ReadFile(s.Path)
+	path, err := s.statePath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]Cluster{}, nil
 	}
@@ -173,6 +190,11 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 }
 
 func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster, error) {
+	path, err := s.statePath()
+	if err != nil {
+		return Cluster{}, err
+	}
+	s.Path = path
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0700); err != nil {
 		return Cluster{}, err
 	}
@@ -242,7 +264,7 @@ func (s Store) Apply(context string, plan core.Plan, approvedDigest, approval st
 	}
 	p := plan.Payload
 	if p.Deployer != "direct" {
-		return core.Result{}, core.Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply PLAN --render-to DIR.")
+		return core.Result{}, core.Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai --demo apply PLAN --render-to DIR.")
 	}
 	current, err := s.lookup(context)
 	if err != nil {
@@ -346,7 +368,7 @@ func (s Store) Recover(context, id, action string) (core.Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
 		if run == nil || run.ID != id {
-			return false, core.Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai status --context "+context)
+			return false, core.Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai --demo status --context "+context)
 		}
 		if run.Plan.Payload.ClusterID != c.ID {
 			return false, core.Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
@@ -359,7 +381,7 @@ func (s Store) Recover(context, id, action string) (core.Result, error) {
 			return false, nil
 		}
 		if !slices.Contains(core.Actions(run), action) {
-			return false, core.Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
+			return false, core.Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai --demo status --context "+context)
 		}
 		p := run.Plan.Payload
 		if action != "rollback" && p.Conversion != nil {

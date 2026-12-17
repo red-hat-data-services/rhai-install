@@ -140,7 +140,7 @@ func Build(c Cluster, r core.Request) (core.Plan, error) {
 		Requested: []string{}, Effective: []string{}, Dependencies: []core.Provider{},
 		Changes: []string{}, RecoveryClass: "in_place", Pause: r.Pause}
 	if c.Run != nil && len(core.Actions(c.Run)) > 0 {
-		return core.Plan{}, core.Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "rhai status --context "+c.Context)
+		return core.Plan{}, core.Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "rhai --demo status --context "+c.Context)
 	}
 	if blocker := c.Capabilities().Blocker; blocker != nil && blocker.Dependency == "" {
 		return core.Plan{}, blocker

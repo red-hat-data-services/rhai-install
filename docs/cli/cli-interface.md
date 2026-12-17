@@ -831,6 +831,7 @@ Help groups commands by task. Lifecycle help separates common options, automatio
 
 | Group | Option | Behavior |
 | --- | --- | --- |
+| Global | `--demo` | Use local fixtures for the entire command or guided session. Skip kubeconfig and cluster access. Select a fixture with `--context`. Suggested demo commands include `--demo`. |
 | Global | `--kubeconfig FILE` | Use only this kubeconfig file for cluster access. If omitted, merge the paths in `KUBECONFIG` or use `$HOME/.kube/config` when the variable is unset or empty. |
 | Cluster | `--context NAME` | Select a kubeconfig context. For guided install, supplying this flag skips the context picker. Other guided operations, cluster reads, and saved-plan apply default to the current context. CI planning and non-interactive recovery require an explicit context. Saved plans record the planning context as a display hint and verify the canonical cluster identity type and value at execution. |
 | Reporting | `--format text\|json` | Choose the result format on reporting commands. Text is the default. JSON suppresses prompts. |

@@ -184,17 +184,17 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	flags.StringVar(&f.output, "output", "", "save a JSON plan for either deployer (implies --dry-run)")
 	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
 	if operation == "install" {
-		cmd.Example = `  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
-  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
+		cmd.Example = `  rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
 		flags.StringVar(&product, "product", mock.Product, "product ID")
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
-		cmd.Example = `  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
+		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai --demo upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
 		product = mock.Product
 		if operation == "convert" {
 			cmd.Short = "Rehearse a management-only handoff between OLM and Helm"
-			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
+			cmd.Example = `  rhai --demo convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
 			flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
 		} else {
 			flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
@@ -297,7 +297,7 @@ func preview(source releaseSource, plan core.Plan, details bool) string {
 func (a *app) finish(cmd *cobra.Command, f flow, plan core.Plan, approved bool, mode string) error {
 	p := plan.Payload
 	if !approved && !f.dryRun {
-		return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a preview with --output plan.json and review it before running rhai apply."))
+		return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a preview with --output plan.json and review it before running rhai --demo apply."))
 	}
 	fields := map[string]any{
 		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
@@ -358,7 +358,7 @@ func (a *app) applyHint(plan core.Plan, path, renderTo string, unattended bool) 
 	if strings.HasPrefix(path, "-") {
 		path = "./" + path
 	}
-	args := []string{"rhai", "apply", path}
+	args := []string{"apply", path}
 	if plan.Payload.Deployer == "direct" {
 		target := plan.Payload.Context
 		if unattended && a.context != "" {
@@ -372,12 +372,12 @@ func (a *app) applyHint(plan core.Plan, path, renderTo string, unattended bool) 
 		args = append(args, "--render-to", renderTo)
 	}
 	if !unattended {
-		return commandLine(args...)
+		return demoCommand(args...)
 	}
 	if a.format == "json" {
 		args = append(args, "--format", "json")
 	}
-	return commandLine(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
+	return demoCommand(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
 }
 
 func newSelection(ids []string, provision string) selection {
@@ -420,9 +420,9 @@ func (a *app) applyCommand() *cobra.Command {
 	var approved, renderTo string
 	cmd := &cobra.Command{
 		Use: "apply PLAN", Short: "Apply or render an approved mock plan", Args: cobra.ExactArgs(1),
-		Example: `  rhai apply install-plan.json --context demo-direct
-  rhai apply gitops-plan.json
-  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"`,
+		Example: `  rhai --demo apply install-plan.json --context demo-direct
+  rhai --demo apply gitops-plan.json
+  rhai --demo apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var plan core.Plan
 			if err := decodeJSON(args[0], &plan); err != nil {
