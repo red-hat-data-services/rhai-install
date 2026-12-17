@@ -360,3 +360,12 @@ func TestFeatureBundleDiscovery(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionReportsBuildAndPlanSchema(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	got := invoke(t, store, 0, "version")
+	if got["version"] != buildInfo.Version || got["commit"] != buildInfo.Commit || got["platform"] != buildInfo.Platform ||
+		got["planSchemaVersion"] != float64(1) || got["mock"] != true {
+		t.Fatalf("unexpected version response: %v", got)
+	}
+}

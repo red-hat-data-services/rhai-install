@@ -789,18 +789,20 @@ Finding          run was awaiting commit or rollback when the bundle was collect
 
 ### rhai version
 
-**Usage** `rhai version`
+**Usage** `rhai version [--format text|json]`
 
 ```bash
 rhai version
 ```
 
 ```text
-CLI build        0.1.0-mock
-Artifact versions  plan v1
+RHAI mock · local fixtures
+rhai dev-b6e97fccc083 · plan schema 1
+Commit     b6e97fccc0838c60f9aef51e2fd28c46860e2e65
+Platform   darwin/arm64
 ```
 
-The version output identifies the CLI build and supported artifact versions. Use it to check the binary supplied to an administrator or CI runner.
+The version output identifies the CLI build, source revision when available, platform and supported plan schema. Use it to check the binary supplied to an administrator or CI runner.
 
 ### rhai completion
 

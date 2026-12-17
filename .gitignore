@@ -5,3 +5,5 @@
 .idea/vcs.xml
 .idea/workspace.xml
 docs/cli/cli-preview.md
+/cmd/rhai/bin/
+/cmd/rhai/dist/
