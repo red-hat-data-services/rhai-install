@@ -122,6 +122,7 @@ type Provider struct {
 }
 
 type Payload struct {
+	ConversionRunID  string              `json:"conversionRunId,omitempty"`
 	Conversion       *Qualification      `json:"conversion,omitempty"`
 	ClosesReturn     bool                `json:"closesReturn,omitempty"`
 	Context          string              `json:"context"`
@@ -327,7 +328,7 @@ func Build(c Cluster, r Request) (Plan, error) {
 		return Plan{}, fmt.Errorf("unsupported deployer %q", p.Deployer)
 	}
 	if p.Deployer == "argocd" && p.Pause {
-		return Plan{}, Block("DEPLOYER_CONFLICT", "Argo CD commit requires a reviewed stage change.", "Remove --pause-before-commit for a GitOps plan.")
+		return Plan{}, Block("DEPLOYER_CONFLICT", "Argo CD commit requires a reviewed stage change.", "Remove --pause for a GitOps plan.")
 	}
 	if c.Installation != nil {
 		p.Installation = c.Installation.ID
@@ -367,6 +368,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 			return Plan{}, Block("CONVERSION_WORKLOAD_CHANGE", "Conversion must retain the installed release and workloads.", "Plan bundle or product changes separately after conversion.")
 		}
 		p.Conversion = &q
+		if r.Operation == "return" {
+			p.ConversionRunID = c.Return.RunID
+		}
 	}
 	if p.SourceManager == p.Deployer && !slices.Equal(p.Requested, current) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")

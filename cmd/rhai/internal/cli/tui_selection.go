@@ -98,7 +98,7 @@ func (m *ui) reopenCommand(path string) string {
 	add("--from-olm", f.olmSource)
 	add("--config", path)
 	if r.Pause {
-		args = append(args, "--pause-before-commit")
+		args = append(args, "--pause")
 	}
 	if m.flow.dryRun {
 		args = append(args, "--dry-run")

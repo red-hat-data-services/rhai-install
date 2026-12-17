@@ -16,12 +16,25 @@ const (
 	scenarioColumn = 32 // Three cells for focus, then the context and a gutter.
 )
 
+func (m *ui) bundleEnter() string {
+	if m.flow.dryRun {
+		if m.flow.output != "" {
+			return "Enter Save preview"
+		}
+		return "Enter Preview"
+	}
+	return "Enter Review"
+}
+
 func (m *ui) pickerEscape() string {
 	if m.filter != "" || m.filtering {
 		return "Esc Clear"
 	}
 	if m.atHome() {
 		return "Esc Exit"
+	}
+	if m.screen == screenBundles && m.editing == nil && len(m.releases) > 0 {
+		return "Esc Release"
 	}
 	return "Esc Back"
 }
@@ -120,7 +133,6 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		"configure":     "Change the selection",
 		"upgrade":       "Review target release",
 		"convert":       "Retain workloads",
-		"return":        "Restore pinned manager",
 		"status":        "Health and ownership",
 		"doctor":        "Find the next step",
 		"collect":       "Save local evidence",
@@ -129,6 +141,12 @@ func (m *ui) clusterActionLabel(item menuItem, focused bool, width int) string {
 		"rollback":      "Restore prior state",
 		"resume":        "Check the target again",
 	}[item.key]
+	if item.key == "prerequisites" && m.cluster.Installation != nil && m.cluster.Installation.Manager == "OLM" {
+		hint = "External prerequisites"
+	}
+	if item.key == "rollback" && !pendingRun(m.cluster) {
+		hint = "Review a new plan"
+	}
 	if hint == "" {
 		return item.label
 	}
@@ -537,6 +555,9 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if note != "" {
 		tail = strings.Split(ansi.Hardwrap(note, width, true), "\n")
 	}
+	if m.editingPath() {
+		tail = append(tail, m.pathLine(width))
+	}
 	if footer != "" {
 		tail = append(tail, m.hints(width, footer))
 	}
@@ -549,26 +570,30 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	menuRows := min(len(items), max(1, height-len(lines)-len(tail)-bodyReserve))
 	available := height - len(lines) - len(tail) - menuRows
-	if available > 5 && height > 16 && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
+	compactReview := m.screen == screenReview && height <= 18
+	if available > 5 && height > 16 && !compactReview && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
 		lines = append(lines, "")
 		available--
 	}
 	// Keep the target and consequences outside the scrollable evidence.
-	if m.screen == screenReview || m.screen == screenRecovery {
+	if m.screen == screenReview || m.screen == screenRecovery || m.screen == screenArtifact {
 		lineWidth := max(1, width-1)
 		var output []string
-		if m.screen == screenReview && m.flow.output != "" {
+		if m.flow.output != "" && (m.screen == screenArtifact || (m.screen == screenReview && m.plan.Payload.Deployer == "argocd")) {
 			output = strings.Split(ansi.Hardwrap("Output  "+displayField(m.flow.output), lineWidth, true), "\n")
 		}
-		pinned := strings.Split(ansi.Wrap(header, lineWidth, ""), "\n")
+		var pinned []string
+		if header != "" {
+			pinned = strings.Split(ansi.Wrap(header, lineWidth, ""), "\n")
+		}
 		if m.screen == screenReview && (width < 48 || len(pinned)+len(output) >= available) {
 			pinned = strings.Split(ansi.Wrap(approvalSummary(m.plan.Payload, true), lineWidth, ""), "\n")
 		}
 		if len(output) > 0 {
-			if len(pinned)+len(output) >= available {
+			if len(output) > 1 && len(pinned)+len(output) >= available {
 				// Keep the full path reachable even if it cannot fit above the changes.
 				body = strings.Join(output, "\n") + "\n" + body
-				output = []string{ansi.Truncate("Output  …/"+displayField(filepath.Base(m.flow.output)), lineWidth, "…")}
+				output = []string{"Output  …/" + pathSuffix(displayField(filepath.Base(m.flow.output)), lineWidth-10)}
 			}
 			pinned = append(pinned, output...)
 		}
@@ -596,7 +621,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			if ansi.StringWidth(lines[titleLine])+ansi.StringWidth(indicator) <= width {
 				lines[titleLine] += indicator
 			}
-			if footer != "" && !m.filtering {
+			if footer != "" && !m.filtering && !m.editingPath() {
 				hint := "PgUp/PgDn Scroll    Enter Select    ? Help"
 				if m.supportsDetails() {
 					hint = "PgUp/PgDn Scroll    " + m.detailHint() + "    Enter Select    Esc Back    ? Help"

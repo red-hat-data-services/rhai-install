@@ -38,7 +38,7 @@ func fixture(name string) (Cluster, error) {
 		case "demo-olm-drift":
 			c.Workloads[1].Digest = digest("unqualified")
 		case "demo-return-expired":
-			c.Return = &ReturnWindow{Source: *c.Installation}
+			c.Return = &ReturnWindow{RunID: "mig-demo-01", Source: *c.Installation}
 			c.Installation.Manager = "direct"
 			c.FixtureDate = supportEnd
 		case "demo-olm-rollback":
@@ -145,6 +145,7 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 			return Cluster{}, fmt.Errorf("invalid mock state for %s", name)
 		}
 		normalizeVersions(&saved)
+		saved.restoreConversionID()
 		return saved, nil
 	}
 	return c, nil
@@ -292,7 +293,7 @@ func commit(c *Cluster) {
 	c.Installation = &Installation{p.Installation, p.TargetRelease, p.Deployer, p.Requested}
 	switch p.Operation {
 	case "convert":
-		c.Return = &ReturnWindow{Source: *c.Run.Source}
+		c.Return = &ReturnWindow{RunID: c.Run.ID, Source: *c.Run.Source}
 	case "return":
 		c.Installation = &c.Return.Source
 		c.Return = nil
@@ -344,8 +345,17 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		if !slices.Contains(Actions(run), action) {
 			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
 		}
-		if action != "rollback" && run.Plan.Payload.Conversion != nil {
-			if err := c.checkOperation(Request{Operation: run.Plan.Payload.Operation}); err != nil {
+		p := run.Plan.Payload
+		if action != "rollback" && p.Conversion != nil {
+			if p.Operation == "return" {
+				if ok, reason := c.returnConditions(); !ok {
+					return false, Block("RETURN_UNAVAILABLE", "Cannot continue OLM restoration. "+reason, "Inspect conversion eligibility in status.")
+				}
+				if p.Installation != c.Return.Source.ID || p.Context != c.Context ||
+					(p.ConversionRunID != "" && p.ConversionRunID != c.Return.RunID) {
+					return false, Block("PLAN_STALE", "The pinned conversion changed.", "Review the run in status.")
+				}
+			} else if err := c.checkOperation(Request{Operation: p.Operation}); err != nil {
 				return false, err
 			}
 		}

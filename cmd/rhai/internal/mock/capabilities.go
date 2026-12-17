@@ -31,7 +31,7 @@ func (c Cluster) Capabilities() Capabilities {
 			caps.Actions = []string{"convert"}
 			caps.Conversions = []string{GA}
 		} else {
-			caps.Actions = []string{"refresh"}
+			caps.Actions = []string{"prerequisites"}
 		}
 	case inst.Manager == "standalone Helm":
 		caps.Blocker = c.AgentSandboxBlocker()
@@ -53,7 +53,7 @@ func (c Cluster) Capabilities() Capabilities {
 			}
 		}
 		if eligible {
-			caps.Actions = append(caps.Actions, "return")
+			caps.Actions = append(caps.Actions, "rollback")
 		}
 		caps.Current = len(caps.Upgrades) == 0
 		if !caps.Current {

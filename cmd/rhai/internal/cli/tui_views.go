@@ -39,7 +39,7 @@ func prerequisiteSummary(c mock.Cluster) string {
 
 func releaseLine(p mock.Payload) string {
 	source, target := p.ProductVersions()
-	if source == "" || p.Conversion != nil {
+	if source == "" || p.Conversion != nil || configurationChange(p) {
 		return target
 	}
 	return source + " → " + target
@@ -55,11 +55,19 @@ func approvalSummary(p mock.Payload, compact bool) string {
 	if compact {
 		lines = []string{p.Context, releaseLine(p) + " · " + owner}
 	}
+	if p.ConversionRunID != "" {
+		lines = append(lines, "Conversion   "+p.ConversionRunID+" · "+p.Installation)
+	}
 	switch {
 	case len(p.Changes) == 0:
 		return strings.Join(lines, "\n")
 	case p.Deployer == "argocd":
-		lines = append(lines, "Render GitOps stages only.")
+		const effect = "Render GitOps stages only."
+		if compact && p.ConversionRunID == "" {
+			lines = []string{p.Context + " · " + releaseLine(p), owner + " · " + effect}
+		} else {
+			lines = append(lines, effect)
+		}
 	case p.Operation != "install":
 		effect := "Commit after verification closes the rollback window"
 		if compact {
@@ -71,10 +79,16 @@ func approvalSummary(p mock.Payload, compact bool) string {
 				effect = "Pause before commit."
 			}
 		}
+		if p.Operation == "convert" && !p.Pause {
+			effect = "Commit after verification"
+		}
 		lines = append(lines, effect)
 	}
 	if notice := p.ReturnNotice(); notice != "" {
 		lines = append(lines, notice)
+	}
+	if removals := removalSummary(p); removals != "" {
+		lines = append(lines, removals)
 	}
 	for _, dep := range p.Dependencies {
 		if dep.ID == mock.AgentSandbox && dep.Action == "install" {
@@ -82,6 +96,24 @@ func approvalSummary(p mock.Payload, compact bool) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Keep a removal visible even when only one line of evidence fits.
+func removalSummary(p mock.Payload) string {
+	var removed []string
+	for _, change := range p.Changes {
+		if strings.HasPrefix(change, "Remove ") {
+			removed = append(removed, change)
+		}
+	}
+	switch len(removed) {
+	case 0:
+		return ""
+	case 1:
+		return "− " + removed[0]
+	default:
+		return fmt.Sprintf("− Remove %d bundles · retain customer data", len(removed))
+	}
 }
 
 func retainedWorkloads(p mock.Payload, details bool) []string {
@@ -107,6 +139,33 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	if p.Conversion != nil {
 		lines = append(lines, retainedWorkloads(p, details)...)
 	}
+	selectionChange := ""
+	var removals, additions, other []string
+	for _, change := range p.Changes {
+		if change == action+" · preserve "+preserves || change == "Create Agent Sandbox Subscription and wait for readiness" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(change, "Enable "), strings.HasPrefix(change, "Install "):
+			additions = append(additions, "+ "+change)
+		case strings.HasPrefix(change, "Remove "):
+			removals = append(removals, "− "+change)
+		case change == "Update the requested feature bundle selection":
+			selectionChange = "↗ " + change
+		default:
+			other = append(other, "↗ "+change)
+		}
+	}
+	// A single removal is named in the pinned summary. A change to a
+	// requested bundle can also leave the effective set unchanged.
+	if len(removals) > 1 {
+		lines = append(lines, removals...)
+	}
+	if selectionChange != "" && len(removals)+len(additions) == 0 {
+		lines = append(lines, selectionChange)
+	}
+	lines = append(lines, additions...)
+	lines = append(lines, other...)
 	for _, dep := range p.Dependencies {
 		if dep.Action == "install" {
 			lines = append(lines, "+ Install "+dep.ID+" · owner "+dep.Owner, "  Wait for Agent Sandbox API readiness")
@@ -116,19 +175,6 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 		} else {
 			lines = append(lines, "= Reuse "+dep.ID+" · owner "+dep.Owner)
 		}
-	}
-	for _, change := range p.Changes {
-		if change == action+" · preserve "+preserves || change == "Create Agent Sandbox Subscription and wait for readiness" {
-			continue
-		}
-		marker := "↗ "
-		switch {
-		case strings.HasPrefix(change, "Enable "), strings.HasPrefix(change, "Install "):
-			marker = "+ "
-		case strings.HasPrefix(change, "Remove "):
-			marker = "− "
-		}
-		lines = append(lines, marker+change)
 	}
 	if len(p.Changes) == 0 {
 		lines = append(lines, "No changes · nothing to apply")
@@ -195,18 +241,18 @@ func recoverySummary(c mock.Cluster, action string) string {
 		default:
 			lines = append(lines, "Cancel the upgrade to "+target+".")
 		}
-		for _, dep := range p.Dependencies {
-			if dep.ID != mock.AgentSandbox {
-				continue
-			}
-			if c.RollbackRemovesAgentSandbox() {
+		for _, dep := range rollbackDependencies(c) {
+			if dep.Action == "remove" {
 				lines = append(lines, "Remove Agent Sandbox created by this run.")
 			} else {
 				lines = append(lines, "Keep Agent Sandbox installed.")
 			}
 		}
 	case "commit":
-		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.TargetManager()), "Rollback closes on commit.")
+		lines = append(lines, "Commit "+target+" · "+deployerLabel(p.TargetManager()))
+		if p.Operation != "convert" {
+			lines = append(lines, "Rollback closes on commit.")
+		}
 	case "resume":
 		lines = append(lines, "Verify "+target+" · "+deployerLabel(p.TargetManager()))
 		if p.Pause {
@@ -237,7 +283,7 @@ func statusView(c mock.Cluster, details bool) string {
 		lines = append(lines, "  None")
 	}
 	if status := c.ReturnStatus(); status != "" {
-		lines = append(lines, "  Return to OLM    "+status)
+		lines = append(lines, "  Roll back to OLM  "+status)
 	}
 	run := c.Run
 	if run != nil {
@@ -255,7 +301,7 @@ func statusView(c mock.Cluster, details bool) string {
 		case "adopted":
 			lines = append(lines, "  Rollback available · restores source management")
 		case "committed":
-			if run.Plan.Payload.Operation != "install" {
+			if run.Plan.Payload.Operation != "install" && run.Plan.Payload.Operation != "convert" {
 				lines = append(lines, "  Rollback window closed")
 			}
 		case "rolled_back":
@@ -326,7 +372,9 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 	if checkpoint == "verified" {
 		lines = append(lines, "", "Rollback available until commit")
 	}
-	if checkpoint == "committed" && p.Operation != "install" {
+	if checkpoint == "committed" && p.Operation == "convert" {
+		lines = append(lines, "", p.ReturnNotice())
+	} else if checkpoint == "committed" && p.Operation != "install" {
 		lines = append(lines, "", "Rollback window closed")
 	}
 	return strings.Join(lines, "\n")

@@ -163,6 +163,7 @@ func TestWelcomeStyleContinuesAfterSelection(t *testing.T) {
 			requireContent(t, ansi.Strip(m.View().Content), "Release and bundles", "Health and ownership")
 		}
 		m.activate("install")
+		m.back()
 		check("> " + mock.LatestPatch)
 		m.activate(mock.GA)
 		check("> [x] Model serving")
@@ -174,7 +175,6 @@ func TestWelcomeStyleContinuesAfterSelection(t *testing.T) {
 
 func TestAgentOpsPickerAndConsent(t *testing.T) {
 	m := taskUI(t, "demo-direct", "install")
-	m.activate(mock.GA)
 	m.filter = "openshell"
 	expectActions(t, m, "agent-sandboxing", "agent-ops")
 	m.filter = "agent ops"
@@ -334,10 +334,9 @@ func TestChangeClusterResetsTargetAndConsent(t *testing.T) {
 	m.activate("switch")
 	m.activate("demo-olm")
 	m.activate("convert")
-	if m.flow.request.Provision != "" || m.screen != screenRelease || m.menu()[0].key != mock.GA {
+	if m.flow.request.Provision != "" || m.screen != screenReview {
 		t.Fatalf("stale request after changing target: %+v", m.flow.request)
 	}
-	m.activate(mock.GA)
 	if m.screen != screenReview || m.plan.Payload.TargetRelease != mock.GA {
 		t.Fatal("expected qualified OLM handoff")
 	}
@@ -348,7 +347,6 @@ func TestResponsiveReviewAndBundleFilter(t *testing.T) {
 	m.chooseCluster()
 	m.activate("demo-direct")
 	m.activate("install")
-	m.activate(mock.GA)
 	m.key(tea.KeyPressMsg{Code: '/', Text: "/"})
 	for _, letter := range "sandbox" {
 		m.key(tea.KeyPressMsg{Code: letter, Text: string(letter)})
@@ -498,7 +496,6 @@ func TestCriticalContentAtTerminalSizes(t *testing.T) {
 	for _, size := range []tea.WindowSizeMsg{{Width: 36, Height: 14}, {Width: 48, Height: 16}, {Width: 60, Height: 18}, {Width: 68, Height: 22}, {Width: 80, Height: 24}, {Width: 100, Height: 30}} {
 		m := taskUI(t, "demo-direct", "install")
 		m.Update(size)
-		m.activate(mock.LatestPatch)
 		assertFits(t, m)
 		requireContent(t, m.View().Content, "/ Find", "of 18", "Reuse Gateway API")
 		if size.Height < 30 {
@@ -543,7 +540,6 @@ func TestCriticalContentAtTerminalSizes(t *testing.T) {
 
 func TestReplayShowsRecordedStepAndSkipsToResult(t *testing.T) {
 	m := taskUI(t, "demo-direct", "install")
-	m.activate(mock.GA)
 	m.activate("model-serving")
 	m.Update(m.activate("approve")())
 	requireContent(t, m.View().Content, "Step 1 of", ">   Apply reviewed actions")
@@ -591,7 +587,6 @@ func TestBundleFilterEscapeHint(t *testing.T) {
 	for _, width := range []int{60, 80} {
 		m := taskUI(t, "demo-direct", "install")
 		m.width = width
-		m.activate(mock.GA)
 		for _, c := range "/openshell" {
 			m.key(tea.KeyPressMsg{Code: c, Text: string(c)})
 		}
@@ -653,7 +648,6 @@ func TestSavedGitOpsDirectoryCorrection(t *testing.T) {
 
 func TestGitOpsDestinationStaysVisible(t *testing.T) {
 	m := taskUI(t, "demo-gitops", "install")
-	m.activate(mock.LatestPatch)
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.activate("approve")
 	if m.screen != screenOutput {

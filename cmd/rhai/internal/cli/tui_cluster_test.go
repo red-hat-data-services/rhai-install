@@ -62,7 +62,14 @@ func TestGuidedOperationMismatch(t *testing.T) {
 				t.Fatal("lost target")
 			}
 			if tc.alternative == "install" {
+				m.back()
 				m.activate(tc.release)
+			} else {
+				if m.screen != screenReview {
+					t.Fatal(m.View().Content)
+				}
+				m.activate("options")
+				m.activate("bundles")
 			}
 			if m.flow.request.Release != tc.release {
 				t.Fatal("wrong release")
@@ -151,8 +158,6 @@ func TestGuidedRemediation(t *testing.T) {
 	m.prepare()
 	expectActions(t, m, "release")
 	m.activate("release")
-	expectActions(t, m, mock.GA)
-	m.activate(mock.GA)
 	if m.screen != screenReview {
 		t.Fatal(m.View().Content)
 	}
@@ -194,6 +199,10 @@ func TestGuidedRemediation(t *testing.T) {
 
 func TestGuidedReleaseChoices(t *testing.T) {
 	m := taskUI(t, "demo-direct", "install")
+	if m.screen != screenBundles || m.flow.request.Release != mock.LatestPatch {
+		t.Fatal(m.View().Content)
+	}
+	m.back()
 	expectActions(t, m, mock.LatestPatch, mock.GA, mock.EarlyAccess)
 	requireContent(t, m.View().Content, "Latest patch", "GA", "Early Access", "18 feature bundles", "16 feature bundles")
 	m.width = 36
@@ -201,8 +210,8 @@ func TestGuidedReleaseChoices(t *testing.T) {
 	m = taskUI(t, "demo-helm", "manage")
 	requireContent(t, m.View().Content, "Upgrade available · 3.7.1", "KServe patch")
 	m.activate("upgrade")
-	if m.screen != screenBundles || m.flow.request.Release != mock.LatestPatch {
-		t.Fatalf("expected the only eligible patch at the bundle picker: %s", m.View().Content)
+	if m.screen != screenReview || m.flow.request.Release != mock.LatestPatch {
+		t.Fatalf("expected the only eligible patch at review: %s", m.View().Content)
 	}
 	requireContent(t, m.View().Content, mock.LatestPatch)
 	m.back()
@@ -288,7 +297,6 @@ func TestFilteredMenuResizeAndStaleCursor(t *testing.T) {
 	}
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.activate("install")
-	m.activate(mock.GA)
 	m.filter = "agent ops"
 	m.cursor = 3
 	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
@@ -322,7 +330,6 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 			if tc.bundle != "" {
 				m.flow.request.Enable = []string{tc.bundle}
 			}
-			m.initial = m.flow.request
 			m.loadContext()
 			if m.screen == screenBundles {
 				m.key(tea.KeyPressMsg{Code: tea.KeyEnter})

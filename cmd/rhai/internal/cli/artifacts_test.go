@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,14 +20,14 @@ func TestSupportEvidenceRoundTrip(t *testing.T) {
 	if err := writeSupport(path, e); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := readSupport(path); err != nil || got != e {
+	if got, err := readSupport(path); err != nil || !reflect.DeepEqual(got, e) {
 		t.Fatalf("unexpected evidence %+v: %v", got, err)
 	}
 	text := evidenceText(e)
 	if strings.Count(text, "\n") != 4 || !strings.Contains(text, "line one\\nline two") {
 		t.Fatal(text)
 	}
-	result := invoke(t, mock.Store{Path: filepath.Join(dir, "state.json")}, 0, "support-bundle", "analyze", path)
+	result := invoke(t, mock.Store{Path: filepath.Join(dir, "state.json")}, 0, "support", "analyze", path)
 	if result["evidence"].(map[string]any)["reason"] != e.Reason {
 		t.Fatal("text formatting changed JSON")
 	}
@@ -86,4 +87,16 @@ func TestSupportArchiveBoundaries(t *testing.T) {
 	if _, err := readSupport(dir); err == nil {
 		t.Fatal("accepted a directory")
 	}
+}
+
+func TestConversionSupportIdentity(t *testing.T) {
+	dir := t.TempDir()
+	store := mock.Store{Path: filepath.Join(dir, "state.json")}
+	path := filepath.Join(dir, "evidence.tar.gz")
+	invoke(t, store, 0, "support", "collect", "--context", "demo-olm-rollback", "--output", path)
+	e, err := readSupport(path)
+	if err != nil || e.Release != mock.GA || e.Variant == "" || len(e.Workloads) != 2 {
+		t.Fatalf("missing conversion evidence %+v: %v", e, err)
+	}
+	requireContent(t, evidenceText(e), "Release       "+mock.GA, e.Variant, "foundation "+mock.GA, "kserve "+mock.GA, "model-serving · kserve", e.Workloads[0].Digest)
 }

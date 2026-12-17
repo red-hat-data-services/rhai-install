@@ -14,16 +14,15 @@ func TestConversionReturn(t *testing.T) {
 	m := taskUI(t, context, "manage")
 	m.width, m.height = 80, 24
 	m.activate("convert")
-	m.activate(mock.GA)
 	if m.screen != screenReview {
 		t.Fatal(m.View().Content)
 	}
-	requireContent(t, m.View().Content, "Return to OLM until", "next Helm change", "Retain", "kserve")
+	requireContent(t, m.View().Content, "Roll back to OLM until", "next Helm change", "Retain", "kserve")
 	m.back()
-	if m.screen != screenRelease {
+	if m.screen != screenCluster {
 		t.Fatal("conversion must not edit the selection")
 	}
-	m.activate(mock.GA)
+	m.activate("convert")
 	plan := m.plan
 	converted := invoke(t, m.store, 0, "convert", "--context", context, "--release", mock.GA, "--yes")
 	if converted["planDigest"] != plan.Digest {
@@ -35,11 +34,11 @@ func TestConversionReturn(t *testing.T) {
 	}
 	invoke(t, m.store, 0, "status", "--context", context)
 	m.startTask(context, "manage")
-	expectActions(t, m, "configure", "return", "upgrade")
-	m.activate("return")
-	requireContent(t, m.View().Content, "Helm (rhai) → OLM", "Return to OLM on demo-olm")
+	expectActions(t, m, "configure", "rollback", "upgrade")
+	m.activate("rollback")
+	requireContent(t, m.View().Content, "Helm (rhai) → OLM", "Restore OLM on demo-olm", converted["runId"].(string), m.plan.Payload.Installation)
 	path := filepath.Join(t.TempDir(), "return.json")
-	review := invoke(t, m.store, 0, "convert", "--context", context, "--to-olm", "--output", path)
+	review := invoke(t, m.store, 0, "rollback", "--context", context, "--run", converted["runId"].(string), "--output", path)
 	if review["planDigest"] != m.plan.Digest || review["targetManager"] != "OLM" {
 		t.Fatal(review)
 	}
@@ -54,15 +53,18 @@ func TestHelmChangeClosesReturn(t *testing.T) {
 	for _, change := range [][]string{{"--release", mock.LatestPatch}, {"--enable", "ai-pipelines"}} {
 		store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
 		invoke(t, store, 0, "convert", "--context", "demo-olm", "--release", mock.GA, "--yes")
-		args := append([]string{"upgrade", "--context", "demo-olm", "--pause-before-commit"}, change...)
+		args := append([]string{"upgrade", "--context", "demo-olm", "--pause"}, change...)
 		preview := invoke(t, store, 0, append(args, "--dry-run")...)
-		if preview["closesReturn"] != true || !strings.Contains(preview["returnNotice"].(string), "closes return") {
+		if preview["closesReturn"] != true || !strings.Contains(preview["returnNotice"].(string), "closes rollback") {
 			t.Fatal(preview)
 		}
-		invoke(t, store, 0, "convert", "--to-olm", "--context", "demo-olm", "--dry-run")
+		invoke(t, store, 0, "rollback", "--context", "demo-olm", "--run", "mig-demo-01", "--dry-run")
 		started := invoke(t, store, 0, append(args, "--yes")...)
+		if started["closesReturn"] != true || started["returnNotice"] != preview["returnNotice"] {
+			t.Fatal("lost rollback warning", started)
+		}
 		invoke(t, store, 0, "rollback", "--context", "demo-olm", "--run", started["runId"].(string))
-		blocked := invoke(t, store, 1, "convert", "--to-olm", "--context", "demo-olm", "--yes")
+		blocked := invoke(t, store, 1, "rollback", "--context", "demo-olm", "--run", "mig-demo-01", "--dry-run")
 		if blocked["reason"] != "RETURN_UNAVAILABLE" {
 			t.Fatal(blocked)
 		}

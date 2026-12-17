@@ -1,0 +1,211 @@
+package cli
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+type nextCommand struct {
+	Action  string `json:"action"`
+	Command string `json:"command"`
+}
+
+// Action IDs describe intent. Include the actual command path for each
+// preview or recovery choice instead of treating IDs as command names.
+func nextCommands(c mock.Cluster, caps mock.Capabilities) []nextCommand {
+	var steps []nextCommand
+	for _, action := range caps.Actions {
+		args := []string{"rhai", action, "--context", c.Context}
+		switch action {
+		case "configure":
+			args = []string{"rhai", "--context", c.Context}
+		case "install":
+			args = append(args, "--release", mock.LatestPatch, "--dry-run")
+		case "upgrade":
+			args = append(args, "--release", caps.Upgrades[0], "--dry-run")
+			if c.Installation.Manager == "standalone Helm" {
+				args = append(args, "--enable", "agent-ops")
+			}
+		case "convert":
+			args = append(args, "--release", caps.Conversions[0], "--dry-run")
+		case "rollback", "resume", "commit":
+			if pendingRun(c) {
+				args = append(args, "--run", c.Run.ID)
+			} else {
+				args = append(args, "--run", c.Return.RunID, "--dry-run")
+			}
+		case "doctor":
+			if c.DiagnosticProblem() == nil {
+				continue
+			}
+		default:
+			continue
+		}
+		steps = append(steps, nextCommand{action, commandLine(args...)})
+	}
+	return steps
+}
+
+func (a *app) configureCommands(root *cobra.Command) {
+	root.AddGroup(
+		&cobra.Group{ID: "start", Title: "Getting started"},
+		&cobra.Group{ID: "plans", Title: "Review and automation"},
+		&cobra.Group{ID: "recovery", Title: "Recovery"},
+		&cobra.Group{ID: "tools", Title: "Diagnostics and tools"},
+	)
+	root.SetHelpCommandGroupID("tools")
+	for _, cmd := range root.Commands() {
+		switch cmd.Name() {
+		case "status", "install", "upgrade", "convert":
+			cmd.GroupID = "start"
+		case "apply", "bundles":
+			cmd.GroupID = "plans"
+		case "resume", "rollback", "commit":
+			cmd.GroupID = "recovery"
+		default:
+			cmd.GroupID = "tools"
+		}
+	}
+	for _, cmd := range append(root.Commands(), root) {
+		if cmd.Name() == "support" {
+			for _, child := range cmd.Commands() {
+				a.commandFlags(child)
+			}
+		} else {
+			a.commandFlags(cmd)
+		}
+	}
+}
+
+func (a *app) commandFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	switch cmd.Name() {
+	case "completion":
+		return
+	case "bundles", "version", "images", "analyze":
+	case "collect":
+		flags.StringVar(&a.context, "context", "", "fixture context")
+	default:
+		flags.StringVar(&a.context, "context", "", "fixture context")
+		flags.BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
+	}
+	if cmd.HasParent() {
+		flags.StringVar(&a.format, "format", "text", "result format (text or json)")
+	}
+	if flags.Lookup("dry-run") != nil || cmd.Name() == "apply" {
+		cmd.SetHelpFunc(groupedHelp)
+	}
+	for _, key := range []string{"context", "release", "enable", "disable", "installation", "product", "run", "format", "deployer"} {
+		if flags.Lookup(key) == nil {
+			continue
+		}
+		err := cmd.RegisterFlagCompletionFunc(key, func(cmd *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
+			values := a.suggestions(cmd, key)
+			return slices.DeleteFunc(values, func(s string) bool { return !strings.HasPrefix(s, prefix) }), cobra.ShellCompDirectiveNoFileComp
+		})
+		if err != nil {
+			panic(err)
+		}
+	}
+}
+
+func (a *app) suggestions(cmd *cobra.Command, key string) []string {
+	switch key {
+	case "format":
+		return []string{"text", "json"}
+	case "deployer":
+		return []string{"direct", "argocd"}
+	case "product":
+		return []string{mock.Product}
+	case "context":
+		cs, _ := a.store.Clusters()
+		var names []string
+		for _, c := range cs {
+			names = append(names, c.Context)
+		}
+		return names
+	case "enable", "disable":
+		release, _ := cmd.Flags().GetString("release")
+		if release == "" {
+			release = mock.LatestPatch
+			if cmd.Name() == "upgrade" && a.context != "" {
+				if c, err := a.store.Get(a.context); err == nil {
+					release = mock.DefaultRelease(c, "upgrade")
+				}
+			}
+		}
+		catalog, _ := mock.Catalog(release)
+		var ids []string
+		for _, b := range catalog {
+			ids = append(ids, b.ID)
+		}
+		return ids
+	}
+	if key == "release" && (a.context == "" || cmd.Name() == "install") {
+		return mock.Releases()
+	}
+	c, err := a.store.Get(a.contextOrDefault())
+	if err != nil {
+		return nil
+	}
+	switch key {
+	case "run":
+		switch cmd.Name() {
+		case "resume", "commit", "rollback":
+			if !slices.Contains(c.Capabilities().Actions, cmd.Name()) {
+				return nil
+			}
+			if cmd.Name() == "rollback" && !pendingRun(c) {
+				return []string{c.Return.RunID}
+			}
+		}
+		if c.Run != nil {
+			return []string{c.Run.ID}
+		}
+	case "installation":
+		if c.Installation != nil {
+			return []string{c.Installation.ID}
+		}
+	case "release":
+		caps := c.Capabilities()
+		if cmd.Name() == "convert" {
+			return caps.Conversions
+		}
+		if cmd.Name() == "upgrade" && !slices.Contains(caps.Actions, "upgrade") && !slices.Contains(caps.Actions, "configure") {
+			return nil
+		}
+		return mock.Targets(c.Installation)
+	}
+	return nil
+}
+
+func groupedHelp(cmd *cobra.Command, _ []string) {
+	out := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(out, "%s\n\nUsage\n  %s\n", cmd.Short, cmd.UseLine())
+	if cmd.Example != "" {
+		_, _ = fmt.Fprintf(out, "\nExamples\n%s\n", cmd.Example)
+	}
+	var groups [4]pflag.FlagSet
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		group := 0
+		switch f.Name {
+		case "format", "yes", "approved-digest", "render-to":
+			group = 1
+		case "deployer", "installation", "product", "pause", "save-config", "verbose":
+			group = 2
+		case "registry", "from-olm":
+			group = 3
+		}
+		groups[group].AddFlag(f)
+	})
+	for i, title := range []string{"Common options", "Automation", "Advanced options", "Disconnected environments"} {
+		if groups[i].HasAvailableFlags() {
+			_, _ = fmt.Fprintf(out, "\n%s\n%s", title, groups[i].FlagUsagesWrapped(86))
+		}
+	}
+}

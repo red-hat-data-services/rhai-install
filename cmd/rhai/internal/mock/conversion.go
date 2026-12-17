@@ -58,8 +58,25 @@ func (c Cluster) conversionBlocker() *Problem {
 
 // The pinned source survives a paused or rolled-back reverse handoff.
 type ReturnWindow struct {
+	RunID  string       `json:"conversionRunId,omitempty"`
 	Source Installation `json:"source"`
 	Closed bool         `json:"closedByHelmChange,omitempty"`
+}
+
+// Older fixtures kept only the pinned OLM installation. The latest journal
+// can supply the missing ID only if it is the matching committed conversion.
+func (c *Cluster) restoreConversionID() {
+	w, run := c.Return, c.Run
+	if w == nil || w.RunID != "" || run == nil || !run.Completed("commit") || run.Source == nil {
+		return
+	}
+	p := run.Plan.Payload
+	if p.Operation == "convert" && p.SourceManager == "OLM" && p.Deployer == "direct" &&
+		p.ClusterID == c.ID && p.Context == c.Context && p.Installation == w.Source.ID &&
+		p.SourceRelease == w.Source.Release && slices.Equal(p.Requested, w.Source.Bundles) &&
+		digest(run.Source) == digest(w.Source) && Verify(run.Plan, run.Plan.Digest) == nil {
+		w.RunID = run.ID
+	}
 }
 
 func (c Cluster) ReturnStatus() string {
@@ -68,6 +85,22 @@ func (c Cluster) ReturnStatus() string {
 }
 
 func (c Cluster) returnEligibility() (bool, string) {
+	ok, reason := c.returnConditions()
+	if !ok {
+		return false, reason
+	}
+	if c.Run != nil && c.Run.Plan.Payload.Operation == "return" && len(Actions(c.Run)) > 0 {
+		return false, "Restoration in progress · " + c.Run.ID
+	}
+	if c.Return.RunID == "" {
+		return false, "Missing conversion run ID"
+	}
+	return true, reason
+}
+
+// A reverse handoff already in progress can predate the conversion run ID.
+// Recheck its pinned source and support limits independently of that ID.
+func (c Cluster) returnConditions() (bool, string) {
 	if c.Return == nil {
 		return false, ""
 	}
@@ -99,9 +132,9 @@ func (p Payload) TargetManager() string {
 func (p Payload) ReturnNotice() string {
 	switch {
 	case p.Operation == "convert" && p.Conversion != nil:
-		return "Return to OLM until " + p.Conversion.SupportEnd + " or the next Helm change"
+		return "Roll back to OLM until " + p.Conversion.SupportEnd + " or the next Helm change"
 	case p.ClosesReturn:
-		return "This change closes return to OLM"
+		return "This change closes rollback to OLM"
 	}
 	return ""
 }
@@ -114,7 +147,7 @@ func (c Cluster) checkOperation(r Request) error {
 		}
 	case "return":
 		if eligible, reason := c.returnEligibility(); !eligible {
-			return Block("RETURN_UNAVAILABLE", "Return to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
+			return Block("RETURN_UNAVAILABLE", "Rollback to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
 		}
 		if r.Deployer != "" && r.Deployer != "direct" {
 			return Block("DEPLOYER_CONFLICT", "Return uses the existing direct deployer.", "Use the existing deployer.")

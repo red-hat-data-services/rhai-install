@@ -99,16 +99,10 @@ func (f *flow) inputs() (mock.Request, error) {
 func (a *app) lifecycle(operation string) *cobra.Command {
 	f := flow{request: mock.Request{Operation: operation}}
 	var product string
-	var yes, toOLM bool
+	var yes bool
 	cmd := &cobra.Command{
-		Use: operation, Short: "Preview or simulate " + operation + " for a local fixture", Args: cobra.NoArgs,
+		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Install OpenShift AI on an empty fixture"}[operation], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if toOLM {
-				if f.request.Release != "" || f.olmSource != "" {
-					return fmt.Errorf("--to-olm uses the pinned source. Omit --release and --from-olm")
-				}
-				f.request.Operation = "return"
-			}
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
@@ -133,7 +127,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 				if f.context == "" {
 					return fmt.Errorf("unattended planning requires --context")
 				}
-				if f.request.Release == "" && !toOLM && (operation == "install" || operation == "convert" ||
+				if f.request.Release == "" && (operation == "install" || operation == "convert" ||
 					(f.config == "" && len(f.request.Enable)+len(f.request.Disable) == 0)) {
 					return fmt.Errorf("supply --release for this operation")
 				}
@@ -199,15 +193,13 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 		product = mock.Product
 		if operation == "convert" {
 			cmd.Short = "Rehearse a management-only handoff between OLM and Helm"
-			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause-before-commit --output conversion.json
-  rhai convert --context demo-olm --to-olm --dry-run`
-			flags.BoolVar(&toOLM, "to-olm", false, "plan a return to the pinned OLM source")
+			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
 			flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
 		} else {
 			flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
 		}
 		flags.StringVar(&f.installation, "installation", "", "fixture installation ID")
-		flags.BoolVar(&f.request.Pause, "pause-before-commit", false, "leave the run verified for a separate commit")
+		flags.BoolVar(&f.request.Pause, "pause", false, "leave the run verified for a separate commit")
 	}
 	return cmd
 }
@@ -239,6 +231,8 @@ func rollbackBoundary(p mock.Payload) (code, description string) {
 		return "gitops", "advance stages through reviewed Git changes"
 	case p.Pause:
 		return "explicit-commit", "pause at verified · commit or roll back"
+	case p.Operation == "convert":
+		return "automatic-commit", "automatic after verification · OLM rollback requires a new plan"
 	default:
 		return "automatic-commit", "automatic after verification · closes rollback window"
 	}
@@ -247,7 +241,7 @@ func rollbackBoundary(p mock.Payload) (code, description string) {
 func preview(plan mock.Plan, details bool) string {
 	p := plan.Payload
 	target := p.TargetRelease
-	if p.SourceRelease != "" && p.Conversion == nil {
+	if p.SourceRelease != "" && p.Conversion == nil && !configurationChange(p) {
 		target = p.SourceRelease + " → " + target
 	}
 	lines := []string{
@@ -257,7 +251,9 @@ func preview(plan mock.Plan, details bool) string {
 		"Management    " + deployerLabel(p.TargetManager()),
 		"Bundles       " + strings.Join(p.Effective, ", "),
 	}
-	if details {
+	if p.ConversionRunID != "" {
+		lines = append(lines, "Conversion    "+p.ConversionRunID+" · "+p.Installation)
+	} else if details {
 		lines = append(lines, "Installation ID  "+p.Installation)
 	}
 	if p.Registry != "" {
@@ -310,6 +306,9 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		"dependencies":     p.Dependencies, "planDigest": plan.Digest, "result": "preview",
 	}
 	fields["operation"] = p.Operation
+	if p.ConversionRunID != "" {
+		fields["conversionRunId"] = p.ConversionRunID
+	}
 	if p.Conversion != nil {
 		fields["conversion"], fields["targetManager"] = p.Conversion, p.TargetManager()
 	}
@@ -324,25 +323,60 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	}
 	text := preview(plan, a.verbose)
 	if f.saveConfig != "" {
-		if err := writeSelection(f.saveConfig, plan); err != nil {
-			return a.fail(cmd, err)
+		if f.output == "" {
+			if err := writeSelection(f.saveConfig, plan); err != nil {
+				return a.fail(cmd, err)
+			}
 		}
-		text += "\nSelection     " + f.saveConfig
+		text += "\nSelection     " + displayField(f.saveConfig)
 	}
 	switch {
 	case f.output != "":
-		if err := publishPlan(f.output, plan); err != nil {
+		if err := exportPlan(f.output, f.saveConfig, plan); err != nil {
 			return a.fail(cmd, err)
 		}
-		text += "\nSaved plan    " + f.output
+		text += "\nSaved plan    " + displayField(f.output)
 		fields["output"] = f.output
+		next := a.applyHint(plan, f.output, "", a.format == "json")
+		fields["nextAction"] = next
+		text += "\nNext          " + displayField(next)
 	case approved && !f.dryRun:
+		if a.format == "json" && p.ReturnNotice() != "" {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), p.ReturnNotice())
+		}
 		if a.format == "text" {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
 		}
 		return a.applyDirect(cmd, f.context, plan, plan.Digest, mode)
 	}
 	return a.output(cmd, text, fields)
+}
+
+func (a *app) applyHint(plan mock.Plan, path, renderTo string, unattended bool) string {
+	// A positional filename starting with a dash would be parsed as a flag.
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
+	args := []string{"rhai", "apply", path}
+	if plan.Payload.Deployer == "direct" {
+		target := plan.Payload.Context
+		if unattended && a.context != "" {
+			target = a.context
+		}
+		args = append(args, "--context", target)
+	} else if unattended {
+		if renderTo == "" {
+			renderTo = "./gitops"
+		}
+		args = append(args, "--render-to", renderTo)
+	}
+	if !unattended {
+		return commandLine(args...)
+	}
+	if a.format == "json" {
+		args = append(args, "--format", "json")
+	}
+	return commandLine(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
 }
 
 func newSelection(ids []string, provision string) selection {
@@ -358,19 +392,27 @@ func writeSelection(path string, plan mock.Plan) error {
 }
 
 func (config selection) save(path string) error {
+	_, err := config.create(path)
+	return err
+}
+
+func (config selection) create(path string) (os.FileInfo, error) {
+	data, err := yaml.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, err := yaml.Marshal(config)
+	info, err := file.Stat()
 	if err == nil {
 		_, err = file.Write(data)
 	}
 	if err := errors.Join(err, file.Close()); err != nil {
-		_ = os.Remove(path)
-		return err
+		return nil, errors.Join(err, discardSelection(path, info))
 	}
-	return nil
+	return info, nil
 }
 
 func (a *app) applyCommand() *cobra.Command {
@@ -389,25 +431,18 @@ func (a *app) applyCommand() *cobra.Command {
 				return fmt.Errorf("--approved-digest needs the digest from the reviewed plan")
 			}
 			gitops := plan.Payload.Deployer == "argocd"
+			if gitops && a.context != "" && a.context != plan.Payload.Context {
+				return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The GitOps plan targets "+plan.Payload.Context+".", "Omit --context for offline rendering or select the recorded context."))
+			}
 			guided := approved == "" && a.guided()
 			if gitops && renderTo == "" && (!guided || cmd.Flags().Changed("render-to")) {
-				example := commandLine("rhai", "apply", args[0], "--render-to", "./gitops")
-				return fmt.Errorf(`choose a new GitOps directory with --render-to DIR, for example %s --approved-digest "$APPROVED_PLAN_DIGEST"`, example)
+				return fmt.Errorf("choose a new GitOps directory with --render-to DIR, for example %s", a.applyHint(plan, args[0], "", true))
 			}
 			if !gitops && cmd.Flags().Changed("render-to") {
 				return fmt.Errorf("--render-to is only for Argo CD plans. Review the direct plan before applying it without --render-to")
 			}
 			if !guided && approved == "" {
-				retry := []string{"rhai", "apply", args[0]}
-				if gitops {
-					retry = append(retry, "--render-to", renderTo)
-				} else {
-					retry = append(retry, "--context", a.contextOrDefault())
-				}
-				if a.format == "json" {
-					retry = append(retry, "--format", "json")
-				}
-				next := commandLine(retry...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
+				next := a.applyHint(plan, args[0], renderTo, true)
 				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", next))
 			}
 			context := a.contextOrDefault()
@@ -431,7 +466,7 @@ func (a *app) applyCommand() *cobra.Command {
 				}}, plan)
 			}
 			if gitops {
-				if err := renderStages(renderTo, plan, approved, "external"); err != nil {
+				if err := renderStages(renderTo, plan, approved, "external", ""); err != nil {
 					return a.fail(cmd, err)
 				}
 				if len(plan.Payload.Changes) == 0 {
@@ -472,7 +507,7 @@ func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.I
 	return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, fields)
 }
 
-func renderStages(dir string, plan mock.Plan, approved, mode string) error {
+func renderStages(dir string, plan mock.Plan, approved, mode, configPath string) error {
 	if err := mock.Verify(plan, approved); err != nil {
 		return err
 	}
@@ -495,7 +530,12 @@ func renderStages(dir string, plan mock.Plan, approved, mode string) error {
 	}
 	data := map[string]any{"schemaVersion": 1, "mock": true, "deployable": false,
 		"plan": plan, "approvalMode": mode, "desiredStage": "preflight", "stages": stages}
-	if err := writeJSON(filepath.Join(dir, "stage-preview.json"), data); err != nil {
+	// Reserve the directory first. A rejected destination must leave the
+	// selection available for editing and a later, explicitly approved retry.
+	err := withSelection(configPath, plan, func() error {
+		return writeJSON(filepath.Join(dir, "stage-preview.json"), data)
+	})
+	if err != nil {
 		_ = os.Remove(dir)
 		return err
 	}

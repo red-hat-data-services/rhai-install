@@ -4,7 +4,7 @@ Start with an administrator's goal in their own words. Try to construct the comm
 
 ## Trace discovery and inputs
 
-- Start at `rhai --help`. Follow the verb or resource to command help, then compare usage, examples and defaults with the parser and generated reference. Identify the first point where a reader must guess. Check nested paths such as `rhai help feature-bundle list`.
+- Start at `rhai --help`. Follow the verb or resource to command help, then compare usage, examples and defaults with the parser and generated reference. Identify the first point where a reader must guess. Check nested paths such as `rhai help support collect`.
 - For each input that changes the target or effect, record where it came from. When multiple sources exist, try conflicting values and check the documented precedence or rejection. Distinguish omitted values from explicit empty ones. For example, compare a missing bundle selection with `featureBundles: []`.
 - Verify the user can tell a product release from the CLI version. Check whether the suggested remedy names a valid operation for this cluster and preserves preview intent. Prefer fixing an existing example or default before adding syntax.
 

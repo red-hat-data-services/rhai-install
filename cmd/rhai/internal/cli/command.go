@@ -32,7 +32,8 @@ func New(store mock.Store, terminal bool) *cobra.Command {
 	a := &app{store: store, terminal: terminal}
 	root := &cobra.Command{
 		Use:   "rhai",
-		Short: "Red Hat AI Install · mock CLI and terminal UI",
+		Short: "Red Hat OpenShift AI · local mock",
+		Long:  "Red Hat OpenShift AI · local mock\nRun rhai to choose a demo cluster or use a command below.",
 		Example: `  rhai --context demo-helm
   rhai status --context demo-helm --verbose
   rhai install --context demo-direct --release 3.7.1 --dry-run --format json`,
@@ -52,15 +53,13 @@ func New(store mock.Store, terminal bool) *cobra.Command {
 			return a.runUI(cmd, screenContext, flow{context: a.context, action: "manage"})
 		},
 	}
-	root.PersistentFlags().StringVar(&a.context, "context", "", "fixture context")
-	root.PersistentFlags().StringVar(&a.format, "format", "text", "result format (text or json)")
-	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
 	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.lifecycle("convert"), a.applyCommand(),
 		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
 		a.images(), a.support())
 	for _, action := range []string{"resume", "commit", "rollback"} {
 		root.AddCommand(a.recovery(action))
 	}
+	a.configureCommands(root)
 	root.CompletionOptions.DisableDefaultCmd = true
 	return root
 }
@@ -82,10 +81,9 @@ func matchesBundle(b mock.Bundle, query string) bool {
 }
 
 func (a *app) catalog() *cobra.Command {
-	group := &cobra.Command{Use: "feature-bundle", Short: "Discover feature bundles"}
 	var release, product, filter string
 	list := &cobra.Command{
-		Use: "list", Short: "List the bundles in a fixture release", Args: cobra.NoArgs,
+		Use: "bundles", Short: "Explore feature bundles by release, name or component", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
@@ -125,8 +123,7 @@ func (a *app) catalog() *cobra.Command {
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
 	list.Flags().StringVar(&release, "release", mock.LatestPatch, "fixture release")
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
-	group.AddCommand(list)
-	return group
+	return list
 }
 
 func (a *app) version() *cobra.Command {
@@ -185,13 +182,9 @@ func (a *app) fail(cmd *cobra.Command, err error) error {
 
 func (a *app) inspect(name string) *cobra.Command {
 	var run, installation, product string
-	var watch bool
 	cmd := &cobra.Command{
 		Use: name, Short: "Inspect local fixture status and recovery actions", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if watch && run == "" {
-				return fmt.Errorf("--watch requires --run")
-			}
 			c, err := a.store.Get(a.contextOrDefault())
 			if err != nil {
 				return a.fail(cmd, err)
@@ -215,7 +208,6 @@ func (a *app) inspect(name string) *cobra.Command {
 	cmd.Flags().StringVar(&installation, "installation", "", "inspect this fixture installation")
 	if name == "status" {
 		cmd.Flags().StringVar(&product, "product", "", "filter by product ID")
-		cmd.Flags().BoolVar(&watch, "watch", false, "report the fixture run at its current stopping checkpoint")
 	}
 	return cmd
 }
@@ -233,11 +225,16 @@ func checkSelectors(c mock.Cluster, installation, run, product string) error {
 
 func (a *app) recovery(action string) *cobra.Command {
 	var run string
+	var f flow
 	cmd := &cobra.Command{
-		Use: action, Short: "Perform the " + action + " action on a fixture run", Args: cobra.NoArgs,
+		Use: action, Short: map[string]string{"resume": "Continue a run or refresh verification", "commit": "Finalize a verified run and close pre-commit rollback"}[action], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !a.guided() && (a.context == "" || run == "") {
 				return fmt.Errorf("unattended recovery requires --context and --run")
+			}
+			if action == "rollback" {
+				f.context, f.run = a.contextOrDefault(), run
+				return a.rollback(cmd, f)
 			}
 			if a.guided() {
 				return a.runUI(cmd, screenRecovery, flow{context: a.contextOrDefault(), action: action, run: run})
@@ -249,7 +246,15 @@ func (a *app) recovery(action string) *cobra.Command {
 			return a.clusterResult(cmd, result.Cluster)
 		},
 	}
-	cmd.Flags().StringVar(&run, "run", "", "fixture run ID")
+	cmd.Flags().StringVar(&run, "run", "", "fixture run ID (required unattended)")
+	if action == "rollback" {
+		cmd.Short = "Roll back a pending run or plan restoration of OLM management"
+		cmd.Example = `  rhai rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
+  rhai rollback --context demo-olm --run mig-demo-01 --output restore.json`
+		cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "preview recovery without writing fixture state")
+		cmd.Flags().StringVar(&f.output, "output", "", "save a new post-commit recovery plan for independent approval")
+		cmd.Flags().BoolVar(&f.request.Pause, "pause", false, "pause the new recovery run after verification")
+	}
 	return cmd
 }
 
@@ -260,9 +265,22 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 	if cmd.Name() == "status" {
 		caps := c.Capabilities()
 		fields["capabilities"] = caps
-		text += "\nRecommended   " + actionLabel(c, caps.Recommended)
+		next := nextCommands(c, caps)
+		fields["nextCommands"] = next
+		if caps.Blocker == nil {
+			text += "\nRecommended   " + actionLabel(c, caps.Recommended)
+		}
 		if caps.Blocker != nil {
 			text += "\n" + caps.Blocker.Message + "\n" + caps.Blocker.NextAction
+		}
+		if pendingRun(c) && c.Run.Fault != "" {
+			text += "\n" + c.DiagnosticProblem().NextAction
+		}
+		if len(next) > 0 && !pendingRun(c) {
+			text += "\n\nNext actions"
+			for _, step := range next {
+				text += "\n  " + step.Command
+			}
 		}
 	}
 	if cmd.Name() == "doctor" {
@@ -281,6 +299,9 @@ func (a *app) clusterResult(cmd *cobra.Command, c mock.Cluster) error {
 		fields["runId"], fields["checkpoint"] = c.Run.ID, c.Run.Checkpoint
 		fields["planDigest"], fields["approvalMode"] = c.Run.Plan.Digest, c.Run.Approval
 		fields["eligibleActions"] = mock.Actions(c.Run)
+		if notice := c.Run.Plan.Payload.ReturnNotice(); notice != "" && cmd.Name() != "status" && cmd.Name() != "doctor" && c.Run.Checkpoint != "rolled_back" {
+			fields["returnNotice"], fields["closesReturn"] = notice, c.Run.Plan.Payload.ClosesReturn
+		}
 		if !a.verbose {
 			text += "\nPlan digest   " + c.Run.Plan.Digest
 			for _, action := range mock.Actions(c.Run) {

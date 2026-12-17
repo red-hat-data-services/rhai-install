@@ -23,8 +23,8 @@ func TestDiscoveredActionsMatchStatus(t *testing.T) {
 		{"demo-helm", "configure", []string{mock.LatestPatch}},
 		{"demo-argocd", "configure", []string{mock.LatestPatch}},
 		{"demo-olm", "convert", nil},
-		{"demo-olm-earlier", "refresh", nil},
-		{"demo-olm-drift", "refresh", nil},
+		{"demo-olm-earlier", "prerequisites", nil},
+		{"demo-olm-drift", "prerequisites", nil},
 		{"demo-return-expired", "configure", []string{mock.LatestPatch}},
 		{"demo-olm-rollback", "resume", nil},
 		{"demo-openshell", "upgrade", []string{mock.GA}},
@@ -75,7 +75,7 @@ func TestCurrentReleaseAndEmptySelectionChange(t *testing.T) {
 	m.activate("configure")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectActions(t, m, "back", "manage")
-	if len(m.menu()) != 2 || m.activate("approve") != nil || m.screen != screenReview {
+	if len(m.menu()) != 3 || m.activate("approve") != nil || m.screen != screenReview {
 		t.Fatal("offered empty apply")
 	}
 	requireContent(t, m.View().Content, "nothing to apply")
@@ -128,8 +128,8 @@ func TestManagedGitOpsOnlyRenders(t *testing.T) {
 	m := taskUI(t, "demo-argocd", "manage")
 	requireContent(t, m.View().Content, "Prepare GitOps bundle changes", "Prepare GitOps upgrade")
 	m.activate("upgrade")
-	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.plan.Payload.Deployer != "argocd" || len(m.menu()) != 2 {
+	expectActions(t, m, "back", "approve", "options", "save-plan")
+	if m.plan.Payload.Deployer != "argocd" || m.screen != screenReview {
 		t.Fatal(m.View().Content)
 	}
 	requireContent(t, m.View().Content, "Choose GitOps directory")
@@ -172,14 +172,15 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 			m := taskUI(t, context, "manage")
 			if context == "demo-gitops" {
 				m.activate("install")
-				m.activate(mock.GA)
 				m.flow.saveConfig = filepath.Join(dir, "selection.yaml")
 			} else {
 				m.activate("upgrade")
 			}
 			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-			m.key(enter)
-			digest := m.plan.Digest
+			if context == "demo-gitops" {
+				m.key(enter)
+			}
+			digest, selectionPath := m.plan.Digest, m.flow.saveConfig
 			m.activate("approve")
 			m.pathInput = []rune(used)
 			m.key(enter)
@@ -191,6 +192,11 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 			if files, err := os.ReadDir(used); err != nil || len(files) != 0 {
 				t.Fatal("existing directory was modified")
 			}
+			if selectionPath != "" {
+				if _, err := os.Stat(selectionPath); !os.IsNotExist(err) || m.flow.saveConfig != selectionPath {
+					t.Fatal("rejected directory should leave the selection export pending")
+				}
+			}
 			m.pathInput = []rune(fresh)
 			if m.key(enter) != nil || m.screen != screenReview || m.plan.Digest != digest || m.flow.output != fresh {
 				t.Fatal("correction must preserve the plan and return to review")
@@ -199,6 +205,12 @@ func TestGitOpsRetryDirectory(t *testing.T) {
 				t.Fatal("wrote stages before reconfirmation")
 			}
 			m.Update(m.key(enter)())
+			if selectionPath != "" {
+				selection, err := readSelection(selectionPath)
+				if err != nil || !slices.Equal(selection.Bundles, m.plan.Payload.Requested) {
+					t.Fatalf("wrong selection after retry: %v, %v", selection, err)
+				}
+			}
 			var result struct{ Plan mock.Plan }
 			data, err := os.ReadFile(filepath.Join(fresh, "stage-preview.json"))
 			if err != nil || json.Unmarshal(data, &result) != nil || result.Plan.Digest != digest || m.exitStatus() != nil {

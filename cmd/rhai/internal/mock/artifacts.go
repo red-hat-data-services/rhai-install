@@ -55,16 +55,19 @@ func fixtureImage(registry, component, version, purpose string) Image {
 }
 
 type Evidence struct {
-	SchemaVersion int    `json:"schemaVersion"`
-	Mock          bool   `json:"mock"`
-	Context       string `json:"context"`
-	RunID         string `json:"runId,omitempty"`
-	Release       string `json:"release,omitempty"`
-	Checkpoint    string `json:"checkpoint,omitempty"`
-	Reason        string `json:"reason,omitempty"`
-	Dependency    string `json:"dependency,omitempty"`
-	NextAction    string `json:"nextAction,omitempty"`
-	PlanDigest    string `json:"planDigest,omitempty"`
+	Variant          string              `json:"variantManifest,omitempty"`
+	Workloads        []Workload          `json:"retainedWorkloads,omitempty"`
+	BundleComponents map[string][]string `json:"bundleComponents,omitempty"`
+	SchemaVersion    int                 `json:"schemaVersion"`
+	Mock             bool                `json:"mock"`
+	Context          string              `json:"context"`
+	RunID            string              `json:"runId,omitempty"`
+	Release          string              `json:"release,omitempty"`
+	Checkpoint       string              `json:"checkpoint,omitempty"`
+	Reason           string              `json:"reason,omitempty"`
+	Dependency       string              `json:"dependency,omitempty"`
+	NextAction       string              `json:"nextAction,omitempty"`
+	PlanDigest       string              `json:"planDigest,omitempty"`
 }
 
 func SupportEvidence(c Cluster) Evidence {
@@ -75,6 +78,12 @@ func SupportEvidence(c Cluster) Evidence {
 	if c.Run != nil {
 		evidence.RunID, evidence.Checkpoint = c.Run.ID, c.Run.Checkpoint
 		evidence.PlanDigest = c.Run.Plan.Digest
+		p := c.Run.Plan.Payload
+		evidence.BundleComponents = p.BundleComponents
+		if p.Conversion != nil {
+			evidence.Variant = p.Conversion.Variant
+			evidence.Workloads = p.Conversion.Workloads
+		}
 	}
 	if problem := c.DiagnosticProblem(); problem != nil {
 		evidence.Reason, evidence.Dependency = problem.Reason, problem.Dependency
