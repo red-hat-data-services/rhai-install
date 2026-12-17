@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 func TestLegacyFixtureRecovery(t *testing.T) {
@@ -40,7 +42,7 @@ func TestLegacyFixtureRecovery(t *testing.T) {
 	if after, err := os.ReadFile(store.Path); err != nil || !bytes.Equal(after, data) {
 		t.Fatal("read changed fixture state")
 	}
-	upgrade, err := Build(saved, Request{Operation: "upgrade", Release: LatestPatch})
+	upgrade, err := store.Plan(saved, core.Request{Operation: "upgrade", Release: LatestPatch})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +50,7 @@ func TestLegacyFixtureRecovery(t *testing.T) {
 	if err != nil || patched.Cluster.Installation.ID != "serving-a" {
 		t.Fatalf("upgrade did not preserve the existing installation ID: %+v %v", patched, err)
 	}
-	var problem *Problem
+	var problem *core.Problem
 	if err := Verify(plan, plan.Digest); !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
 		t.Fatalf("expected a new review for a saved plan, got %v", err)
 	}
@@ -65,7 +67,7 @@ func TestLegacyFixtureRecovery(t *testing.T) {
 	}
 	payload.SourceManager = "direct"
 	payload.SourceRelease = helm.Installation.Release
-	if source, target := payload.ProductVersions(); source != GA || target != LatestPatch {
+	if source, target := ProductVersions(payload); source != GA || target != LatestPatch {
 		t.Fatalf("unexpected managed patch %s to %s", source, target)
 	}
 }
@@ -75,13 +77,13 @@ func TestProviderRollbackRequiresExclusiveReviewedCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}, Provision: "allow-install", Pause: true}
+	req := core.Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}, Provision: "allow-install", Pause: true}
 	plan, err := Build(c, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	applied := Cluster{Run: &Run{Plan: plan}, Provider: "external"}
-	if applied.RollbackRemovesAgentSandbox() {
+	applied := Cluster{State: core.State{Run: &core.Run{Plan: plan}, Provider: "external"}}
+	if RollbackRemovesAgentSandbox(applied.State) {
 		t.Fatal("rollback must respect an ownership change")
 	}
 	applied.Provider = "installer"
@@ -89,18 +91,18 @@ func TestProviderRollbackRequiresExclusiveReviewedCreation(t *testing.T) {
 		plan.Payload.Dependencies[i].RemoveOnRollback = false
 	}
 	applied.Run.Plan = newPlan(plan.Payload)
-	if applied.RollbackRemovesAgentSandbox() {
+	if RollbackRemovesAgentSandbox(applied.State) {
 		t.Fatal("a journal without reviewed cleanup must retain the provider")
 	}
 
 	// The restored selection also needs the missing provider.
-	c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"agent-sandboxing"}}
+	c.Installation = &core.Installation{ID: DefaultInstallationID, Release: GA, Manager: "direct", Bundles: []string{"agent-sandboxing"}}
 	plan, err = Build(c, req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	applied.Run.Plan = plan
-	if applied.RollbackRemovesAgentSandbox() {
+	if RollbackRemovesAgentSandbox(applied.State) {
 		t.Fatal("rollback would leave a restored bundle without its provider")
 	}
 }
@@ -110,7 +112,7 @@ func TestOpenShellComponentChangeRequiresReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}})
+	plan, err := Build(c, core.Request{Operation: "upgrade", Release: GA, Enable: []string{"agent-ops"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +126,7 @@ func TestOpenShellComponentChangeRequiresReview(t *testing.T) {
 		payload := plan.Payload
 		payload.BundleComponents = previous
 		old := newPlan(payload)
-		var problem *Problem
+		var problem *core.Problem
 		if err := Verify(old, old.Digest); !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
 			t.Fatalf("expected a new review for previous components %v, got %v", previous, err)
 		}
@@ -137,7 +139,7 @@ func TestLegacyServingPlanStillApplies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := Build(c, Request{Operation: "install", Release: GA, Bundles: []string{"model-serving"}})
+	plan, err := store.Plan(c, core.Request{Operation: "install", Release: GA, Bundles: []string{"model-serving"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +155,7 @@ func TestOldProvisioningPlanRequiresReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := Build(c, Request{Operation: "upgrade", Release: GA, Deployer: "argocd", Enable: []string{"agent-ops"}, Provision: "allow-install"})
+	plan, err := Build(c, core.Request{Operation: "upgrade", Release: GA, Deployer: "argocd", Enable: []string{"agent-ops"}, Provision: "allow-install"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,8 +163,49 @@ func TestOldProvisioningPlanRequiresReview(t *testing.T) {
 		plan.Payload.Dependencies[i].Access = nil
 	}
 	old := newPlan(plan.Payload)
-	var problem *Problem
+	var problem *core.Problem
 	if err := Verify(old, old.Digest); !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
 		t.Fatalf("legacy provider plan should require a new review: %v", err)
+	}
+}
+
+// These approvals come from the original demo at 4d2a6117346d. Compare
+// against the baseline rather than recomputing both sides with the new types.
+func TestBaselinePlanCompatibility(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	for _, tc := range []struct{ operation, release, digest string }{
+		{"install", "3.7.0", "sha256:744276c261388839e677a41d6030e2670ef11e8cea6e7c459a6c3a0046091d79"},
+		{"upgrade", "3.7.1", "sha256:0d42d13174310ab70a5354a79d62a746d378edf1706b4752109f08c79272d790"},
+	} {
+		c, err := store.Get("demo-direct")
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := store.Plan(c, core.Request{Operation: tc.operation, Release: tc.release})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.Digest != tc.digest {
+			t.Fatalf("%s digest %s, baseline %s", tc.operation, plan.Digest, tc.digest)
+		}
+		if _, err := store.Apply(c.Context, plan, tc.digest, "external"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = store.Plan(c, core.Request{Operation: tc.operation, Release: tc.release})
+		var problem *core.Problem
+		if !errors.As(err, &problem) || problem.Reason != "PLAN_STALE" {
+			t.Fatalf("expected a stale snapshot after %s, got %v", tc.operation, err)
+		}
+	}
+
+	const digest = "sha256:289857e31e5a507abe813abbb2158061a2a7a177212ff7fcf25fc3154eeae1cd"
+	for _, action := range []string{"resume", "commit"} {
+		result, err := store.Recover("demo-olm-rollback", "mig-demo-03", action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if run := result.Cluster.Run; run == nil || run.Plan.Digest != digest {
+			t.Fatalf("%s changed the interrupted plan: %+v", action, run)
+		}
 	}
 }

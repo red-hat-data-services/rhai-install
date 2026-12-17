@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -22,8 +23,8 @@ func TestRestoreClaimedOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var conflict *mock.Problem
-	err = discardClaimedPlan(path, claimed, info)
+	var conflict *core.Problem
+	err = discardClaimedPlan(mock.Store{}, path, claimed, info)
 	if !errors.As(err, &conflict) || conflict.Reason != "OUTPUT_CONFLICT" {
 		t.Fatalf("expected output conflict, got %v", err)
 	}
@@ -80,7 +81,7 @@ func TestClaimedPlanWithConcurrentOutput(t *testing.T) {
 			if err := os.WriteFile(path, []byte("new output"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			err = discardClaimedPlan(path, claimed, original)
+			err = discardClaimedPlan(mock.Store{}, path, claimed, original)
 			if data, readErr := os.ReadFile(path); readErr != nil || string(data) != "new output" {
 				t.Fatalf("lost concurrent output: %q, %v", data, readErr)
 			}
@@ -93,7 +94,7 @@ func TestClaimedPlanWithConcurrentOutput(t *testing.T) {
 				}
 				return
 			}
-			var conflict *mock.Problem
+			var conflict *core.Problem
 			if !errors.As(err, &conflict) || conflict.Reason != "OUTPUT_CONFLICT" || !strings.Contains(conflict.NextAction, claimed) {
 				t.Fatalf("missing recovery path: %+v", conflict)
 			}
@@ -123,7 +124,7 @@ func TestGuidedPreviewDestination(t *testing.T) {
 			cmd.SetIn(strings.NewReader(tc.keys))
 			cmd.SetOut(&screen)
 			cmd.SetErr(&notices)
-			cmd.SetArgs([]string{tc.operation, "--context", "demo-helm", "--release", mock.LatestPatch, "--output", path})
+			cmd.SetArgs([]string{"--demo", tc.operation, "--context", "demo-helm", "--release", mock.LatestPatch, "--output", path})
 			if err := cmd.Execute(); !errors.Is(err, Exit(1)) || !strings.Contains(notices.String(), "No new plan saved") {
 				t.Fatalf("expected abandoned output to be reported: %v, %s", err, notices.String())
 			}
@@ -147,7 +148,7 @@ func TestGuidedPreflightInvalidatesOnlyOnce(t *testing.T) {
 		invoke(t, m.store, 0, "upgrade", "--context", "demo-argocd", "--release", mock.GA, "--output", path)
 	}
 	save()
-	info, err := inspectPlan(path)
+	info, err := inspectPlan(m.store, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +160,7 @@ func TestGuidedPreflightInvalidatesOnlyOnce(t *testing.T) {
 	}
 	save()
 	m.activate("fix-deployer")
-	if m.screen != screenPreviewDone || !verifiedPlan(path) || publishPlan(path, m.plan) == nil {
+	if m.screen != screenPreviewDone || !verifiedPlan(mock.Store{}, path) || publishPlan(path, m.plan) == nil {
 		t.Fatal("retry replaced another preview's output")
 	}
 }
@@ -175,7 +176,7 @@ func TestBlockedRollbackInvalidatesPlan(t *testing.T) {
 		{"missing", "mig-demo-01", "CONTEXT_NOT_FOUND"},
 	} {
 		invoke(t, store, 0, "rollback", "--context", "demo-olm", "--run", "mig-demo-01", "--output", path)
-		if !verifiedPlan(path) {
+		if !verifiedPlan(mock.Store{}, path) {
 			t.Fatal("expected executable recovery plan")
 		}
 		result := invoke(t, store, 1, "rollback", "--context", tc.context, "--run", tc.run, "--output", path)
@@ -196,7 +197,7 @@ func TestFailedPlanPublicationCleansOnlyOwnSelection(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "selection.yaml")
 	// A missing parent fails publication after the YAML has been created.
-	if err := exportPlan(filepath.Join(dir, "missing", "plan.json"), config, mock.Plan{}); err == nil {
+	if err := exportPlan(filepath.Join(dir, "missing", "plan.json"), config, core.Plan{}); err == nil {
 		t.Fatal("published to a missing directory")
 	}
 	if _, err := os.Stat(config); !os.IsNotExist(err) {

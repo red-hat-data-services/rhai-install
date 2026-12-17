@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -219,7 +220,7 @@ func assertFits(t *testing.T, m *ui) {
 
 func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
-	m := ui{store: store, flow: flow{context: "demo-olm", request: mock.Request{
+	m := ui{store: store, flow: flow{context: "demo-olm", request: core.Request{
 		Operation: "convert", Release: mock.GA, Pause: true,
 	}}}
 	m.loadContext()
@@ -240,7 +241,7 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	m.scroll = 5
 	requireContent(t, m.View().Content, "demo-olm · Red Hat OpenShift AI", m.plan.Digest, "Start handoff on demo-olm")
 	m.details = true
-	_, details := reviewView(m.plan, true)
+	_, details := reviewView(m.store, m.plan, true)
 	requireContent(t, details, "Gateway API", m.plan.Payload.ClusterID, "Installation ID "+mock.DefaultInstallationID)
 
 	progress := m.activate("approve")
@@ -256,7 +257,7 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 		"Rollback available until commit", "Roll back installation")
 	m.activate("rollback")
 	m.Update(m.activate("recover")())
-	requireContent(t, statusView(m.cluster, false), "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Source management restored", "model-serving · Unknown")
+	requireContent(t, statusView(m.store, m.cluster, false), "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Source management restored", "model-serving · Unknown")
 }
 
 func TestSingleInstallationDetails(t *testing.T) {
@@ -286,14 +287,14 @@ func TestRuntimeObservationMatchesRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := mock.Request{Operation: "convert", Release: mock.GA, Pause: true}
-	before, err := mock.Build(cluster, request)
+	request := core.Request{Operation: "convert", Release: mock.GA, Pause: true}
+	before, err := store.Plan(cluster, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cluster.Observed = []mock.BundleObservation{{ID: "model-serving", Release: mock.MigrationSource, Condition: "Ready"}}
-	requireContent(t, statusView(cluster, false), "model-serving · Unknown", "Workload verification · Unknown")
-	after, err := mock.Build(cluster, request)
+	cluster.Observed = []core.BundleObservation{{ID: "model-serving", Release: mock.MigrationSource, Condition: "Ready"}}
+	requireContent(t, statusView(store, cluster, false), "model-serving · Unknown", "Workload verification · Unknown")
+	after, err := store.Plan(cluster, request)
 	if err != nil || before.Digest != after.Digest {
 		t.Fatalf("runtime observation changed installation intent: %v", err)
 	}
@@ -301,7 +302,7 @@ func TestRuntimeObservationMatchesRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireContent(t, statusView(result.Cluster, false), "Last committed installation", "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Active run",
+	requireContent(t, statusView(store, result.Cluster, false), "Last committed installation", "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Active run",
 		"Observed bundle conditions · "+mock.GA, "model-serving · Ready", "Workload verification · Fixture checks passed")
 }
 
@@ -566,7 +567,7 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 					requireContent(t, plain, " "+c.Context)
 				}
 			}
-			requireContent(t, plain, "13 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
+			requireContent(t, plain, "13 available", "> "+m.contexts[index].Context, m.contexts[index].APIServer, "Esc Exit")
 			if size.Width >= 54 && index == 0 {
 				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Convert OLM · 3.7.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
 			}

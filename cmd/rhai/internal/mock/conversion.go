@@ -3,32 +3,19 @@ package mock
 import (
 	"slices"
 	"time"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 // Illustrative qualification for one fixture pair. The fixture clock keeps
 // saved plans reproducible and lets tests cross the support boundary.
 const supportEnd = "2027-06-01"
 
-type Workload struct {
-	Component string `json:"component"`
-	Release   string `json:"release"`
-	Digest    string `json:"digest"`
-}
-
-type Qualification struct {
-	Source     string     `json:"sourceRelease"`
-	Parent     string     `json:"targetParent"`
-	Variant    string     `json:"variantManifest"`
-	Promotion  string     `json:"promotionRecord"`
-	Workloads  []Workload `json:"retainedWorkloads"`
-	SupportEnd string     `json:"returnSupportEnd"`
-}
-
-func qualifiedPair() Qualification {
-	q := Qualification{Source: GA, Parent: GA, Variant: "mock-amd64-cpu-" + GA,
+func qualifiedPair() core.Qualification {
+	q := core.Qualification{Source: GA, Parent: GA, Variant: "mock-amd64-cpu-" + GA,
 		Promotion: "mock-serving-" + GA, SupportEnd: supportEnd}
 	for _, component := range []string{"foundation", "kserve"} {
-		q.Workloads = append(q.Workloads, Workload{component, GA, digest([]string{component, GA})})
+		q.Workloads = append(q.Workloads, core.Workload{Component: component, Release: GA, Digest: digest([]string{component, GA})})
 	}
 	return q
 }
@@ -38,29 +25,22 @@ func (c Cluster) returnSupported() bool {
 	return err == nil && c.FixtureDate < supportEnd
 }
 
-func (c Cluster) conversionBlocker() *Problem {
+func (c Cluster) conversionBlocker() *core.Problem {
 	inst := c.Installation
 	if inst == nil || inst.Manager != "OLM" {
-		return Block("OLM_SOURCE_REQUIRED", "Conversion requires an OLM installation.", "Check installation management in status.")
+		return core.Block("OLM_SOURCE_REQUIRED", "Conversion requires an OLM installation.", "Check installation management in status.")
 	}
 	if inst.Release == MigrationSource {
-		return Block("OLM_UPGRADE_REQUIRED", "Upgrade through OLM first.", "Use the existing OLM upgrade path. Rehearse the next step with demo-olm.")
+		return core.Block("OLM_UPGRADE_REQUIRED", "Upgrade through OLM first.", "Use the existing OLM upgrade path. Rehearse the next step with demo-olm.")
 	}
 	q := qualifiedPair()
 	if inst.Release != q.Source || !slices.Equal(inst.Bundles, []string{"model-serving"}) || !slices.Equal(c.Workloads, q.Workloads) {
-		return Block("CONVERSION_UNQUALIFIED", "No qualified pair retains the installed workloads.", "Check the exact source, selection and executable digests.")
+		return core.Block("CONVERSION_UNQUALIFIED", "No qualified pair retains the installed workloads.", "Check the exact source, selection and executable digests.")
 	}
 	if !c.returnSupported() {
-		return Block("CONVERSION_UNQUALIFIED", "OLM return support is unavailable.", "Choose a pair with active return support.")
+		return core.Block("CONVERSION_UNQUALIFIED", "OLM return support is unavailable.", "Choose a pair with active return support.")
 	}
 	return nil
-}
-
-// The pinned source survives a paused or rolled-back reverse handoff.
-type ReturnWindow struct {
-	RunID  string       `json:"conversionRunId,omitempty"`
-	Source Installation `json:"source"`
-	Closed bool         `json:"closedByHelmChange,omitempty"`
 }
 
 // Older fixtures kept only the pinned OLM installation. The latest journal
@@ -79,17 +59,12 @@ func (c *Cluster) restoreConversionID() {
 	}
 }
 
-func (c Cluster) ReturnStatus() string {
-	_, message := c.returnEligibility()
-	return message
-}
-
 func (c Cluster) returnEligibility() (bool, string) {
 	ok, reason := c.returnConditions()
 	if !ok {
 		return false, reason
 	}
-	if c.Run != nil && c.Run.Plan.Payload.Operation == "return" && len(Actions(c.Run)) > 0 {
+	if c.Run != nil && c.Run.Plan.Payload.Operation == "return" && len(core.Actions(c.Run)) > 0 {
 		return false, "Restoration in progress · " + c.Run.ID
 	}
 	if c.Return.RunID == "" {
@@ -122,14 +97,7 @@ func (c Cluster) returnConditions() (bool, string) {
 	return true, "Available until " + supportEnd + " or the next Helm change"
 }
 
-func (p Payload) TargetManager() string {
-	if p.Operation == "return" {
-		return "OLM"
-	}
-	return p.Deployer
-}
-
-func (p Payload) ReturnNotice() string {
+func ReturnNotice(p core.Payload) string {
 	switch {
 	case p.Operation == "convert" && p.Conversion != nil:
 		return "Roll back to OLM until " + p.Conversion.SupportEnd + " or the next Helm change"
@@ -139,7 +107,7 @@ func (p Payload) ReturnNotice() string {
 	return ""
 }
 
-func (c Cluster) checkOperation(r Request) error {
+func (c Cluster) checkOperation(r core.Request) error {
 	switch r.Operation {
 	case "convert":
 		if blocker := c.conversionBlocker(); blocker != nil {
@@ -147,24 +115,24 @@ func (c Cluster) checkOperation(r Request) error {
 		}
 	case "return":
 		if eligible, reason := c.returnEligibility(); !eligible {
-			return Block("RETURN_UNAVAILABLE", "Rollback to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
+			return core.Block("RETURN_UNAVAILABLE", "Rollback to OLM is unavailable. "+reason, "Inspect conversion eligibility in status.")
 		}
 		if r.Deployer != "" && r.Deployer != "direct" {
-			return Block("DEPLOYER_CONFLICT", "Return uses the existing direct deployer.", "Use the existing deployer.")
+			return core.Block("DEPLOYER_CONFLICT", "Return uses the existing direct deployer.", "Use the existing deployer.")
 		}
 	case "upgrade":
 		if c.Installation == nil {
-			return Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai install.")
+			return core.Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai --demo install.")
 		}
 		if c.Installation.Manager == "OLM" {
-			return Block("CONVERSION_REQUIRED", "Change management separately from a product upgrade.", "rhai convert --context "+c.Context+" --release "+GA+" --dry-run")
+			return core.Block("CONVERSION_REQUIRED", "Change management separately from a product upgrade.", "rhai --demo convert --context "+c.Context+" --release "+GA+" --dry-run")
 		}
 	case "install":
 		if c.Installation != nil {
-			return Block("DEPLOYER_CONFLICT", "An installation already exists under "+c.Installation.Manager, "Review available actions in status.")
+			return core.Block("DEPLOYER_CONFLICT", "An installation already exists under "+c.Installation.Manager, "Review available actions in status.")
 		}
 	default:
-		return Block("UNKNOWN_OPERATION", "Unsupported operation "+r.Operation, "Review available actions in status.")
+		return core.Block("UNKNOWN_OPERATION", "Unsupported operation "+r.Operation, "Review available actions in status.")
 	}
 	return nil
 }

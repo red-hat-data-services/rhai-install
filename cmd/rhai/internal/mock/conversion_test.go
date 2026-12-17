@@ -4,29 +4,31 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 func TestConversionQualification(t *testing.T) {
 	for _, tc := range []struct {
 		context string
-		request Request
+		request core.Request
 		reason  string
 	}{
-		{"demo-olm-earlier", Request{Operation: "convert", Release: GA}, "OLM_UPGRADE_REQUIRED"},
-		{"demo-olm-drift", Request{Operation: "convert", Release: GA}, "CONVERSION_UNQUALIFIED"},
-		{"demo-olm", Request{Operation: "convert"}, "TARGET_RELEASE_REQUIRED"},
-		{"demo-olm", Request{Operation: "convert", Release: LatestPatch}, "TRANSITION_PATH_UNAVAILABLE"},
-		{"demo-olm", Request{Operation: "upgrade", Release: GA}, "CONVERSION_REQUIRED"},
-		{"demo-olm", Request{Operation: "convert", Release: GA, Bundles: []string{}}, "CONVERSION_WORKLOAD_CHANGE"},
-		{"demo-return-expired", Request{Operation: "return"}, "RETURN_UNAVAILABLE"},
-		{"demo-helm", Request{Operation: "return"}, "RETURN_UNAVAILABLE"},
+		{"demo-olm-earlier", core.Request{Operation: "convert", Release: GA}, "OLM_UPGRADE_REQUIRED"},
+		{"demo-olm-drift", core.Request{Operation: "convert", Release: GA}, "CONVERSION_UNQUALIFIED"},
+		{"demo-olm", core.Request{Operation: "convert"}, "TARGET_RELEASE_REQUIRED"},
+		{"demo-olm", core.Request{Operation: "convert", Release: LatestPatch}, "TRANSITION_PATH_UNAVAILABLE"},
+		{"demo-olm", core.Request{Operation: "upgrade", Release: GA}, "CONVERSION_REQUIRED"},
+		{"demo-olm", core.Request{Operation: "convert", Release: GA, Bundles: []string{}}, "CONVERSION_WORKLOAD_CHANGE"},
+		{"demo-return-expired", core.Request{Operation: "return"}, "RETURN_UNAVAILABLE"},
+		{"demo-helm", core.Request{Operation: "return"}, "RETURN_UNAVAILABLE"},
 	} {
 		c, err := fixture(tc.context)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = Build(c, tc.request)
-		if p, ok := err.(*Problem); !ok || p.Reason != tc.reason {
+		if p, ok := err.(*core.Problem); !ok || p.Reason != tc.reason {
 			t.Fatalf("%s %+v: wanted %s, got %v", tc.context, tc.request, tc.reason, err)
 		}
 	}
@@ -36,7 +38,7 @@ func TestConversionQualification(t *testing.T) {
 		t.Fatal("accepted an unqualified same-minor source")
 	}
 	c.Installation.Release = GA
-	plan, err := Build(c, Request{Operation: "convert", Release: GA, Deployer: "argocd"})
+	plan, err := Build(c, core.Request{Operation: "convert", Release: GA, Deployer: "argocd"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +58,7 @@ func TestReturnRechecksSupport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plan, err := Build(c, Request{Operation: "convert", Release: GA})
+		plan, err := store.Plan(c, core.Request{Operation: "convert", Release: GA})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +66,7 @@ func TestReturnRechecksSupport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		reverse, err := Build(after.Cluster, Request{Operation: "return", Pause: pause})
+		reverse, err := store.Plan(after.Cluster, core.Request{Operation: "return", Pause: pause})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +92,7 @@ func TestReturnRechecksSupport(t *testing.T) {
 			t.Fatal("applied expired return")
 		}
 		c, err = store.Get(context)
-		if err != nil || c.Installation.Manager != "direct" || slices.Contains(c.Capabilities().Actions, "rollback") {
+		if err != nil || c.Installation.Manager != "direct" || slices.Contains(c.Capabilities.Actions, "rollback") {
 			t.Fatalf("unexpected state after expiry: %+v %v", c, err)
 		}
 	}
@@ -105,9 +107,9 @@ func TestLegacyConversionJournal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			apply := func(request Request) {
+			apply := func(request core.Request) {
 				t.Helper()
-				plan, err := Build(c, request)
+				plan, err := store.Plan(c, request)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -117,10 +119,10 @@ func TestLegacyConversionJournal(t *testing.T) {
 				}
 				c = result.Cluster
 			}
-			apply(Request{Operation: "convert", Release: GA})
+			apply(core.Request{Operation: "convert", Release: GA})
 			original := c.Run.ID
 			if scenario != "committed" && scenario != "mismatched" {
-				apply(Request{Operation: "return", Pause: true})
+				apply(core.Request{Operation: "return", Pause: true})
 			}
 			// Recreate the previous on-disk format, including its original digest.
 			old, err := store.change(context, func(c *Cluster) (bool, error) {
@@ -146,7 +148,7 @@ func TestLegacyConversionJournal(t *testing.T) {
 			}
 			switch scenario {
 			case "committed":
-				plan, err := Build(c, Request{Operation: "return"})
+				plan, err := store.Plan(c, core.Request{Operation: "return"})
 				if err != nil || plan.Payload.ConversionRunID != original {
 					t.Fatal(plan, err)
 				}
@@ -155,7 +157,7 @@ func TestLegacyConversionJournal(t *testing.T) {
 					t.Fatal("inferred an unrelated conversion")
 				}
 			case "pending":
-				if c.Return.RunID != "" || c.ReturnStatus() != "Restoration in progress · "+c.Run.ID {
+				if c.Return.RunID != "" || c.Capabilities.ReturnStatus != "Restoration in progress · "+c.Run.ID {
 					t.Fatal("inferred the reverse run as its own source")
 				}
 				for _, action := range []string{"resume", "commit"} {

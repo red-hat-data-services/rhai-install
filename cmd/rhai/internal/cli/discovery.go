@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -15,17 +16,27 @@ type nextCommand struct {
 	Command string `json:"command"`
 }
 
+// Keep copied commands on fixtures even when live discovery becomes the default.
+func demoCommand(args ...string) string {
+	for i, arg := range args {
+		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
+		}
+	}
+	return "rhai --demo " + strings.Join(args, " ")
+}
+
 // Action IDs describe intent. Include the actual command path for each
 // preview or recovery choice instead of treating IDs as command names.
-func nextCommands(c mock.Cluster, caps mock.Capabilities) []nextCommand {
+func (a *app) nextCommands(c core.Cluster, caps core.Capabilities) []nextCommand {
 	var steps []nextCommand
 	for _, action := range caps.Actions {
-		args := []string{"rhai", action, "--context", c.Context}
+		args := []string{action, "--context", c.Context}
 		switch action {
 		case "configure":
-			args = []string{"rhai", "--context", c.Context}
+			args = []string{"--context", c.Context}
 		case "install":
-			args = append(args, "--release", mock.LatestPatch, "--dry-run")
+			args = append(args, "--release", a.store.DefaultRelease(c.State, "install"), "--dry-run")
 		case "upgrade":
 			args = append(args, "--release", caps.Upgrades[0], "--dry-run")
 			if c.Installation.Manager == "standalone Helm" {
@@ -40,13 +51,13 @@ func nextCommands(c mock.Cluster, caps mock.Capabilities) []nextCommand {
 				args = append(args, "--run", c.Return.RunID, "--dry-run")
 			}
 		case "doctor":
-			if c.DiagnosticProblem() == nil {
+			if c.Diagnostic == nil {
 				continue
 			}
 		default:
 			continue
 		}
-		steps = append(steps, nextCommand{action, commandLine(args...)})
+		steps = append(steps, nextCommand{action, demoCommand(args...)})
 	}
 	return steps
 }
@@ -115,6 +126,9 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 }
 
 func (a *app) suggestions(cmd *cobra.Command, key string) []string {
+	if !a.demo {
+		return nil
+	}
 	switch key {
 	case "format":
 		return []string{"text", "json"}
@@ -132,14 +146,14 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	case "enable", "disable":
 		release, _ := cmd.Flags().GetString("release")
 		if release == "" {
-			release = mock.LatestPatch
+			release = a.store.DefaultRelease(core.State{}, "install")
 			if cmd.Name() == "upgrade" && a.context != "" {
 				if c, err := a.store.Get(a.context); err == nil {
-					release = mock.DefaultRelease(c, "upgrade")
+					release = a.store.DefaultRelease(c.State, "upgrade")
 				}
 			}
 		}
-		catalog, _ := mock.Catalog(release)
+		catalog, _ := a.store.Catalog(release)
 		var ids []string
 		for _, b := range catalog {
 			ids = append(ids, b.ID)
@@ -147,7 +161,7 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 		return ids
 	}
 	if key == "release" && (a.context == "" || cmd.Name() == "install") {
-		return mock.Releases()
+		return a.store.Releases()
 	}
 	c, err := a.store.Get(a.contextOrDefault())
 	if err != nil {
@@ -157,7 +171,7 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	case "run":
 		switch cmd.Name() {
 		case "resume", "commit", "rollback":
-			if !slices.Contains(c.Capabilities().Actions, cmd.Name()) {
+			if !slices.Contains(c.Capabilities.Actions, cmd.Name()) {
 				return nil
 			}
 			if cmd.Name() == "rollback" && !pendingRun(c) {
@@ -172,14 +186,14 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 			return []string{c.Installation.ID}
 		}
 	case "release":
-		caps := c.Capabilities()
+		caps := c.Capabilities
 		if cmd.Name() == "convert" {
 			return caps.Conversions
 		}
 		if cmd.Name() == "upgrade" && !slices.Contains(caps.Actions, "upgrade") && !slices.Contains(caps.Actions, "configure") {
 			return nil
 		}
-		return mock.Targets(c.Installation)
+		return a.store.Targets(c.Installation)
 	}
 	return nil
 }

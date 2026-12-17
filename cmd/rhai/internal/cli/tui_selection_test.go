@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -45,7 +46,7 @@ func TestBlockedSelectionSaveAndReopen(t *testing.T) {
 	if m.key(enter) == nil || m.exitStatus() != Exit(1) {
 		t.Fatal("save should exit with the unresolved blocker")
 	}
-	requireContent(t, m.reopen, "rhai upgrade --context demo-openshell", "--release "+mock.GA, "--config '"+path+"'", "--dry-run")
+	requireContent(t, m.reopen, "rhai --demo upgrade --context demo-openshell", "--release "+mock.GA, "--config '"+path+"'", "--dry-run")
 	saved, err := readSelection(path)
 	if err != nil || !slices.Equal(saved.Bundles, []string{"agent-ops", "model-serving"}) || saved.Provision[mock.AgentSandbox] != "reuse-only" {
 		t.Fatalf("unexpected saved selection %+v: %v", saved, err)
@@ -54,7 +55,7 @@ func TestBlockedSelectionSaveAndReopen(t *testing.T) {
 	if got["reason"] != "DEPENDENCY_PROVISIONING_BLOCKED" {
 		t.Fatal(got)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("saving a selection changed fixture state")
 	}
 }
@@ -106,7 +107,7 @@ func TestConfigEditorAndRetry(t *testing.T) {
 	if m.screen != screenReview || m.exitStatus() != nil || !slices.Equal(m.plan.Payload.Requested, []string{"agent-ops", "model-serving"}) || m.plan.Payload.Provision != "allow-install" {
 		t.Fatal(m.View().Content)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("retry applied a change")
 	}
 }
@@ -114,12 +115,12 @@ func TestConfigEditorAndRetry(t *testing.T) {
 func TestProviderReviewAccess(t *testing.T) {
 	m := taskUI(t, "demo-openshell", "upgrade")
 	for _, tc := range []struct{ deployer, identity string }{{"argocd", "stage service account rhai-dependency-provider"}, {"direct", "fixture operator"}} {
-		plan, err := mock.Build(m.cluster, mock.Request{Operation: "upgrade", Release: mock.GA, Enable: []string{"agent-ops"}, Provision: "allow-install", Deployer: tc.deployer})
+		plan, err := m.store.Plan(m.cluster, core.Request{Operation: "upgrade", Release: mock.GA, Enable: []string{"agent-ops"}, Provision: "allow-install", Deployer: tc.deployer})
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, detail := reviewView(plan, true)
-		for _, view := range []string{preview(plan, true), detail} {
+		_, detail := reviewView(m.store, plan, true)
+		for _, view := range []string{preview(m.store, plan, true), detail} {
 			requireContent(t, view, tc.identity, "create subscriptions.operators.coreos.com", "agent-sandbox-operator in openshift-operators", "Agent Sandbox API available")
 		}
 	}

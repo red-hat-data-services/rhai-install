@@ -7,9 +7,24 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 type Store struct{ Path string }
+
+// Resolve the default only when accessing fixtures. Help, version and
+// command construction work without a home directory or a state file.
+func (s Store) statePath() (string, error) {
+	if s.Path != "" {
+		return s.Path, nil
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("set RHAI_MOCK_STATE to a local state file: %w", err)
+	}
+	return filepath.Join(dir, "rhai-mock", "state.json"), nil
+}
 
 var contexts = []string{
 	"demo-direct", "demo-helm", "demo-olm", "demo-olm-rollback", "demo-gitops",
@@ -20,38 +35,38 @@ var contexts = []string{
 func fixture(name string) (Cluster, error) {
 	index := slices.Index(contexts, name)
 	if index < 0 {
-		return Cluster{}, Block("CONTEXT_NOT_FOUND", "Unknown mock context "+name, "Select one of the demo contexts from rhai.")
+		return Cluster{}, core.Block("CONTEXT_NOT_FOUND", "Unknown mock context "+name, "Run rhai --demo to choose a fixture.")
 	}
-	c := Cluster{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}
+	c := Cluster{State: core.State{Context: name, ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", index+1)}}
 	switch name {
 	case "demo-argocd":
-		c.Installation = &Installation{DefaultInstallationID, GA, "argocd", []string{"model-serving"}}
+		c.Installation = &core.Installation{ID: DefaultInstallationID, Release: GA, Manager: "argocd", Bundles: []string{"model-serving"}}
 	case "demo-helm":
-		c.Installation = &Installation{DefaultInstallationID, GA, "direct", []string{"model-serving"}}
+		c.Installation = &core.Installation{ID: DefaultInstallationID, Release: GA, Manager: "direct", Bundles: []string{"model-serving"}}
 	case "demo-olm-earlier":
-		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "OLM", []string{"model-serving"}}
+		c.Installation = &core.Installation{ID: DefaultInstallationID, Release: MigrationSource, Manager: "OLM", Bundles: []string{"model-serving"}}
 	case "demo-olm", "demo-olm-rollback", "demo-olm-drift", "demo-return-expired":
-		c.Installation = &Installation{DefaultInstallationID, GA, "OLM", []string{"model-serving"}}
+		c.Installation = &core.Installation{ID: DefaultInstallationID, Release: GA, Manager: "OLM", Bundles: []string{"model-serving"}}
 		c.Workloads = qualifiedPair().Workloads
 		c.FixtureDate = "2027-01-01"
 		switch name {
 		case "demo-olm-drift":
 			c.Workloads[1].Digest = digest("unqualified")
 		case "demo-return-expired":
-			c.Return = &ReturnWindow{RunID: "mig-demo-01", Source: *c.Installation}
+			c.Return = &core.ReturnWindow{RunID: "mig-demo-01", Source: *c.Installation}
 			c.Installation.Manager = "direct"
 			c.FixtureDate = supportEnd
 		case "demo-olm-rollback":
-			plan, err := Build(c, Request{Operation: "convert", Release: GA, Pause: true})
+			plan, err := Build(c, core.Request{Operation: "convert", Release: GA, Pause: true})
 			if err != nil {
 				return Cluster{}, err
 			}
 			c.Sequence = 3
-			c.Run = &Run{ID: "mig-demo-03", Checkpoint: "adopted", Approval: "interactive",
+			c.Run = &core.Run{ID: "mig-demo-03", Checkpoint: "adopted", Approval: "interactive",
 				Plan: plan, Source: c.Installation, Fault: "TARGET_APPLY_FAILED"}
 		}
 	case "demo-openshell", "demo-openshell-reuse", "demo-openshell-denied", "demo-openshell-incompatible":
-		c.Installation = &Installation{DefaultInstallationID, MigrationSource, "standalone Helm", []string{"model-serving"}}
+		c.Installation = &core.Installation{ID: DefaultInstallationID, Release: MigrationSource, Manager: "standalone Helm", Bundles: []string{"model-serving"}}
 		c.Provider = map[string]string{
 			"demo-openshell-reuse": "external", "demo-openshell-denied": "denied",
 			"demo-openshell-incompatible": "incompatible",
@@ -61,7 +76,11 @@ func fixture(name string) (Cluster, error) {
 }
 
 func (s Store) load() (map[string]Cluster, error) {
-	data, err := os.ReadFile(s.Path)
+	path, err := s.statePath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]Cluster{}, nil
 	}
@@ -78,24 +97,43 @@ func (s Store) load() (map[string]Cluster, error) {
 	return states, nil
 }
 
+func (Store) DefaultContext() string { return contexts[0] }
+
 // Clusters uses a single state snapshot for all context picker rows.
-func (s Store) Clusters() ([]Cluster, error) {
+func (s Store) Clusters() ([]core.Cluster, error) {
 	states, err := s.load()
 	if err != nil {
 		return nil, err
 	}
-	var result []Cluster
+	var result []core.Cluster
 	for _, name := range contexts {
 		c, err := findCluster(states, name)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, c)
+		result = append(result, c.snapshot())
 	}
 	return result, nil
 }
 
-func (s Store) Get(name string) (Cluster, error) {
+func (c Cluster) snapshot() core.Cluster {
+	return core.Cluster{
+		State: c.State, Observed: c.Observed, APIServer: c.API(),
+		DefaultDeployer: c.ResolveDeployer(""), Capabilities: c.Capabilities(),
+		ProviderBlocker: c.AgentSandboxBlocker(), Diagnostic: c.DiagnosticProblem(),
+		SourceState: c.planningDigest(),
+	}
+}
+
+func (s Store) Get(name string) (core.Cluster, error) {
+	c, err := s.lookup(name)
+	if err != nil {
+		return core.Cluster{}, err
+	}
+	return c.snapshot(), nil
+}
+
+func (s Store) lookup(name string) (Cluster, error) {
 	states, err := s.load()
 	if err != nil {
 		return Cluster{}, err
@@ -118,7 +156,7 @@ func productVersion(version, sourceManager string) string {
 	return version
 }
 
-func (p Payload) ProductVersions() (source, target string) {
+func ProductVersions(p core.Payload) (source, target string) {
 	return productVersion(p.SourceRelease, ""), productVersion(p.TargetRelease, p.SourceManager)
 }
 
@@ -152,13 +190,18 @@ func findCluster(states map[string]Cluster, name string) (Cluster, error) {
 }
 
 func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster, error) {
+	path, err := s.statePath()
+	if err != nil {
+		return Cluster{}, err
+	}
+	s.Path = path
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0700); err != nil {
 		return Cluster{}, err
 	}
 	lockPath := s.Path + ".lock"
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if errors.Is(err, os.ErrExist) {
-		return Cluster{}, Block("OPERATION_IN_PROGRESS", "The mock state is locked by another process.", "Retry after the other mock command exits.")
+		return Cluster{}, core.Block("OPERATION_IN_PROGRESS", "The mock state is locked by another process.", "Retry after the other mock command exits.")
 	}
 	if err != nil {
 		return Cluster{}, err
@@ -198,40 +241,52 @@ func (s Store) change(name string, update func(*Cluster) (bool, error)) (Cluster
 	return c, nil
 }
 
-type Result struct {
-	Cluster Cluster
-	Events  []string
+// Plan checks that the selected snapshot still identifies the same local
+// fixture. Only the store needs its simulated clock and sequence counter.
+func (s Store) Plan(snapshot core.Cluster, r core.Request) (core.Plan, error) {
+	c, err := s.lookup(snapshot.Context)
+	if err != nil {
+		return core.Plan{}, err
+	}
+	if c.ID != snapshot.ID || c.planningDigest() != snapshot.SourceState {
+		return core.Plan{}, core.Block("PLAN_STALE", "Fixture state changed since discovery.", "Refresh the cluster and review the new plan.")
+	}
+	return Build(c, r)
 }
 
-func (s Store) Apply(context string, plan Plan, approvedDigest, approval string) (Result, error) {
-	if err := Verify(plan, approvedDigest); err != nil {
-		return Result{}, err
+func (Store) Verify(plan core.Plan, approval string) error {
+	return Verify(plan, approval)
+}
+
+func (s Store) Apply(context string, plan core.Plan, approvedDigest, approval string) (core.Result, error) {
+	if err := s.Verify(plan, approvedDigest); err != nil {
+		return core.Result{}, err
 	}
 	p := plan.Payload
 	if p.Deployer != "direct" {
-		return Result{}, Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai apply PLAN --render-to DIR.")
+		return core.Result{}, core.Block("DEPLOYER_CONFLICT", "This plan belongs to Argo CD.", "Render its stage previews using rhai --demo apply PLAN --render-to DIR.")
 	}
-	current, err := s.Get(context)
+	current, err := s.lookup(context)
 	if err != nil {
-		return Result{}, err
+		return core.Result{}, err
 	}
 	if current.ID != p.ClusterID {
-		return Result{}, Block("CLUSTER_ID_MISMATCH", "Plan cluster "+p.ClusterID+" differs from "+current.ID, "Use the plan's fixture context.")
+		return core.Result{}, core.Block("CLUSTER_ID_MISMATCH", "Plan cluster "+p.ClusterID+" differs from "+current.ID, "Use the plan's fixture context.")
 	}
 	events := []string{}
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		if c.ID != p.ClusterID {
-			return false, Block("CLUSTER_ID_MISMATCH", "The plan and fixture cluster IDs differ.", "Use the plan's fixture context.")
+			return false, core.Block("CLUSTER_ID_MISMATCH", "The plan and fixture cluster IDs differ.", "Use the plan's fixture context.")
 		}
 		if c.Run != nil && c.Run.Plan.Digest == plan.Digest {
 			events = append(events, "Reviewed plan already has run "+c.Run.ID)
 			return false, nil
 		}
 		if p.SourceState != c.planningDigest() {
-			return false, Block("PLAN_STALE", "Fixture state changed since review.", "Generate and review a new plan.")
+			return false, core.Block("PLAN_STALE", "Fixture state changed since review.", "Generate and review a new plan.")
 		}
 		// Rebuild from the recorded choices before executing any saved action.
-		rebuilt, err := Build(*c, Request{Operation: p.Operation, Release: p.TargetRelease,
+		rebuilt, err := Build(*c, core.Request{Operation: p.Operation, Release: p.TargetRelease,
 			Deployer: p.Deployer, Bundles: p.Requested, Provision: p.Provision,
 			Registry: p.Registry, OLMSource: p.OLMSource, Pause: p.Pause})
 		// Verify has already excluded legacy plans affected by catalog changes.
@@ -240,7 +295,7 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 			rebuilt = newPlan(rebuilt.Payload)
 		}
 		if err != nil || rebuilt.Digest != plan.Digest {
-			return false, Block("PLAN_STALE", "The reviewed actions cannot be reproduced.", "Generate and review a new plan.")
+			return false, core.Block("PLAN_STALE", "The reviewed actions cannot be reproduced.", "Generate and review a new plan.")
 		}
 		if len(p.Changes) == 0 {
 			events = append(events, "No changes to apply")
@@ -257,7 +312,7 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 			c.Workloads = nil
 		}
 		c.Sequence++
-		c.Run = &Run{ID: fmt.Sprintf("%s-demo-%02d", prefix, c.Sequence),
+		c.Run = &core.Run{ID: fmt.Sprintf("%s-demo-%02d", prefix, c.Sequence),
 			Checkpoint: "verified", Approval: approval, Plan: plan, Source: c.Installation, SourceObserved: c.Observed}
 		for _, dep := range p.Dependencies {
 			if dep.ID == AgentSandbox && dep.Action == "install" {
@@ -266,7 +321,7 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 			}
 		}
 		observeVerified(c)
-		action, _ := p.Handoff()
+		action, _ := Handoff(p)
 		if action == "" {
 			action = "Apply reviewed actions"
 		}
@@ -277,23 +332,23 @@ func (s Store) Apply(context string, plan Plan, approvedDigest, approval string)
 		}
 		return true, nil
 	})
-	return Result{Cluster: c, Events: events}, err
+	return core.Result{Cluster: c.snapshot(), Events: events}, err
 }
 
 func observeVerified(c *Cluster) {
 	p := c.Run.Plan.Payload
-	c.Observed = make([]BundleObservation, 0, len(p.Effective))
+	c.Observed = make([]core.BundleObservation, 0, len(p.Effective))
 	for _, bundle := range p.Effective {
-		c.Observed = append(c.Observed, BundleObservation{bundle, p.TargetRelease, "Ready"})
+		c.Observed = append(c.Observed, core.BundleObservation{ID: bundle, Release: p.TargetRelease, Condition: "Ready"})
 	}
 }
 
 func commit(c *Cluster) {
 	p := c.Run.Plan.Payload
-	c.Installation = &Installation{p.Installation, p.TargetRelease, p.Deployer, p.Requested}
+	c.Installation = &core.Installation{ID: p.Installation, Release: p.TargetRelease, Manager: p.Deployer, Bundles: p.Requested}
 	switch p.Operation {
 	case "convert":
-		c.Return = &ReturnWindow{RunID: c.Run.ID, Source: *c.Run.Source}
+		c.Return = &core.ReturnWindow{RunID: c.Run.ID, Source: *c.Run.Source}
 	case "return":
 		c.Installation = &c.Return.Source
 		c.Return = nil
@@ -301,39 +356,22 @@ func commit(c *Cluster) {
 	c.Run.Checkpoint = "committed"
 }
 
-// Completed permits an explicit retry without offering finished actions in discovery.
-func (run *Run) Completed(action string) bool {
-	return (action == "commit" && run.Checkpoint == "committed") ||
-		(action == "rollback" && run.Checkpoint == "rolled_back")
-}
-
-func Actions(run *Run) []string {
-	switch run.Checkpoint {
-	case "adopted":
-		return []string{"resume", "rollback"}
-	case "verified":
-		return []string{"commit", "rollback", "resume"}
-	default:
-		return nil
-	}
-}
-
 // RollbackRemovesAgentSandbox follows the reviewed action. Older journals
 // without a cleanup decision retain the provider.
-func (c Cluster) RollbackRemovesAgentSandbox() bool {
-	return c.Provider == "installer" && c.Run != nil && slices.ContainsFunc(c.Run.Plan.Payload.Dependencies, func(dep Provider) bool {
+func RollbackRemovesAgentSandbox(c core.State) bool {
+	return c.Provider == "installer" && c.Run != nil && slices.ContainsFunc(c.Run.Plan.Payload.Dependencies, func(dep core.Provider) bool {
 		return dep.ID == AgentSandbox && dep.Action == "install" && dep.Owner == "installer" && dep.RemoveOnRollback
 	})
 }
 
-func (s Store) Recover(context, id, action string) (Result, error) {
+func (s Store) Recover(context, id, action string) (core.Result, error) {
 	c, err := s.change(context, func(c *Cluster) (bool, error) {
 		run := c.Run
 		if run == nil || run.ID != id {
-			return false, Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai status --context "+context)
+			return false, core.Block("RUN_NOT_FOUND", "No matching run in "+context, "rhai --demo status --context "+context)
 		}
 		if run.Plan.Payload.ClusterID != c.ID {
-			return false, Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
+			return false, core.Block("CLUSTER_ID_MISMATCH", "The run and fixture cluster IDs differ.", "Use the context recorded in the run.")
 		}
 		// Recovery must verify the original journal even for a retired pilot release.
 		if err := verifyDigest(run.Plan, run.Plan.Digest); err != nil {
@@ -342,20 +380,20 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		if run.Completed(action) {
 			return false, nil
 		}
-		if !slices.Contains(Actions(run), action) {
-			return false, Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai status --context "+context)
+		if !slices.Contains(core.Actions(run), action) {
+			return false, core.Block("STAGE_BLOCKED", "Cannot "+action+" at "+run.Checkpoint, "rhai --demo status --context "+context)
 		}
 		p := run.Plan.Payload
 		if action != "rollback" && p.Conversion != nil {
 			if p.Operation == "return" {
 				if ok, reason := c.returnConditions(); !ok {
-					return false, Block("RETURN_UNAVAILABLE", "Cannot continue OLM restoration. "+reason, "Inspect conversion eligibility in status.")
+					return false, core.Block("RETURN_UNAVAILABLE", "Cannot continue OLM restoration. "+reason, "Inspect conversion eligibility in status.")
 				}
 				if p.Installation != c.Return.Source.ID || p.Context != c.Context ||
 					(p.ConversionRunID != "" && p.ConversionRunID != c.Return.RunID) {
-					return false, Block("PLAN_STALE", "The pinned conversion changed.", "Review the run in status.")
+					return false, core.Block("PLAN_STALE", "The pinned conversion changed.", "Review the run in status.")
 				}
-			} else if err := c.checkOperation(Request{Operation: p.Operation}); err != nil {
+			} else if err := c.checkOperation(core.Request{Operation: p.Operation}); err != nil {
 				return false, err
 			}
 		}
@@ -370,7 +408,7 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		case "commit":
 			commit(c)
 		case "rollback":
-			if c.RollbackRemovesAgentSandbox() {
+			if RollbackRemovesAgentSandbox(c.State) {
 				c.Provider = ""
 			}
 			c.Installation = run.Source
@@ -380,5 +418,5 @@ func (s Store) Recover(context, id, action string) (Result, error) {
 		}
 		return true, nil
 	})
-	return Result{Cluster: c}, err
+	return core.Result{Cluster: c.snapshot()}, err
 }

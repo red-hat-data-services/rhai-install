@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
@@ -37,7 +38,7 @@ func (a *app) images() *cobra.Command {
 					return a.fail(cmd, err)
 				}
 			}
-			images, err := mock.Images(release, registry, selection.Bundles, source != "")
+			images, err := a.store.Images(release, registry, selection.Bundles, source != "")
 			if err != nil {
 				return a.fail(cmd, err)
 			}
@@ -75,12 +76,12 @@ func readOLMSource(path string) error {
 		return fmt.Errorf("expected one OLM source document")
 	}
 	if source.Release != mock.GA {
-		return mock.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.7.0 OLM fixture.", "Use a source YAML with release: \"3.7.0\".")
+		return core.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.7.0 OLM fixture.", "Use a source YAML with release: \"3.7.0\".")
 	}
 	return nil
 }
 
-func inventoryData(release, registry string, images []mock.Image) map[string]any {
+func inventoryData(release, registry string, images []core.Image) map[string]any {
 	return map[string]any{"schemaVersion": 1, "mock": true, "release": release, "registry": registry, "images": images}
 }
 
@@ -90,7 +91,7 @@ func displayField(value string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
-func evidenceText(e mock.Evidence) string {
+func evidenceText(e core.Evidence) string {
 	lines := []string{"Context       " + displayField(e.Context)}
 	if e.Release != "" {
 		lines = append(lines, "Release       "+displayField(e.Release))
@@ -136,7 +137,7 @@ func (a *app) support() *cobra.Command {
 			if err := checkSelectors(c, "", run, ""); err != nil {
 				return a.fail(cmd, err)
 			}
-			evidence := mock.SupportEvidence(c)
+			evidence := a.store.SupportEvidence(c)
 			if output != "" {
 				if dry {
 					err = writeJSON(output, evidence)
@@ -169,7 +170,7 @@ func (a *app) support() *cobra.Command {
 	return group
 }
 
-func writeSupport(path string, evidence mock.Evidence) error {
+func writeSupport(path string, evidence core.Evidence) error {
 	data, err := json.Marshal(evidence)
 	if err != nil {
 		return err
@@ -196,8 +197,8 @@ const (
 	maxArchiveSize  = 128 << 10
 )
 
-func readSupport(path string) (mock.Evidence, error) {
-	var evidence mock.Evidence
+func readSupport(path string) (core.Evidence, error) {
+	var evidence core.Evidence
 	file, err := os.OpenFile(path, os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return evidence, err

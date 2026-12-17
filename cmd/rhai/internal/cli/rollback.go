@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 )
@@ -17,12 +18,12 @@ func (a *app) rollback(cmd *cobra.Command, f flow) error {
 	// A blocked attempt must not leave an earlier approved plan at this path.
 	if f.output != "" {
 		f.dryRun = true
-		previous, err := inspectPlan(f.output)
+		previous, err := inspectPlan(a.store, f.output)
 		if err != nil {
 			return a.fail(cmd, err)
 		}
 		f.previousPlan = previous
-		if err := f.beginPreview(); err != nil {
+		if err := f.beginPreview(a.store); err != nil {
 			return a.fail(cmd, err)
 		}
 	}
@@ -35,17 +36,17 @@ func (a *app) rollback(cmd *cobra.Command, f flow) error {
 		if a.guided() {
 			return a.runUI(cmd, screenContext, f)
 		}
-		plan, err := mock.Build(c, f.request)
+		plan, err := a.store.Plan(c, f.request)
 		if err != nil {
 			return a.fail(cmd, err)
 		}
 		if !f.dryRun {
-			args := []string{"rhai", "rollback", "--context", c.Context, "--run", f.run, "--output", "restore.json"}
+			args := []string{"rollback", "--context", c.Context, "--run", f.run, "--output", "restore.json"}
 			if f.request.Pause {
 				args = append(args, "--pause")
 			}
-			next := commandLine(args...)
-			return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "Conversion committed. Restoring OLM management requires separate approval.", next))
+			next := demoCommand(args...)
+			return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "Conversion committed. Restoring OLM management requires separate approval.", next))
 		}
 		return a.finish(cmd, f, plan, false, "")
 	}
@@ -53,11 +54,11 @@ func (a *app) rollback(cmd *cobra.Command, f flow) error {
 		return a.fail(cmd, err)
 	}
 	if f.output != "" || f.request.Pause {
-		return a.fail(cmd, mock.Block("STAGE_BLOCKED", "Only a committed conversion can create a new recovery plan.", "rhai status --context "+c.Context))
+		return a.fail(cmd, core.Block("STAGE_BLOCKED", "Only a committed conversion can create a new recovery plan.", demoCommand("status", "--context", c.Context)))
 	}
 	if f.dryRun {
-		if !pendingRun(c) || !slices.Contains(mock.Actions(c.Run), "rollback") {
-			return a.fail(cmd, mock.Block("STAGE_BLOCKED", "No pending rollback.", "rhai status --context "+c.Context))
+		if !pendingRun(c) || !slices.Contains(core.Actions(c.Run), "rollback") {
+			return a.fail(cmd, core.Block("STAGE_BLOCKED", "No pending rollback.", demoCommand("status", "--context", c.Context)))
 		}
 		return a.output(cmd, recoverySummary(c, "rollback"), map[string]any{
 			"result": "preview", "operation": "rollback", "context": c.Context,
@@ -82,14 +83,14 @@ type rollbackDependency struct {
 	Owner  string `json:"owner"`
 }
 
-func rollbackDependencies(c mock.Cluster) []rollbackDependency {
+func rollbackDependencies(c core.Cluster) []rollbackDependency {
 	actions := []rollbackDependency{}
 	for _, dep := range c.Run.Plan.Payload.Dependencies {
 		if dep.ID != mock.AgentSandbox {
 			continue
 		}
 		action := "retain"
-		if c.RollbackRemovesAgentSandbox() {
+		if mock.RollbackRemovesAgentSandbox(c.State) {
 			action = "remove"
 		}
 		actions = append(actions, rollbackDependency{dep.ID, action, dep.Owner})
