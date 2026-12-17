@@ -85,7 +85,7 @@ The potential saving is the time to qualify and distribute an offer without coor
 | Concept | YAML kind | Responsibility |
 | --- | --- | --- |
 | Product | `Product` | Selects versioned features, binds their required components and chooses defaults. |
-| Feature bundle | `FeatureBundle` | Names the components required for a reusable capability. |
+| Feature bundle | `FeatureBundle` | Declares the capability, required and optional components, dependencies and runtime roles. |
 | Component | `Component` | Pins the Helm chart for one implementation release. |
 | Runtime | `Component` | Supplies a serving registration, notebook image or similar implementation for an existing feature. |
 | Offer | Entry in `Payload` | Makes one exact runtime release selectable for a specific product release, feature and platform within its signed scope. |
@@ -97,7 +97,7 @@ Start with the exact product entry in `Payload.spec.products[]`. Follow its dige
 
 | Reference | Role | Example | Resolve in |
 | --- | --- | --- | --- |
-| `Product.spec.features[].components[]` | Implementation required by the bundle | `kserve@0.15.0` | Product file |
+| `Product.spec.features[].components[]` | Required or selected optional implementation | `kserve@0.15.0` | Product file |
 | `Product.spec.features[].runtime.defaults[]` | Registrations installed by default with the feature | `vllm-nvidia@2.5.0` | Product file |
 | `Payload.spec.products[].runtimes[]` | Additional choice for that product, feature and platform | `vllm-nvidia@2.7.1` | Payload file |
 
@@ -166,6 +166,10 @@ Use annotations for display text and labels for discovery. A product declares `s
 
 ### OpenShift AI with serving and workbenches
 
+The bundle author defines what satisfies a capability. A product team must bind each required component exactly once and may omit an optional component. Every binding must satisfy its dependencies. The product sets versions, defaults and support policy. An offer must implement a declared role within that policy. Reject unknown roles, undeclared bindings and missing requirements at publication.
+
+For example, the serving bundle needs KServe and a cluster-provided GPU driver for each selected accelerator. Its optional metrics adapter needs KServe and an external metrics API. OpenShift AI below omits the adapter. A product enabling metrics would bind both `kserve@0.15.0` and `serving-metrics@1.1.0`, package both component records and qualify the API. If the API is absent, the CLI blocks that installation and identifies the external prerequisite. The installer leaves the API under its existing owner.
+
 `openshift-ai-3.8.2.yaml` contains the product and copies of all records it pins. Each `spec.features[]` entry binds the requirements of one selected bundle. Shared deployments must resolve to the same component release across features. The pipeline enforces that agreement. Digest placeholders stand for immutable OCI manifest digests.
 
 ```yaml
@@ -185,6 +189,7 @@ spec:
       components:
         - {name: kserve, version: "0.15.0"}
       runtime:
+        role: predictor
         defaults:
           - {name: vllm-nvidia, version: "2.5.0"}
           - {name: vllm-amd, version: "2.4.0"}
@@ -196,6 +201,7 @@ spec:
       components:
         - {name: notebook-controller, version: "1.2.0"}
       runtime:
+        role: notebook-image
         defaults:
           - {name: pytorch-notebook, version: "1.8.0"}
 ---
@@ -205,8 +211,17 @@ metadata:
   name: gpu-model-serving
 spec:
   version: "1.0.0"
+  capability: gpu-model-serving
   components:
-    - name: kserve
+    - {name: kserve, required: true}
+    - name: serving-metrics
+      required: false
+      dependsOn: [kserve]
+      external: [metrics-api]
+  runtimeRoles:
+    - name: predictor
+      dependsOn: [kserve]
+      external: [gpu-driver-per-accelerator]
 ---
 apiVersion: ai.redhat.com/v1alpha1
 kind: FeatureBundle
@@ -214,8 +229,11 @@ metadata:
   name: workbenches
 spec:
   version: "1.0.0"
+  capability: workbenches
   components:
-    - name: notebook-controller
+    - {name: notebook-controller, required: true}
+  runtimeRoles:
+    - {name: notebook-image, dependsOn: [notebook-controller]}
 ---
 apiVersion: ai.redhat.com/v1alpha1
 kind: Component
@@ -285,6 +303,7 @@ spec:
       components:
         - {name: kserve, version: "0.16.0"}
       runtime:
+        role: predictor
         defaults:
           - {name: vllm-nvidia, version: "2.5.0"}
 ---
@@ -294,8 +313,17 @@ metadata:
   name: gpu-model-serving
 spec:
   version: "1.0.0"
+  capability: gpu-model-serving
   components:
-    - name: kserve
+    - {name: kserve, required: true}
+    - name: serving-metrics
+      required: false
+      dependsOn: [kserve]
+      external: [metrics-api]
+  runtimeRoles:
+    - name: predictor
+      dependsOn: [kserve]
+      external: [gpu-driver-per-accelerator]
 ---
 apiVersion: ai.redhat.com/v1alpha1
 kind: Component
@@ -318,7 +346,7 @@ spec:
 
 ### One payload for multiple product releases
 
-`payload.yaml` is a separate OCI artifact. Each `spec.products[]` entry identifies a product by name, version and digest-pinned reference. Several versions of the same product can coexist. Each offer names one feature in that entry's product and one `Component` record in this file. Package each offered component version once, even when several products offer it.
+`payload.yaml` is a separate OCI artifact. Each `spec.products[]` entry identifies a product by name, version and digest-pinned reference. Several versions of the same product can coexist. Each offer names one feature in that entry's product and one `Component` record in this file. The feature binding supplies the runtime role. Package each offered component version once, even when several products offer it.
 
 ```yaml
 apiVersion: ai.redhat.com/v1alpha1
