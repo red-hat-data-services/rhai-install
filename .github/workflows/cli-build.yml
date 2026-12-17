@@ -64,7 +64,10 @@ jobs:
           tar -xzf "rhai_${RHAI_VERSION}_linux_amd64.tar.gz" rhai
           ./rhai version --format json | jq -e --arg commit "$commit" \
             '.mock and .version == env.RHAI_VERSION and .commit == $commit and .platform == "linux/amd64"'
-          ./rhai status --context demo-helm --format json | jq -e '.context == "demo-helm"'
+          ./rhai --demo status --context demo-helm --format json | jq -e '
+            .mock and .context == "demo-helm" and
+            (.nextCommands | length > 0) and
+            all(.nextCommands[]; .command | startswith("rhai --demo "))'
 
       - id: package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

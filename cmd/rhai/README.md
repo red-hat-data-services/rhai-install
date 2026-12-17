@@ -10,25 +10,36 @@ The [generated command reference](reference.md) lists the mock commands, options
 
 ## Install and verify the CLI
 
-All builds run the local mock. They use the same fixture state unless you set a different `RHAI_MOCK_STATE` path.
+Run `rhai --demo` to choose a simulated cluster. The demo never reads kubeconfig or contacts a cluster. It uses the same local fixture state across runs unless you choose a different `RHAI_MOCK_STATE` path.
+
+This build defaults to demo mode while live discovery is under development. Use `--demo` in scripts and saved commands to keep them offline when that default changes. You can place the flag before or after a command.
 
 ### Try the CLI without installing it
 
 With Go 1.26 or later, run the guided demo from any directory. Go resolves `@main` on each run and caches dependencies and build outputs.
 
 ```bash
-go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main --demo
 ```
 
 Pass commands and flags after the module path. This example previews an install with fresh fixtures so earlier runs cannot affect the result.
 
 ```bash
 RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
-  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main install \
+  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main --demo install \
   --context demo-direct --release 3.7.1 --dry-run
 ```
 
-To try a PR, replace `@main` with `@` followed by its commit SHA. This works with both `go run` and `go install`. You can also select a published version, for example `@v0.1.0-alpha.1` once available.
+To try a PR, replace `@main` with `@` followed by its commit SHA. Both `go run` and `go install` accept a commit or a published version.
+
+### Reproduce the original demo
+
+The CLI will keep its local demo as live cluster support is added. There is no separate release for the original mock. To replay the guided demo from before the installer core refactor, run the pinned commit with fresh local state.
+
+```bash
+RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
+  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@4d2a6117346d
+```
 
 ### Install with Go
 
@@ -82,14 +93,14 @@ demo_dir="$(mktemp -d)"
 export RHAI_MOCK_STATE="$demo_dir/state.json"
 go -C cmd/rhai build -o "$demo_dir/rhai" .
 export PATH="$demo_dir:$PATH"
-rhai
+rhai --demo
 ```
 
 The Go module, executable source, internal packages, tests, and this guide live under `cmd/rhai`. Run `make test` from the repository root to test the mock, `make lint` to lint it, and `make fmt` to format it. Lint runs the standard golangci-lint checks — including go vet — and fails on unformatted code; its configuration lives in `cmd/rhai/.golangci.yml`. The `cmd/rhai` Makefile pins the golangci-lint version and runs it through `go run`, so no separate installation is required; the first run downloads the tool and its dependencies. The examples below assume `rhai` is on your `PATH`. With redirected stdin or stdout, use explicit options and `--format json` for automation.
 
 Use a new path in `RHAI_MOCK_STATE` to reset the fixtures. Without it, the mock stores state in `rhai-mock/state.json` under your user cache directory. It stores the latest run per context. Use new destinations for all files and directories except [saved plans](#review-and-apply-a-saved-plan), which can replace a verified mock plan. If a process is killed during a state update and leaves a `.lock` file, use a fresh state path for the next rehearsal.
 
-The TUI opens directly on **Choose a demo cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --context demo-helm` to skip the picker.
+The TUI opens directly on **Choose a demo cluster**. Use the arrow keys to highlight a fixture, check its API address, and press **Enter** to see the actions for that cluster. Press **Esc** or choose **Switch cluster** to return to the list with the previous cluster highlighted. Use `rhai --demo --context demo-helm` to skip the picker.
 
 Press **f** on the initial list to prepare an image inventory or inspect a saved support bundle without selecting a cluster. To collect a new support bundle, select the source cluster first. Both interfaces validate the complete gzip stream and expect a single `evidence.json` entry in a regular archive file. The mock limits the JSON to 64 KiB and the archive to 128 KiB before and after decompression. Text views escape control characters. JSON output preserves the original field values.
 
@@ -116,26 +127,26 @@ In the TUI, press **?** to see shortcuts for the current screen and **Esc** to c
 
 | Cluster state | Try it | Available actions |
 | --- | --- | --- |
-| Empty | `rhai --context demo-direct` | Start installation or review prerequisites |
-| Empty GitOps demo | `rhai --context demo-gitops` | Prepare GitOps stages for a new installation |
-| Managed installation | `rhai --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
-| Managed by Argo CD | `rhai --context demo-argocd` | Prepare bundle changes or an upgrade as GitOps stages |
-| Provider blocked | `rhai --context demo-openshell-denied` or `rhai --context demo-openshell-incompatible` | Review prerequisites and retry discovery after administrator action |
-| Upgrade through OLM first | `rhai --context demo-olm-earlier` | Read why the existing OLM upgrade path is required |
-| Qualified OLM source | `rhai --context demo-olm` | Convert the manager while retaining workloads |
-| Unqualified workload | `rhai --context demo-olm-drift` | Inspect a digest mismatch that blocks conversion |
-| Expired return period | `rhai --context demo-return-expired` | Inspect why return is unavailable |
-| Standalone Helm | `rhai --context demo-openshell` | Review OpenShell adoption |
-| Interrupted handoff | `rhai --context demo-olm-rollback` | Review resume or rollback |
-| Verified and paused | Run the paused conversion below, then `rhai --context demo-olm` | Review commit, rollback, or another verification |
+| Empty | `rhai --demo --context demo-direct` | Start installation or review prerequisites |
+| Empty GitOps demo | `rhai --demo --context demo-gitops` | Prepare GitOps stages for a new installation |
+| Managed installation | `rhai --demo --context demo-helm` | Manage feature bundles at the installed version or upgrade to an available release |
+| Managed by Argo CD | `rhai --demo --context demo-argocd` | Prepare bundle changes or an upgrade as GitOps stages |
+| Provider blocked | `rhai --demo --context demo-openshell-denied` or `rhai --demo --context demo-openshell-incompatible` | Review prerequisites and retry discovery after administrator action |
+| Upgrade through OLM first | `rhai --demo --context demo-olm-earlier` | Read why the existing OLM upgrade path is required |
+| Qualified OLM source | `rhai --demo --context demo-olm` | Convert the manager while retaining workloads |
+| Unqualified workload | `rhai --demo --context demo-olm-drift` | Inspect a digest mismatch that blocks conversion |
+| Expired return period | `rhai --demo --context demo-return-expired` | Inspect why return is unavailable |
+| Standalone Helm | `rhai --demo --context demo-openshell` | Review OpenShell adoption |
+| Interrupted handoff | `rhai --demo --context demo-olm-rollback` | Review resume or rollback |
+| Verified and paused | Run the paused conversion below, then `rhai --demo --context demo-olm` | Review commit, rollback, or another verification |
 
-Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai install` on an installed cluster, choose **Manage feature bundles** to stay on the installed version or choose a supported upgrade or handoff. When the installed version is current, the upgrade action disappears. If you start `rhai upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
+Each cluster also offers status, diagnostics, and **Switch cluster**. If you start `rhai --demo install` on an installed cluster, choose **Manage feature bundles** to stay on the installed version or choose a supported upgrade or handoff. When the installed version is current, the upgrade action disappears. If you start `rhai --demo upgrade` on an empty cluster, choose **Start installation**. Changing tasks starts a fresh request for the selected cluster and clears previous flags, file destinations, and provider consent. Preview-only requests stay read-only. Each change or recovery action requires review before it updates the fixture.
 
-Use `rhai status --context demo-helm --format json` to inspect `capabilities.availableActions`, `recommendedAction`, `upgradeTargets`, `conversionTargets`, `returnToOLM`, `upToDate`, and any `blocker`. The top-level `nextCommands` array pairs action IDs with executable commands. For example, `configure` opens cluster actions with `rhai --context demo-helm`. These describe the current fixture snapshot. The planner rechecks state before a change. The TUI also offers **Switch cluster** and hides recovery writes in preview mode.
+Use `rhai --demo status --context demo-helm --format json` to inspect `capabilities.availableActions`, `recommendedAction`, `upgradeTargets`, `conversionTargets`, `returnToOLM`, `upToDate`, and any `blocker`. The top-level `nextCommands` array pairs action IDs with executable commands. For example, `configure` opens cluster actions with `rhai --demo --context demo-helm`. These describe the current fixture snapshot. The planner rechecks state before a change. The TUI also offers **Switch cluster** and hides recovery writes in preview mode.
 
 Recovery review identifies the cluster, run, and effect of the action. **Back** is selected by default. Press **d** for the full status and recovery evidence. After applying a plan, the mock replays the recorded steps. Press **Enter** to skip to the result.
 
-Status shows the product version and management method. Press **d** in status or plan review to show the installation ID, or run `rhai status --context demo-helm --verbose`. New mock installations use `rhoai-default`. Existing installations keep their ID through upgrades. For automation, read `installation.id` from `rhai status --format json` and pass it to `--installation` when needed.
+Status shows the product version and management method. Press **d** in status or plan review to show the installation ID, or run `rhai --demo status --context demo-helm --verbose`. New mock installations use `rhoai-default`. Existing installations keep their ID through upgrades. For automation, read `installation.id` from `rhai --demo status --format json` and pass it to `--installation` when needed.
 
 Unattended commands keep the requested operation and report a conflict if the cluster state prevents it.
 
@@ -150,7 +161,7 @@ The CLI build shown by `rhai version` is versioned separately from the OpenShift
 | `3.7.0-ea.1` | Early Access | 16, without the two OpenShell bundles |
 | `3.6.0` | Earlier OLM or standalone Helm installation | Source only, absent from the release picker |
 
-A guided installation opens the bundle picker at the latest qualified patch. Use **Esc** to choose a different release. A single eligible Helm patch or OLM conversion goes straight to review. Standalone Helm adoption asks for an explicit target. For automation, pin the release for installs, conversions and product upgrades. The release picker shows the number of bundles in each eligible release. `rhai bundles` defaults to `3.7.1`. Use `rhai bundles --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
+A guided installation opens the bundle picker at the latest qualified patch. Use **Esc** to choose a different release. A single eligible Helm patch or OLM conversion goes straight to review. Standalone Helm adoption asks for an explicit target. For automation, pin the release for installs, conversions and product upgrades. The release picker shows the number of bundles in each eligible release. `rhai --demo bundles` defaults to `3.7.1`. Use `rhai --demo bundles --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
 
 A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
@@ -161,8 +172,8 @@ Press **/** to filter clusters or bundles. **Enter** accepts the filter and **Es
 Search by bundle ID, display name, or component. For example, type **/openshell** and press **Enter**. Both **Agent Ops** and **Agent sandboxing with OpenShell** use OpenShell. The CLI uses the same case-insensitive search.
 
 ```bash
-rhai bundles --filter openshell
-rhai bundles --filter "Agent Ops" --format json
+rhai --demo bundles --filter openshell
+rhai --demo bundles --filter "Agent Ops" --format json
 ```
 
 ## Install and upgrade
@@ -170,9 +181,9 @@ rhai bundles --filter "Agent Ops" --format json
 Run these commands from the repository root to rehearse the original two-bundle mock. It uses a single installation. The [Product and feature bundle pilot](../../docs/pilot-proposal.md#selected-pilot-bundles) requires three product and bundle pairs plus a live coexistence test. The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
-rhai bundles
-rhai install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/two-bundle-pilot.yaml
-rhai upgrade --context demo-direct --release 3.7.1
+rhai --demo bundles
+rhai --demo install --context demo-direct --release 3.7.0 --config cmd/rhai/examples/two-bundle-pilot.yaml
+rhai --demo upgrade --context demo-direct --release 3.7.1
 ```
 
 For the original KServe example with Model serving and Optimized inference, use [`kserve.yaml`](examples/kserve.yaml) instead. It requires no Agent Sandbox provisioning.
@@ -187,13 +198,13 @@ From guided review, choose **Edit options** to revise the plan. Press **Esc** in
 
 Use a fresh state path or a fixture that still has no installation. Use `--dry-run` to print a preview. On install, conversion and upgrade, `--output FILE` implies `--dry-run` and saves the same JSON plan for review. This works for direct and Argo CD plans. You can still specify both flags. Use separate paths for `--output` and `--save-config`. If **Save plan** encounters an existing file, you can edit the selection and retry with a new path. Both exports use the final reviewed selection. In a path field, move with **←** and **→** or jump to the start and end with **Home** and **End**. Paste inserts text at the cursor.
 
-The saved plan determines what `rhai apply PLAN` does after approval. Direct plans update local fixture state. Argo CD plans write `stage-preview.json` in a new directory. See the [execution modes](../../docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation).
+The saved plan determines what `rhai --demo apply PLAN` does after approval. Direct plans update local fixture state. Argo CD plans write `stage-preview.json` in a new directory. See the [execution modes](../../docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation).
 
 ```bash
-rhai install --context demo-direct --release 3.7.0 \
+rhai --demo install --context demo-direct --release 3.7.0 \
   --config cmd/rhai/examples/two-bundle-pilot.yaml --output ./install-plan.json
-rhai apply ./install-plan.json --context demo-direct
-rhai status --context demo-direct --format json
+rhai --demo apply ./install-plan.json --context demo-direct
+rhai --demo status --context demo-direct --format json
 ```
 
 For unattended apply, supply `--approved-digest` with the independently approved digest. Direct apply also checks fixture identity and state. For unattended GitOps rendering, include `--render-to DIR`.
@@ -201,11 +212,11 @@ For unattended apply, supply `--approved-digest` with the independently approved
 An empty `demo-gitops` fixture defaults to Argo CD. To rehearse a direct install there, choose **Edit options** → **Change deployer** at review or pass `--deployer direct`. Subsequent upgrades follow the installed owner. For a GitOps rehearsal, run the following commands and check the output directory on the review screen before confirming. Rendering writes a synthetic stage description with `deployable: false` and leaves the fixture unchanged.
 
 ```bash
-rhai install --context demo-gitops --release 3.7.1 --output ./gitops-plan.json
-rhai apply ./gitops-plan.json
+rhai --demo install --context demo-gitops --release 3.7.1 --output ./gitops-plan.json
+rhai --demo apply ./gitops-plan.json
 ```
 
-Select **Choose GitOps directory**, enter a new path such as `./gitops`, then check the destination before selecting **Render GitOps stages**. Press **Esc** during path entry to cancel without writing files. Use **Change GitOps directory** to correct the path before rendering. If the destination already exists or cannot be written, edit the path and confirm again. The plan and digest stay the same. A rejected directory leaves `--save-config` pending, so you can still edit the plan before retrying or saving. To skip the picker, run `rhai apply ./gitops-plan.json --render-to ./gitops`.
+Select **Choose GitOps directory**, enter a new path such as `./gitops`, then check the destination before selecting **Render GitOps stages**. Press **Esc** during path entry to cancel without writing files. Use **Change GitOps directory** to correct the path before rendering. If the destination already exists or cannot be written, edit the path and confirm again. The plan and digest stay the same. A rejected directory leaves `--save-config` pending, so you can still edit the plan before retrying or saving. To skip the picker, run `rhai --demo apply ./gitops-plan.json --render-to ./gitops`.
 
 Treat a plan file as the output of one preview. When reusing a path, the mock invalidates the previous verified mock plan before preflight. If planning blocks, discard the old approval. Use a separate path for each concurrent preview. The mock rejects unrelated files and never replaces a GitOps stage directory. A usage error leaves the previous file intact. In the guided picker, cancelling or switching tasks before preflight preserves the old file. A request for `--output FILE` exits with status 1 if the session ends without saving a new plan there. Applying an approved empty plan returns `result: no-op` with the reviewed digest, preserves the previous run and creates no GitOps directory.
 
@@ -222,36 +233,36 @@ The mock rehearses the proposal in [ADR 0005](../../docs/adr/0005-same-minor-olm
 3. Review the pause and return conditions. Before commit, choose rollback to restore the original manager or commit to open a separate return window.
 
 ```bash
-rhai status --context demo-olm-earlier
-rhai convert --context demo-olm --release 3.7.0 --pause
-rhai status --context demo-olm
-rhai commit --context demo-olm --run mig-demo-01
+rhai --demo status --context demo-olm-earlier
+rhai --demo convert --context demo-olm --release 3.7.0 --pause
+rhai --demo status --context demo-olm
+rhai --demo commit --context demo-olm --run mig-demo-01
 ```
 
 After commit, compare two previews. **Roll back to OLM** creates a new plan that restores the pinned manager. The Helm patch changes KServe and ends return eligibility when it starts. Reads, previews and applied no-ops keep it open. The other limit is the fixture support end on 2027-06-01. The mock uses a fixed date of 2027-01-01 for the eligible source and the support end date for the expired fixture.
 
 ```bash
-rhai status --context demo-olm --format json
-rhai rollback --context demo-olm --run mig-demo-01 --dry-run
-rhai upgrade --context demo-olm --release 3.7.1 --dry-run
+rhai --demo status --context demo-olm --format json
+rhai --demo rollback --context demo-olm --run mig-demo-01 --dry-run
+rhai --demo upgrade --context demo-olm --release 3.7.1 --dry-run
 ```
 
-Before commit, `rhai rollback` reverses the pending run. After conversion commits, the same command prepares a separate reverse handoff with its own digest. Check the original conversion run ID and installation at review. JSON previews identify the original run in `conversionRunId`. An unattended request to roll back the original run cannot authorize that new plan. Use the conversion run ID from status and have the new digest approved independently.
+Before commit, `rhai --demo rollback` reverses the pending run. After conversion commits, the same command prepares a separate reverse handoff with its own digest. Check the original conversion run ID and installation at review. JSON previews identify the original run in `conversionRunId`. An unattended request to roll back the original run cannot authorize that new plan. Use the conversion run ID from status and have the new digest approved independently.
 
 ```bash
-rhai rollback --context demo-olm --run mig-demo-01 --output restore.json
-rhai apply restore.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST"
+rhai --demo rollback --context demo-olm --run mig-demo-01 --output restore.json
+rhai --demo apply restore.json --context demo-olm --approved-digest "$APPROVED_PLAN_DIGEST"
 ```
 
-To complete the round trip interactively from the same committed baseline, run `rhai rollback --context demo-olm --run mig-demo-01` and review the new plan. For a later Helm upgrade instead, omit `--dry-run` on the patch and review the warning. Only the direct fixture changes state. Argo CD conversion renders a stage preview. The mock cannot prove fencing, continuity, preservation of live writes or GitOps return.
+To complete the round trip interactively from the same committed baseline, run `rhai --demo rollback --context demo-olm --run mig-demo-01` and review the new plan. For a later Helm upgrade instead, omit `--dry-run` on the patch and review the warning. Only the direct fixture changes state. Argo CD conversion renders a stage preview. The mock cannot prove fencing, continuity, preservation of live writes or GitOps return.
 
-Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` for a recorded run fault or a discovery blocker. For example, `rhai doctor --context demo-openshell-denied` explains which prerequisite requires administrator action. The support bundle includes the reason, affected dependency and next action.
+Run IDs in this example assume fresh fixtures. Use the run ID printed by status after subsequent operations. For a seeded fault, use `rhai --demo doctor --context demo-olm-rollback --run mig-demo-03`. Status shows the failed checkpoint and the available resume and rollback actions. Doctor exits `1` for a recorded run fault or a discovery blocker. For example, `rhai --demo doctor --context demo-openshell-denied` explains which prerequisite requires administrator action. The support bundle includes the reason, affected dependency and next action.
 
 Conversion and upgrade previews with `--format json` include `recoveryClass`, `pauseBeforeCommit` and `rollbackBoundary`. A direct upgrade closes rollback after verification (`automatic-commit`) or waits for a separate decision (`explicit-commit`). The other boundary values are `gitops` for reviewed stage changes and `no-op` for an unchanged plan.
 
 The TUI review shows source and target management, what the handoff preserves, and when commit ends pre-commit rollback. Returning to OLM after commit requires a new plan. For a direct conversion or upgrade, press **p** at review to toggle the pause before commit. After the mock saves the local change, the checklist replays the completed steps. Press **Enter** to skip to the result. A paused run offers commit or rollback. The status screen shows the last committed installation, active target, and observed bundle conditions. A bundle with no fixture observation for that release reads **Unknown**. Platform readiness and workload verification each have their own row.
 
-For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks the source release. Use [serving-only.yaml](testdata/serving-only.yaml) for the matching selection. A combined inventory does not qualify a bundle change during conversion. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata. `rhai support analyze FILE` shows the recorded release and planned bundle components when available. Conversion evidence also includes the qualified variant and retained workload versions and digests.
+For a disconnected preview, use [`olm-source.yaml`](testdata/olm-source.yaml) for `--from-olm` and specify a demo mirror with `--registry mirror.demo.invalid`. The mock checks the source release. Use [serving-only.yaml](testdata/serving-only.yaml) for the matching selection. A combined inventory does not qualify a bundle change during conversion. The offline `images` command produces synthetic digest references from the selected catalog release and feature bundles. Support bundle collection and inspection use local mock archives containing fixture metadata. `rhai --demo support analyze FILE` shows the recorded release and planned bundle components when available. Conversion evidence also includes the qualified variant and retained workload versions and digests.
 
 ## Preview OpenShell adoption
 
@@ -260,14 +271,14 @@ The guided adoption flow preselects **Agent Ops** (`agent-ops`). The mock also a
 This scenario adopts a standalone OpenShell Helm release from `3.6.0` into `3.7.0`. Regenerate and review any saved OpenShell plans from older builds that included a companion. In-progress runs retain their original recovery journal.
 
 ```bash
-rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
+rhai --demo upgrade --context demo-openshell --release 3.7.0 --enable agent-ops
 ```
 
 The mock simulates Subscription creation. In the [live pilot](../../docs/pilot-proposal.md#test-direct-helm-installation-first), an administrator manages OLM subscriptions.
 
 In the mock, a missing Agent Sandbox provider triggers a guided choice. Select **Add Agent Sandbox to the plan** to add a Subscription and readiness gate to the plan, or **I’ll ask my administrator** to see the prerequisite and retry checks. Use `demo-openshell-reuse` to see automatic reuse under the existing owner, `demo-openshell-denied` to see the permission blocker, and `demo-openshell-incompatible` to see a provider conflict.
 
-To rehearse recovery, add `--pause` and choose rollback after verification. Run `rhai rollback --context NAME --run ID --dry-run --format json` and inspect the `dependencies` array for the Agent Sandbox owner and the `remove` or `retain` action. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
+To rehearse recovery, add `--pause` and choose rollback after verification. Run `rhai --demo rollback --context NAME --run ID --dry-run --format json` and inspect the `dependencies` array for the Agent Sandbox owner and the `remove` or `retain` action. In `demo-openshell`, rollback restores standalone Helm and removes the Agent Sandbox provider created exclusively for this run. In `demo-openshell-reuse`, the external provider stays in place. The mock models a single installation per fixture. A live run must verify ownership, remaining consumers, and removal permissions before cleanup.
 
 For an unattended preview, pass a config containing the provisioning choice. `--yes` approves the resolved plan and still requires explicit provisioning intent for a missing provider.
 
@@ -278,7 +289,7 @@ dependencyProvisioning:
 
 ### Recover from a blocked preview
 
-Try `rhai upgrade --context demo-openshell --release 3.7.0 --enable agent-ops --dry-run`. Choose **I’ll ask my administrator** to rehearse a blocked preview.
+Try `rhai --demo upgrade --context demo-openshell --release 3.7.0 --enable agent-ops --dry-run`. Choose **I’ll ask my administrator** to rehearse a blocked preview.
 
 - **Retry checks** reloads the config and fixture state. A successful retry returns to review or finishes the preview for `--dry-run`.
 - **Edit config** opens the file supplied with `--config` using `VISUAL` or `EDITOR`. Use a terminal editor or a command that waits for the editor to close. If neither is available, edit the displayed path externally and retry. The mock keeps picker choices for unchanged fields.
@@ -303,7 +314,7 @@ go -C cmd/rhai test -v -run TestPilotPreviews ./internal/cli
 Use the same input files to repeat a scenario manually with a fresh mock state. In the example below, replace the config path with another install selection from the table.
 
 ```bash
-rhai install --context demo-direct --release 3.7.0 \
+rhai --demo install --context demo-direct --release 3.7.0 \
   --config cmd/rhai/testdata/agent-ops.yaml --dry-run --format json
 ```
 
@@ -319,6 +330,8 @@ rhai install --context demo-direct --release 3.7.0 \
 The suite also exercises interrupted runs, plan replacement after a blocked preview, empty plans, and GitOps rendering.
 
 ## Prototype scope
+
+The CLI and TUI share the [installer core](internal/core) for requests, bundle selection, dependency expansion, plan data and recovery actions. Both use the same [backend interface](internal/cli/backend.go) for discovery, release data, planning and execution. The [demo backend](internal/mock) supplies the catalog, synthetic images, local state and simulated failures.
 
 The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
 

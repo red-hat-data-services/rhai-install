@@ -32,16 +32,16 @@ These commands use local fixtures. See the [walkthrough](README.md) for runnable
 
 ```text
 Red Hat OpenShift AI · local mock
-Run rhai to choose a demo cluster or use a command below.
+Run rhai --demo to choose a demo cluster. This build works offline only.
 
 Usage:
   rhai [flags]
   rhai [command]
 
 Examples:
-  rhai --context demo-helm
-  rhai status --context demo-helm --verbose
-  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai --demo --context demo-helm
+  rhai --demo status --context demo-helm --verbose
+  rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
 
 Getting started
   convert     Rehearse a management-only handoff between OLM and Helm
@@ -68,6 +68,7 @@ Diagnostics and tools
 
 Flags:
       --context string   fixture context
+      --demo             use local fixtures without reading kubeconfig (default true)
   -h, --help             help for rhai
   -v, --verbose          show plan and status details, including the installation ID
 
@@ -83,12 +84,13 @@ Usage
   rhai apply PLAN [flags]
 
 Examples
-  rhai apply install-plan.json --context demo-direct
-  rhai apply gitops-plan.json
-  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"
+  rhai --demo apply install-plan.json --context demo-direct
+  rhai --demo apply gitops-plan.json
+  rhai --demo apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"
 
 Common options
       --context string   fixture context
+      --demo             use local fixtures without reading kubeconfig (default true)
   -h, --help             help for apply
 
 Automation
@@ -115,6 +117,9 @@ Flags:
   -h, --help             help for bundles
       --product string   product ID (default "openshift-ai")
       --release string   fixture release (default "3.7.1")
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai commit
@@ -131,6 +136,9 @@ Flags:
   -h, --help             help for commit
       --run string       fixture run ID (required unattended)
   -v, --verbose          show plan and status details, including the installation ID
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai completion
@@ -143,6 +151,9 @@ Usage:
 
 Flags:
   -h, --help   help for completion
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai convert
@@ -154,11 +165,12 @@ Usage
   rhai convert [flags]
 
 Examples
-  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json
+  rhai --demo convert --context demo-olm --release 3.7.0 --pause --output conversion.json
 
 Common options
       --config string    read selection and dependency intent from YAML
       --context string   fixture context
+      --demo             use local fixtures without reading kubeconfig (default true)
       --dry-run          preview without changing fixture state
   -h, --help             help for convert
       --output string    save a JSON plan for either deployer (implies --dry-run)
@@ -195,6 +207,9 @@ Flags:
       --installation string   inspect this fixture installation
       --run string            inspect this fixture run
   -v, --verbose               show plan and status details, including the installation ID
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai images
@@ -213,6 +228,9 @@ Flags:
       --output string     new JSON inventory file
       --registry string   mirror prefix for synthetic references
       --release string    fixture catalog release
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai install
@@ -224,12 +242,14 @@ Usage
   rhai install [flags]
 
 Examples
-  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
-  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json
+  rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
 Common options
       --config string        read selection and dependency intent from YAML
       --context string       fixture context
+      --demo                 use local fixtures without reading kubeconfig
+                             (default true)
       --dry-run              preview without changing fixture state
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
@@ -265,6 +285,9 @@ Flags:
   -h, --help             help for resume
       --run string       fixture run ID (required unattended)
   -v, --verbose          show plan and status details, including the installation ID
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai rollback
@@ -276,11 +299,12 @@ Usage
   rhai rollback [flags]
 
 Examples
-  rhai rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
-  rhai rollback --context demo-olm --run mig-demo-01 --output restore.json
+  rhai --demo rollback --context demo-olm-rollback --run mig-demo-03 --dry-run
+  rhai --demo rollback --context demo-olm --run mig-demo-01 --output restore.json
 
 Common options
       --context string   fixture context
+      --demo             use local fixtures without reading kubeconfig (default true)
       --dry-run          preview recovery without writing fixture state
   -h, --help             help for rollback
       --output string    save a new post-commit recovery plan for independent
@@ -311,6 +335,9 @@ Flags:
       --product string        filter by product ID
       --run string            inspect this fixture run
   -v, --verbose               show plan and status details, including the installation ID
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai support
@@ -328,6 +355,9 @@ Available Commands:
 Flags:
   -h, --help   help for support
 
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
+
 Use "rhai support [command] --help" for more information about a command.
 ```
 
@@ -342,6 +372,9 @@ Usage:
 Flags:
       --format string   result format (text or json) (default "text")
   -h, --help            help for analyze
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ### rhai support collect
@@ -354,6 +387,7 @@ Usage
 
 Common options
       --context string   fixture context
+      --demo             use local fixtures without reading kubeconfig (default true)
       --dry-run          preview evidence without collecting an archive
   -h, --help             help for collect
       --output string    new archive or dry-run JSON file
@@ -372,12 +406,14 @@ Usage
   rhai upgrade [flags]
 
 Examples
-  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
+  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai --demo upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
 
 Common options
       --config string         read selection and dependency intent from YAML
       --context string        fixture context
+      --demo                  use local fixtures without reading kubeconfig
+                              (default true)
       --disable stringArray   remove this feature bundle (repeatable)
       --dry-run               preview without changing fixture state
       --enable stringArray    add this feature bundle (repeatable)
@@ -412,6 +448,9 @@ Usage:
 Flags:
       --format string   result format (text or json) (default "text")
   -h, --help            help for version
+
+Global Flags:
+      --demo   use local fixtures without reading kubeconfig (default true)
 ```
 
 ## Feature bundles by release

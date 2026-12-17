@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -39,7 +40,7 @@ func (m *ui) pickerEscape() string {
 	return "Esc Back"
 }
 
-func contextState(c mock.Cluster) string {
+func contextState(c core.Cluster) string {
 	if pendingRun(c) {
 		if c.Run.Fault == "TARGET_APPLY_FAILED" && c.Run.Plan.Payload.SourceManager == "OLM" {
 			return "Recover OLM handoff"
@@ -59,7 +60,7 @@ func contextState(c mock.Cluster) string {
 	case "direct":
 		return "Manage Helm · " + inst.Release
 	case "OLM":
-		if blocker := c.Capabilities().Blocker; blocker != nil {
+		if blocker := c.Capabilities.Blocker; blocker != nil {
 			if blocker.Reason == "OLM_UPGRADE_REQUIRED" {
 				return "Upgrade via OLM first"
 			}
@@ -195,7 +196,7 @@ func (m *ui) selectedIDs() []string {
 func (m *ui) bundleRows() ([]menuItem, []string) {
 	var items []menuItem
 	var groups []string
-	for _, row := range m.cluster.BundleChoices(m.bundles, m.selectedIDs()) {
+	for _, row := range mock.BundleChoices(m.cluster, m.bundles, m.selectedIDs()) {
 		if !matchesBundle(row.Bundle, m.filter) {
 			continue
 		}
@@ -284,7 +285,7 @@ func (m *ui) bundlePreview(id string, width int) []string {
 			switch {
 			case b.ID == "model-serving":
 				requirement = "Reuse Gateway API · platform"
-				if by := mock.RequiredBy(m.bundles, mock.Expand(m.bundles, m.selectedIDs()), id); by != "" {
+				if by := core.RequiredBy(m.bundles, core.Expand(m.bundles, m.selectedIDs()), id); by != "" {
 					requirement = "Required by " + by
 				}
 			case b.ID == "distributed-training":
@@ -304,7 +305,7 @@ func (m *ui) bundlePreview(id string, width int) []string {
 				}
 			}
 		}
-		if inst := m.cluster.Installation; inst != nil && !m.selected[id] && slices.Contains(inst.Bundles, id) && !slices.Contains(mock.Expand(m.bundles, m.selectedIDs()), id) {
+		if inst := m.cluster.Installation; inst != nil && !m.selected[id] && slices.Contains(inst.Bundles, id) && !slices.Contains(core.Expand(m.bundles, m.selectedIDs()), id) {
 			requirement = m.styled(warningStyle, "Remove · retain customer data")
 		}
 		if requirement != "" {
@@ -319,29 +320,19 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	items, groups := m.bundleRows()
 	release := m.flow.request.Release
 	if release == "" {
-		release = mock.DefaultRelease(m.cluster, m.flow.request.Operation)
+		release = m.store.DefaultRelease(m.cluster.State, m.flow.request.Operation)
 	}
 	ids := m.selectedIDs()
 	summary := fmt.Sprintf("%s · %d selected", release, len(ids))
-	effective := mock.Expand(m.bundles, ids)
+	effective := core.Expand(m.bundles, ids)
 	if required := len(effective) - len(ids); required > 0 {
 		summary += fmt.Sprintf(" · %d required", required)
 	}
 	if inst := m.cluster.Installation; inst != nil {
-		previous := mock.Expand(m.bundles, inst.Bundles)
-		added, removed := 0, 0
-		for _, id := range effective {
-			if !slices.Contains(previous, id) {
-				added++
-			}
-		}
-		for _, id := range previous {
-			if !slices.Contains(effective, id) {
-				removed++
-			}
-		}
-		if added+removed > 0 {
-			delta := fmt.Sprintf(" · +%d −%d", added, removed)
+		previous := core.Expand(m.bundles, inst.Bundles)
+		added, removed := core.BundleChanges(previous, effective)
+		if len(added)+len(removed) > 0 {
+			delta := fmt.Sprintf(" · +%d −%d", len(added), len(removed))
 			if ansi.StringWidth(summary+delta)+1 <= width {
 				summary += delta
 			}
@@ -367,7 +358,7 @@ func (m *ui) bundlePanel(width, height int, title, footer string) string {
 	search := "/ Find a bundle or component"
 	if width >= 55 {
 		example := "kserve"
-		if slices.ContainsFunc(m.bundles, func(b mock.Bundle) bool { return matchesBundle(b, "openshell") }) {
+		if slices.ContainsFunc(m.bundles, func(b core.Bundle) bool { return matchesBundle(b, "openshell") }) {
 			example = "openshell"
 		}
 		search += "   ·   Try “" + example + "”"

@@ -10,13 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
 func TestSupportEvidenceRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "support.tar.gz")
-	e := mock.Evidence{Mock: true, SchemaVersion: 1, Context: "demo-helm", RunID: "run-1", Checkpoint: "verified", PlanDigest: "sha256:1234", Reason: "line one\nline two"}
+	e := core.Evidence{Mock: true, SchemaVersion: 1, Context: "demo-helm", RunID: "run-1", Checkpoint: "verified", PlanDigest: "sha256:1234", Reason: "line one\nline two"}
 	if err := writeSupport(path, e); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +37,7 @@ func TestSupportEvidenceRoundTrip(t *testing.T) {
 func TestSupportArchiveBoundaries(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "support.tar.gz")
-	if err := writeSupport(path, mock.Evidence{Mock: true, SchemaVersion: 1, Context: "demo-direct"}); err != nil {
+	if err := writeSupport(path, core.Evidence{Mock: true, SchemaVersion: 1, Context: "demo-direct"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)

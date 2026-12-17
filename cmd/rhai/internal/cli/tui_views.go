@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -19,26 +20,26 @@ func deployerLabel(id string) string {
 	}
 }
 
-func prerequisiteSummary(c mock.Cluster) string {
+func prerequisiteSummary(c core.Cluster) string {
 	lines := []string{c.Context, "Model serving · reuse Gateway API"}
 	switch c.Provider {
 	case "external", "installer":
 		lines = append(lines, "Agent Ops · reuse Agent Sandbox · "+c.Provider)
 	default:
-		if problem := c.AgentSandboxBlocker(); problem != nil {
+		if problem := c.ProviderBlocker; problem != nil {
 			lines = append(lines, problem.Message, problem.NextAction)
 		} else {
 			lines = append(lines, "Agent Ops · Agent Sandbox is missing", "  Choose provisioning or ask an administrator.")
 		}
 	}
-	if c.NeedsHandoff() && c.Capabilities().Blocker == nil {
+	if c.NeedsHandoff() && c.Capabilities.Blocker == nil {
 		lines = append(lines, "Handoff · "+c.Installation.Manager+" "+c.Installation.Release+" → "+mock.GA)
 	}
 	return strings.Join(lines, "\n")
 }
 
-func releaseLine(p mock.Payload) string {
-	source, target := p.ProductVersions()
+func releaseLine(p core.Payload) string {
+	source, target := mock.ProductVersions(p)
 	if source == "" || p.Conversion != nil || configurationChange(p) {
 		return target
 	}
@@ -46,7 +47,7 @@ func releaseLine(p mock.Payload) string {
 }
 
 // Keep the decision visible alongside the full digest and scrollable changes.
-func approvalSummary(p mock.Payload, compact bool) string {
+func approvalSummary(p core.Payload, compact bool) string {
 	owner := deployerLabel(p.TargetManager())
 	if p.SourceManager != "" && p.SourceManager != p.TargetManager() {
 		owner = deployerLabel(p.SourceManager) + " → " + owner
@@ -84,7 +85,7 @@ func approvalSummary(p mock.Payload, compact bool) string {
 		}
 		lines = append(lines, effect)
 	}
-	if notice := p.ReturnNotice(); notice != "" {
+	if notice := mock.ReturnNotice(p); notice != "" {
 		lines = append(lines, notice)
 	}
 	if removals := removalSummary(p); removals != "" {
@@ -99,7 +100,7 @@ func approvalSummary(p mock.Payload, compact bool) string {
 }
 
 // Keep a removal visible even when only one line of evidence fits.
-func removalSummary(p mock.Payload) string {
+func removalSummary(p core.Payload) string {
 	var removed []string
 	for _, change := range p.Changes {
 		if strings.HasPrefix(change, "Remove ") {
@@ -116,7 +117,7 @@ func removalSummary(p mock.Payload) string {
 	}
 }
 
-func retainedWorkloads(p mock.Payload, details bool) []string {
+func retainedWorkloads(p core.Payload, details bool) []string {
 	var lines []string
 	for _, w := range p.Conversion.Workloads {
 		line := "Retain        " + w.Component + " " + w.Release
@@ -128,11 +129,11 @@ func retainedWorkloads(p mock.Payload, details bool) []string {
 	return lines
 }
 
-func reviewView(plan mock.Plan, details bool) (header, body string) {
+func reviewView(source releaseSource, plan core.Plan, details bool) (header, body string) {
 	p := plan.Payload
 	header = approvalSummary(p, false)
 	var lines []string
-	action, preserves := p.Handoff()
+	action, preserves := mock.Handoff(p)
 	if action != "" {
 		lines = append(lines, "↗ "+action, "  Preserve "+preserves)
 	}
@@ -179,14 +180,14 @@ func reviewView(plan mock.Plan, details bool) (header, body string) {
 	if len(p.Changes) == 0 {
 		lines = append(lines, "No changes · nothing to apply")
 	}
-	_, target := p.ProductVersions()
-	catalog, _ := mock.Catalog(target)
+	_, target := mock.ProductVersions(p)
+	catalog, _ := source.Catalog(target)
 	if consumers := mock.OpenShellBundles(catalog, p.Effective); len(consumers) > 1 {
 		lines = append(lines, "Shared OpenShell release · "+strings.Join(consumers, ", "))
 	}
 	for _, id := range p.Effective {
 		if !slices.Contains(p.Requested, id) {
-			lines = append(lines, "  "+id+" required by "+mock.RequiredBy(catalog, p.Effective, id))
+			lines = append(lines, "  "+id+" required by "+core.RequiredBy(catalog, p.Effective, id))
 		}
 	}
 	if details {
@@ -219,10 +220,10 @@ func recoveryAction(action string) string {
 	}
 }
 
-func recoverySummary(c mock.Cluster, action string) string {
+func recoverySummary(c core.Cluster, action string) string {
 	run := c.Run
 	p := run.Plan.Payload
-	source, target := p.ProductVersions()
+	source, target := mock.ProductVersions(p)
 	lines := []string{c.Context, "Run " + run.ID + " · " + run.Checkpoint}
 	if run.Completed(action) {
 		return strings.Join(append(lines, "Already completed. No changes."), "\n")
@@ -261,14 +262,14 @@ func recoverySummary(c mock.Cluster, action string) string {
 			lines = append(lines, "Commit on success.", "Rollback closes on commit.")
 		}
 	}
-	if action != "rollback" && p.ReturnNotice() != "" {
-		lines = append(lines, p.ReturnNotice())
+	if action != "rollback" && mock.ReturnNotice(p) != "" {
+		lines = append(lines, mock.ReturnNotice(p))
 	}
 	return strings.Join(lines, "\n")
 }
 
-func statusView(c mock.Cluster, details bool) string {
-	lines := []string{c.Context + " · " + c.API(), "", "Last committed installation"}
+func statusView(source releaseSource, c core.Cluster, details bool) string {
+	lines := []string{c.Context + " · " + c.APIServer, "", "Last committed installation"}
 	var bundles []string
 	var release string
 	if inst := c.Installation; inst != nil {
@@ -277,21 +278,21 @@ func statusView(c mock.Cluster, details bool) string {
 			lines = append(lines, "  Installation ID  "+inst.ID)
 		}
 		release = inst.Release
-		catalog, _ := mock.Catalog(release)
-		bundles = mock.Expand(catalog, inst.Bundles)
+		catalog, _ := source.Catalog(release)
+		bundles = core.Expand(catalog, inst.Bundles)
 	} else {
 		lines = append(lines, "  None")
 	}
-	if status := c.ReturnStatus(); status != "" {
+	if status := c.Capabilities.ReturnStatus; status != "" {
 		lines = append(lines, "  Roll back to OLM  "+status)
 	}
 	run := c.Run
 	if run != nil {
 		header := "Last run"
-		if len(mock.Actions(run)) > 0 {
+		if len(core.Actions(run)) > 0 {
 			header = "Active run"
 			bundles = run.Plan.Payload.Effective
-			_, release = run.Plan.Payload.ProductVersions()
+			_, release = mock.ProductVersions(run.Plan.Payload)
 		}
 		lines = append(lines, "", header, "  "+run.ID+" · "+run.Checkpoint,
 			"  Target "+releaseLine(run.Plan.Payload)+" · "+deployerLabel(run.Plan.Payload.TargetManager()))
@@ -333,15 +334,15 @@ func statusView(c mock.Cluster, details bool) string {
 		lines = append(lines, "", "Cluster ID "+c.ID)
 		if run != nil {
 			lines = append(lines, "Plan digest "+run.Plan.Digest)
-			for _, action := range mock.Actions(run) {
-				lines = append(lines, fmt.Sprintf("rhai %s --context %s --run %s", action, c.Context, run.ID))
+			for _, action := range core.Actions(run) {
+				lines = append(lines, demoCommand(action, "--context", c.Context, "--run", run.ID))
 			}
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func runChecklist(plan mock.Plan, checkpoint string) string {
+func runChecklist(plan core.Plan, checkpoint string) string {
 	p := plan.Payload
 	if p.Deployer == "argocd" {
 		return "Rendering reviewed GitOps stages for " + p.Context
@@ -362,7 +363,7 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 		}
 	}
 	label := "Apply reviewed changes"
-	if action, _ := p.Handoff(); action != "" {
+	if action, _ := mock.Handoff(p); action != "" {
 		label = action
 	}
 	step(label, verified)
@@ -373,15 +374,15 @@ func runChecklist(plan mock.Plan, checkpoint string) string {
 		lines = append(lines, "", "Rollback available until commit")
 	}
 	if checkpoint == "committed" && p.Operation == "convert" {
-		lines = append(lines, "", p.ReturnNotice())
+		lines = append(lines, "", mock.ReturnNotice(p))
 	} else if checkpoint == "committed" && p.Operation != "install" {
 		lines = append(lines, "", "Rollback window closed")
 	}
 	return strings.Join(lines, "\n")
 }
 
-func diagnosis(c mock.Cluster) (finding, next string) {
-	if problem := c.DiagnosticProblem(); problem != nil {
+func diagnosis(c core.Cluster) (finding, next string) {
+	if problem := c.Diagnostic; problem != nil {
 		return problem.Message, problem.NextAction
 	}
 	switch {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
@@ -86,7 +87,7 @@ func TestGuidedOperationMismatch(t *testing.T) {
 			if result["reason"] != tc.reason {
 				t.Fatalf("headless behavior changed: %v", result)
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatal("navigation wrote fixture state")
 			}
 		})
@@ -122,7 +123,7 @@ func TestClusterActionsFollowFixture(t *testing.T) {
 
 func TestPendingAndPreviewOnlyActions(t *testing.T) {
 	m := taskUI(t, "demo-olm", "manage")
-	plan, err := mock.Build(m.cluster, mock.Request{Operation: "convert", Release: mock.GA, Pause: true})
+	plan, err := m.store.Plan(m.cluster, core.Request{Operation: "convert", Release: mock.GA, Pause: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestPendingAndPreviewOnlyActions(t *testing.T) {
 	m.startTask("demo-olm", "upgrade")
 	expectActions(t, m, "status", "doctor")
 	for _, item := range m.menu() {
-		if slices.Contains(mock.Actions(m.cluster.Run), item.key) {
+		if slices.Contains(core.Actions(m.cluster.Run), item.key) {
 			t.Fatal("preview offered recovery mutation")
 		}
 	}
@@ -259,7 +260,7 @@ func TestExplicitRecoveryRetry(t *testing.T) {
 				invoke(t, m.store, 0, "resume", "--context", context, "--run", id)
 			}
 			invoke(t, m.store, 0, action, "--context", context, "--run", id)
-			before, err := os.ReadFile(m.store.Path)
+			before, err := os.ReadFile(fixturePath(t, m))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,7 +274,7 @@ func TestExplicitRecoveryRetry(t *testing.T) {
 				t.Fatal("explicit retry should be eligible for review")
 			}
 			m.Update(m.activate("recover")())
-			after, err := os.ReadFile(m.store.Path)
+			after, err := os.ReadFile(fixturePath(t, m))
 			if err != nil || m.exitStatus() != nil || !slices.Equal(before, after) {
 				t.Fatalf("completed retry was not a no-op: %v", err)
 			}
@@ -324,7 +325,7 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 		t.Run(tc.context+"/"+tc.bundle, func(t *testing.T) {
 			m := taskUI(t, tc.context, "manage")
 			path := filepath.Join(t.TempDir(), "plan.json")
-			m.flow = flow{context: tc.context, dryRun: true, output: path, request: mock.Request{
+			m.flow = flow{context: tc.context, dryRun: true, output: path, request: core.Request{
 				Operation: "upgrade", Release: tc.release, Deployer: tc.requested,
 			}}
 			if tc.bundle != "" {
@@ -352,11 +353,11 @@ func TestGuidedDryRunFinalRedraw(t *testing.T) {
 			if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
 				t.Fatal(err)
 			}
-			var saved mock.Plan
+			var saved core.Plan
 			if err := decodeJSON(path, &saved); err != nil || saved.Payload.Deployer != tc.owner || mock.Verify(saved, m.plan.Digest) != nil {
 				t.Fatalf("missing or invalid saved preview: %v", err)
 			}
-			if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+			if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 				t.Fatal("preview changed fixture state")
 			}
 		})

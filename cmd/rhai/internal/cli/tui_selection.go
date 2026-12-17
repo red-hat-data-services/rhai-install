@@ -7,16 +7,16 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
 // Only offer a draft when the requested bundle list can be resolved without
 // guessing at conflicting or unknown inputs. Never save an approval or a plan.
-func reusableSelection(c mock.Cluster, r mock.Request) *selection {
+func reusableSelection(source releaseSource, c core.Cluster, r core.Request) *selection {
 	if r.Release == "" {
-		r.Release = mock.DefaultRelease(c, r.Operation)
+		r.Release = source.DefaultRelease(c.State, r.Operation)
 	}
-	catalog, err := mock.Catalog(r.Release)
+	catalog, err := source.Catalog(r.Release)
 	if err != nil {
 		return nil
 	}
@@ -85,7 +85,7 @@ func (m *ui) editConfig() tea.Cmd {
 // preview-only intent while leaving old output paths and approvals behind.
 func (m *ui) reopenCommand(path string) string {
 	f, r := m.flow, m.flow.request
-	args := []string{"rhai", r.Operation, "--context", f.context}
+	args := []string{r.Operation, "--context", f.context}
 	add := func(flag, value string) {
 		if value != "" {
 			args = append(args, flag, value)
@@ -103,14 +103,5 @@ func (m *ui) reopenCommand(path string) string {
 	if m.flow.dryRun {
 		args = append(args, "--dry-run")
 	}
-	return commandLine(args...)
-}
-
-func commandLine(args ...string) string {
-	for i, arg := range args {
-		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
-			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
-		}
-	}
-	return strings.Join(args, " ")
+	return demoCommand(args...)
 }

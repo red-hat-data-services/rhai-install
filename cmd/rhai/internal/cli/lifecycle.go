@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
@@ -50,7 +51,7 @@ func readSelection(path string) (selection, error) {
 }
 
 type flow struct {
-	request      mock.Request
+	request      core.Request
 	context      string
 	installation string
 	config       string
@@ -64,10 +65,10 @@ type flow struct {
 	run          string
 }
 
-func (f *flow) inputs() (mock.Request, error) {
+func (f *flow) inputs() (core.Request, error) {
 	config, err := readSelection(f.config)
 	if err != nil {
-		return f.request, mock.Block("CONFIG_INVALID", f.config+": "+err.Error(), "Correct the selection file and retry checks.")
+		return f.request, core.Block("CONFIG_INVALID", f.config+": "+err.Error(), "Correct the selection file and retry checks.")
 	}
 	// A retry rereads the file. Keep interactive choices for untouched fields.
 	if previous := f.lastConfig; previous != nil {
@@ -97,7 +98,7 @@ func (f *flow) inputs() (mock.Request, error) {
 }
 
 func (a *app) lifecycle(operation string) *cobra.Command {
-	f := flow{request: mock.Request{Operation: operation}}
+	f := flow{request: core.Request{Operation: operation}}
 	var product string
 	var yes bool
 	cmd := &cobra.Command{
@@ -138,7 +139,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 						return err
 					}
 				}
-				previous, err := inspectPlan(f.output)
+				previous, err := inspectPlan(a.store, f.output)
 				if err != nil {
 					return a.fail(cmd, err)
 				}
@@ -147,7 +148,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 			if guided {
 				return a.runUI(cmd, screenContext, f)
 			}
-			if err := f.beginPreview(); err != nil {
+			if err := f.beginPreview(a.store); err != nil {
 				return a.fail(cmd, err)
 			}
 			c, err := a.store.Get(f.context)
@@ -161,7 +162,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 			if err != nil {
 				return a.fail(cmd, err)
 			}
-			plan, err := mock.Build(c, r)
+			plan, err := a.store.Plan(c, r)
 			if err != nil {
 				return a.fail(cmd, err)
 			}
@@ -183,17 +184,17 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	flags.StringVar(&f.output, "output", "", "save a JSON plan for either deployer (implies --dry-run)")
 	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
 	if operation == "install" {
-		cmd.Example = `  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
-  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
+		cmd.Example = `  rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
 		flags.StringVar(&product, "product", mock.Product, "product ID")
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
-		cmd.Example = `  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
-  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
+		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai --demo upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json`
 		product = mock.Product
 		if operation == "convert" {
 			cmd.Short = "Rehearse a management-only handoff between OLM and Helm"
-			cmd.Example = `  rhai convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
+			cmd.Example = `  rhai --demo convert --context demo-olm --release 3.7.0 --pause --output conversion.json`
 			flags.StringVar(&f.olmSource, "from-olm", "", "fixture source inventory YAML")
 		} else {
 			flags.StringArrayVar(&f.request.Disable, "disable", nil, "remove this feature bundle (repeatable)")
@@ -204,7 +205,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	return cmd
 }
 
-func providerDetails(dep mock.Provider, indent string) []string {
+func providerDetails(dep core.Provider, indent string) []string {
 	lines := []string{indent + dep.Resource}
 	if a := dep.Access; a != nil {
 		lines = []string{
@@ -223,7 +224,7 @@ func providerDetails(dep mock.Provider, indent string) []string {
 }
 
 // Keep the machine-readable boundary and the text explanation together.
-func rollbackBoundary(p mock.Payload) (code, description string) {
+func rollbackBoundary(p core.Payload) (code, description string) {
 	switch {
 	case len(p.Changes) == 0:
 		return "no-op", "no changes to commit"
@@ -238,7 +239,7 @@ func rollbackBoundary(p mock.Payload) (code, description string) {
 	}
 }
 
-func preview(plan mock.Plan, details bool) string {
+func preview(source releaseSource, plan core.Plan, details bool) string {
 	p := plan.Payload
 	target := p.TargetRelease
 	if p.SourceRelease != "" && p.Conversion == nil && !configurationChange(p) {
@@ -259,13 +260,13 @@ func preview(plan mock.Plan, details bool) string {
 	if p.Registry != "" {
 		lines = append(lines, "Mirror        "+p.Registry+" · fixture reference")
 	}
-	catalog, _ := mock.Catalog(p.TargetRelease)
+	catalog, _ := source.Catalog(p.TargetRelease)
 	for _, id := range p.Effective {
 		if details && len(p.BundleComponents[id]) > 0 {
 			lines = append(lines, "Components    "+id+" · "+strings.Join(p.BundleComponents[id], ", "))
 		}
 		if !slices.Contains(p.Requested, id) {
-			lines = append(lines, "Required      "+id+" · required by "+mock.RequiredBy(catalog, p.Effective, id))
+			lines = append(lines, "Required      "+id+" · required by "+core.RequiredBy(catalog, p.Effective, id))
 		}
 	}
 	for _, dep := range p.Dependencies {
@@ -280,7 +281,7 @@ func preview(plan mock.Plan, details bool) string {
 	for _, change := range p.Changes {
 		lines = append(lines, "Change        "+change)
 	}
-	if notice := p.ReturnNotice(); notice != "" {
+	if notice := mock.ReturnNotice(p); notice != "" {
 		lines = append(lines, "Policy        "+notice)
 	}
 	if p.Conversion != nil {
@@ -293,10 +294,10 @@ func preview(plan mock.Plan, details bool) string {
 	return strings.Join(append(lines, "Blockers      none", "Plan digest   "+plan.Digest), "\n")
 }
 
-func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, mode string) error {
+func (a *app) finish(cmd *cobra.Command, f flow, plan core.Plan, approved bool, mode string) error {
 	p := plan.Payload
 	if !approved && !f.dryRun {
-		return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a preview with --output plan.json and review it before running rhai apply."))
+		return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "The plan needs approval.", "Save a preview with --output plan.json and review it before running rhai --demo apply."))
 	}
 	fields := map[string]any{
 		"target": p.Context, "clusterId": p.ClusterID, "installationId": p.Installation, "changes": p.Changes,
@@ -312,7 +313,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	if p.Conversion != nil {
 		fields["conversion"], fields["targetManager"] = p.Conversion, p.TargetManager()
 	}
-	if notice := p.ReturnNotice(); notice != "" {
+	if notice := mock.ReturnNotice(p); notice != "" {
 		fields["returnNotice"], fields["closesReturn"] = notice, p.ClosesReturn
 	}
 	if p.Operation != "install" {
@@ -321,7 +322,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		fields["pauseBeforeCommit"] = p.Pause
 		fields["rollbackBoundary"] = boundary
 	}
-	text := preview(plan, a.verbose)
+	text := preview(a.store, plan, a.verbose)
 	if f.saveConfig != "" {
 		if f.output == "" {
 			if err := writeSelection(f.saveConfig, plan); err != nil {
@@ -341,8 +342,8 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		fields["nextAction"] = next
 		text += "\nNext          " + displayField(next)
 	case approved && !f.dryRun:
-		if a.format == "json" && p.ReturnNotice() != "" {
-			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), p.ReturnNotice())
+		if a.format == "json" && mock.ReturnNotice(p) != "" {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), mock.ReturnNotice(p))
 		}
 		if a.format == "text" {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "RHAI mock · approving this fixture plan\n"+text)
@@ -352,12 +353,12 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	return a.output(cmd, text, fields)
 }
 
-func (a *app) applyHint(plan mock.Plan, path, renderTo string, unattended bool) string {
+func (a *app) applyHint(plan core.Plan, path, renderTo string, unattended bool) string {
 	// A positional filename starting with a dash would be parsed as a flag.
 	if strings.HasPrefix(path, "-") {
 		path = "./" + path
 	}
-	args := []string{"rhai", "apply", path}
+	args := []string{"apply", path}
 	if plan.Payload.Deployer == "direct" {
 		target := plan.Payload.Context
 		if unattended && a.context != "" {
@@ -371,12 +372,12 @@ func (a *app) applyHint(plan mock.Plan, path, renderTo string, unattended bool) 
 		args = append(args, "--render-to", renderTo)
 	}
 	if !unattended {
-		return commandLine(args...)
+		return demoCommand(args...)
 	}
 	if a.format == "json" {
 		args = append(args, "--format", "json")
 	}
-	return commandLine(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
+	return demoCommand(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
 }
 
 func newSelection(ids []string, provision string) selection {
@@ -387,7 +388,7 @@ func newSelection(ids []string, provision string) selection {
 	return config
 }
 
-func writeSelection(path string, plan mock.Plan) error {
+func writeSelection(path string, plan core.Plan) error {
 	return newSelection(plan.Payload.Requested, plan.Payload.Provision).save(path)
 }
 
@@ -419,11 +420,11 @@ func (a *app) applyCommand() *cobra.Command {
 	var approved, renderTo string
 	cmd := &cobra.Command{
 		Use: "apply PLAN", Short: "Apply or render an approved mock plan", Args: cobra.ExactArgs(1),
-		Example: `  rhai apply install-plan.json --context demo-direct
-  rhai apply gitops-plan.json
-  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"`,
+		Example: `  rhai --demo apply install-plan.json --context demo-direct
+  rhai --demo apply gitops-plan.json
+  rhai --demo apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var plan mock.Plan
+			var plan core.Plan
 			if err := decodeJSON(args[0], &plan); err != nil {
 				return a.fail(cmd, err)
 			}
@@ -432,7 +433,7 @@ func (a *app) applyCommand() *cobra.Command {
 			}
 			gitops := plan.Payload.Deployer == "argocd"
 			if gitops && a.context != "" && a.context != plan.Payload.Context {
-				return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The GitOps plan targets "+plan.Payload.Context+".", "Omit --context for offline rendering or select the recorded context."))
+				return a.fail(cmd, core.Block("CLUSTER_ID_MISMATCH", "The GitOps plan targets "+plan.Payload.Context+".", "Omit --context for offline rendering or select the recorded context."))
 			}
 			guided := approved == "" && a.guided()
 			if gitops && renderTo == "" && (!guided || cmd.Flags().Changed("render-to")) {
@@ -443,11 +444,11 @@ func (a *app) applyCommand() *cobra.Command {
 			}
 			if !guided && approved == "" {
 				next := a.applyHint(plan, args[0], renderTo, true)
-				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", next))
+				return a.fail(cmd, core.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", next))
 			}
 			context := a.contextOrDefault()
 			if guided {
-				if err := mock.Verify(plan, plan.Digest); err != nil {
+				if err := a.store.Verify(plan, plan.Digest); err != nil {
 					return a.fail(cmd, err)
 				}
 				if gitops {
@@ -458,15 +459,15 @@ func (a *app) applyCommand() *cobra.Command {
 						return a.fail(cmd, err)
 					}
 					if cluster.ID != plan.Payload.ClusterID {
-						return a.fail(cmd, mock.Block("CLUSTER_ID_MISMATCH", "The plan targets "+plan.Payload.Context+" rather than "+context, "Select the plan's fixture context using --context."))
+						return a.fail(cmd, core.Block("CLUSTER_ID_MISMATCH", "The plan targets "+plan.Payload.Context+" rather than "+context, "Select the plan's fixture context using --context."))
 					}
 				}
-				return a.runUI(cmd, screenReview, flow{context: context, output: renderTo, action: "apply", request: mock.Request{
+				return a.runUI(cmd, screenReview, flow{context: context, output: renderTo, action: "apply", request: core.Request{
 					Operation: plan.Payload.Operation,
 				}}, plan)
 			}
 			if gitops {
-				if err := renderStages(renderTo, plan, approved, "external", ""); err != nil {
+				if err := renderStages(a.store, renderTo, plan, approved, "external", ""); err != nil {
 					return a.fail(cmd, err)
 				}
 				if len(plan.Payload.Changes) == 0 {
@@ -482,7 +483,7 @@ func (a *app) applyCommand() *cobra.Command {
 	return cmd
 }
 
-func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, approved, mode string) error {
+func (a *app) applyDirect(cmd *cobra.Command, context string, plan core.Plan, approved, mode string) error {
 	result, err := a.store.Apply(context, plan, approved, mode)
 	if err != nil {
 		return a.fail(cmd, err)
@@ -496,7 +497,7 @@ func (a *app) applyDirect(cmd *cobra.Command, context string, plan mock.Plan, ap
 	return a.clusterResult(cmd, result.Cluster)
 }
 
-func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.Installation) error {
+func (a *app) noChanges(cmd *cobra.Command, plan core.Plan, installation *core.Installation) error {
 	fields := map[string]any{
 		"result": "no-op", "context": plan.Payload.Context, "clusterId": plan.Payload.ClusterID,
 		"planDigest": plan.Digest, "changes": plan.Payload.Changes,
@@ -507,8 +508,8 @@ func (a *app) noChanges(cmd *cobra.Command, plan mock.Plan, installation *mock.I
 	return a.output(cmd, "No changes to apply\nPlan digest   "+plan.Digest, fields)
 }
 
-func renderStages(dir string, plan mock.Plan, approved, mode, configPath string) error {
-	if err := mock.Verify(plan, approved); err != nil {
+func renderStages(backend planVerifier, dir string, plan core.Plan, approved, mode, configPath string) error {
+	if err := backend.Verify(plan, approved); err != nil {
 		return err
 	}
 	if plan.Payload.Deployer != "argocd" {

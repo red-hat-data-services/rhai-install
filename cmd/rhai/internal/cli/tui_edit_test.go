@@ -131,7 +131,7 @@ func TestSaveEditedPlanAfterRejectedRender(t *testing.T) {
 	if err != nil || slices.Equal(before, selection.Bundles) || !slices.Equal(selection.Bundles, m.plan.Payload.Requested) {
 		t.Fatalf("selection and edited plan differ: %v, %v", selection, err)
 	}
-	if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 		t.Fatal("saving the plan changed the fixture")
 	}
 }
@@ -170,7 +170,7 @@ func TestSameReleaseNoChanges(t *testing.T) {
 	m := taskUI(t, "demo-helm", "configure")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireContent(t, m.View().Content, "Already matches", "Save plan")
-	for _, text := range []string{preview(m.plan, false), m.View().Content} {
+	for _, text := range []string{preview(m.store, m.plan, false), m.View().Content} {
 		if strings.Contains(text, mock.GA+" → "+mock.GA) {
 			t.Fatalf("misleading upgrade: %s", text)
 		}

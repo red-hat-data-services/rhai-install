@@ -7,7 +7,7 @@
 With Go 1.26 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.
 
 ```bash
-go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main --demo
 ```
 
 Append `install --help` to see installation options. The [CLI guide](cmd/rhai/README.md#install-and-verify-the-cli) shows how to preview an install, try a specific commit, install with `go install` or download a prebuilt binary.
@@ -17,13 +17,13 @@ From a checkout, inspect an existing installation and preview its next patch. A 
 ```bash
 demo_dir="$(mktemp -d)"
 export RHAI_MOCK_STATE="$demo_dir/state.json"
-go -C cmd/rhai run . status --context demo-helm
-go -C cmd/rhai run . upgrade --context demo-helm --release 3.7.1 --dry-run
+go -C cmd/rhai run . --demo status --context demo-helm
+go -C cmd/rhai run . --demo upgrade --context demo-helm --release 3.7.1 --dry-run
 ```
 
 Look for OpenShift AI `3.7.0` managed by Helm, then a preview of `3.7.1` with the planned changes and a plan digest. Neither command applies the upgrade.
 
-For a guided rehearsal, run `go -C cmd/rhai run .` in a terminal. Choose **demo-direct** for a fresh install, **demo-helm** for an existing installation, **demo-olm** to convert management or **demo-olm-rollback** for an interrupted handoff. Check the target before confirming any change.
+For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose **demo-direct** for a fresh install, **demo-helm** for an existing installation, **demo-olm** to convert management or **demo-olm-rollback** for an interrupted handoff. Check the target before confirming any change.
 
 [Mock walkthrough](cmd/rhai/README.md) · [Generated command and bundle reference](cmd/rhai/reference.md) · [Codex UX review skill](.agents/skills/rhai-ux-review/SKILL.md)
 

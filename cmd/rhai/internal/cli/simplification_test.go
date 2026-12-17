@@ -9,18 +9,19 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
 func TestCommandDiscovery(t *testing.T) {
 	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
 	for _, tc := range []struct{ args, want string }{
-		{"--help", "Getting started|Review and automation|Diagnostics and tools"},
-		{"convert -h", "Common options|Automation|Advanced options|Disconnected environments|--pause"},
-		{"help support collect", "--run|--output"},
+		{"--help", "Getting started|Review and automation|Diagnostics and tools|--demo"},
+		{"convert -h", "Common options|Automation|Advanced options|Disconnected environments|--pause|--demo"},
+		{"help support collect", "--run|--output|--demo"},
 		{"__complete upgrade --context demo-helm --release 3", "3.7.1|3.7.0"},
 		{"__complete install --enable agent", "agent-ops|agent-sandboxing"},
-		{"__complete status --context demo-o", "demo-olm|demo-openshell"},
+		{"__complete --demo status --context demo-o", "demo-olm|demo-openshell"},
 		{"__complete rollback --context demo-olm-rollback --run mig", "mig-demo-03"},
 	} {
 		cmd := New(store, false)
@@ -65,9 +66,9 @@ func TestCompletionSkipsUnavailableTransitions(t *testing.T) {
 func TestStatusAndApprovalHints(t *testing.T) {
 	dir := t.TempDir()
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
-	status := invoke(t, store, 0, "status", "--context", "demo-helm")
+	status := invoke(t, store, 0, "--demo", "status", "--context", "demo-helm")
 	steps := status["nextCommands"].([]any)
-	if len(steps) != 2 || steps[0].(map[string]any)["command"] != "rhai --context demo-helm" {
+	if len(steps) != 2 || steps[0].(map[string]any)["command"] != "rhai --demo --context demo-helm" {
 		t.Fatal(status)
 	}
 	args := strings.Fields(steps[1].(map[string]any)["command"].(string))[1:]
@@ -76,7 +77,7 @@ func TestStatusAndApprovalHints(t *testing.T) {
 		t.Fatal(out)
 	}
 	next := out["nextAction"].(string)
-	requireContent(t, next, "rhai apply", "--context demo-helm", `--format json --approved-digest "$APPROVED_PLAN_DIGEST"`)
+	requireContent(t, next, "rhai --demo apply", "--context demo-helm", `--format json --approved-digest "$APPROVED_PLAN_DIGEST"`)
 	apply := []string{"apply", filepath.Join(dir, "plan.json"), "--context", "demo-helm"}
 	for _, invocation := range [][]string{apply, apply[:2]} {
 		got := invoke(t, store, 1, invocation...)
@@ -122,11 +123,11 @@ func TestReviewOptionsAndSave(t *testing.T) {
 		if m.key(enter) == nil || m.savedPlan != path {
 			t.Fatal(m.View().Content)
 		}
-		var saved mock.Plan
+		var saved core.Plan
 		if err := decodeJSON(path, &saved); err != nil || mock.Verify(saved, m.plan.Digest) != nil {
 			t.Fatal("saved plan differs from review", err)
 		}
-		if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+		if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 			t.Fatal("saving plan changed state")
 		}
 	}
@@ -235,7 +236,7 @@ func TestReleaseEditKeepsDeployer(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(dir, "stage-preview.json")); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := os.Stat(m.store.Path); !os.IsNotExist(err) {
+				if _, err := os.Stat(fixturePath(t, m)); !os.IsNotExist(err) {
 					t.Fatal("render wrote fixture state")
 				}
 			} else if m.flow.output != "" {
@@ -300,7 +301,7 @@ func TestRetryPlanWithEditedSelection(t *testing.T) {
 	if m.key(enter) == nil || m.savedPlan != next {
 		t.Fatal(m.View().Content)
 	}
-	var plan mock.Plan
+	var plan core.Plan
 	if err := decodeJSON(next, &plan); err != nil || plan.Digest != m.plan.Digest {
 		t.Fatal("wrong plan", err)
 	}
@@ -351,12 +352,12 @@ func TestSavedPlanHintsWithLeadingDash(t *testing.T) {
 	for _, ctx := range []string{"demo-direct", "demo-gitops"} {
 		path := "-" + ctx + ".json"
 		out := invoke(t, store, 0, "install", "--context", ctx, "--release", mock.GA, "--output", path)
-		var plan mock.Plan
+		var plan core.Plan
 		if err := decodeJSON(path, &plan); err != nil {
 			t.Fatal(err)
 		}
 		interactive := (&app{}).applyHint(plan, path, "", false)
-		want := "rhai apply ./" + path
+		want := "rhai --demo apply ./" + path
 		if ctx == "demo-direct" {
 			want += " --context demo-direct"
 		}
@@ -364,7 +365,7 @@ func TestSavedPlanHintsWithLeadingDash(t *testing.T) {
 			t.Fatalf("reopen command %q, want %q", interactive, want)
 		}
 		next := out["nextAction"].(string)
-		requireContent(t, next, "rhai apply ./"+path, "--format json", `--approved-digest "$APPROVED_PLAN_DIGEST"`)
+		requireContent(t, next, "rhai --demo apply ./"+path, "--format json", `--approved-digest "$APPROVED_PLAN_DIGEST"`)
 		if strings.Contains(next, out["planDigest"].(string)) {
 			t.Fatal("approval must come from an independent review")
 		}
