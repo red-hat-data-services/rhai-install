@@ -31,7 +31,7 @@ func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 	if normalize(styledMenu) != normalize(plainMenu) {
 		t.Fatal("expected color to preserve the same labels and focus marker")
 	}
-	requireContent(t, ansi.Strip(styled), productName, version, "Local demo · No cluster connected")
+	requireContent(t, ansi.Strip(styled), productName, buildInfo.Version, "Local demo · No cluster connected")
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 14})
 	compact := ansi.Strip(m.View().Content)
 	requireContent(t, compact, "Red Hat OpenShift AI", "Choose a demo cluster", "f Files", "Esc Exit")

@@ -4,7 +4,17 @@
 
 ## Run the CLI and TUI mock
 
-From the repository root with Go 1.26 or later, inspect an existing installation and preview its next patch. A fresh state path keeps the example separate from previous rehearsals.
+With Go 1.26 or later, install the latest code from `main` directly from GitHub.
+
+```bash
+go install github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+bin="$(go env GOBIN)"
+"${bin:-$(go env GOPATH)/bin}/rhai" version
+```
+
+See [install and verify the CLI](cmd/rhai/README.md#install-and-verify-the-cli) for prebuilt archives, installation paths and specific revisions.
+
+From a checkout, inspect an existing installation and preview its next patch. A fresh state path keeps the example separate from previous rehearsals.
 
 ```bash
 demo_dir="$(mktemp -d)"
