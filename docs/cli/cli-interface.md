@@ -476,6 +476,18 @@ Resolve shared dependencies independently of the Helm adoption. For example, a p
 
 The mock uses `convert` to rehearse [ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md). The command spelling and return records are provisional. An earlier OLM release must first upgrade through the supported OLM path. A later product upgrade uses a new `rhai upgrade` plan after conversion commits.
 
+**Usage**
+
+```text
+rhai convert [--context NAME] [--installation ID] [--release REF] [--from-olm FILE]
+  [--deployer direct|argocd] [--config FILE] [--registry HOST]
+  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
+rhai convert --to-olm [--context NAME] [--installation ID] [--config FILE] [--registry HOST]
+  [--pause-before-commit] [--yes | --dry-run [--output FILE] | --output FILE]
+```
+
+Choose the conversion target in the picker or supply `--release` for automation. A supplied configuration must match the installed workload selection. Return uses the pinned source, so omit `--release` and `--from-olm`. The mock supports return on direct fixtures only.
+
 ```bash
 rhai convert --context demo-olm --release 3.7.0 --dry-run
 rhai convert --context demo-olm --to-olm --dry-run
@@ -809,14 +821,14 @@ Complete command and option names and kubeconfig contexts. Suggest product profi
 
 ### Options and input resolution
 
-**Installation selection.** On a given cluster, `--installation ID` identifies the same installation for `status`, `doctor`, `upgrade`, `remove` and `support-bundle collect`, regardless of product. A product, instance or run supplied alongside it must agree with that installation. Report `TARGET_MISMATCH` on conflict and `TARGET_NOT_FOUND` for an unknown ID. Never fall back to another installation.
+**Installation selection.** On a given cluster, `--installation ID` identifies the same installation for `status`, `doctor`, `convert`, `upgrade`, `remove` and `support-bundle collect`, regardless of product. A product, instance or run supplied alongside it must agree with that installation. Report `TARGET_MISMATCH` on conflict and `TARGET_NOT_FOUND` for an unknown ID. Never fall back to another installation.
 
 An unfiltered `status` still lists all installations. Where a command permits inference and requires a single target, select the only match or report `TARGET_AMBIGUOUS` with candidates. Guided mode may offer a choice. Explicit targets remain mandatory for removal and named-instance operations. If discovery finds duplicate IDs across products, report the conflicting records and block operations that require a unique installation until the conflict is resolved.
 
 <a id="select-a-release-and-preview-changes"></a>
 <a id="shared-options"></a>
 
-Shared options apply where relevant to each command. `--release` selects a product release for bundle discovery, install, upgrade, and image inventory. `--channel` and `--advisory` filter upgrade discovery.
+Shared options apply where relevant to each command. `--release` selects a product release for bundle discovery, install, conversion to Helm, upgrade and image inventory. `--channel` and `--advisory` filter upgrade discovery.
 
 | Group | Option | Behavior |
 | --- | --- | --- |
