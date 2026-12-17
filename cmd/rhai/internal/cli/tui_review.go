@@ -87,10 +87,11 @@ type releaseChange struct {
 func (m *ui) selectRelease(target string) {
 	var selected []string
 	switch {
+	case m.editing != nil:
+		// A config retry can supersede the last picker selection.
+		selected = m.editing.plan.Payload.Requested
 	case m.bundles != nil:
 		selected = m.selectedIDs()
-	case m.editing != nil:
-		selected = m.editing.plan.Payload.Requested
 	}
 	change := &releaseChange{target: target}
 	if selected != nil {

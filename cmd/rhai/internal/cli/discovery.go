@@ -155,8 +155,14 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	}
 	switch key {
 	case "run":
-		if cmd.Name() == "rollback" && !pendingRun(c) && slices.Contains(c.Capabilities().Actions, "rollback") {
-			return []string{c.Return.RunID}
+		switch cmd.Name() {
+		case "resume", "commit", "rollback":
+			if !slices.Contains(c.Capabilities().Actions, cmd.Name()) {
+				return nil
+			}
+			if cmd.Name() == "rollback" && !pendingRun(c) {
+				return []string{c.Return.RunID}
+			}
 		}
 		if c.Run != nil {
 			return []string{c.Run.ID}

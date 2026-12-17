@@ -337,7 +337,7 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 		}
 		text += "\nSaved plan    " + displayField(f.output)
 		fields["output"] = f.output
-		next := applyHint(plan, f.output)
+		next := a.applyHint(plan, f.output, "", a.format == "json")
 		fields["nextAction"] = next
 		text += "\nNext          " + displayField(next)
 	case approved && !f.dryRun:
@@ -352,12 +352,31 @@ func (a *app) finish(cmd *cobra.Command, f flow, plan mock.Plan, approved bool, 
 	return a.output(cmd, text, fields)
 }
 
-func applyHint(plan mock.Plan, path string) string {
+func (a *app) applyHint(plan mock.Plan, path, renderTo string, unattended bool) string {
+	// A positional filename starting with a dash would be parsed as a flag.
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
 	args := []string{"rhai", "apply", path}
 	if plan.Payload.Deployer == "direct" {
-		args = append(args, "--context", plan.Payload.Context)
+		target := plan.Payload.Context
+		if unattended && a.context != "" {
+			target = a.context
+		}
+		args = append(args, "--context", target)
+	} else if unattended {
+		if renderTo == "" {
+			renderTo = "./gitops"
+		}
+		args = append(args, "--render-to", renderTo)
 	}
-	return commandLine(args...)
+	if !unattended {
+		return commandLine(args...)
+	}
+	if a.format == "json" {
+		args = append(args, "--format", "json")
+	}
+	return commandLine(args...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
 }
 
 func newSelection(ids []string, provision string) selection {
@@ -417,27 +436,13 @@ func (a *app) applyCommand() *cobra.Command {
 			}
 			guided := approved == "" && a.guided()
 			if gitops && renderTo == "" && (!guided || cmd.Flags().Changed("render-to")) {
-				example := commandLine("rhai", "apply", args[0], "--render-to", "./gitops")
-				return fmt.Errorf(`choose a new GitOps directory with --render-to DIR, for example %s --approved-digest "$APPROVED_PLAN_DIGEST"`, example)
+				return fmt.Errorf("choose a new GitOps directory with --render-to DIR, for example %s", a.applyHint(plan, args[0], "", true))
 			}
 			if !gitops && cmd.Flags().Changed("render-to") {
 				return fmt.Errorf("--render-to is only for Argo CD plans. Review the direct plan before applying it without --render-to")
 			}
 			if !guided && approved == "" {
-				retry := []string{"rhai", "apply", args[0]}
-				if gitops {
-					retry = append(retry, "--render-to", renderTo)
-				} else {
-					target := a.context
-					if target == "" {
-						target = plan.Payload.Context
-					}
-					retry = append(retry, "--context", target)
-				}
-				if a.format == "json" {
-					retry = append(retry, "--format", "json")
-				}
-				next := commandLine(retry...) + ` --approved-digest "$APPROVED_PLAN_DIGEST"`
+				next := a.applyHint(plan, args[0], renderTo, true)
 				return a.fail(cmd, mock.Block("PLAN_APPROVAL_REQUIRED", "A reviewed digest is required.", next))
 			}
 			context := a.contextOrDefault()

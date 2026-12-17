@@ -75,10 +75,9 @@ func TestStatusAndApprovalHints(t *testing.T) {
 	if out["targetRelease"] != mock.LatestPatch {
 		t.Fatal(out)
 	}
-	apply := strings.Fields(out["nextAction"].(string))[1:]
-	if len(apply) != 4 || apply[3] != "demo-helm" {
-		t.Fatal(apply)
-	}
+	next := out["nextAction"].(string)
+	requireContent(t, next, "rhai apply", "--context demo-helm", `--format json --approved-digest "$APPROVED_PLAN_DIGEST"`)
+	apply := []string{"apply", filepath.Join(dir, "plan.json"), "--context", "demo-helm"}
 	for _, invocation := range [][]string{apply, apply[:2]} {
 		got := invoke(t, store, 1, invocation...)
 		requireContent(t, got["nextAction"].(string), "--context demo-helm")
@@ -311,5 +310,71 @@ func TestRetryPlanWithEditedSelection(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
 		t.Fatal("original output modified")
+	}
+}
+
+func TestRecoveryRunCompletion(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
+	check := func(action, want string) {
+		t.Helper()
+		cmd := New(store, false)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{"__complete", action, "--context", "demo-olm", "--run", ""})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		// Cobra prints a colon-prefixed directive after the suggestions.
+		got, _, _ := strings.Cut(out.String(), ":")
+		if strings.TrimSpace(got) != want {
+			t.Errorf("%s suggested %q, want %q", action, out.String(), want)
+		}
+	}
+	conversion := invoke(t, store, 0, "convert", "--context", "demo-olm", "--release", mock.GA, "--yes", "--pause")
+	id := conversion["runId"].(string)
+	check("commit", id)
+	check("resume", id)
+	check("rollback", id)
+	invoke(t, store, 0, "commit", "--context", "demo-olm", "--run", id)
+	check("resume", "")
+	check("commit", "")
+	check("rollback", id)
+	upgrade := invoke(t, store, 0, "upgrade", "--context", "demo-olm", "--release", mock.LatestPatch, "--yes")
+	check("rollback", "")
+	check("status", upgrade["runId"].(string))
+}
+
+func TestSavedPlanHintsWithLeadingDash(t *testing.T) {
+	t.Chdir(t.TempDir())
+	store := mock.Store{Path: "state.json"}
+	for _, ctx := range []string{"demo-direct", "demo-gitops"} {
+		path := "-" + ctx + ".json"
+		out := invoke(t, store, 0, "install", "--context", ctx, "--release", mock.GA, "--output", path)
+		var plan mock.Plan
+		if err := decodeJSON(path, &plan); err != nil {
+			t.Fatal(err)
+		}
+		interactive := (&app{}).applyHint(plan, path, "", false)
+		want := "rhai apply ./" + path
+		if ctx == "demo-direct" {
+			want += " --context demo-direct"
+		}
+		if interactive != want {
+			t.Fatalf("reopen command %q, want %q", interactive, want)
+		}
+		next := out["nextAction"].(string)
+		requireContent(t, next, "rhai apply ./"+path, "--format json", `--approved-digest "$APPROVED_PLAN_DIGEST"`)
+		if strings.Contains(next, out["planDigest"].(string)) {
+			t.Fatal("approval must come from an independent review")
+		}
+		args := strings.Fields(next)[1:]
+		args[len(args)-1] = out["planDigest"].(string)
+		if ctx == "demo-gitops" {
+			requireContent(t, next, "--render-to ./gitops")
+		} else {
+			requireContent(t, next, "--context demo-direct")
+		}
+		invoke(t, store, 0, args...)
 	}
 }

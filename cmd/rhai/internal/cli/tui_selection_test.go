@@ -124,3 +124,38 @@ func TestProviderReviewAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseEditAfterConfigRetry(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "selection.yaml")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("featureBundles: [agent-ops]\ndependencyProvisioning:\n  agent-sandbox-api: reuse-only\n")
+	m := taskUI(t, "demo-direct", "install")
+	m.flow.config = path
+	m.loadContext()
+	expectActions(t, m, "retry", "edit")
+	m.activate("edit")
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m.key(enter)
+	expectActions(t, m, "retry")
+	write("featureBundles: [ai-pipelines]\n")
+	m.activate("retry")
+	want := []string{"ai-pipelines"}
+	if m.screen != screenReview || !slices.Equal(m.plan.Payload.Requested, want) {
+		t.Fatal(m.View().Content)
+	}
+	m.activate("options")
+	m.activate("release")
+	m.activate(mock.GA)
+	if !slices.Equal(m.selectedIDs(), want) {
+		t.Fatalf("release change restored stale picker choices: %v", m.selectedIDs())
+	}
+	m.key(enter)
+	if m.screen != screenReview || m.plan.Payload.TargetRelease != mock.GA || !slices.Equal(m.plan.Payload.Requested, want) {
+		t.Fatal(m.View().Content)
+	}
+}

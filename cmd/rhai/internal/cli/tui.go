@@ -128,7 +128,7 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 		}
 	}
 	if m.savedPlan != "" {
-		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Saved plan    %s\nPlan digest   %s\nNext          %s\n", displayField(m.savedPlan), m.plan.Digest, displayField(applyHint(m.plan, m.savedPlan)))
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Saved plan    %s\nPlan digest   %s\nNext          %s\n", displayField(m.savedPlan), m.plan.Digest, displayField(a.applyHint(m.plan, m.savedPlan, "", false)))
 		return err
 	}
 	if m.reopen != "" {
