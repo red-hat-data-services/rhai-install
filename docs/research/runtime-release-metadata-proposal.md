@@ -514,6 +514,12 @@ In GitOps mode, the administrator reviews the pinned chart and values change in 
 
 Runtime selection would extend the same-release configuration workflow in `rhai upgrade`. Preview the owning deployment, affected consumers, source and target digests, namespace and recovery boundary. Verify a prediction as a regular user before commit. Revocation can block even previously approved recovery.
 
+### When does approval expire?
+
+Keep the reviewed plan immutable, including its original snapshot digest. At admission, verify the approved plan digest and check current trust, availability and live preconditions. Reconfirm the exact product, selected charts and images, controlled values, applicable decision and authorized transition, including retention and recovery. Check cluster identity, ownership, installed digests and required APIs and drivers. Record the admission snapshot separately in the journal.
+
+Publishing an unrelated notebook offer after approval of a serving-only NVIDIA update leaves that approval valid if all these checks still pass. A changed decision, executable input, transition or relevant cluster state requires a new plan and review. If trust or availability fails or cannot be established, block admission until the cause is resolved. Approval cannot override a withdrawal or revocation.
+
 ### How current is a mirror?
 
 A pinned payload proves what the publisher offered at that digest. For a channel claiming current availability, consider a signed channel document binding a payload digest, increasing revision and expiry. Preserve the highest accepted revision per channel across runners. Reject older revisions and conflicting digests at the same revision. Check again at admission so an approved plan cannot bypass retirement.
@@ -563,6 +569,7 @@ All four pairs had distinct priorities. For example, MLServer and SKLearnServer 
 | Workload behavior | Run a prediction as a regular user. Check the actual image digest, service account, admitted SCC, UID and volume access. Probe existing and unrelated consumers through update, restart and rollback. Unaffected Helm revisions, GitOps chart and values digests, pod UIDs and field owners stay unchanged. |
 | Shared ownership | Enable two consumers of one shared component. Verify a single deployment and owner. Disable one consumer and confirm the other keeps working without a restart. |
 | Retention | Update AMD from `2.4.0` to `2.6.1` with retired NVIDIA `2.6.1`. Verify the NVIDIA digest and revision stay fixed. Remove the retention decision and require a blocked plan with remediation. |
+| Plan admission | Add a notebook offer between approval and admission of a serving-only update. Preserve the plan digest. Change a required driver or transition and require fresh review. Revoke a chart and block admission. |
 | Retirement | Accept D on one runner. Attempt admission of C's pending NVIDIA `2.6.1` plan on another. Block writes. Show the withdrawn name, digest and next action in text and JSON. AMD `2.6.1` stays selectable. |
 | Recovery | Interrupt after the first write and before journal acknowledgement. Recover on a clean runner. Before commit, create a consumer requiring the newly supported GPU. Either defer that use until commit or prove rollback preserves its resource and inference. |
 | GitOps | Argo CD owns activation, repair and prune through reviewed Git. With auto-sync enabled, stage without activating and reject stale sync in both directions. After reviewed rollback, queued NVIDIA `2.7.1` cannot undo restored `2.6.1`. Repair only the current trusted revision. |
