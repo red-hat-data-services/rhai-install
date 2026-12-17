@@ -139,7 +139,7 @@ Each entry in the signed payload pins a product digest, platform list, exact off
 
 On install, the CLI matches the requested platform and registrations to one approved scope and shows the applicable defaults and offers. It asks for a choice if the target is ambiguous. On upgrade, the recorded scope and installed registrations must match the signed source decision. Changing the accelerator set requires an approved transition. The CLI cannot combine separate approvals or silently drop a registration to make a plan fit.
 
-For example, two AMD64 clusters can run different OpenShift versions. A missing driver or unsupported distribution blocks the selected operation. Missing, ambiguous or mismatched decisions also stop the plan before writes. The CLI checks live ownership, drift, trust and artifact bytes again at execution. It never reconstructs compatibility from version order or reruns the publisher's tests. The attachment's exact encoding remains open. [Artifact trust policy](../architecture/installer-architecture.md#119-artifact-trust-policy)
+For example, two AMD64 clusters can run different OpenShift versions. A missing driver or unsupported distribution blocks the selected operation. Missing, ambiguous or mismatched decisions also stop the plan before writes. The CLI checks live ownership, drift, trust and artifact bytes again at execution. It never reconstructs compatibility from version order or reruns the publisher's tests. The [worked decision](#from-customer-selection-to-a-verified-plan) illustrates the required inputs. Its wire format remains a pilot choice. [Artifact trust policy](../architecture/installer-architecture.md#119-artifact-trust-policy)
 
 ### How the publisher qualifies an update
 
@@ -464,6 +464,40 @@ artifacts:
 ```
 
 For `vllm-amd@2.6.1`, the CLI follows the offer to its `Component`, fetches the Helm chart at `<amd-261>` and verifies its digest against both records. It verifies the rendered `ClusterServingRuntime` predictor image against the inventory and checks the fetched image manifest digest. During verification, run inference and compare the actual predictor pod image digest with the same entry before commit. A mirror needs the full source and target inventories, including images absent from rendered Pods. Reject an incomplete mirror before activation.
+
+### From customer selection to a verified plan
+
+The administrator requests only AMD `2.6.1` on OpenShift AI `3.8.2`, retaining NVIDIA `2.6.1`. Here is one transition from the same qualification attachment. Combine these fields with the preceding `artifacts` map for this example. Each source and target key selects the entire artifact entry. Values digests cover the exact per-deployment inputs for the corresponding state. The signed decision covers all referenced entries, including evidence and recovery constraints.
+
+```yaml
+product: "sha256:<openshift-ai-382>"
+feature: gpu-model-serving
+requires:
+  platform: linux/amd64
+  accelerators: [amd, nvidia]
+  distribution: openshift@4.20.0
+  deployer: helm@4.3.3
+  apis: [serving.kserve.io/v1alpha1/ClusterServingRuntime]
+  drivers: [rocm, cuda]
+source:
+  decision: "sha256:<mixed-c>"
+  components: [kserve@0.15.0, vllm-nvidia@2.6.1, vllm-amd@2.4.0]
+  values: "sha256:<values-before>"
+target:
+  components: [kserve@0.15.0, vllm-nvidia@2.6.1, vllm-amd@2.6.1]
+  values: "sha256:<values-after>"
+transition:
+  operation: update
+  replace: {from: vllm-amd@2.4.0, to: vllm-amd@2.6.1}
+  retain: [kserve@0.15.0, vllm-nvidia@2.6.1]
+  recovery: {restore: source, until: commit, requireCurrentTrust: true}
+evidence: "sha256:<mixed-amd-tests>"
+```
+
+1. **Resolve.** `rhai upgrade` verifies D and follows the OpenShift AI product and `qualification.ref` digests. The bundle requires KServe and external drivers. The product binds KServe and the AMD default. D supplies the active AMD offer. Match the installation journal and live deployments to the exact source, including the retired NVIDIA chart.
+2. **Check the combination.** Match all requirements and exactly one transition for the complete target. Verify both inventories and the rendered values. A cluster with ROCm but no CUDA fails the retained NVIDIA requirement. Report the missing capability and ask the operator to restore it. Two single-GPU approvals also fail. Neither case permits writes.
+3. **Review and execute.** On a match, show one Helm update in the installation namespace, AMD `<amd-240>` to `<amd-261>`, and both unchanged deployments. Pin the snapshot, product, attachment, decision, source and target digests in the plan with cluster identity, owner and recovery boundary. After approval, recheck admission and journal the plan digest and source checkpoint before the first write.
+4. **Verify or recover.** Probe both predictors as a regular user and check their running digests. Verify KServe and NVIDIA revisions stayed fixed. On failure before commit, the same owner can restore the recorded AMD chart and values while trusted, then repeat the probes. If recovery is revoked, stop for remediation. Commit closes this rollback path.
 
 ## OCI packaging
 
