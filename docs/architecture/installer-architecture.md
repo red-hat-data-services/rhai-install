@@ -125,6 +125,8 @@ The initial design does not:
 
 ## 6. Architectural decisions
 
+The [ADR index](../adr/README.md) tracks which decisions are proposed or withdrawn. The following sections describe how the proposals fit together in the installer.
+
 ### 6.1 Use a shared installer core
 
 All product lifecycle behavior resides in a reusable application core. The CLI, TUI, tests, and future interfaces call this core through a stable in-process API. They do not independently resolve releases, construct plans, invoke Helm, or interpret health.
@@ -157,9 +159,7 @@ The portable core uses stable Kubernetes APIs and discovers required capabilitie
 
 ### 6.8 Implement one Go application
 
-The installer is implemented in Go. Cobra defines the CLI command tree, flags, validation, and generated command reference. Bubble Tea v2 implements the TUI. Domain logic remains in packages that do not depend on Cobra or Bubble Tea so commands, screens, tests, and future interfaces invoke the same typed core API.
-
-The rationale, alternatives, consequences, and reconsideration conditions are recorded in [CLI Implementation Language Decision](cli-implementation-language-decision.md).
+[ADR 0007](../adr/0007-cli-implementation-language.md) proposes one Go binary. The CLI and TUI adapters depend on the shared core. Core packages have no dependency on Cobra or Bubble Tea.
 
 ### 6.9 Keep Developer Preview outside the installer
 
@@ -310,36 +310,13 @@ The CLI reports progress as text and provides a single JSON result when requeste
 
 ### 9.1 CLI
 
-The detailed command contract is defined in the [OpenShift AI CLI interface](../cli/cli-interface.md). Its primary commands are:
-
-- `rhai status` discovers installations, ownership, health, and available actions.
-- `rhai doctor` diagnoses lifecycle failures without changing the cluster.
-- `rhai feature-bundle list` lists the product release's bundles from verified metadata without accessing a cluster.
-- `rhai install` and `rhai upgrade` construct and optionally execute lifecycle plans, including OLM handoffs.
-- `rhai apply PLAN` executes an approved direct plan; with `--output DIR`, it generates stages for an approved GitOps plan.
-- `rhai resume`, `rhai commit`, and `rhai rollback` act on recorded upgrade and migration runs when their recovery contracts provide those actions.
-- `rhai images` produces the selected artifact inventory for disconnected mirroring.
-- `rhai support-bundle collect` and `analyze` create and inspect redacted evidence.
-- `rhai version` reports the build and supported artifact schemas.
-- Bare `rhai` opens Home when stdin and stdout are terminals. Otherwise it prints root help and exits zero.
-
-`install` and `upgrade` accept `--dry-run` for a text or JSON preview; add `--output FILE` to save a reviewable JSON plan without cluster writes. Without `--dry-run`, `--output` saves a direct plan or, after interactive confirmation, generates GitOps stages. Commands support non-interactive execution, stable exit codes, versioned JSON output, explicit configuration, and idempotent reruns.
+The CLI exposes the shared core to administrators, scripts and CI. The [CLI interface](../cli/cli-interface.md#command-overview) owns command syntax, examples, terminal detection, exit codes and versioned JSON. The [automation and recovery contract](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) defines the effects of preview, approval, execution and GitOps rendering. The same approved inputs must support idempotent retries.
 
 ### 9.2 TUI
 
-The TUI provides guided access to the same operations. Its primary views are:
+The [TUI proposal](../cli/cli-tui.md#start-at-home) owns screen flow, navigation and keyboard behavior. The core supplies discovery results, eligible actions, plan details and progress events. Both interfaces must agree on the [next action for the selected target](../cli/cli-interface.md#execution-modes).
 
-- Cluster and installation overview.
-- Target release and feature bundle selection.
-- Configuration, feature bundle, and dependency provider validation.
-- Change-plan review with affected resources and privileges.
-- Live execution, checkpoint, warning, and retry status.
-- Health and dependency topology.
-- Diagnosis and suggested safe actions.
-- Disconnected mirror selection and size estimate.
-- Support-bundle creation and redaction review.
-
-The TUI must:
+The TUI has the following responsibilities.
 
 - Display the exact plan identifier, canonical plan digest, and release digests used by the CLI.
 - Require explicit confirmation for irreversible stages and support-status changes.
@@ -476,9 +453,7 @@ Each output carries provenance that binds its manifest digest to the immutable c
 
 ### 11.3 Variant promotion record
 
-A signed, immutable promotion record binds one qualified child digest to one parent digest and variant slot. For a given parent and slot, release automation permits only one promotion. A correction after promotion requires a new z-stream.
-
-Promotion records for different slots may be published independently. A mutable channel or availability catalog can index the promotions that currently exist, but it is discovery state rather than release identity. Plans and installation records pin the parent, variant, and promotion digests. The complete model is defined in [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md).
+[ADR 0006](../adr/0006-independent-variant-promotion.md) proposes one signed promotion per parent and slot. The release loader follows the [variant promotion contract](variant-promotion.md) to verify the parent, variant and promotion digests before planning. Installation records retain all three for reproduction.
 
 ### 11.4 Component contract
 
@@ -585,9 +560,7 @@ Each product uses independent Helm charts assembled by its parent release and pr
 - Adapter charts create product-side bindings to customer-owned providers without adopting those providers.
 - Every installed chart carries a strict `values.schema.json` generated from or checked against its component contract. Unknown values fail rendering, and security, lifecycle, ownership, and recovery controls that customers may not override are omitted from the public values surface.
 
-The parent product release, promoted variant manifest, and promotion record — not an umbrella chart — are the authoritative composition and executable-artifact chain. The installer orchestrates independently targetable chart deployments in dependency order: native Helm releases in direct mode and independently reconcilable application identities in GitOps mode. A product- or bundle-level umbrella chart, generated or handwritten, is not part of the proposed machinery ([ADR 0003](../adr/0003-helm-orchestration-and-journal.md)).
-
-Customers select a product and installation identity first, then optional product-defined feature bundles rather than raw component charts. The product release maps that intent directly to exact component releases, dependencies, and customer-owned integration contracts. The resolver derives the qualified change closure. An optional named profile is used only when one release offers multiple supported compositions. The complete proposal is defined in [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md).
+The resolver maps customer intent to qualified component releases and dependencies under the [product composition rules](feature-bundles-and-product-composition.md#12-resolution-and-planning). [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) describes how the executor orders those deployments as Helm releases or GitOps applications. See the [implementation guide](../feature-bundle-implementation-guide.md) for the work required to add a bundle.
 
 One portable controller codebase and one primary chart per component are the default. A separate chart or controller requires a documented semantic, security, ownership, certification, or release-lifecycle boundary.
 
@@ -682,7 +655,7 @@ Rollback is defined by the source-to-target recovery contract and each plan stag
 
 The plan and both interfaces show the class, boundary, retained artifacts, compatibility requirements, and available recovery command before approval and throughout execution. A transition must not be described simply as “rollback supported” when its actual recovery class is `restore` or `forward_only`.
 
-A supported direct OLM-to-installer migration must be `in_place` from `prepared` through `verified`: it restores the pinned OLM source as the manager, preserves customer data and stable endpoints, and proves source reconciliation before reporting `rolled_back`. Irreversible migration work is post-commit cleanup. A path that cannot meet this condition is not offered as a direct reversible migration.
+A supported direct OLM-to-installer migration must be `in_place` from `prepared` through `verified`: it restores the pinned OLM source as the manager, preserves customer data and stable endpoints, and proves source reconciliation before reporting `rolled_back`. For a qualified same-minor management conversion, [ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md) adds a separately planned post-commit return. Preserve recovery content until that window closes. A path that cannot meet this condition is not offered as a direct reversible migration.
 
 For a product release upgrade, `in_place` is the preferred class. The source and target must satisfy the declared compatibility window—normally target and immediately previous release—through verification. Source controllers and artifacts remain available, and the source stays the last committed release, until upgrade commit. A weaker `restore` or `forward_only` transition is permitted only when the release record declares it, qualification exercises it, and the administrator explicitly approves the data-loss or forward-recovery boundary.
 
@@ -896,8 +869,8 @@ This architecture relates to the repository documents below and consolidates fin
 - [Product and feature bundle pilot](../pilot-proposal.md) — Model serving on OpenShift, plus Inference serving and Agent sandboxing on xKS with a shared-provider test.
 - [ADR 0004: Compose products from independently scoped lifecycle units](../adr/0004-product-scoped-installation.md)
 - [Operator Migration Options](operator-migration-options.md)
-- [CLI Implementation Language Decision](cli-implementation-language-decision.md)
-- [Independent Architecture and Accelerator Variant Promotion](independent-variant-promotion-decision.md)
+- [CLI Implementation Language Decision](../adr/0007-cli-implementation-language.md)
+- [Independent Architecture and Accelerator Variant Promotion](variant-promotion.md)
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
 - [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)
 - [Shared Glossary](../glossary.md)

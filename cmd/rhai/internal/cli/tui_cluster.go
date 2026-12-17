@@ -13,16 +13,17 @@ func pendingRun(c mock.Cluster) bool {
 
 func wrongOperation(operation string, c mock.Cluster) bool {
 	return operation == "install" && c.Installation != nil ||
-		operation == "upgrade" && c.Installation == nil
+		operation == "upgrade" && (c.Installation == nil || c.Installation.Manager == "OLM") ||
+		operation == "convert" && (c.Installation == nil || c.Installation.Manager != "OLM")
 }
 
-func (m *ui) previewOnly() bool {
-	return m.flow.dryRun || (m.flow.request.Operation != "" && m.flow.output != "" && m.flow.request.Deployer != "argocd")
+func (m *ui) gitOps() bool {
+	return m.cluster.ResolveDeployer(m.flow.request.Deployer) == "argocd"
 }
 
 func (m *ui) recoveryMenu() []menuItem {
 	var items []menuItem
-	if !m.previewOnly() {
+	if !m.flow.dryRun {
 		for _, action := range mock.Actions(m.cluster.Run) {
 			items = append(items, menuItem{recoveryLabel(action), action})
 		}
@@ -33,17 +34,17 @@ func (m *ui) recoveryMenu() []menuItem {
 // Starting another task discards operation-specific flags, paths and consent.
 // Preserve preview-only intent even when the user changes operation or cluster.
 func (m *ui) startTask(context, task string) {
-	m.flow = flow{context: context, dryRun: m.previewOnly()}
+	m.flow = flow{context: context, dryRun: m.flow.dryRun}
 	m.bundles, m.releases, m.selected = nil, nil, nil
 	m.plan, m.problem, m.draft = mock.Plan{}, nil, nil
 	m.progress, m.runError = "", nil
 	m.details = false
 	switch task {
-	case "install", "upgrade":
+	case "install", "upgrade", "convert", "return":
 		m.flow.request.Operation = task
 	case "configure":
+		m.flow.action = task
 		m.flow.request.Operation = "upgrade"
-		m.flow.request.Release = m.cluster.Installation.Release
 	default:
 		m.flow.action = task
 	}
@@ -81,35 +82,63 @@ func (m *ui) chooseCluster() {
 	}
 }
 
+func actionLabel(c mock.Cluster, action string) string {
+	switch action {
+	case "install":
+		return "Start installation"
+	case "configure":
+		if c.Installation.Manager == "argocd" {
+			return "Prepare GitOps bundle changes"
+		}
+		return "Manage feature bundles"
+	case "convert":
+		return "Convert OLM to Helm"
+	case "return":
+		return "Return to OLM"
+	case "upgrade":
+		switch c.Installation.Manager {
+		case "standalone Helm":
+			return "Preview OpenShell adoption"
+		case "argocd":
+			return "Prepare GitOps upgrade"
+		}
+		return "Upgrade installation"
+	case "prerequisites":
+		return "Review prerequisites"
+	case "refresh":
+		return "Refresh cluster state"
+	case "status":
+		return "View installation status"
+	case "doctor":
+		return "Run diagnostics"
+	case "collect":
+		return "Collect a support bundle"
+	case "commit", "resume", "rollback":
+		return recoveryLabel(action)
+	}
+	return action
+}
+
 func (m *ui) clusterMenu() []menuItem {
 	c := m.cluster
-	inst := c.Installation
+	caps := c.Capabilities()
 	var items []menuItem
-	switch {
-	case pendingRun(c):
-		items = m.recoveryMenu()
-	case inst == nil:
-		items = append(items, menuItem{"Start installation", "install"})
-	case inst.Manager == "OLM":
-		items = append(items, menuItem{"Upgrade and hand off OLM management", "upgrade"})
-	case inst.Manager == "standalone Helm":
-		items = append(items, menuItem{"Upgrade and adopt OpenShell", "upgrade"})
-	case m.flow.request.Operation == "install":
-		items = append(items, menuItem{"Upgrade or configure installation", "upgrade"})
-	default:
-		items = append(items, menuItem{"Manage feature bundles", "configure"})
-		if len(mock.Targets(inst)) > 1 {
-			items = append(items, menuItem{"Upgrade installation", "upgrade"})
+	for _, action := range caps.Actions {
+		if m.flow.dryRun && (action == "resume" || action == "commit" || action == "rollback") {
+			continue
 		}
+		items = append(items, menuItem{actionLabel(c, action), action})
 	}
-	return append(items, menuItem{"View installation status", "status"}, menuItem{"Run diagnostics", "doctor"},
-		menuItem{"Collect a support bundle", "collect"}, menuItem{"Switch cluster", "switch"})
+	return append(items, menuItem{"Switch cluster", "switch"})
 }
 
 func (m *ui) clusterView() (string, string, string) {
 	c := m.cluster
 	title := "Cluster actions"
 	lines := []string{"No installation found."}
+	if c.Installation == nil && c.ResolveDeployer("") == "argocd" {
+		lines = append(lines, "Argo CD by default · Change deployer at plan review.")
+	}
 	if inst := c.Installation; inst != nil {
 		lines = []string{"Product        " + productName + " " + inst.Release, "Management     " + deployerLabel(inst.Manager)}
 		if m.width > 0 && m.width < 48 {
@@ -119,12 +148,41 @@ func (m *ui) clusterView() (string, string, string) {
 			title = "Existing installation detected"
 		}
 	}
+	caps := c.Capabilities()
+	switch {
+	case caps.Blocker != nil:
+		message := caps.Blocker.Message
+		switch caps.Blocker.Reason {
+		case "DEPENDENCY_PROVISIONING_BLOCKED":
+			message = "Agent Sandbox · admin required"
+		case "PROVIDER_CONFLICT":
+			message = "Agent Sandbox · incompatible"
+		}
+		lines = append(lines, message)
+		if caps.Blocker.Reason == "OLM_UPGRADE_REQUIRED" || caps.Blocker.Reason == "CONVERSION_UNQUALIFIED" {
+			lines = append(lines, caps.Blocker.NextAction)
+		}
+	case caps.Current:
+		lines = append(lines, "Up to date · no newer release")
+	case len(caps.Upgrades) > 0 && !c.NeedsHandoff():
+		target := "Upgrade available · " + caps.Upgrades[0]
+		if c.Installation.Release == mock.GA && caps.Upgrades[0] == mock.LatestPatch {
+			catalog, _ := mock.Catalog(c.Installation.Release)
+			if slices.Contains(mock.Expand(catalog, c.Installation.Bundles), "model-serving") {
+				target += " · KServe patch"
+			}
+		}
+		lines = append(lines, target)
+	}
+	if caps.ReturnStatus != "" {
+		lines = append(lines, "OLM return · "+caps.ReturnStatus)
+	}
 	if pendingRun(c) {
 		title = "Review pending operation"
 		finding, next := diagnosis(c)
 		lines = append(lines, "Run            "+c.Run.ID+" · "+c.Run.Checkpoint, "", finding, next)
 	}
-	if m.previewOnly() {
+	if m.flow.dryRun {
 		lines = append(lines, "Preview only")
 	}
 	return title, c.Context, strings.Join(lines, "\n")
@@ -153,11 +211,11 @@ func (m *ui) blockedMenu() []menuItem {
 		items = append(items, menuItem{"Edit selection", "edit"})
 	case "DEPLOYER_CONFLICT":
 		label := "Use the existing deployer"
-		if m.flow.request.Deployer == "argocd" && m.flow.request.Pause {
+		if m.gitOps() && m.flow.request.Pause {
 			label = "Continue with GitOps stage review"
 		}
 		items = append(items, menuItem{label, "fix-deployer"})
-	case "TRANSITION_PATH_UNAVAILABLE":
+	case "TARGET_RELEASE_REQUIRED", "TRANSITION_PATH_UNAVAILABLE":
 		if m.flow.olmSource == "" {
 			items = append(items, menuItem{"Choose a supported release", "release"})
 		} else {
@@ -167,7 +225,8 @@ func (m *ui) blockedMenu() []menuItem {
 		items = append(items, menuItem{"View installation status", "status"})
 	case "SOURCE_INVENTORY_CONFLICT":
 		items = append(items, menuItem{"Continue without OLM inventory", "clear-source"})
-	case "CONTEXT_NOT_FOUND", "SOURCE_INVENTORY_REQUIRED", "UNKNOWN_RELEASE":
+	case "CONTEXT_NOT_FOUND", "SOURCE_INVENTORY_REQUIRED", "UNKNOWN_RELEASE",
+		"OLM_UPGRADE_REQUIRED", "CONVERSION_UNQUALIFIED", "RETURN_UNAVAILABLE":
 		// Offer the cluster or context picker below.
 	default:
 		items = append(items, menuItem{"Retry checks", "retry"})
@@ -199,6 +258,8 @@ func (m *ui) blockedMenu() []menuItem {
 
 func (m *ui) clusterAction(key string) {
 	switch key {
+	case "refresh":
+		m.startTask(m.cluster.Context, "manage")
 	case "switch":
 		m.chooseCluster()
 	case "files":

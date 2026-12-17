@@ -134,14 +134,20 @@ An independently published component release is not itself an eligible customer 
 
 Use the Model serving lane for the required current-installation migration. Start with a pinned, realistic OLM-managed OpenShift AI source and a running model. Before cutover, define and verify the DSC and DSCI field mappings tracked in [issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19).
 
-Run separate commit and rollback rehearsals from the same baseline. Require all of these checks in the migration evidence.
+Follow [ADR 0005](adr/0005-same-minor-olm-helm-conversion.md). Reach the transition product version through OLM first. Record a baseline after that upgrade and before conversion. Qualify the exact observed source and customizations against a same-minor parent release, variant manifest and promotion record. Negative tests must reject a different minor, an unqualified patch and any unmatched workload digest before writes.
+
+Use reset copies for pre-commit rollback, successful conversion, a separately approved return and a later Helm upgrade. The [mock](../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) demonstrates the choices. The following evidence requires a live cluster.
+
+- Compare installed component identities, executable digests, pod UIDs, restart counters and rollout history before and after both handoffs. Require no conversion-induced rollout, recreation or restart.
 
 - Preserve model resources, data, configuration, endpoint behavior and product-owned integration bindings.
 - Preserve customer custom resources, CRDs, stored versions, conversion and admission behavior, and required webhooks until their qualified lifecycle stages allow a change.
 - Reversibly suspend source reconciliation before ownership transfer.
-- Start an independent prediction probe with retries disabled before the first cluster mutation or source Git change. Keep it running through rollback or through commit and cleanup.
+- Start an independent prediction probe with retries disabled before the first cluster mutation or source Git change. Keep it running through rollback or through commit, cleanup and any return.
 - Restore the pinned OLM source as manager and prove it reconciles a controlled change before reporting `rolled_back`.
-- Keep rollback available until the installation-level commit decision. Defer irreversible cleanup until after commit.
+- Keep rollback available until the installation-level commit decision. Retain pinned source artifacts, compatible APIs and configuration through the full return window, including any disconnected mirror.
+- Show both return limits before approval. Verify that reads, no-ops and accepted workload writes preserve eligibility. Exercise expiry and a state-changing Helm operation separately. Require a warning before that operation and reject a previously saved return plan after either limit.
+- Exercise return as a new run. Fence Helm before enabling OLM, verify single-writer reconciliation and read back writes made since conversion. Repeat the interruption tests in both directions, including GitOps resync and runner replacement.
 - Meet the original maximum pause interval and exclude stale or simultaneous writers in every [interrupted handoff test](#recover-an-interrupted-handoff).
 - Record source and target owners, restoration artifacts, plan digest, Leases, fencing epochs, journal checkpoints and the eligible next action.
 
@@ -187,6 +193,12 @@ Use the same pinned inputs and unchanged cluster state for each preview. Compare
 | Direct upgrade | The default run commits after verification. With `--pause-before-commit`, the verified run waits for an explicit commit or rollback. Exercise both decisions on separate copies. |
 | Recovery across interfaces | Interrupt a CLI run and resume it in the TUI. Repeat in reverse. Both interfaces report the same eligible actions and final result without repeating completed work. |
 | Diagnosis | An administrator uses a redacted support bundle to identify the failed checkpoint and verify the recommended next action against live status. |
+
+#### Check whether an administrator can choose the next action
+
+Use the [independent administrator rehearsal](cli/cli-walkthrough.md#rehearse-with-an-administrator-outside-the-pod) to test the [proposed workflow](cli/cli-interface.md#execution-modes). Give the participant a cluster and a goal without naming a command, chart or controller. Ask them to preview a change, explain its effect and cancel it. Repeat with a missing customer-owned prerequisite and an interrupted run.
+
+Record the first point where the participant needed help or predicted the wrong effect. Check whether they could identify the target and owner, distinguish writing files from changing the cluster, locate the rollback boundary and recover without re-entering valid choices. Compare the selected outcome with a regular user's workload result after an approved run.
 
 ## Qualification matrix
 

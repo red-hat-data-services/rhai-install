@@ -47,7 +47,11 @@ A durable, verified operation milestone recorded in a run journal. Migration use
 
 ### Commit point
 
-The explicit operation boundary after which the target becomes the last committed product state and the advertised pre-commit in-place rollback window closes. Post-commit cleanup may remain retryable.
+The explicit operation boundary after which the target becomes the last committed product state and the advertised pre-commit in-place rollback window closes. Post-commit cleanup may remain retryable. A qualified conversion can open a separate return window.
+
+### Conversion return
+
+A newly reviewed reverse handoff to the pinned OLM source after a management conversion commits. It preserves workloads and accepted writes. Eligibility ends at the earlier of the next state-changing Helm operation and the end of the qualified support period. Reads and no-ops leave it open. [ADR 0005](adr/0005-same-minor-olm-helm-conversion.md)
 
 ### Companion
 
@@ -177,6 +181,10 @@ The controller or lifecycle mechanism responsible for the desired state of a com
 
 A source-state operator that reconciles one module under the earlier module-onboarding model. The target architecture does not retain the module-operator role. Reusable reconciliation code must first be split from CRD, RBAC, controller-installation, and platform-assembly duties, then reclassified as a scoped product-domain controller.
 
+### Management conversion
+
+Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged.
+
 ### OLM
 
 Operator Lifecycle Manager, the cluster subsystem that installs and upgrades operators through catalogs, Subscriptions, InstallPlans, and ClusterServiceVersions. Removing RHOAI's use of OLM does not remove cluster OLM or affect unrelated operators.
@@ -237,6 +245,8 @@ The declared guarantee for one source-to-target transition:
 - `restore`: recovery requires a tested backup restore with stated recovery objectives and possible data loss.
 - `forward_only`: rollback is unsafe after the declared boundary and a tested forward action is required.
 
+The recovery class governs the operation itself. A [conversion return](#conversion-return) has its own plan after commit.
+
 ### Recovery boundary
 
 The resources, data, endpoints, owners, and managers that one transition must restore or advance together after failure. Independently upgradable named instances require non-overlapping recovery boundaries unless the product release qualifies a coordinated transition.
@@ -247,7 +257,7 @@ An umbrella phrase for signed release metadata. Use the precise terms **parent p
 
 ### RHAI Operator
 
-The Red Hat AI operator installed through Operator Lifecycle Manager today, which installs and supervises module operators and other product components, including the component reconcilers still embedded in its process. The [hybrid-management draft](architecture/rhoai-3.7-hybrid-management-decision.md) proposes keeping it installed for components still assigned to it during the transition, relinquishing migrated component groups without deleting retained customer state; the operator-migration options draft proposes removing it at the first cutover instead, subject to working-group ratification. Some earlier drafts call this operator the *RHOAI modular operator*; new documents use **RHAI Operator**.
+The operator installed through Operator Lifecycle Manager today. It installs and supervises module operators and other product components and still hosts some component reconcilers. [ADR 0004](adr/0004-product-scoped-installation.md) proposes removing this assembly role from the target. The [earlier hybrid proposal](architecture/rhoai-3.7-hybrid-management-decision.md) describes a possible transition that would require a separate release decision. Older drafts call this operator the *RHOAI modular operator*.
 
 ### Rollback
 

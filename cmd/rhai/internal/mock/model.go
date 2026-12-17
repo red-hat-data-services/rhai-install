@@ -31,6 +31,9 @@ func Block(reason, message, next string) *Problem {
 }
 
 type Cluster struct {
+	FixtureDate  string              `json:"fixtureDate,omitempty"`
+	Workloads    []Workload          `json:"workloads,omitempty"`
+	Return       *ReturnWindow       `json:"returnWindow,omitempty"`
 	Context      string              `json:"context"`
 	ID           string              `json:"clusterId"`
 	Installation *Installation       `json:"installation,omitempty"`
@@ -119,6 +122,8 @@ type Provider struct {
 }
 
 type Payload struct {
+	Conversion       *Qualification      `json:"conversion,omitempty"`
+	ClosesReturn     bool                `json:"closesReturn,omitempty"`
 	Context          string              `json:"context"`
 	ClusterID        string              `json:"clusterId"`
 	SourceState      string              `json:"sourceState"`
@@ -149,9 +154,12 @@ type Plan struct {
 }
 
 func (p Payload) Handoff() (action, preserves string) {
+	if p.Operation == "return" {
+		return "Return Helm → pinned OLM", "workloads, configuration and accepted writes"
+	}
 	switch p.SourceManager {
 	case "OLM":
-		return "Handoff OLM → " + p.Deployer, "CRDs, customer resources, model data, and shared services"
+		return "Handoff OLM → " + p.Deployer, "CRDs, workloads, configuration, data and endpoints"
 	case "standalone Helm":
 		return "Adopt Helm release openshell in openshell-system", "values and customer resources"
 	default:
@@ -181,6 +189,13 @@ func Verify(plan Plan, approval string) error {
 	if source, target := p.ProductVersions(); source != p.SourceRelease || target != p.TargetRelease {
 		return Block("PLAN_STALE", "This saved plan uses retired pilot versions.", "Generate and review a new plan for a supported product release.")
 	}
+	if p.SourceManager == "OLM" || p.Operation == "convert" || p.Operation == "return" {
+		q := qualifiedPair()
+		if (p.Operation != "convert" && p.Operation != "return") || p.SourceRelease != q.Source || p.TargetRelease != q.Parent ||
+			p.Conversion == nil || digest(p.Conversion) != digest(q) || !slices.Equal(p.Requested, []string{"model-serving"}) {
+			return Block("PLAN_STALE", "The conversion qualification has changed.", "Review a new management-only plan.")
+		}
+	}
 	catalog, err := Catalog(p.TargetRelease)
 	if err != nil {
 		return err
@@ -207,6 +222,10 @@ func verifyDigest(plan Plan, approval string) error {
 		return Block("PLAN_DIGEST_MISMATCH", "The saved or approved digest does not match this mock plan.", "Review a new plan and supply its full digest.")
 	}
 	return nil
+}
+
+func (c Cluster) NeedsHandoff() bool {
+	return c.Installation != nil && (c.Installation.Manager == "OLM" || c.Installation.Manager == "standalone Helm")
 }
 
 func DefaultRelease(c Cluster, operation string) string {
@@ -264,38 +283,46 @@ func (r Request) RequestedBundles(current []string, catalog []Bundle) ([]string,
 	return ids, nil
 }
 
+// ResolveDeployer uses the requested owner, installed owner or fixture default.
+// Build checks whether a requested ownership change is supported.
+func (c Cluster) ResolveDeployer(requested string) string {
+	if requested != "" {
+		return requested
+	}
+	if c.Installation == nil && c.Context == "demo-gitops" ||
+		c.Installation != nil && c.Installation.Manager == "argocd" {
+		return "argocd"
+	}
+	return "direct"
+}
+
 func Build(c Cluster, r Request) (Plan, error) {
 	p := Payload{Context: c.Context, ClusterID: c.ID, SourceState: c.planningDigest(),
 		Product: Product, Installation: DefaultInstallationID, Operation: r.Operation,
 		Requested: []string{}, Effective: []string{}, Dependencies: []Provider{},
 		Changes: []string{}, RecoveryClass: "in_place", Pause: r.Pause}
 	if c.Run != nil && len(Actions(c.Run)) > 0 {
-		return Plan{}, Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "Inspect its checkpoint with rhai status.")
+		return Plan{}, Block("OPERATION_IN_PROGRESS", "A run is waiting for recovery or commit.", "rhai status --context "+c.Context)
 	}
-	if r.Operation == "install" && c.Installation != nil {
-		return Plan{}, Block("DEPLOYER_CONFLICT", "An installation already exists under "+c.Installation.Manager, "Use rhai upgrade on that installation.")
+	if blocker := c.Capabilities().Blocker; blocker != nil && blocker.Dependency == "" {
+		return Plan{}, blocker
 	}
-	if r.Operation == "upgrade" && c.Installation == nil {
-		return Plan{}, Block("TRANSITION_PATH_UNAVAILABLE", "No installation to upgrade.", "Choose an installed fixture or use rhai install.")
-	}
-	if !slices.Contains([]string{"install", "upgrade"}, r.Operation) {
-		return Plan{}, fmt.Errorf("unsupported operation %q", r.Operation)
+	if err := c.checkOperation(r); err != nil {
+		return Plan{}, err
 	}
 	p.TargetRelease = r.Release
 	if p.TargetRelease == "" {
+		if c.NeedsHandoff() {
+			return Plan{}, Block("TARGET_RELEASE_REQUIRED", "Changing managers requires an explicit target release.",
+				"Preview the handoff with --release "+GA+" --dry-run.")
+		}
 		p.TargetRelease = DefaultRelease(c, r.Operation)
 	}
 	bundles, err := Catalog(p.TargetRelease)
 	if err != nil {
 		return Plan{}, err
 	}
-	p.Deployer = r.Deployer
-	if p.Deployer == "" {
-		p.Deployer = "direct"
-		if c.Installation != nil && c.Installation.Manager == "argocd" {
-			p.Deployer = "argocd"
-		}
-	}
+	p.Deployer = c.ResolveDeployer(r.Deployer)
 	if p.Deployer != "direct" && p.Deployer != "argocd" {
 		return Plan{}, fmt.Errorf("unsupported deployer %q", p.Deployer)
 	}
@@ -334,6 +361,13 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+	if r.Operation == "convert" || r.Operation == "return" {
+		q := qualifiedPair()
+		if p.TargetRelease != q.Parent || !slices.Equal(p.Requested, current) || r.Provision != "" {
+			return Plan{}, Block("CONVERSION_WORKLOAD_CHANGE", "Conversion must retain the installed release and workloads.", "Plan bundle or product changes separately after conversion.")
+		}
+		p.Conversion = &q
+	}
 	if p.SourceManager == p.Deployer && !slices.Equal(p.Requested, current) {
 		p.Changes = append(p.Changes, "Update the requested feature bundle selection")
 	}
@@ -369,6 +403,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 	if slices.Contains(p.Requested, "distributed-training") {
 		p.Dependencies = append(p.Dependencies, Provider{ID: "kueue", Action: "reuse", Owner: "external", Resource: "Kueue operator"})
 	}
+	if len(consumers) == 0 && len(OpenShellBundles(bundles, previous)) > 0 && (c.Provider == "external" || c.Provider == "installer") {
+		p.Changes = append(p.Changes, "Retain Agent Sandbox · owner "+c.Provider)
+	}
 	if len(consumers) > 0 {
 		p.Provision = r.Provision
 		provider, err := resolveAgentSandbox(c, r.Provision, p.Deployer)
@@ -386,6 +423,9 @@ func Build(c Cluster, r Request) (Plan, error) {
 			p.Changes = append(p.Changes, "Create Agent Sandbox Subscription and wait for readiness")
 		}
 		p.Dependencies = append(p.Dependencies, provider)
+	}
+	if r.Operation == "upgrade" && len(p.Changes) > 0 {
+		p.ClosesReturn, _ = c.returnEligibility()
 	}
 	return newPlan(p), nil
 }

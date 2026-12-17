@@ -72,8 +72,8 @@ func readOLMSource(path string) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return fmt.Errorf("expected one OLM source document")
 	}
-	if source.Release != mock.MigrationSource {
-		return mock.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.6.0 OLM fixture.", "Use a source YAML with release: \"3.6.0\".")
+	if source.Release != mock.GA {
+		return mock.Block("TRANSITION_PATH_UNAVAILABLE", "This source inventory does not match the 3.7.0 OLM fixture.", "Use a source YAML with release: \"3.7.0\".")
 	}
 	return nil
 }
@@ -95,6 +95,12 @@ func evidenceText(e mock.Evidence) string {
 	}
 	if e.Reason != "" {
 		lines = append(lines, "Fault         "+displayField(e.Reason))
+	}
+	if e.Dependency != "" {
+		lines = append(lines, "Dependency    "+displayField(e.Dependency))
+	}
+	if e.NextAction != "" {
+		lines = append(lines, "Next          "+displayField(e.NextAction))
 	}
 	return strings.Join(lines, "\n")
 }

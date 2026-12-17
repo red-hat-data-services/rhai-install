@@ -12,6 +12,7 @@ These commands use local fixtures. See the [walkthrough](README.md) for runnable
 | [`rhai apply`](#rhai-apply) | Apply or render an approved mock plan |
 | [`rhai commit`](#rhai-commit) | Perform the commit action on a fixture run |
 | [`rhai completion`](#rhai-completion) | Generate a shell completion script |
+| [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm |
 | [`rhai doctor`](#rhai-doctor) | Explain a fixture fault and its recovery options |
 | [`rhai feature-bundle`](#rhai-feature-bundle) | Discover feature bundles |
 | [`rhai feature-bundle list`](#rhai-feature-bundle-list) | List the bundles in a fixture release |
@@ -37,10 +38,16 @@ Usage:
   rhai [flags]
   rhai [command]
 
+Examples:
+  rhai --context demo-helm
+  rhai status --context demo-helm --verbose
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+
 Available Commands:
   apply          Apply or render an approved mock plan
   commit         Perform the commit action on a fixture run
   completion     Generate a shell completion script
+  convert        Rehearse a management-only handoff between OLM and Helm
   doctor         Explain a fixture fault and its recovery options
   feature-bundle Discover feature bundles
   help           Help about any command
@@ -70,10 +77,15 @@ Apply or render an approved mock plan
 Usage:
   rhai apply PLAN [flags]
 
+Examples:
+  rhai apply install-plan.json --context demo-direct
+  rhai apply gitops-plan.json
+  rhai apply gitops-plan.json --render-to ./gitops --approved-digest "$APPROVED_PLAN_DIGEST"
+
 Flags:
       --approved-digest string   full digest from plan review
   -h, --help                     help for apply
-      --output string            new directory for mock GitOps stage descriptions
+      --render-to string         new local directory for Argo CD stages (required unattended)
 
 Global Flags:
       --context string   fixture context
@@ -109,6 +121,38 @@ Usage:
 
 Flags:
   -h, --help   help for completion
+
+Global Flags:
+      --context string   fixture context
+      --format string    result format (text or json) (default "text")
+  -v, --verbose          show plan and status details, including the installation ID
+```
+
+### rhai convert
+
+```text
+Rehearse a management-only handoff between OLM and Helm
+
+Usage:
+  rhai convert [flags]
+
+Examples:
+  rhai convert --context demo-olm --release 3.7.0 --pause-before-commit --output conversion.json
+  rhai convert --context demo-olm --to-olm --dry-run
+
+Flags:
+      --config string         read selection and dependency intent from YAML
+      --deployer string       owner for install or handoff (direct or argocd)
+      --dry-run               preview without changing fixture state
+      --from-olm string       fixture source inventory YAML
+  -h, --help                  help for convert
+      --installation string   fixture installation ID
+      --output string         save a JSON plan for either deployer (implies --dry-run)
+      --pause-before-commit   leave the run verified for a separate commit
+      --registry string       fixture mirror prefix
+      --release string        target fixture release
+      --to-olm                plan a return to the pinned OLM source
+      --yes                   approve the resolved direct plan
 
 Global Flags:
       --context string   fixture context
@@ -207,13 +251,17 @@ Preview or simulate install for a local fixture
 Usage:
   rhai install [flags]
 
+Examples:
+  rhai install --context demo-direct --release 3.7.1 --dry-run --format json
+  rhai install --context demo-gitops --release 3.7.1 --output gitops-plan.json
+
 Flags:
       --config string        read selection and dependency intent from YAML
-      --deployer string      deployment owner (direct or argocd)
+      --deployer string      owner for install or handoff (direct or argocd)
       --dry-run              preview without changing fixture state
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        plan file or mock GitOps output directory
+      --output string        save a JSON plan for either deployer (implies --dry-run)
       --product string       product ID (default "openshift-ai")
       --registry string      fixture mirror prefix
       --release string       target fixture release
@@ -351,16 +399,19 @@ Preview or simulate upgrade for a local fixture
 Usage:
   rhai upgrade [flags]
 
+Examples:
+  rhai upgrade --context demo-helm --release 3.7.1 --dry-run --format json
+  rhai upgrade --context demo-argocd --release 3.7.1 --output gitops-upgrade.json
+
 Flags:
       --config string         read selection and dependency intent from YAML
-      --deployer string       deployment owner (direct or argocd)
+      --deployer string       owner for install or handoff (direct or argocd)
       --disable stringArray   remove this feature bundle (repeatable)
       --dry-run               preview without changing fixture state
       --enable stringArray    add this feature bundle (repeatable)
-      --from-olm string       fixture source inventory YAML
   -h, --help                  help for upgrade
       --installation string   fixture installation ID
-      --output string         plan file or mock GitOps output directory
+      --output string         save a JSON plan for either deployer (implies --dry-run)
       --pause-before-commit   leave the run verified for a separate commit
       --registry string       fixture mirror prefix
       --release string        target fixture release

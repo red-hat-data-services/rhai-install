@@ -16,6 +16,8 @@ USAGE = re.compile(
 )
 USAGE_TABLE = re.compile(r"^\| Usage \|[^\n]*\n(?:^\|[^\n]*\n)+", re.MULTILINE)
 SYNTAX_LINE = re.compile(r"^rhai(?: |$)")
+# Preserve alternatives and nested optional arguments as one usage fragment.
+OPTION_GROUP = re.compile(r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]")
 
 
 def git(*args):
@@ -70,8 +72,12 @@ def flags(usages):
     return {flag for usage in usages for flag in FLAG.findall(usage)}
 
 
-def format_flags(values):
+def format_code(values):
     return ", ".join(f"`{value}`" for value in sorted(values)) or "—"
+
+
+def option_groups(usages):
+    return {group for usage in usages for group in OPTION_GROUP.findall(usage)}
 
 
 def summarize(base, head):
@@ -82,6 +88,7 @@ def summarize(base, head):
     print(f"Compared `{base[:12]}` → `{head[:12]}` using the documented usage and shared-option rows.\n")
 
     rows = []
+    combinations = defaultdict(list)
     for command in sorted(before.keys() | after.keys()):
         old = before.get(command, set())
         new = after.get(command, set())
@@ -95,6 +102,12 @@ def summarize(base, head):
         link = f"{REPOSITORY}/blob/{revision}/{REFERENCE}#L{line}"
         old_flags, new_flags = flags(old), flags(new)
         rows.append((f"[`{command}`]({link})", status, new_flags - old_flags, old_flags - new_flags))
+        if old and new:
+            previous, current = option_groups(old), option_groups(new)
+            for group in previous ^ current:
+                if len(flags([group])) > 1:
+                    change = "Added" if group in current else "Removed"
+                    combinations[change, group].append(command)
 
     if old_shared != new_shared:
         link = f"{REPOSITORY}/blob/{head}/{REFERENCE}#options-and-input-resolution"
@@ -108,7 +121,12 @@ def summarize(base, head):
     print("| Command | Change | Flags added | Flags removed |")
     print("| --- | --- | --- | --- |")
     for label, status, added, removed in rows:
-        print(f"| {label} | {status} | {format_flags(added)} | {format_flags(removed)} |")
+        print(f"| {label} | {status} | {format_code(added)} | {format_code(removed)} |")
+    if combinations:
+        print("\n### Changed flag combinations\n")
+        for (change, group), commands in sorted(combinations.items(), reverse=True):
+            syntax = group.replace("`", "")
+            print(f"- {change} `{syntax}` for {format_code(commands)}.")
 
 
 def main():

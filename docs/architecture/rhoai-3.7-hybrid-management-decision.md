@@ -73,7 +73,7 @@ components:
 
 Manager assignment is part of the immutable product release. It cannot vary according to whether the installation is fresh or upgraded. A z-stream may update qualified artifacts within the release policy, but moving ownership between manager types is a planned product transition with an explicit recovery contract.
 
-CPU and accelerator variant manifests materialize artifacts for this common component graph. They do not silently select a different manager assignment. Each installation record pins the parent-release, variant-manifest, and promotion-record digests, the resolved component artifacts, and the observed manager of every component. [Independent variant promotion](independent-variant-promotion-decision.md)
+CPU and accelerator variant manifests materialize artifacts for this common component graph. They do not silently select a different manager assignment. Each installation record pins the parent-release, variant-manifest, and promotion-record digests, the resolved component artifacts, and the observed manager of every component. [Independent variant promotion](variant-promotion.md)
 
 ## Fresh 3.7 installation
 

@@ -22,7 +22,7 @@ func TestHomeColorPreservesPlainTextAndCompactLayout(t *testing.T) {
 		t.Fatal("missing styled picker")
 	}
 	normalize := func(menu string) string {
-		lines := strings.Split(menu, "\n")
+		lines := strings.Split(strings.ReplaceAll(menu, "\n\n", "\n"), "\n")
 		for i, line := range lines {
 			lines[i] = strings.TrimRight(line, " ")
 		}
@@ -67,7 +67,7 @@ func TestClusterPickerOpensBeforeActions(t *testing.T) {
 	for _, r := range "demo-direct" {
 		m.key(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
-	requireContent(t, m.View().Content, "1 of 9", "> demo-direct")
+	requireContent(t, m.View().Content, "1 of 13", "> demo-direct")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectActions(t, m, "install", "switch")
@@ -116,7 +116,7 @@ func TestWelcomeArtworkOnlyOnFirstPicker(t *testing.T) {
 		}
 		m.activate("demo-openshell-incompatible")
 		checkPlain()
-		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Upgrade and adopt OpenShell", "Switch cluster")
+		requireContent(t, ansi.Strip(m.View().Content), m.cluster.Context, "Review prerequisites", "Switch cluster")
 		m.activate("switch")
 		checkPlain()
 		requireContent(t, m.View().Content, "Choose a demo cluster")
@@ -220,7 +220,7 @@ func assertFits(t *testing.T, m *ui) {
 func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	store := mock.Store{Path: filepath.Join(t.TempDir(), "state.json")}
 	m := ui{store: store, flow: flow{context: "demo-olm", request: mock.Request{
-		Operation: "upgrade", Release: mock.GA, Enable: []string{"model-serving"}, Pause: true,
+		Operation: "convert", Release: mock.GA, Pause: true,
 	}}}
 	m.loadContext()
 	if m.screen != screenReview || m.menu()[m.cursor].key != "back" {
@@ -256,7 +256,7 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 		"Rollback available until commit", "Roll back installation")
 	m.activate("rollback")
 	m.Update(m.activate("recover")())
-	requireContent(t, statusView(m.cluster, false), "Red Hat OpenShift AI 3.6.0", "Management       OLM", "Source management restored", "model-serving · Unknown")
+	requireContent(t, statusView(m.cluster, false), "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Source management restored", "model-serving · Unknown")
 }
 
 func TestSingleInstallationDetails(t *testing.T) {
@@ -286,12 +286,12 @@ func TestRuntimeObservationMatchesRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := mock.Request{Operation: "upgrade", Release: mock.GA, Pause: true}
+	request := mock.Request{Operation: "convert", Release: mock.GA, Pause: true}
 	before, err := mock.Build(cluster, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cluster.Observed = []mock.BundleObservation{{ID: "model-serving", Release: mock.GA, Condition: "Ready"}}
+	cluster.Observed = []mock.BundleObservation{{ID: "model-serving", Release: mock.MigrationSource, Condition: "Ready"}}
 	requireContent(t, statusView(cluster, false), "model-serving · Unknown", "Workload verification · Unknown")
 	after, err := mock.Build(cluster, request)
 	if err != nil || before.Digest != after.Digest {
@@ -301,7 +301,7 @@ func TestRuntimeObservationMatchesRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireContent(t, statusView(result.Cluster, false), "Last committed installation", "Red Hat OpenShift AI 3.6.0", "Management       OLM", "Active run",
+	requireContent(t, statusView(result.Cluster, false), "Last committed installation", "Red Hat OpenShift AI 3.7.0", "Management       OLM", "Active run",
 		"Observed bundle conditions · "+mock.GA, "model-serving · Ready", "Workload verification · Fixture checks passed")
 }
 
@@ -333,12 +333,11 @@ func TestChangeClusterResetsTargetAndConsent(t *testing.T) {
 	m.back()
 	m.activate("switch")
 	m.activate("demo-olm")
-	m.activate("upgrade")
+	m.activate("convert")
 	if m.flow.request.Provision != "" || m.screen != screenRelease || m.menu()[0].key != mock.GA {
 		t.Fatalf("stale request after changing target: %+v", m.flow.request)
 	}
 	m.activate(mock.GA)
-	m.activate("model-serving")
 	if m.screen != screenReview || m.plan.Payload.TargetRelease != mock.GA {
 		t.Fatal("expected qualified OLM handoff")
 	}
@@ -537,7 +536,7 @@ func TestCriticalContentAtTerminalSizes(t *testing.T) {
 			m.details = details
 			m.scroll = 999
 			assertFits(t, m)
-			requireContent(t, m.View().Content, "demo-olm-rollback", "Run mig-demo-03", "Restore OLM on 3.6.0", "Cancel the handoff to 3.7.0", "> Back", "Roll back mig-demo-03")
+			requireContent(t, m.View().Content, "demo-olm-rollback", "Run mig-demo-03", "Restore OLM on 3.7.0", "Cancel the handoff to 3.7.0", "> Back", "Roll back mig-demo-03")
 		}
 	}
 }
@@ -557,19 +556,23 @@ func TestReplayShowsRecordedStepAndSkipsToResult(t *testing.T) {
 func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 	m := taskUI(t, "", "manage")
 	m.color = true
-	for _, size := range []tea.WindowSizeMsg{{Width: 53, Height: 16}, {Width: 54, Height: 16}, {Width: 56, Height: 16}, {Width: 60, Height: 18}, {Width: 66, Height: 22}, {Width: 80, Height: 24}} {
+	for _, size := range []tea.WindowSizeMsg{{Width: 53, Height: 16}, {Width: 54, Height: 16}, {Width: 56, Height: 16}, {Width: 60, Height: 18}, {Width: 66, Height: 22}, {Width: 80, Height: 24}, {Width: 80, Height: 28}} {
 		m.Update(size)
 		for _, index := range []int{0, len(m.contexts) - 1} {
 			m.cursor = index
 			assertFits(t, m)
 			view := m.View().Content
 			plain := ansi.Strip(view)
-			for _, c := range m.contexts {
-				requireContent(t, plain, " "+c.Context)
+			if size.Height < 24 {
+				requireContent(t, plain, "/13")
+			} else {
+				for _, c := range m.contexts {
+					requireContent(t, plain, " "+c.Context)
+				}
 			}
-			requireContent(t, plain, "9 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
-			if size.Width >= 54 {
-				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Migrate OLM · 3.6.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
+			requireContent(t, plain, "13 available", "> "+m.contexts[index].Context, m.contexts[index].API(), "Esc Exit")
+			if size.Width >= 54 && index == 0 {
+				requireContent(t, plain, "Fresh install", "Manage Helm · 3.7.0", "Convert OLM · 3.7.0", "Recover OLM handoff", "Rehearse GitOps", "Missing Agent Sandbox")
 			}
 			if strings.Contains(plain, "…") || strings.Count(view, "48;2;") != 1 {
 				t.Fatalf("unexpected truncation or focus at %v: %s", size, plain)
@@ -582,6 +585,96 @@ func TestWelcomeKeepsScenariosAndHighlightsFocus(t *testing.T) {
 		requireContent(t, ansi.Strip(m.View().Content), "Esc Clear", "demo-openshell-incompatible")
 		m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	}
+}
+
+func TestBundleFilterEscapeHint(t *testing.T) {
+	for _, width := range []int{60, 80} {
+		m := taskUI(t, "demo-direct", "install")
+		m.width = width
+		m.activate(mock.GA)
+		for _, c := range "/openshell" {
+			m.key(tea.KeyPressMsg{Code: c, Text: string(c)})
+		}
+		m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+		requireContent(t, m.View().Content, "Esc Clear", "/ openshell")
+		m.key(tea.KeyPressMsg{Code: '?', Text: "?"})
+		requireContent(t, m.View().Content, "Esc Clear", "Esc Close")
+		esc := tea.KeyPressMsg{Code: tea.KeyEsc}
+		m.key(esc)
+		requireContent(t, m.View().Content, "/ openshell")
+		m.key(esc)
+		if m.screen != screenBundles || m.filter != "" {
+			t.Fatal("Esc should clear the filter without leaving the picker")
+		}
+		m.key(esc)
+		if m.screen != screenRelease {
+			t.Fatal("Esc should leave the unfiltered picker")
+		}
+	}
+}
+
+func TestSavedGitOpsDirectoryCorrection(t *testing.T) {
+	m := taskUI(t, "demo-argocd", "manage")
+	path := filepath.Join(t.TempDir(), "saved.json")
+	preview := invoke(t, m.store, 0, "upgrade", "--context", "demo-argocd", "--release", mock.LatestPatch, "--output", path)
+	if err := decodeJSON(path, &m.plan); err != nil {
+		t.Fatal(err)
+	}
+	m.flow = flow{action: "apply", context: m.plan.Payload.Context}
+	m.set(screenReview)
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	down := tea.KeyPressMsg{Code: tea.KeyDown}
+	m.key(down)
+	m.key(enter)
+	m.pathInput = []rune("gitopz")
+	m.key(enter)
+	for _, size := range []tea.WindowSizeMsg{{Width: 60, Height: 18}, {Width: 80, Height: 24}} {
+		m.Update(size)
+		assertFits(t, m)
+		requireContent(t, strings.ReplaceAll(m.View().Content, "\n", ""), "demo-argocd", "Output  gitopz", "Change GitOps directory", m.plan.Digest)
+	}
+	m.key(down)
+	m.key(enter)
+	if m.screen != screenOutput || string(m.pathInput) != "gitopz" {
+		t.Fatal("missing original path")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.flow.output != "gitopz" || m.menu()[m.cursor].key != "back" {
+		t.Fatal("cancel changed the destination or focused approval")
+	}
+	m.activate("directory")
+	m.key(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.key(tea.KeyPressMsg{Code: 's', Text: "s"})
+	if m.key(enter) != nil || m.screen != screenReview || m.flow.output != "gitops" || m.plan.Digest != preview["planDigest"] {
+		t.Fatal("editing a directory must return to the same plan for confirmation")
+	}
+}
+
+func TestGitOpsDestinationStaysVisible(t *testing.T) {
+	m := taskUI(t, "demo-gitops", "install")
+	m.activate(mock.LatestPatch)
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.activate("approve")
+	if m.screen != screenOutput {
+		t.Fatal("missing output prompt")
+	}
+	m.pathInput = []rune("git-demo")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, size := range []tea.WindowSizeMsg{{Width: 60, Height: 18}, {Width: 80, Height: 24}} {
+		m.Update(size)
+		for _, offset := range []int{0, 999} {
+			m.scroll = offset
+			assertFits(t, m)
+			view := strings.ReplaceAll(m.View().Content, "\n", "")
+			requireContent(t, view, "demo-gitops", "Render GitOps stages only", "Output  git-demo", "> Render GitOps stages", m.plan.Digest)
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 18})
+	m.flow.output = strings.Repeat("parent/", 40) + "git-demo"
+	m.scroll = 0
+	assertFits(t, m)
+	requireContent(t, m.View().Content, "Output  …/git-demo", "parent/")
 }
 
 func TestClusterFilterEscapeHint(t *testing.T) {
