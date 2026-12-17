@@ -16,7 +16,7 @@ Develop the installer POC in this repository as a monorepo.
 - The POC work on the `rhai` CLI lives here: the command-line interface, the shared installer core it is built on, and the proposed TUI adapter.
 - The Helm chart sources the installer project itself maintains live here. This is where the installer's own charts are developed; it is not a mandate to move every component's application code or every upstream chart into this repository.
 - The actual feature-bundle content lives here: the definitions that compose a product release from feature bundles, component releases, and dependencies, as proposed in [feature bundles and product composition](../architecture/feature-bundles-and-product-composition.md).
-- The POC's remaining composition deliverables live here beside the bundle content: the parent product release, promoted variant manifests, and promotion records proposed by the [installer architecture](../architecture/installer-architecture.md). Built, deployable artifacts are published to registries and pinned by digest; the repository holds their definitions, not the artifacts.
+- Product composition and release assembly inputs live here beside the bundle content. The publisher assembles the release artifacts and publishes them to registries by digest. [ADR 0006](0006-independent-variant-promotion.md) describes the proposed publication model.
 - Component application implementations stay in their own repositories. This decision is about co-locating installer-facing work — CLI, project-maintained charts, and bundle content — not about consolidating component source.
 - This is a POC arrangement. It implies nothing about productization: no release model, versioning scheme, distribution channel, or release coupling between CLI, charts, and bundle content is decided here, and none should be inferred from co-location.
 
@@ -67,7 +67,7 @@ The POC's value is a working, reviewable whole: a CLI that plans, charts that in
 ## Adoption conditions
 
 - Component application code is not moved into this repository as part of adopting this decision; only the CLI, the project-maintained chart sources, and the feature-bundle content are in scope.
-- The repository's layout, module structure, and build story are proposed separately when the first implementation lands, rather than improvised alongside it.
+- [ADR 0008](0008-monorepo-layout.md) proposes the directory layout, Go module boundaries and build conventions separately.
 - Every draft status warning continues to apply to the proposals regardless of implementation presence.
 
 ## Relationship to existing work
@@ -76,4 +76,4 @@ This record decides only where the POC lives. It does not change [ADR 0001](0001
 
 ## Deferred design work
 
-The `FeatureBundle` custom resource originally proposed as a runtime-companion projection surface no longer forms part of the direction under review: [ADR 0003](0003-helm-orchestration-and-journal.md) removes it, and this record's bundle content is composition metadata that selects components and dependencies — not a Kubernetes API. Repository layout, release model, versioning, distribution, and any productization of the POC remain open items for follow-up proposals.
+[ADR 0003](0003-helm-orchestration-and-journal.md) removes the proposed runtime `FeatureBundle` custom resource. Bundle definitions are composition metadata that select components and dependencies. [ADR 0008](0008-monorepo-layout.md) proposes where that metadata lives. Release policy, versioning, distribution and productization remain separate decisions.
