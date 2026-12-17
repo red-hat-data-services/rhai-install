@@ -48,8 +48,8 @@ If `2.7.1` instead requires a newer KServe release outside the product's approve
 | --- | --- | --- |
 | Product identity and parent release | `Product` carries a stable name and one immutable version. | A release file defines the composition and default versions. |
 | Reusable feature bundle | `FeatureBundle` names requirements. Each product binds versions. | Two products can already share a bundle. The YAML makes their distinct bindings visible. |
-| Component release and variant output | `Component` pins a chart for the platforms sharing that artifact. | A runtime uses the same record. Its role follows from the reference to it. |
-| Variant manifest | The payload binds the product to its qualified platforms and executable inventory. | The pilot assumes one chart digest per component release. Different charts for the same release remain an open case. |
+| Component release and variant output | `Component` pins a common chart and any target-specific charts. | A runtime uses the same record. Its role follows from the reference to it. |
+| Variant manifest | The payload binds the product to its qualified platforms and executable inventory. | Each qualified target resolves to one chart and executable inventory per component. |
 | Promotion record | Productization publishes approved entries in the signed snapshot. | The publisher maintains exact offers and their retirement. The installer consumes the result. |
 | Platform payload resolved per slot | One OCI `Payload` lists several product releases and their offers. | One discovery entry point. An offline export still needs the selected products, charts, images and recovery material. |
 
@@ -58,7 +58,7 @@ If `2.7.1` instead requires a newer KServe release outside the product's approve
 Suppose KServe is ready for ARM64 in June and the notebook controller follows in July. In the current draft, a declared ARM64 slot can wait for its remaining components while AMD64 ships. In the proposed model, productization tracks component readiness and lists ARM64 for the product once its advertised composition, including the optional workbenches feature and pinned defaults, qualifies there.
 
 - **Existing pins work on ARM64.** If the same chart and image references already cover ARM64, completing qualification updates the payload and its qualification reference. The product digest stays the same. Optional runtime offers have their own platform lists.
-- **A component needs new artifacts.** A new notebook controller release or a changed product pin goes through a product release. If an architecture needs distinct artifacts for the same component version, the existing variant model can bind those outputs separately. The proposed shared-artifact model leaves that case open.
+- **A component needs new artifacts.** A new notebook controller release or a changed product pin goes through a product release. A distinct ARM64 chart already pinned in that component release can qualify later. Adding a chart to a published component requires a new component version.
 - **Only serving is ready.** The example cannot advertise an ARM64 edition of this product with just serving. Earlier partial availability would require explicit feature-level support rules. A separately qualified serving-only product can ship independently.
 
 ### What gets simpler?
@@ -86,7 +86,7 @@ The potential saving is the time to qualify and distribute an offer without coor
 | --- | --- | --- |
 | Product | `Product` | Selects versioned features, binds their required components and chooses defaults. |
 | Feature bundle | `FeatureBundle` | Declares the capability, required and optional components, dependencies and runtime roles. |
-| Component | `Component` | Pins the Helm chart for one implementation release. |
+| Component | `Component` | Pins the chart bindings for one implementation release. |
 | Runtime | `Component` | Supplies a serving registration, notebook image or similar implementation for an existing feature. |
 | Offer | Entry in `Payload` | Makes one exact runtime release selectable for a specific product release, feature and platform within its signed scope. |
 | Payload | `Payload` | Lists product releases, qualified platforms, qualification references and current offers. |
@@ -425,7 +425,13 @@ The diagram and YAML show snapshot D. This AMD64 installation has both types of 
 | Update AMD | 2.7.1 | **2.6.1** | 1.8.0 |
 | Update the notebook image | 2.7.1 | 2.6.1 | **2.4.0** |
 
-The NVIDIA chart pins a CUDA image and the AMD chart pins a ROCm image. Each has one chart digest per component release. Kubernetes and service controllers place workloads. If the *same* component release needs a different chart digest on ARM64, this model cannot represent it. Revisit the variant binding before advertising that platform.
+The NVIDIA chart pins a CUDA image and the AMD chart pins a ROCm image. Both releases use a common chart across their supported targets. Kubernetes and service controllers place workloads.
+
+### Which artifacts apply to a target?
+
+A component can also pin `spec.chart.targets[]` at release time. Each entry supplies a complete platform and accelerator profile plus a replacement `ref`. For example, a future component might bind `linux/arm64` with the NVIDIA-only profile to `sha256:<arm-nvidia>` and use its common chart elsewhere.
+
+Match the exact CPU and accelerator set. Use the sole matching entry, or the common `chart.ref` only if no entry matches. Reject duplicate matches, missing bindings or an unavailable selected chart. Qualification must pin that same chart and exactly one executable inventory for the target, even when two targets share the chart. A common chart grants no platform support on its own. Reject a missing, conflicting or ambiguous inventory before writes.
 
 For this example the pinned defaults work on both CPU architectures. Each offer lists a nonempty subset of its product's platforms. ARM64 gets the notebook offer only. RHAI Inference has no offers. Neither a shared feature nor a shared chart transfers approval between products.
 
@@ -508,7 +514,7 @@ An offline mirror would import this document and the separately authenticated [t
 | --- | --- | --- |
 | Exact offers per product, feature and platform | A lookup gives an auditable support decision. | Measure qualification effort and payload growth across two patch lines before adding ranges or grouping. |
 | One signed multi-product snapshot | Customers have one entry point and can mirror a selected subset. | Confirm who can sign for each product and how concurrent publishers preserve every approved entry. |
-| Shared product artifacts across platforms | A later qualification changes only the payload. | If two platforms require different chart digests, define one authoritative binding for each before supporting that case. The existing variant manifest is a candidate. |
+| Immutable component bindings | A later qualification can select an existing target binding. | If builds routinely diverge after component publication, compare the cost of new releases with independent variant promotion. |
 | Publisher decides compatibility | CLI verifies scope, artifacts and live conditions. | Measure joint tests and review errors. A missing dependency can make an entire signed scope unsafe. |
 | Maintenance continuity | Preserve installed runtime choices through a patch. | Measure outstanding migrations and delays to urgent fixes. Exercise a qualified remediation path when retaining a vulnerable artifact would be unsafe. |
 | Current offers offline | A signed channel revision and expiry could bound staleness. | Agree on bootstrap, clock trust, offline duration and independent emergency revocation before promising freshness. |
@@ -536,6 +542,7 @@ All four pairs had distinct priorities. For example, MLServer and SKLearnServer 
 | Scenario | Passing result |
 | --- | --- |
 | Publication | Trace sources, digests, values, rendered resources and evidence. Reject conflicting bindings, a shared API change, a failing pair of offers and an unqualified update from a supported source. After D, reject reuse of `vllm-nvidia@2.6.1` with a different chart digest. Changed content needs a new version. |
+| Artifact selection | Test a common chart with distinct CPU image digests and an ARM64 chart override. Reject duplicate matches, missing inventories and fallback after a failed override fetch. |
 | Deployment scope | Reject an unsupported OpenShift version or missing driver before writes. Drain the only eligible AMD64 node with an otherwise suitable ARM64 node available. Check the predictor pod constraints and scheduling events. |
 | Independent delivery | Update NVIDIA with AMD and workbenches active. Count shared references, behavioral interactions and joint tests. Inject a duplicate owner and a conflicting selection priority separately. Compare time, approvals and artifacts with the incremental product release path. |
 | Maintenance | Exercise E from active and retired NVIDIA versions. Verify retention, replacement and rollback. Remove each path in turn and reject publication for that scope. Stage the three accelerator scopes separately. Upgrade ARM64 at F and verify inference while AMD64-only offers remain unavailable. |
