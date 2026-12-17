@@ -58,7 +58,7 @@ The [Helm packaging experiment](examples/helm-feature-releases/README.md) create
 Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the scope of this monorepo. The [proposed directory map](docs/adr/0008-monorepo-layout.md#where-changes-belong) lists the paths and owners for new work. Add each directory with its first working example or implementation.
 
 - **CLI and TUI** — Work in [`cmd/rhai`](cmd/rhai/README.md). Run `make lint` and `make test` from the repository root. If commands, flags or the demo catalog change, [regenerate the reference](cmd/rhai/README.md#update-the-reference) before testing. See the [Go implementation proposal](docs/adr/0007-cli-implementation-language.md).
-- **Charts and releases** — Keep component applications in their own repositories. For installer changes, identify the affected chart, component release and product selection in the PR. Include the checks you ran and link any [pilot evidence](docs/pilot-proposal.md).
+- **Charts and releases** — Keep component applications in their own repositories. The [Model serving example](docs/adr/0008-monorepo-layout.md#trace-a-model-serving-change) shows where to change a reusable bundle, a component or a product default. Identify affected products in the PR, include the checks you ran and link any [pilot evidence](docs/pilot-proposal.md).
 - **Experiments** — Put isolated rehearsals in [`examples/`](examples/). Explain how to run and clean up each experiment, and which assumptions still need live validation.
 
 ## Review the installer with Codex
