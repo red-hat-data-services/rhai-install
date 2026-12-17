@@ -158,7 +158,7 @@ Every choice available together within a scope must be supported. The question f
 
 ## Metadata and worked examples
 
-Each document uses `apiVersion`, `kind`, `metadata` and `spec`. These are files for release tooling. They use Kubernetes conventions without requiring CRDs, cluster installation or a `status` field. Each YAML document has an equivalent JSON object. The examples use `---` to group related documents into one file. [Object conventions](https://kubernetes.io/docs/concepts/overview/working-with-objects/) · [YAML streams](https://yaml.org/spec/1.2.2/#91-documents)
+Each of the four release metadata kinds uses `apiVersion`, `kind`, `metadata` and `spec`. These are files for release tooling. They use Kubernetes conventions without requiring CRDs, cluster installation or a `status` field. Each YAML document has an equivalent JSON object. The examples use `---` to group related documents into one file. [Object conventions](https://kubernetes.io/docs/concepts/overview/working-with-objects/) · [YAML streams](https://yaml.org/spec/1.2.2/#91-documents)
 
 | Identifier | Meaning |
 | --- | --- |
@@ -437,6 +437,34 @@ For this example the pinned defaults work on both CPU architectures. Each offer 
 
 For this mixed GPU installation with both features enabled, D permits eight fresh AMD64 selections. Including either feature alone gives fourteen nonempty selections. Keeping the retired NVIDIA version in support raises the number of possible installed selections to twenty. These counts describe the support obligation. How many new tests each change requires depends on the interactions above.
 
+### From a chart to running images
+
+The authoritative inventory for a target lives in the qualification attachment. Component builds report digests for every image, including hooks, init containers, sidecars and images a controller can launch later. Productization renders the pinned charts with controlled values, checks those declarations against the manifests and exercises dynamic workload creation. Reject missing or conflicting entries. For an image index, record the index and selected platform manifest digests.
+
+Here is the inventory portion of D's `<ai-d>` attachment for a serving-only AMD64 update. Assume a minimal controller and one predictor per registration, with no auxiliary containers. The two AMD entries cover the old and new artifacts. The retired NVIDIA entry comes from the recorded installation under C. The image digests are synthetic.
+
+```yaml
+artifacts:
+  kserve@0.15.0:
+    chart: "sha256:<kserve-015>"
+    images:
+      controller: "registry.example.com/kserve@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  vllm-nvidia@2.6.1:
+    chart: "sha256:<serving-261>"
+    images:
+      predictor: "registry.example.com/cuda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  vllm-amd@2.4.0:
+    chart: "sha256:<amd-240>"
+    images:
+      predictor: "registry.example.com/rocm@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  vllm-amd@2.6.1:
+    chart: "sha256:<amd-261>"
+    images:
+      predictor: "registry.example.com/rocm@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+```
+
+For `vllm-amd@2.6.1`, the CLI follows the offer to its `Component`, fetches the Helm chart at `<amd-261>` and verifies its digest against both records. It verifies the rendered `ClusterServingRuntime` predictor image against the inventory and checks the fetched image manifest digest. During verification, run inference and compare the actual predictor pod image digest with the same entry before commit. A mirror needs the full source and target inventories, including images absent from rendered Pods. Reject an incomplete mirror before activation.
+
 ## OCI packaging
 
 | Artifact | Proposed OCI artifact type | Metadata layer |
@@ -598,7 +626,7 @@ Complete the separately approved same-minor conversion and save a return plan. P
 
 ### Local checks
 
-The three YAML streams round-tripped through JSON as 16 documents of four kinds. A local model of the mixed AMD64 scope retained all runtime versions for 14 of 20 supported selections in E. The other six replaced NVIDIA `2.6.1`. Removing any one transition or active offer failed the coverage check. A separate simulation rejected single-accelerator approvals for a mixed installation.
+The original three release metadata streams round-tripped through JSON as 16 documents of four kinds. That exercise predates the expanded bundle and qualification examples. A local model of the mixed AMD64 scope retained all runtime versions for 14 of 20 supported selections in E. The other six replaced NVIDIA `2.6.1`. Removing any one transition or active offer failed the coverage check. A separate simulation rejected single-accelerator approvals for a mixed installation.
 
 ORAS pushed and pulled the two example products, a simulated patch, seven mock qualification artifacts and snapshots A through F by digest in a local OCI layout. The exercise used placeholder chart digests and synthetic decisions. Live signing, registry transfer, compatibility testing and cluster behavior remain pilot work.
 
