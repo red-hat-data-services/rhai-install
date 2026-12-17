@@ -25,10 +25,10 @@ Three operations therefore stay separate, each with its own plan, verification, 
 
 ### Qualify conversion pairs within one product minor
 
-The source product release and the target parent product release must share the same product **major.minor** version; the patch need not match. Same-minor matching is a necessary precondition, never sufficient support: a candidate pair is admitted only through an explicit qualification that binds:
+The source product release and the target product release must share the same product **major.minor** version; the patch need not match. Same-minor matching is a necessary precondition, never sufficient support: a candidate pair is admitted only through an explicit qualification that binds:
 
 - The exact source product release and the observed live installation state it must accept, including supported customization.
-- The exact target parent product release, variant manifest, and promotion record.
+- The signed payload, exact target product digest, qualification attachment and decision permitting this handoff. An optional runtime update is a separate operation.
 - The complete retained component inventory: every installed product workload must be resolvable in the target compatibility envelope at its installed component-release identity and executable digest.
 
 The target must resolve to the **installed workload identities**, not to its own defaults, wherever the two differ. A broad semantic-version range alone does not admit a pair, and adopting Helm edition defaults must never silently upgrade a deployed workload.

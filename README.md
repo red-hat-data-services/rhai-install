@@ -40,7 +40,7 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Variant promotion](docs/architecture/variant-promotion.md) |
 | Plan an operator handoff | [Component migration](docs/architecture/modular-operator-component-migration.md) | [Operator inventory](docs/architecture/module-operator-inventory.md) · [Repository map](docs/architecture/module-operator-repos.yaml) · [Forge practices](docs/forge-practices-for-helm-transition.md) |
 
-Two research documents inform the proposals under review. The [operator assessments](docs/research/operators.md) identify what still needs a running controller. The [runtime metadata proposal](docs/research/runtime-release-metadata-proposal.md) explores how to offer a new runtime for an existing product version. Neither changes the pilot requirements.
+[ADR 0006](docs/adr/0006-independent-variant-promotion.md) proposes signed payloads for the POC. See the [runtime delivery examples](docs/research/runtime-release-metadata-proposal.md) for platform qualification and optional runtime updates, and the [operator assessments](docs/research/operators.md) for controller responsibilities.
 
 <a id="project-status"></a>
 

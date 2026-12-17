@@ -822,7 +822,7 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Reuse the [serving-only selection](#preview-or-save-a-plan) for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the parent release, promoted target variant, and promotion record for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Reuse the [serving-only selection](#preview-or-save-a-plan) for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the signed payload, product, qualification attachment and target decision for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 

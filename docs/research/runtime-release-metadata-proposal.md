@@ -7,33 +7,35 @@ role: research and architecture proposal
 
 # Product composition and release metadata
 
+[ADR 0004](../adr/0004-product-scoped-installation.md) and [ADR 0006](../adr/0006-independent-variant-promotion.md) now use this design for the POC. The comparison below refers to the [earlier architecture](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/installer-architecture.md). The examples illustrate the [current contract](../architecture/variant-promotion.md). Live qualification is still required.
+
 ## Why separate runtime delivery from product releases?
 
 OpenShift AI `3.8.2` runs KServe `0.15.0` with NVIDIA and AMD serving registrations. A new `vllm-nvidia@2.7.1` chart supports another GPU on AMD64. The controller and APIs already meet its requirements. **Can the customer update just the NVIDIA runtime and stay on `3.8.2`?**
 
-The [current draft](../architecture/installer-architecture.md#21-incremental-releases) already limits work to affected components. It uses a z-stream for a security fix and a prerelease for a managed Technology Preview refresh. It carries unchanged artifacts forward. A newly released runtime outside the approved set still needs a new product version. The draft leaves the release classification of a new generally available GPU option open.
+The [earlier draft](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/installer-architecture.md#21-incremental-releases) already limits work to affected components. It uses a z-stream for a security fix and a prerelease for a managed Technology Preview refresh. It carries unchanged artifacts forward. A newly released runtime outside the approved set still needs a new product version. The draft leaves the release classification of a new generally available GPU option open.
 
 **We propose letting a signed payload qualify that additional choice for `3.8.2`.** The administrator reviews one runtime change. The AMD registration, KServe and product defaults stay pinned. A later product can adopt the new default. The release examples are illustrative.
 
 The design assumes that adding a CPU architecture to an established control plane is relatively infrequent. Once teams have ported their controllers and set up builds and tests, they can reuse that work across releases. Individual components may gain support at different times. Each release still needs evidence for the platforms it advertises. Serving runtimes and notebook images can change repeatedly while that control plane stays stable.
 
-## Comparison with the current draft
+## Comparison with the earlier draft
 
-### What the current model guarantees
+### What the earlier model guarantees
 
-The current draft, proposed in [ADR 0006](../adr/0006-independent-variant-promotion.md), lets a product ship on one platform while another is still being qualified. It splits the release decision across three signed artifacts. A **slot** is a permitted combination of CPU architecture and accelerator profile. The CLI currently implements a prototype. This comparison concerns the two proposed architectures. [Initiative brief](../initiative-brief.md) · [Prototype scope](../../cmd/rhai/README.md#prototype-scope)
+The earlier draft, proposed in [the original ADR 0006](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/adr/0006-independent-variant-promotion.md), lets a product ship on one platform while another is still being qualified. It splits the release decision across three signed artifacts. A **slot** is a permitted combination of CPU architecture and accelerator profile. The CLI currently implements a prototype. This comparison concerns the two proposed architectures. [Initiative brief](../initiative-brief.md) · [Prototype scope](../../cmd/rhai/README.md#prototype-scope)
 
 1. The **parent product release** fixes the feature bundles, eligible component releases, defaults, supported transitions and permitted slots. Each component release identifies its contract, build inputs and expected outputs.
 2. A **variant manifest** references the parent and fills one slot with exact chart, image and lifecycle artifact digests, platform constraints and evidence. A team can revise a candidate while that slot awaits qualification.
-3. A **promotion record** authorizes one manifest for that parent and slot. The installer verifies and pins all three digests. Together they form the current draft's *platform payload*. A discovery catalog helps locate them.
+3. A **promotion record** authorizes one manifest for that parent and slot. The installer verifies and pins all three digests. Together they form the earlier draft's *platform payload*. A discovery catalog helps locate them.
 
-This distinction matters after publication. An ARM64 slot declared at launch can receive its first promotion later. An already promoted AMD64 slot can have only one approved manifest for that parent. An administrator can switch to a previously qualified alternative when the resulting installation remains supported. Adding a newly published component outside that set requires a new product release. [Variant artifact contract](../architecture/variant-promotion.md) · [Product qualification](../adr/0004-product-scoped-installation.md#allow-independently-targeted-lifecycle-operations-within-the-product-boundary) · [Platform payload](../glossary.md#platform-payload)
+This distinction matters after publication. An ARM64 slot declared at launch can receive its first promotion later. An already promoted AMD64 slot can have only one approved manifest for that parent. An administrator can switch to a previously qualified alternative when the resulting installation remains supported. Adding a newly published component outside that set requires a new product release. [Variant artifact contract](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/variant-promotion.md) · [Product qualification](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/adr/0004-product-scoped-installation.md#allow-independently-targeted-lifecycle-operations-within-the-product-boundary) · [Platform payload](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/glossary.md#platform-payload)
 
 ### One runtime release under both models
 
 Assume the relevant AMD64 accelerator slot (for example, `linux-amd64-nvidia`) has already been promoted and `2.7.1` falls outside the parent’s qualified set. Both designs let the publisher build the runtime independently, reuse the KServe build and test the affected integration. The difference is **which signed decision can authorize the new runtime**.
 
-| Step | Current draft | Proposed model |
+| Step | Earlier draft | Proposed model |
 | --- | --- | --- |
 | Qualify the pairing | Expand the eligible set in a new parent product release. Qualify the new AMD64 inventory against it. | Qualify `vllm-nvidia@2.7.1` for the existing `3.8.2` serving feature on AMD64. |
 | Publish the result | Publish the new parent, AMD64 variant and its promotion. The original slot stays frozen. | Publish a signed `Payload` snapshot with the new offer. It references the same `3.8.2` product digest. |
@@ -44,7 +46,7 @@ If `2.7.1` instead requires a newer KServe release outside the product's approve
 
 ### Where the responsibilities go
 
-| Current draft | Proposed model | Practical effect |
+| Earlier draft | Proposed model | Practical effect |
 | --- | --- | --- |
 | Product identity and parent release | `Product` carries a stable name and one immutable version. | A release file defines the composition and default versions. |
 | Reusable feature bundle | `FeatureBundle` names requirements. Each product binds versions. | Two products can already share a bundle. The YAML makes their distinct bindings visible. |
@@ -55,7 +57,7 @@ If `2.7.1` instead requires a newer KServe release outside the product's approve
 
 ### When architectures arrive at different times
 
-Suppose KServe is ready for ARM64 in June and the notebook controller follows in July. In the current draft, a declared ARM64 slot can wait for its remaining components while AMD64 ships. In the proposed model, productization tracks component readiness and lists ARM64 for the product once its advertised composition, including the optional workbenches feature and pinned defaults, qualifies there.
+Suppose KServe is ready for ARM64 in June and the notebook controller follows in July. In the earlier draft, a declared ARM64 slot can wait for its remaining components while AMD64 ships. In the proposed model, productization tracks component readiness and lists ARM64 for the product once its advertised composition, including the optional workbenches feature and pinned defaults, qualifies there.
 
 - **Existing pins work on ARM64.** If the same chart and image references already cover ARM64, completing qualification updates the payload and its qualification reference. The product digest stays the same. Optional runtime offers have their own platform lists.
 - **A component needs new artifacts.** A new notebook controller release or a changed product pin goes through a product release. A distinct ARM64 chart already pinned in that component release can qualify later. Adding a chart to a published component requires a new component version.
@@ -63,11 +65,11 @@ Suppose KServe is ready for ARM64 in June and the notebook controller follows in
 
 ### What gets simpler?
 
-Both models expose default versions in the product release. For a platform-specific alternative, the current draft lists eligible versions in the parent, pins executable digests in the variant and authorizes that variant through its promotion. The proposed payload puts the runtime offer, eligible platforms and referenced chart digest in one file. This is most useful when runtime choices change frequently while the control plane stays stable. [Parent release](../architecture/installer-architecture.md#111-parent-product-release) · [Variant discovery](../architecture/variant-promotion.md#discovery-and-channels)
+Both models expose default versions in the product release. For a platform-specific alternative, the earlier draft lists eligible versions in the parent, pins executable digests in the variant and authorizes that variant through its promotion. The proposed payload puts the runtime offer, eligible platforms and referenced chart digest in one file. This is most useful when runtime choices change frequently while the control plane stays stable. [Parent release](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/installer-architecture.md#111-parent-product-release) · [Variant discovery](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/variant-promotion.md#discovery-and-channels)
 
-For one new runtime on one already promoted slot with a direct upgrade path, the current draft publishes a new parent, variant and promotion. This proposal reuses the parent product file and publishes a new qualification attachment and payload. Both publish the changed component and evidence. Both still require **one reviewed plan, verification and one commit**. Neither needs to restart an unaffected controller. [Upgrade contract](../architecture/installer-architecture.md#152-upgrade)
+For one new runtime on one already promoted slot with a direct upgrade path, the earlier draft publishes a new parent, variant and promotion. This proposal reuses the parent product file and publishes a new qualification attachment and payload. Both publish the changed component and evidence. Both still require **one reviewed plan, verification and one commit**. Neither needs to restart an unaffected controller. [Upgrade contract](../architecture/installer-architecture.md#152-upgrade)
 
-The potential saving is the time to qualify and distribute an offer without coordinating another product version. Maintaining offers across supported patches adds work. For the same runtime change, measure build-to-availability time, artifacts including attachments, approval steps, test runs and affected deployments in both rehearsals. If the measured saving is small, keep the current design. It already handles divergent platform inventories. [Independent deployments](../adr/0003-helm-orchestration-and-journal.md) · [Platform inventories](../architecture/installer-architecture.md#112-variant-manifest)
+The potential saving is the time to qualify and distribute an offer without coordinating another product version. Maintaining offers across supported patches adds work. For the same runtime change, measure build-to-availability time, artifacts including attachments, approval steps, test runs and affected deployments in both rehearsals. If the measured saving is small, reconsider the earlier design. It already handles divergent platform inventories. [Independent deployments](../adr/0003-helm-orchestration-and-journal.md) · [Platform inventories](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/architecture/installer-architecture.md#112-variant-manifest)
 
 ## Design principles
 
@@ -546,7 +548,7 @@ Yes. Consider a separate rehearsal of E on AMD64. P supports three accelerator s
 | AMD only | Pending. Stay on P. | Admit after AMD qualification. |
 | NVIDIA and AMD | Pending. Never remove AMD to take the patch. | Admit once coexistence and every supported transition qualify. |
 
-The later payload pins an expanded qualification attachment for the same Q product digest. The first NVIDIA decision keeps its digest. Two separate single-accelerator approvals cannot authorize a mixed installation. If supporting these scopes costs as much as maintaining variants, retain the current model.
+The later payload pins an expanded qualification attachment for the same Q product digest. The first NVIDIA decision keeps its digest. Two separate single-accelerator approvals cannot authorize a mixed installation. If supporting these scopes costs as much as maintaining variants, reconsider the earlier model.
 
 ### What does retirement permit?
 
