@@ -1,0 +1,26 @@
+version: 2
+project_name: rhai
+dist: cmd/rhai/dist
+
+# CI publishes these same archives only for a validated cmd/rhai/v* tag.
+snapshot:
+  version_template: '{{ .Env.RHAI_VERSION }}'
+
+builds:
+  - binary: rhai
+    dir: cmd/rhai
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -mod=readonly]
+    ldflags:
+      - -s -w
+      - -X github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/version.name={{ .Version }}
+      - -X github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/version.commit={{ .FullCommit }}
+
+archives:
+  - formats: [tar.gz]
+    files: [LICENSE]
+
+checksum:
+  name_template: checksums.txt

@@ -8,6 +8,71 @@ role: runnable prototype guide
 
 The [generated command reference](reference.md) lists the mock commands, options, and feature bundles for each release.
 
+## Install and verify the CLI
+
+All builds run the local mock. They use the same fixture state unless you set a different `RHAI_MOCK_STATE` path.
+
+### Try the CLI without installing it
+
+With Go 1.26 or later, run the guided demo from any directory. Go resolves `@main` on each run and caches dependencies and build outputs.
+
+```bash
+go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+```
+
+Pass commands and flags after the module path. This example previews an install with fresh fixtures so earlier runs cannot affect the result.
+
+```bash
+RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
+  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main install \
+  --context demo-direct --release 3.7.1 --dry-run
+```
+
+To try a PR, replace `@main` with `@` followed by its commit SHA. This works with both `go run` and `go install`. You can also select a published version, for example `@v0.1.0-alpha.1` once available.
+
+### Install with Go
+
+Use `go install` with Go 1.26 or later to keep `rhai` on your `PATH`. Rerun the install command to update the binary.
+
+```bash
+go install github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+bin="$(go env GOBIN)"
+export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
+rhai version --format json
+```
+
+Development builds identify the revision as `dev-<short-commit>` when available. A tagged Go module download can report the version without a commit. Packaged builds include the full commit and target platform. Include the version output with feedback.
+
+### Download a build without Go
+
+For a trusted PR or `main` revision, open its **CLI builds** run in [GitHub Actions](https://github.com/red-hat-data-services/rhai-install/actions/workflows/cli-build.yml). Download and unzip the `rhai-dev-<short-commit>` artifact. Preview artifacts are retained for 14 days. Tagged builds appear on [GitHub Releases](https://github.com/red-hat-data-services/rhai-install/releases).
+
+Choose `darwin` for macOS or `linux` for Linux and `arm64` for Apple silicon or ARM64, `amd64` for Intel or AMD x86-64. From a clean directory containing the chosen archive and `checksums.txt`, verify and install it. This example selects macOS on Apple silicon.
+
+```bash
+archive="$(echo rhai_*_darwin_arm64.tar.gz)"
+grep -F "  $archive" checksums.txt | shasum -a 256 -c - &&
+  tar -xzf "$archive" rhai &&
+  mkdir -p "$HOME/.local/bin" &&
+  install -m 755 rhai "$HOME/.local/bin/rhai"
+export PATH="$HOME/.local/bin:$PATH"
+rhai version
+```
+
+### Build from a checkout
+
+Run these targets from the repository root or `cmd/rhai`.
+
+| Target | Result |
+| --- | --- |
+| `make build` | Builds the native executable at `cmd/rhai/bin/rhai`. |
+| `make install` | Installs the checkout using Go's configured binary directory. |
+| `make snapshot` | Replaces `cmd/rhai/dist/` with local archives and SHA-256 checksums. Requires GoReleaser v2 (CI uses v2.20.6) and a Git checkout. Publishes nothing. |
+
+### Release a CLI version
+
+The CLI is a nested Go module. Its Git tag includes the directory prefix, for example `cmd/rhai/v0.1.0-alpha.1`. Push a tag only on the reviewed commit intended for publication. The [CLI builds workflow](../../.github/workflows/cli-build.yml) tests and packages that commit, verifies the archives and runs the Linux AMD64 binary before publishing the same files with generated release notes. Tags ending in `-alpha.N`, `-beta.N` or `-rc.N` produce GitHub prereleases. Plain `vX.Y.Z` versions produce regular releases. The current module path supports major versions 0 and 1.
+
 ## Run from the repository root
 
 Build with Go 1.26 or later and run from a terminal. Use an isolated state file to start each rehearsal with fresh fixtures.
@@ -76,7 +141,7 @@ Unattended commands keep the requested operation and report a conflict if the cl
 
 ## Choose a release and feature bundles
 
-The CLI build (`0.1.0-mock`) is versioned separately from the OpenShift AI product. Product versions, upgrade paths, bundle policies, and provider availability are illustrative. They do not establish release support.
+The CLI build shown by `rhai version` is versioned separately from the OpenShift AI product. Product versions, upgrade paths, bundle policies, and provider availability are illustrative. They do not establish release support.
 
 | OpenShift AI fixture | Role | Feature bundles |
 | --- | --- | --- |

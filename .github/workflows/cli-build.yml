@@ -1,0 +1,103 @@
+name: CLI builds
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['cmd/rhai/v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: cmd/rhai/go.mod
+          cache-dependency-path: cmd/rhai/go.sum
+
+      - name: Select the CLI version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            # The CLI is a nested Go module. Major v2 would need a new module path.
+            tag="${GITHUB_REF_NAME#cmd/rhai/}"
+            if ! [[ "$tag" =~ ^v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]]; then
+              echo "Expected cmd/rhai/vX.Y.Z or a numbered alpha, beta or rc tag" >&2
+              exit 1
+            fi
+            echo "RHAI_VERSION=${tag#v}" >> "$GITHUB_ENV"
+          else
+            echo "RHAI_VERSION=dev-$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Test push builds
+        if: github.event_name == 'push'
+        run: make test
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          install-only: true
+      - name: Package the CLI
+        run: |
+          goreleaser check -f cmd/rhai/.goreleaser.yaml
+          make snapshot
+
+      - name: Check all archives and run the Linux binary
+        run: |
+          commit=$(git rev-parse HEAD)
+          cd cmd/rhai/dist
+          sha256sum --check --strict checksums.txt
+          for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            archive="rhai_${RHAI_VERSION}_${target}.tar.gz"
+            tar -tzf "$archive" | grep -Fx rhai
+            tar -tzf "$archive" | grep -Fx LICENSE
+          done
+          tar -xzf "rhai_${RHAI_VERSION}_linux_amd64.tar.gz" rhai
+          ./rhai version --format json | jq -e --arg commit "$commit" \
+            '.mock and .version == env.RHAI_VERSION and .commit == $commit and .platform == "linux/amd64"'
+          ./rhai status --context demo-helm --format json | jq -e '.context == "demo-helm"'
+
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rhai-${{ env.RHAI_VERSION }}
+          path: |
+            cmd/rhai/dist/*.tar.gz
+            cmd/rhai/dist/checksums.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cmd/rhai/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+      - name: Publish the tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check --strict checksums.txt
+          version="${GITHUB_REF_NAME#cmd/rhai/}"
+          flags=()
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "rhai $version · local mock" --generate-notes \
+            "${flags[@]}" rhai_*.tar.gz checksums.txt

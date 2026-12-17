@@ -1,10 +1,4 @@
-.PHONY: lint test fmt
+.PHONY: lint test fmt build install snapshot
 
-lint:
-	$(MAKE) -C cmd/rhai lint
-
-test:
-	$(MAKE) -C cmd/rhai test
-
-fmt:
-	$(MAKE) -C cmd/rhai fmt
+lint test fmt build install snapshot:
+	$(MAKE) -C cmd/rhai $@

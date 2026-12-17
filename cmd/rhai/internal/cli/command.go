@@ -11,10 +11,11 @@ import (
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/version"
 	"github.com/spf13/cobra"
 )
 
-const version = "0.1.0-mock"
+var buildInfo = version.Current()
 
 type Exit int
 
@@ -129,7 +130,11 @@ func (a *app) catalog() *cobra.Command {
 func (a *app) version() *cobra.Command {
 	return &cobra.Command{Use: "version", Short: "Show the mock build version", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.output(cmd, "rhai "+version+" · plan schema 1", map[string]any{"version": version, "planSchemaVersion": 1})
+			text := fmt.Sprintf("rhai %s · plan schema 1\nCommit     %s\nPlatform   %s", buildInfo.Version, buildInfo.Commit, buildInfo.Platform)
+			return a.output(cmd, text, map[string]any{
+				"version": buildInfo.Version, "commit": buildInfo.Commit,
+				"platform": buildInfo.Platform, "planSchemaVersion": 1,
+			})
 		}}
 }
 
