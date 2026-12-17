@@ -157,7 +157,9 @@ The approved plan names a customer-controlled initializer and its Kubernetes ide
 
 For a dependency provisioned by a stage Job, the plan identifies the Job's service account and required permissions. The Job checks those permissions and current provisioning policy before dependency writes, regardless of who planned or approved the operation. Use the declared readiness gate before advancing to a stage that applies consumers. If a release includes a runtime companion, its permissions cover only its declared runtime duties. It cannot provision a provider.
 
-Each mutating or verifying stage uses a finite, digest-pinned Job. The signed request binds cluster identity, run ID, plan and stage digests, a one-use nonce, request expiry, a policy-bounded hard grant deadline, cleanup owner, service-account identity and exact RBAC and Job manifests. The authorizer verifies these inputs, live journal eligibility and current Lease epochs. It requires durable cleanup acceptance before activating a new authorization with compare-and-swap.
+Each mutating or verifying stage uses a finite, digest-pinned Job. The signed request binds cluster identity, run ID, plan and stage digests, a one-use nonce, request expiry, a policy-bounded hard grant deadline, cleanup owner, service-account identity and exact RBAC and Job manifests.
+
+Before issuing a new grant, the authorizer verifies the signed inputs, live journal eligibility and current Lease epochs. It must confirm that the current reviewed Git state still selects this run, plan digest and stage request. A superseded or unverifiable selection creates no grant or Job. The authorizer requires durable cleanup acceptance before activating a new authorization with compare-and-swap.
 
 The Job uses an audience-bound, expiring projected token. It verifies the authorization, current Lease epochs, ownership and live state before writes. It performs only its declared work, verifies postconditions, updates the existing journal with `resourceVersion` compare-and-swap and exits. Imperative work uses signed, idempotent Jobs or component migration commands. The original plan approval remains unchanged.
 

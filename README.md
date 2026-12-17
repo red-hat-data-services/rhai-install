@@ -34,10 +34,13 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Understand the customer problem | [Initiative brief](docs/initiative-brief.md) | [Shared glossary](docs/glossary.md) |
 | Review the proposed installer experience | [Choose the next action](docs/cli/cli-interface.md#execution-modes) | [Guided screens](docs/cli/cli-tui.md#start-at-home) · [Example workflows](docs/cli/cli-walkthrough.md#quickstart) |
 | Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
+| Start the live CLI POC | [Fresh Model serving install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
 | Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
 | Review the architecture | [Product boundaries](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
 | Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Variant promotion](docs/architecture/variant-promotion.md) |
 | Plan an operator handoff | [Component migration](docs/architecture/modular-operator-component-migration.md) | [Operator inventory](docs/architecture/module-operator-inventory.md) · [Repository map](docs/architecture/module-operator-repos.yaml) · [Forge practices](docs/forge-practices-for-helm-transition.md) |
+
+Two research documents inform the proposals under review. The [operator assessments](docs/research/operators.md) identify what still needs a running controller. The [runtime metadata proposal](docs/research/runtime-release-metadata-proposal.md) explores how to offer a new runtime for an existing product version. Neither changes the pilot requirements.
 
 <a id="project-status"></a>
 

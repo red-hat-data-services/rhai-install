@@ -826,7 +826,7 @@ Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7
 
 ### GitOps ownership test
 
-On the empty GitOps fixture, save a direct plan before running the guided GitOps install. For the CI variant, render the GitOps configuration from a saved GitOps plan. Run the direct apply only after Argo CD owns the resources. Verify the result is `DEPLOYER_CONFLICT`, that no writes occurred, and that the message points to the owning Argo CD application.
+On the empty GitOps fixture, keep workload sync paused. Choose a run that includes a privileged stage and a qualified customer-owned authorizer and cleanup backend. Save both plans. Have CI record their independently approved digests as `DIRECT_APPROVED_PLAN_DIGEST` and `GITOPS_APPROVED_PLAN_DIGEST`.
 
 ```bash
 set -e
@@ -834,22 +834,44 @@ rhai install --context demo-gitops --release 3.7.1 \
   --config ./serving.yaml --deployer direct --dry-run --output ./pre-sync-direct-plan.json
 rhai install --context demo-gitops --release 3.7.1 \
   --config ./serving.yaml --deployer argocd --dry-run --output ./gitops-plan.json
+```
+
+After approval, render the GitOps plan offline.
+
+```bash
 rhai apply ./gitops-plan.json \
   --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --render-to ./gitops/
 ```
 
-The `rhai apply` command generates stages without connecting to the cluster.
+**Initialize before sync.** Publish the rendered bundle and review the Git change selecting the run, plan digest and first request. Trigger the [customer's initialization job](cli-automation-and-recovery.md#gitops-run-initialization) with that reviewed revision, the saved plan, its original approval and the `demo-gitops` target. The pilot runbook must supply the job invocation and identify the management namespace and journal ConfigMap. Rendering alone creates no journal.
 
-Inspect the immutable stage bundles, run ID, plan digest and expected first stage. Before the first workload sync, verify the initializer has recorded the matching approval and sequence-zero journal. Repeat initialization and confirm it preserves that record. Verify that each mutation or verification stage uses a finite, digest-pinned Job with stage-scoped RBAC, acquires the required Leases, writes its durable result, and exits. Confirm that Argo CD does not prune or overwrite the Leases, fencing epochs, or observed journal fields. Advance or commit through a reviewed Git change after the required journal results pass. Use a reviewed Git change for rollback from an eligible failed or interrupted checkpoint after checking its recovery prerequisites.
-
-After Argo CD syncs the reviewed configuration, test the earlier direct plan:
+Read the journal with the runbook's namespace and name. Retry the same initialization job and repeat the read before allowing sync.
 
 ```bash
-rhai apply ./pre-sync-direct-plan.json \
-  --approved-digest "$DIRECT_APPROVED_PLAN_DIGEST"
+oc --context demo-gitops -n "$MANAGEMENT_NAMESPACE" get configmap "$RUN_JOURNAL" -o yaml
 ```
 
-On a separate reset fixture, interrupt or repeat a stage. Verify that journal, fencing, and prerequisite checks prevent duplicate or stale writes.
+Expect the same ConfigMap UID, sequence zero, run ID, plan digest, approval binding and first stage digest, with no completed actions. Stop on a mismatch. Allow Argo CD to sync only eligible declarations. Check that sync preserves the journal, Leases and fencing epochs.
+
+**Authorize the selected stage.** Once its prerequisites pass, set `STAGE_REQUEST` to the file selected by the reviewed Git revision. Obtain `APPROVED_STAGE_DIGEST` from the independent approval of that request's `stageDigest`. The plan digest cannot authorize a stage.
+
+```bash
+rhai stage authorize "$STAGE_REQUEST" --context demo-gitops \
+  --approved-digest "$APPROVED_STAGE_DIGEST" --format json
+```
+
+Check the [authorization result](cli-interface.md#rhai-stage-authorize) against the journal. Verify the digest-pinned Job used stage-scoped permissions and the required Leases, recorded its result and exited. Require terminal cleanup with no remaining grants or Jobs. Repeat the command and confirm it returns the recorded result without starting another Job. Advance or commit through a reviewed Git change only after the required results pass.
+
+**Check ownership.** Once Argo CD owns the resources, replay the earlier direct plan against the same cluster. Expect `DEPLOYER_CONFLICT`, the owning Application and no workload or ownership writes.
+
+```bash
+rc=0
+rhai apply ./pre-sync-direct-plan.json --context demo-gitops \
+  --approved-digest "$DIRECT_APPROVED_PLAN_DIGEST" || rc=$?
+test "$rc" -eq 1
+```
+
+On a reset fixture, supersede an unused request in reviewed Git. Submitting the old request must create no grant or Job. Interrupt an eligible stage and test [recovery through a reviewed Git change](cli-automation-and-recovery.md#gitops-stages-and-recovery), including rollback from a checkpoint that permits it.
 
 ### Disconnected mirror preparation and verification
 
@@ -912,6 +934,6 @@ Repeat with a mirror entry pointing to a different digest and verify that the bl
 
 ## Rehearse with an administrator outside the pod
 
-Give the administrator a tagged release link. Have them download the archive for their OS and architecture, verify it against `SHA256SUMS`, extract `rhai` onto `PATH`, and run `rhai version`. Pin the same tag for CI.
+Give the administrator a tagged release link. Have them download the archive for their OS and architecture, [verify it against `checksums.txt`](../../cmd/rhai/README.md#download-a-build-without-go), extract `rhai` onto `PATH`, and run `rhai version`. Pin the same tag for CI.
 
 On a reset fixture, ask an administrator to install the minimal core and discover an upgrade target without consulting this guide. On the serving fixture, start with `rhai status` and ask the administrator to select OpenShift AI, install model serving, explain the target and dependency choices, and get a prediction as a regular user. Check that cancellation, a stale plan, and unknown installation state never lead to writes. Give DevOps a config with one invalid digest. Using only the CLI output, ask them to find the field, fix it, and reach the preview with the other choices intact. Then rehearse a single-image update and recovery from a failed hardware profile import. In a new terminal, ask the administrator to find an interrupted migration and recover using only the CLI output. Record where they needed help and rerun after fixes.

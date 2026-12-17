@@ -365,7 +365,7 @@ The resolved configuration is included in the plan with secrets represented only
 - Records cluster identity, source and target releases, deployer, artifacts, normalized inputs, relevant live state, required mutation-lock scopes, proposed actions, and verification criteria in a versioned plan artifact.
 - Rejects an executable saved plan when the target, ownership, permissions, artifacts, or relevant state changed after review.
 - Canonically encodes the executable plan payload and assigns a cryptographic digest over that payload, excluding the digest and approval envelope themselves; the digest changes with any executable input or action.
-- Requires approval to reference that exact digest; non-interactive execution must supply an expected digest or a signed policy or CI attestation bound to it.
+- Binds approval to that exact digest according to the [execution mode](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation). A direct invocation can use `--yes` in CI. Unattended `rhai apply` requires independent approval of the saved plan.
 
 ### 10.5 Lifecycle and migration engine
 
@@ -728,6 +728,8 @@ Membership in each component's qualified set is necessary but not sufficient. Th
 
 The supported unit remains an immutable product release, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot enter supported state until a product release qualifies it. Expanding an envelope requires a new product version and release record; it never silently changes the meaning of an existing release. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
 
+**Open decision for new runtimes.** Under [ADR 0004](../adr/0004-product-scoped-installation.md), a runtime outside the qualified set requires a new product release. [ADR 0006](../adr/0006-independent-variant-promotion.md) lets another platform slot ship later within the same set. The [runtime metadata proposal](../research/runtime-release-metadata-proposal.md) would let a signed payload qualify a new optional runtime for an existing product version while keeping its defaults fixed. Compare [update, withdrawal and recovery evidence](../research/runtime-release-metadata-proposal.md#evidence-to-collect) before changing the release model. The [first live POC](../pilot-proposal.md#first-live-poc) exercises only the default CPU runtime.
+
 Independent builds do not permit unqualified combinations to be published. Product communication qualifies availability by variant; an absent promotion means that product version is not yet available for that architecture and accelerator slot.
 
 ## 22. Health, diagnosis, and support
@@ -850,7 +852,7 @@ The target does not retain the RHAI Operator or module operators. Any time-bound
 
 1. Exact product-foundation resources, if any, required by each product composition.
 2. Parent-release, variant-manifest, promotion-record, and component-contract schemas and signing authority.
-3. Accepted non-interactive approval attestation format and the exact CLI syntax for supplying an expected plan digest.
+3. Accepted signed policy and CI attestation formats for independent [saved-plan approval](../cli/cli-automation-and-recovery.md#contents-and-execution).
 4. Installation-state retention, archival, and support-bundle limits after the ConfigMap and Lease schemas are prototyped.
 5. GitOps repository layout, approval integration, and garbage collection for completed stage Jobs and RBAC.
 6. Standard component conditions, health checks, and support collectors.

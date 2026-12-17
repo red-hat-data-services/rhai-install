@@ -144,7 +144,7 @@ Treat [hooks](https://helm.sh/docs/topics/charts_hooks/) cautiously. In direct m
 
 ## 4. Suggested metadata split
 
-Avoid one large schema that mixes product policy, component implementation, and observed cluster state.
+Keep product policy, component implementation and observed cluster state separate. The [first live POC](pilot-proposal.md#first-live-poc) uses the parent and promoted variant described here. The [alternative runtime metadata model](architecture/installer-architecture.md#21-incremental-releases) remains under review.
 
 | Artifact | Owner | Contains | Must not contain |
 | --- | --- | --- | --- |
@@ -516,7 +516,7 @@ Exit: clean install, no-op reapply, interruption resume, and recovery pass.
 - Change one named bundle instance and demonstrate the derived minimal closure.
 - Verify its peer and unrelated workloads, Helm revisions, data, and manager fields remain unchanged.
 
-Exit: direct and GitOps committed records match; unrelated resources remain unchanged.
+Exit when direct and GitOps results pass the [normalized lifecycle comparison](#113-lifecycle-tests), each retains its own deployer identity and unrelated resources remain unchanged.
 
 ### Phase F: second weakly coupled feature bundle
 

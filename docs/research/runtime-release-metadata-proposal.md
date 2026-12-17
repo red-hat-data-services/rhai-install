@@ -649,7 +649,6 @@ All four pairs had distinct priorities. For example, MLServer and SKLearnServer 
 | GitOps | Argo CD owns activation, repair and prune through reviewed Git. With auto-sync enabled, stage without activating and reject stale sync in both directions. After reviewed rollback, queued NVIDIA `2.7.1` cannot undo restored `2.6.1`. Repair only the current trusted revision. |
 | Mirroring | Reject an unauthorized signer before export. Compare tested, published, mirrored and consumed chart manifest and image digests and provenance across E and F. With referrers disabled, omit D's attachment. Reject fallback to C, then restore D by digest. |
 | Offline recovery | Without upstream access, update NVIDIA from C to D and restore retired `2.6.1` from recovery-only inputs. Verify inference. Repeat after revoking the source. Stop before applying it. Redacted must-gather shows owner, platform, source and target digests, admission snapshot, current trust, failed checkpoint and remediation. |
-
 | Reproducibility | Give an outside operator a pinned revision, commands and expected results for discovery, default install, explicit selection, upgrade, withdrawal and recovery. Confirm JSON outcomes and exit codes. Repeat with a workbench image before claiming equivalent behavior. |
 
 Use explicitly selected signed snapshots in the first rehearsal. Serialize acceptance and first activation across runners. Preserve the approved plan, admission snapshot and durable recovery checkpoint.

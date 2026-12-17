@@ -17,6 +17,16 @@ The bundle names identify selectable outcomes. They do not make KServe, OpenShel
 
 This is a Phase 1 validation plan, not a commitment that every lane ships in one product release. Product integration and production qualification remain Phase 2 work. Terminology follows [ADR 0004](adr/0004-product-scoped-installation.md) and the [shared glossary](glossary.md).
 
+## First live POC
+
+Start with [#42](https://github.com/red-hat-data-services/rhai-install/issues/42) on one clean, connected Linux AMD64 OpenShift cluster. Install only the OpenShift AI Model serving bundle and its required dependencies using direct Helm.
+
+1. [Publish a reference deployment](https://github.com/red-hat-data-services/rhai-install/issues/44) with a parent release, one promoted CPU variant, its promotion and trust records, and exact component, chart and image digests. Use the [KServe assessment](research/operators/kserve.md) to list which duties Helm completes, which controllers must keep running and which hardware-specific duties the CPU configuration excludes.
+2. [Compare the CLI plan](https://github.com/red-hat-data-services/rhai-install/issues/46) with the reference deployment, including prerequisites, lifecycle owners and images pulled when the model starts. Use the default CPU runtime. The [open decision on additional runtime offers](architecture/installer-architecture.md#21-incremental-releases) can proceed separately.
+3. On a reset cluster, install through the live CLI. After it exits, have a regular user deploy the same model and send the same request. Record readiness separately from the actual prediction and compare the response with the expected result.
+
+This proves one fresh install. The full pilot below also covers other products, upgrades, migration and GitOps. Track [additional Phase 1 qualification](#separate-phase-1-qualification) separately.
+
 ## Scope and terminology
 
 In this document, **xKS** means the portable Kubernetes target: a bundle contract built from upstream Kubernetes APIs and qualified integrations rather than OpenShift-only APIs. It is not the name of one distribution and it does not mean that every Kubernetes version is automatically supported. Each product release still names the exact Kubernetes distributions and versions it qualifies. The pilot must include at least one non-OpenShift Kubernetes lane so xKS cannot pass by exercising OpenShift alone.
@@ -26,7 +36,7 @@ Model serving and Inference serving are intentionally distinct:
 - **Model serving** is an OpenShift AI feature bundle. It may use OpenShift integrations and has a migration path from the current OLM-managed OpenShift AI installation.
 - **Inference serving** is an RHAI Inference feature bundle. It proves a portable serving outcome on qualified Kubernetes distributions. It may reuse component releases also used by Model serving, but it has its own product qualification, defaults, integration contract, and support boundary.
 
-The initial pilot covers the three pairs below and one cross-product coexistence test. Multiple model endpoints and sandboxes are workloads. Track [independent upgrades of named instances](#separate-phase-1-qualification) separately.
+The full pilot covers the three pairs below and one cross-product coexistence test. Multiple model endpoints and sandboxes are workloads. Track [independent upgrades of named instances](#separate-phase-1-qualification) separately.
 
 ## Selected pilot bundles
 
@@ -234,6 +244,16 @@ The pilot is complete when all seven milestones have passing evidence and the fo
 7. An administrator outside the pilot team can repeat the published commands against the referenced build and obtain the same result.
 
 ## Separate Phase 1 qualification
+
+### Independent variant promotion
+
+For the [z-stream rehearsal](initiative-brief.md#delivery-and-evidence), promote one variant while a second eligible slot is pending. Install the first and verify the second is unavailable. After the second passes its gates, promote and install it under the same parent. Compare the parent digest and the first variant's manifest, promotion record and executable digests before and after. All must stay unchanged. Keep both sets of qualification results with the [promotion evidence](adr/0006-independent-variant-promotion.md).
+
+### Provider recovery after installer exit
+
+In direct and GitOps runs, exercise a [customer-owned integration](adr/0004-product-scoped-installation.md#required-proof) used by Model serving. With `rhai` stopped, have the provider owner restart the provider or rotate its certificate according to the integration contract. Repeat the regular-user prediction through the same endpoint. Record the owner, trust and endpoint recovery, elapsed time against the declared limit and prediction result. Verify that provider ownership stayed unchanged.
+
+### Independent named instances
 
 Keep the [Phase 1 named-instance requirement](architecture/installer-architecture.md#phase-1-isolated-working-variant) open after this pilot until the [MLflow qualification plan proposed in #34](https://github.com/red-hat-data-services/rhai-install/blob/47f45f311e7b183d85cd48b7f6092a9689ff0d66/docs/architecture/mlflow-namespaced-installation.md#qualification-plan) has live evidence. In direct and GitOps modes, install two Experiment tracking instances in separate namespaces with independent deployer identities and data stores. Upgrade and roll back one while probing both. Verify that the peer's revision or sync identity, pods, endpoint, data and managed fields remain unchanged. Removing one instance must retain the peer and any provider it still uses.
 
