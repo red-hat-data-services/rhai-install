@@ -116,7 +116,7 @@ Treat a plan-file destination as belonging to the current planning attempt:
 2. If the destination cannot be invalidated, stop immediately with a file error. The old file may still exist and the caller must discard it.
 3. Publish the complete new plan atomically only on success. On a blocked preview, the path must be absent or contain a non-executable blocked result that `apply` rejects.
 
-Invalid command syntax leaves existing files untouched. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
+Invalid command syntax leaves existing files untouched. In the guided picker, cancelling or switching tasks before preflight preserves the old file. A request for `--output FILE` exits with status 1 if the session ends without saving a new plan there. CI must check the planner’s exit status before passing the artifact to another job. Use distinct paths for concurrent planning attempts.
 
 ### Stale plan example
 

@@ -103,3 +103,63 @@ func TestClaimedPlanWithConcurrentOutput(t *testing.T) {
 		})
 	}
 }
+
+func TestGuidedPreviewDestination(t *testing.T) {
+	for _, tc := range []struct{ name, operation, keys string }{
+		{"cancel at picker", "upgrade", "\x03"},
+		{"switch to upgrade", "install", "\x1b[B\r\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			store := mock.Store{Path: filepath.Join(dir, "state.json")}
+			path := filepath.Join(dir, "plan.json")
+			invoke(t, store, 0, "upgrade", "--context", "demo-helm", "--release", mock.GA, "--output", path)
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var screen, notices bytes.Buffer
+			cmd := New(store, true)
+			cmd.SetIn(strings.NewReader(tc.keys))
+			cmd.SetOut(&screen)
+			cmd.SetErr(&notices)
+			cmd.SetArgs([]string{tc.operation, "--context", "demo-helm", "--release", mock.LatestPatch, "--output", path})
+			if err := cmd.Execute(); !errors.Is(err, Exit(1)) || !strings.Contains(notices.String(), "No new plan saved") {
+				t.Fatalf("expected abandoned output to be reported: %v, %s", err, notices.String())
+			}
+			if tc.operation == "install" && !strings.Contains(screen.String(), "Plan digest") {
+				t.Fatal("switch did not finish a preview")
+			}
+			if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+				t.Fatal("abandoned plan was modified")
+			}
+			if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
+				t.Fatal("preview changed fixture state")
+			}
+		})
+	}
+}
+
+func TestGuidedPreflightInvalidatesOnlyOnce(t *testing.T) {
+	m := taskUI(t, "demo-argocd", "upgrade")
+	path := filepath.Join(t.TempDir(), "plan.json")
+	save := func() {
+		invoke(t, m.store, 0, "upgrade", "--context", "demo-argocd", "--release", mock.GA, "--output", path)
+	}
+	save()
+	info, err := inspectPlan(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.flow.dryRun, m.flow.output, m.flow.previousPlan = true, path, info
+	m.flow.request.Deployer = "direct"
+	m.prepare()
+	if _, err := os.Stat(path); !os.IsNotExist(err) || m.screen != screenBlocked {
+		t.Fatal("blocked preflight retained the old plan")
+	}
+	save()
+	m.activate("fix-deployer")
+	if m.screen != screenPreviewDone || !verifiedPlan(path) || publishPlan(path, m.plan) == nil {
+		t.Fatal("retry replaced another preview's output")
+	}
+}

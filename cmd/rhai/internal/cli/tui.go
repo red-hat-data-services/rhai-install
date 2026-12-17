@@ -114,12 +114,21 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...mock.Pl
 		return a.fail(cmd, err)
 	}
 	if m.screen == screenPreviewDone {
-		return a.finish(cmd, m.flow, m.plan, false, "")
+		if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
+			return err
+		}
+		if f.output == "" || m.flow.output == f.output {
+			return nil
+		}
 	}
 	if m.reopen != "" {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Selection saved. Preflight is still blocked.\nReopen with\n"+m.reopen); err != nil {
 			return err
 		}
+	}
+	if f.dryRun && f.output != "" {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No new plan saved to "+displayField(f.output)+".")
+		return Exit(1)
 	}
 	return m.exitStatus()
 }
@@ -319,6 +328,10 @@ func (m *ui) editBundles() {
 }
 
 func (m *ui) prepare() {
+	if err := m.flow.beginPreview(); err != nil {
+		m.block(err)
+		return
+	}
 	c, err := m.store.Get(m.flow.context)
 	if err != nil {
 		m.block(err)

@@ -38,17 +38,38 @@ func checkPlanDestinations(plan, selection string) error {
 	return nil
 }
 
-// Reject unrelated output in place, then claim and recheck the plan. Cleanup
-// must never remove the public path, which may belong to another preview.
-func invalidatePlan(path string) error {
+// Inspect the destination when the command starts, without consuming a plan
+// while the user is still choosing a cluster, release or bundles.
+func inspectPlan(path string) (os.FileInfo, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || !verifiedPlan(path) {
+		return nil, outputConflict(path)
+	}
+	return info, nil
+}
+
+// Invalidate once per attempt. Never claim another preview's output while
+// retrying a blocked plan or returning from an interactive picker.
+func (f *flow) beginPreview() error {
+	if f.previousPlan == nil {
+		return nil
+	}
+	path := f.output
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		f.previousPlan = nil
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || !verifiedPlan(path) {
+	if !os.SameFile(info, f.previousPlan) || info.Size() != f.previousPlan.Size() || !info.ModTime().Equal(f.previousPlan.ModTime()) {
 		return outputConflict(path)
 	}
 	// A regular placeholder also prevents a directory from being moved here.
@@ -65,7 +86,11 @@ func invalidatePlan(path string) error {
 		_ = os.Remove(claimed)
 		return err
 	}
-	return discardClaimedPlan(path, claimed, info)
+	if err := discardClaimedPlan(path, claimed, info); err != nil {
+		return err
+	}
+	f.previousPlan = nil
+	return nil
 }
 
 func outputConflict(path string) *mock.Problem {

@@ -57,6 +57,7 @@ type flow struct {
 	lastConfig   *selection
 	olmSource    string
 	output       string
+	previousPlan os.FileInfo
 	saveConfig   string
 	dryRun       bool
 	action       string
@@ -137,12 +138,17 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 						return err
 					}
 				}
-				if err := invalidatePlan(f.output); err != nil {
+				previous, err := inspectPlan(f.output)
+				if err != nil {
 					return a.fail(cmd, err)
 				}
+				f.previousPlan = previous
 			}
 			if guided {
 				return a.runUI(cmd, screenContext, f)
+			}
+			if err := f.beginPreview(); err != nil {
+				return a.fail(cmd, err)
 			}
 			c, err := a.store.Get(f.context)
 			if err != nil {
