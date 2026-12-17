@@ -486,12 +486,26 @@ Yes. Consider a separate rehearsal of E on AMD64. P supports three accelerator s
 
 The later payload pins an expanded qualification attachment for the same Q product digest. The first NVIDIA decision keeps its digest. Two separate single-accelerator approvals cannot authorize a mixed installation. If supporting these scopes costs as much as maintaining variants, retain the current model.
 
+### What does retirement permit?
+
+At admission, evaluate each registration against its role in the operation and require one qualified transition for the complete installation.
+
+| Operation | Eligibility in D |
+| --- | --- |
+| Select a new registration | Use a qualified default or active offer. NVIDIA `2.6.1` is closed to new use. |
+| Retain an installed registration | Keep its exact supported digests if the transition permits retention. This includes retired NVIDIA `2.6.1` during the qualified AMD update below. |
+| Update a registration | Require an authorized move from the recorded source to an eligible target. NVIDIA can move from retired `2.6.1` to active `2.7.1`. |
+| Recover before commit | Restore only the recorded source under the operation's recovery decision and current trust. Retirement alone leaves that path open. |
+
+If retention fails, stop before writes. Identify the affected registration and offer a qualified replacement for separate review, or direct the operator to remediation when no path exists. Never silently replace a peer.
+
 ### What the customer sees
 
 | Starting point on AMD64 | Customer action | Result |
 | --- | --- | --- |
 | Fresh install from D | Enable serving on P for both GPUs | Install both defaults or explicitly select updates by name. |
 | Plan approved against C, awaiting admission | Try to install NVIDIA `2.6.1` after the environment accepts D | Stop before writes and request a new selection. An already admitted run may finish or recover under current trust. |
+| Installed NVIDIA `2.6.1` and AMD `2.4.0` from C | Update only AMD on P | Apply AMD `2.6.1` from D and keep the supported NVIDIA deployment unchanged. |
 | Installed NVIDIA `2.6.1` from C | Update only NVIDIA on P | Select `2.7.1` from D. Pre-commit recovery can restore the recorded `2.6.1`. |
 | Installed NVIDIA `2.6.1` from C | Upgrade to Q from E | Review the KServe patch and NVIDIA replacement together. Declining the replacement leaves P unchanged. |
 | Installed NVIDIA `2.7.1` and AMD `2.6.1` from D | Upgrade to Q from E | Review the KServe patch. Both registration deployments retain their digests and revisions. |
@@ -548,6 +562,7 @@ All four pairs had distinct priorities. For example, MLServer and SKLearnServer 
 | Maintenance | Exercise E from active and retired NVIDIA versions. Verify retention, replacement and rollback. Remove each path in turn and reject publication for that scope. Stage the three accelerator scopes separately. Upgrade ARM64 at F and verify inference while AMD64-only offers remain unavailable. |
 | Workload behavior | Run a prediction as a regular user. Check the actual image digest, service account, admitted SCC, UID and volume access. Probe existing and unrelated consumers through update, restart and rollback. Unaffected Helm revisions, GitOps chart and values digests, pod UIDs and field owners stay unchanged. |
 | Shared ownership | Enable two consumers of one shared component. Verify a single deployment and owner. Disable one consumer and confirm the other keeps working without a restart. |
+| Retention | Update AMD from `2.4.0` to `2.6.1` with retired NVIDIA `2.6.1`. Verify the NVIDIA digest and revision stay fixed. Remove the retention decision and require a blocked plan with remediation. |
 | Retirement | Accept D on one runner. Attempt admission of C's pending NVIDIA `2.6.1` plan on another. Block writes. Show the withdrawn name, digest and next action in text and JSON. AMD `2.6.1` stays selectable. |
 | Recovery | Interrupt after the first write and before journal acknowledgement. Recover on a clean runner. Before commit, create a consumer requiring the newly supported GPU. Either defer that use until commit or prove rollback preserves its resource and inference. |
 | GitOps | Argo CD owns activation, repair and prune through reviewed Git. With auto-sync enabled, stage without activating and reject stale sync in both directions. After reviewed rollback, queued NVIDIA `2.7.1` cannot undo restored `2.6.1`. Repair only the current trusted revision. |
