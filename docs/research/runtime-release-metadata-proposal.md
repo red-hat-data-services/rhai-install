@@ -533,11 +533,23 @@ An offline mirror would import this document and the separately authenticated [t
 | Choice | Reason to start here | What would change the design |
 | --- | --- | --- |
 | Exact offers per product, feature and platform | A lookup gives an auditable support decision. | Measure qualification effort and payload growth across two patch lines before adding ranges or grouping. |
-| One signed multi-product snapshot | Customers have one entry point and can mirror a selected subset. | Confirm who can sign for each product and how concurrent publishers preserve every approved entry. |
+| One signed multi-product snapshot | Customers have one entry point and can mirror a selected subset. | Rehearse concurrent and failed releases against the catalog alternative below. |
 | Immutable component bindings | A later qualification can select an existing target binding. | If builds routinely diverge after component publication, compare the cost of new releases with independent variant promotion. |
 | Publisher decides compatibility | CLI verifies scope, artifacts and live conditions. | Measure joint tests and review errors. A missing dependency can make an entire signed scope unsafe. |
 | Maintenance continuity | Preserve installed runtime choices through a patch. | Measure outstanding migrations and delays to urgent fixes. Exercise a qualified remediation path when retaining a vulnerable artifact would be unsafe. |
 | Current offers offline | A signed channel revision and expiry could bound staleness. | Agree on bootstrap, clock trust, offline duration and independent emergency revocation before promising freshness. |
+
+### Could products publish independently?
+
+Compare D with a signed discovery catalog mapping each product release to its own signed payload by digest. Both have one entry point. In the catalog design, trust policy identifies the authorized signers for each product. The CLI verifies the catalog and the selected product payload, then follows the same qualification and artifact references. The catalog signer cannot grant product approval.
+
+| Scenario | Multi-product snapshot | Catalog and product payloads |
+| --- | --- | --- |
+| OpenShift AI and Inference publish concurrently | A common authority signs the combined snapshot. A publisher that loses a conditional channel update must carry forward the winning entries and sign again. | Teams sign their payloads independently. The catalog publisher retries the conflicting pointer update against the latest revision, preserving the other product's digest. |
+| Inference signing fails | Keep its last approved entry while publishing OpenShift AI. A failure of the common signer stalls both. | Keep the prior Inference pointer. Publish the verified OpenShift AI pointer independently. A failed catalog update delays discovery of new payloads. |
+| Selected payload is missing or invalid | Block use of an invalid shared snapshot for every product. | Block the affected product. Other valid entries remain usable under a trusted, current catalog. |
+
+In either design, verify referenced content before advancing discovery. A retained entry must still pass freshness and revocation checks. Start with one snapshot while a single authority can sign for both products. Prefer the catalog if authorities must differ or rehearsals show repeated cross-product delays justify another signature, lookup and mirror dependency.
 
 ## Appendix — Research and pilot acceptance
 
