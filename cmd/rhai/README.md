@@ -12,9 +12,27 @@ The [generated command reference](reference.md) lists the mock commands, options
 
 All builds run the local mock. They use the same fixture state unless you set a different `RHAI_MOCK_STATE` path.
 
-### From GitHub with Go
+### Try the CLI without installing it
 
-With Go 1.26 or later, install from anywhere. Replace `@main` with `@<commit>` to reproduce a specific revision or `@v0.1.0-alpha.1` once that example version has been published.
+With Go 1.26 or later, run the guided demo from any directory. Go resolves `@main` on each run and caches dependencies and build outputs.
+
+```bash
+go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main
+```
+
+Pass commands and flags after the module path. This example previews an install with fresh fixtures so earlier runs cannot affect the result.
+
+```bash
+RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
+  go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main install \
+  --context demo-direct --release 3.7.1 --dry-run
+```
+
+To try a PR, replace `@main` with `@` followed by its commit SHA. This works with both `go run` and `go install`. You can also select a published version, for example `@v0.1.0-alpha.1` once available.
+
+### Install with Go
+
+Use `go install` with Go 1.26 or later to keep `rhai` on your `PATH`. Rerun the install command to update the binary.
 
 ```bash
 go install github.com/red-hat-data-services/rhai-install/cmd/rhai@main

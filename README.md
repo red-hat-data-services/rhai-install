@@ -4,15 +4,13 @@
 
 ## Run the CLI and TUI mock
 
-With Go 1.26 or later, install the latest code from `main` directly from GitHub.
+With Go 1.26 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.
 
 ```bash
-go install github.com/red-hat-data-services/rhai-install/cmd/rhai@main
-bin="$(go env GOBIN)"
-"${bin:-$(go env GOPATH)/bin}/rhai" version
+go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main
 ```
 
-See [install and verify the CLI](cmd/rhai/README.md#install-and-verify-the-cli) for prebuilt archives, installation paths and specific revisions.
+Append `install --help` to see installation options. The [CLI guide](cmd/rhai/README.md#install-and-verify-the-cli) shows how to preview an install, try a specific commit, install with `go install` or download a prebuilt binary.
 
 From a checkout, inspect an existing installation and preview its next patch. A fresh state path keeps the example separate from previous rehearsals.
 
