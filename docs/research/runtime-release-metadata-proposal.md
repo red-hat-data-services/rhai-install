@@ -145,12 +145,16 @@ For example, two AMD64 clusters can run different OpenShift versions. A missing 
 
 Keep the existing [component contract](../architecture/installer-architecture.md#114-component-contract) and [deployment profile](../architecture/installer-architecture.md#612-make-managed-unit-scope-explicit) for each runtime. The short `Component` records below are the chart lookup portion. The pipeline uses the full contracts.
 
+For each release and target, require a digest-bound contract listing the APIs provided and consumed, objects and fields read or written, hooks, shared providers and version constraints, and state restored together before commit. Include runtime selection rules such as formats, protocols, automatic selection and priority. A missing declaration leaves the interaction unknown.
+
+Build a graph from these contracts and rendered resources. Connect providers and consumers, competing selectors, shared writers and deployments that must recover together. Follow changes through the graph, including consumers affected by a shared provider's behavior. Reuse earlier results only when their artifacts, settings and environment still match and no affected path reaches them. Record the compared inputs and why traversal stopped. For example, changing a selector priority can require joint NVIDIA and AMD tests even with disjoint writes.
+
 1. **Render with the qualified inputs.** Compare resource identities, owned fields, shared references and hook effects across the supported deployments. Reject two charts claiming the same object. Consumers must reference shared providers under one owner.
 2. **Trace affected dependencies and behavior.** Test the changed registration with KServe, driver requirements and any peers whose selection, APIs, shared state or recovery can change. Two distinct registrations can compete for the same model format. Include all affected consumers together where a shared dependency couples them.
 3. **Reuse evidence only where independence holds.** An unchanged notebook deployment with separate ownership and no affected dependency can keep its evidence. For an unknown interaction, widen testing or withhold the offer for that scope. A failed pairing blocks publication even if each chart passed alone.
 4. **Cover supported sources.** For the same product release, qualify forward updates and recovery from the default and every applicable earlier supported version, including withdrawn offers still in use. Account for retained peers. Changes of product version require their own signed transitions.
 
-Every choice available together within a scope must be supported. The question for the pilot is how often existing evidence can establish that guarantee. Count affected groups and joint tests per release. If most changes involve most peers, the proposed saving disappears. [Current qualification policy](../architecture/installer-architecture.md#21-incremental-releases)
+Every choice available together within a scope must be supported. The question for the pilot is how often existing evidence can establish that guarantee. For each release, count eligible combinations, combinations requiring joint tests, those covered by reused evidence alone and those withheld for missing evidence. Track actual joint test runs separately. If most changes involve most peers, the proposed saving disappears. [Current qualification policy](../architecture/installer-architecture.md#21-incremental-releases)
 
 ## Metadata and worked examples
 
