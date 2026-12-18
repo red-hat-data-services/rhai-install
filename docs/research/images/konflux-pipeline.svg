@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1639" viewBox="0 0 560 1530" role="img" aria-labelledby="title desc">
+  <title id="title">Konflux promotion pipeline</title>
+  <desc id="desc">Build from merged source or use verified digests. Where a pin is maintained, merge its update before qualifying affected product bindings. Publish passing selections.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 20px; fill: #20394f; text-anchor: middle; }
+    .heading { font-size: 25px; font-weight: 700; fill: #102e4c; }
+    .label { font-size: 21px; font-weight: 700; }
+    .test { fill: #eef5fc; stroke: #91acc9; }
+    .pass { fill: #dff5ea; stroke: #429472; }
+    .hold { fill: #fff1d8; stroke: #c28a37; }
+    .advance { fill: #075636; font-weight: 700; }
+    .blocked { fill: #794109; font-weight: 700; }
+    .arrow { fill: none; stroke: #496581; stroke-width: 2.5; stroke-linejoin: round; }
+    .decision { fill: #eee9ff; stroke: #7960b3; stroke-width: 2.2; }
+    .question { font-weight: 700; font-size: 21px; fill: #39266b; }
+    .tip { fill: #496581; }
+    .reuse { fill: #f5f7fa; stroke: #a4b4c5; }
+  </style>
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text class="heading" x="280" y="36">Konflux promotion pipeline</text>
+  <g>
+    <rect class="hold" x="12" y="58" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="280" y="90">On failure, notify the owner</text>
+    <text x="280" y="117">Open or update one Jira or GitHub issue.</text>
+  </g>
+  <g>
+    <rect class="test" x="12" y="152" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="184">Review the input</text>
+    <text x="280" y="211">Does the change require a source edit?</text>
+  </g>
+  <path class="arrow" d="M280 234V250"/>
+  <path class="tip" d="M274 249h12l-6 10Z"/>
+  <path class="decision" transform="translate(280 321)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="280" y="328">Edit?</text>
+  <path class="arrow" d="M175 321H141v78"/>
+  <path class="arrow" d="M385 321H419v78"/>
+  <path class="tip" d="M135 398h12l-6 10Z"/>
+  <path class="tip" d="M413 398h12l-6 10Z"/>
+  <text class="advance" x="103" y="368">Yes</text>
+  <text class="label" x="456" y="368">No</text>
+  <g>
+    <rect class="test" x="12" y="409" width="258" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="441">Source PR</text>
+    <text x="141" y="468">Review the change</text>
+    <text x="141" y="495">and merge.</text>
+  </g>
+  <g>
+    <rect class="reuse" x="290" y="409" width="258" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="419" y="441">Direct request</text>
+    <text x="419" y="468">Verify the existing</text>
+    <text x="419" y="495">inputs and target.</text>
+  </g>
+  <path class="arrow" d="M141 518v17h278v-17 M280 535v13"/>
+  <path class="tip" d="M274 547h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="558" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="590">Application build or reuse</text>
+    <text x="280" y="617">Build changed outputs in Konflux.</text>
+    <text x="280" y="644">Use existing digests for direct requests.</text>
+  </g>
+  <path class="arrow" d="M280 667V686"/>
+  <path class="tip" d="M274 685h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="696" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="728">Konflux nudge PR</text>
+    <text x="280" y="755">If a pin changes, wait for the merge.</text>
+    <text x="280" y="782">Resolve affected product and feature bindings.</text>
+  </g>
+  <path class="arrow" d="M280 805V824"/>
+  <path class="tip" d="M274 823h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="834" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="866">One PipelineRun per selection</text>
+    <text x="280" y="893">Check components, integrations and product</text>
+    <text x="280" y="920">in order. Reuse valid evidence.</text>
+  </g>
+  <path class="arrow" d="M155 943V959"/>
+  <path class="tip" d="M149 958h12l-6 10Z"/>
+  <path class="decision" transform="translate(155 1030)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="155" y="1037">Pass?</text>
+  <path class="arrow" d="M259 1030H341"/>
+  <path class="tip" d="M340 1024v12l10-6Z"/>
+  <text class="blocked" x="298" y="1016">No</text>
+  <g>
+    <rect class="hold" x="352" y="977.5" width="196" height="105" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="450" y="1009.5">Hold selection</text>
+    <text x="450" y="1036.5">Other selections</text>
+    <text x="450" y="1063.5">can proceed.</text>
+  </g>
+  <path class="arrow" d="M155 1093V1126"/>
+  <path class="tip" d="M149 1125h12l-6 10Z"/>
+  <text class="advance" x="196" y="1120">Yes</text>
+  <g>
+    <rect class="test" x="12" y="1136" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="1168">Managed release</text>
+    <text x="280" y="1195">Stage missing outputs by Application snapshot.</text>
+    <text x="280" y="1222">Check exact digests and release policy.</text>
+  </g>
+  <path class="arrow" d="M155 1245V1261"/>
+  <path class="tip" d="M149 1260h12l-6 10Z"/>
+  <path class="decision" transform="translate(155 1332)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="155" y="1339">Ready?</text>
+  <path class="arrow" d="M259 1332H341"/>
+  <path class="tip" d="M340 1326v12l10-6Z"/>
+  <text class="blocked" x="298" y="1318">No</text>
+  <g>
+    <rect class="hold" x="352" y="1279.5" width="196" height="105" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="450" y="1311.5">Hold release</text>
+    <text x="450" y="1338.5">Keep the prior</text>
+    <text x="450" y="1365.5">Payload active.</text>
+  </g>
+  <path class="arrow" d="M155 1395V1428"/>
+  <path class="tip" d="M149 1427h12l-6 10Z"/>
+  <text class="advance" x="196" y="1422">Yes</text>
+  <g>
+    <rect class="pass" x="12" y="1438" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="advance" x="280" y="1470">Publish the signed Payload</text>
+    <text x="280" y="1497">Pin the signed snapshot by digest.</text>
+  </g>
+</svg>
