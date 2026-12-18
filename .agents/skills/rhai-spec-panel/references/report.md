@@ -4,8 +4,10 @@ Return one GitHub-flavored Markdown body. Use the same body in chat, as a PR com
 
 ## Finding severity
 
-- **Required** when pinned evidence shows a supported customer or delivery path fails, or a claim in scope cannot be assessed.
+- **Required** when pinned evidence shows a supported customer or delivery path fails, or a claim the target makes cannot be assessed from its evidence.
 - **Advisory** when the finding improves the change without blocking the reviewed scope. Advisory findings never change the verdict.
+
+Each Required finding must cite the baseline text or target claim it traces to; at synthesis, demote any that cannot. A demand for evidence the target never claimed is Advisory or a coverage gap, never Required.
 
 ## Verdict
 
@@ -18,8 +20,8 @@ Return one GitHub-flavored Markdown body. Use the same body in chat, as a PR com
 ```markdown
 ## RHAI Spec Panel · <Ready | Changes required | Provisional>
 
-- **Reviewed** <PR and base/head SHAs, or document and revision>
-- **Baseline** <initiative brief link at the revision used>
+- **Reviewed** <PR and base/head SHAs, or document and revision; the milestone, product and instance scope and delivery or qualification claims the target states>
+- **Baseline** <initiative brief, glossary, and ADR index links at the revisions used, the applicable contracts with their statuses and pinned revisions, any caller-pinned attributed sources recorded as such, and material conflicts or unresolved source-status questions>
 
 <One or two sentences explaining the verdict and its most important consequence.>
 
