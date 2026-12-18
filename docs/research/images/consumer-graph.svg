@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="768" viewBox="0 0 560 717" role="img" aria-labelledby="title desc">
+  <title id="title">Which consumers need tests?</title>
+  <desc id="desc">A library fix triggers an AMD rebuild. After the nudge merges, test the new digest with each product’s pinned KServe.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 20px; fill: #20394f; text-anchor: middle; }
+    .heading { font-size: 25px; font-weight: 700; fill: #102e4c; }
+    .label { font-size: 21px; font-weight: 700; }
+    .test { fill: #eef5fc; stroke: #91acc9; }
+    .neutral { fill: #f5f7fa; stroke: #a4b4c5; }
+    .arrow { fill: none; stroke: #496581; stroke-width: 2.5; stroke-linejoin: round; }
+    .tip { fill: #496581; }
+  </style>
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text class="heading" x="280" y="36">Which consumers need tests?</text>
+  <g>
+    <rect class="neutral" x="12" y="58" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="89.5">Dependency PR</text>
+    <text x="141" y="116.5">Update the library.</text>
+  </g>
+  <path class="arrow" d="M141 138v16"/>
+  <path class="tip" d="M135 154h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="166" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="197.5">Rebuild AMD image</text>
+    <text x="141" y="224.5">Merge the nudge.</text>
+  </g>
+  <g>
+    <rect class="test" x="290" y="166" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="419" y="197.5">KServe</text>
+    <text x="419" y="224.5">Retained controller</text>
+  </g>
+  <path class="arrow" d="M141 246v12h278v-12 M280 258v14"/>
+  <path class="tip" d="M274 271h12l-6 10Z"/>
+  <g>
+    <rect class="neutral" x="12" y="283" width="536" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="314.5">FeatureBundle requirements</text>
+    <text x="280" y="341.5">Use the versions each product binds.</text>
+  </g>
+  <path class="arrow" d="M280 363v12 M141 389v-14h278v14"/>
+  <path class="tip" d="M135 388h12l-6 10Z"/>
+  <path class="tip" d="M413 388h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="400" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="431.5">Model serving</text>
+    <text x="141" y="458.5">Predict on OpenShift.</text>
+  </g>
+  <g>
+    <rect class="test" x="290" y="400" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="419" y="431.5">Inference serving</text>
+    <text x="419" y="458.5">Predict on xKS.</text>
+  </g>
+  <path class="arrow" d="M141 480v16"/>
+  <path class="tip" d="M135 496h12l-6 10Z"/>
+  <path class="arrow" d="M419 480v16"/>
+  <path class="tip" d="M413 496h12l-6 10Z"/>
+  <g>
+    <rect class="neutral" x="12" y="508" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="539.5">OpenShift AI</text>
+    <text x="141" y="566.5">Test the update.</text>
+  </g>
+  <g>
+    <rect class="neutral" x="290" y="508" width="258" height="76" rx="10" stroke-width="1.5"/>
+    <text class="label" x="419" y="539.5">RHAI Inference</text>
+    <text x="419" y="566.5">Check portable APIs.</text>
+  </g>
+  <g>
+    <rect class="neutral" x="12" y="600" width="536" height="103" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="631.5">Separate dependency</text>
+    <text x="280" y="658.5">Workbenches also feed OpenShift AI.</text>
+    <text x="280" y="685.5">A workbench change skips both serving paths.</text>
+  </g>
+</svg>

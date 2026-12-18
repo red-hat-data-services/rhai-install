@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1285" viewBox="0 0 560 1199" role="img" aria-labelledby="title desc">
+  <title id="title">A KServe nudge from PR to release</title>
+  <desc id="desc">Merge the candidate pin, verify component evidence and exercise both serving combinations. A failed xKS probe opens an issue. Only the independent OpenShift AI patch advances.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 20px; fill: #20394f; text-anchor: middle; }
+    .heading { font-size: 25px; font-weight: 700; fill: #102e4c; }
+    .label { font-size: 21px; font-weight: 700; }
+    .test { fill: #eef5fc; stroke: #91acc9; }
+    .pass { fill: #dff5ea; stroke: #429472; }
+    .hold { fill: #fff1d8; stroke: #c28a37; }
+    .advance { fill: #075636; font-weight: 700; }
+    .blocked { fill: #794109; font-weight: 700; }
+    .arrow { fill: none; stroke: #496581; stroke-width: 2.5; stroke-linejoin: round; }
+    .tip { fill: #496581; }
+  </style>
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text class="heading" x="280" y="36">A KServe nudge from PR to release</text>
+  <g>
+    <rect class="test" x="12" y="58" width="124" height="49" rx="10" stroke-width="1.5"/>
+    <text class="label" x="74" y="89.5">Source</text>
+  </g>
+  <g>
+    <rect class="test" x="206" y="58" width="148" height="49" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="89.5">Test jobs</text>
+  </g>
+  <g>
+    <rect class="test" x="424" y="58" width="124" height="49" rx="10" stroke-width="1.5"/>
+    <text class="label" x="486" y="89.5">Publisher</text>
+  </g>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 107V197"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 107V197"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 107V197"/>
+  <text x="177" y="133">Merge the nudge</text>
+  <text x="177" y="158">to 824b86b</text>
+  <path class="arrow" d="M77 184H267"/>
+  <path class="tip" d="M266 178v12l10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 197V287"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 197V287"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 197V287"/>
+  <text x="177" y="223">SBOM, API and</text>
+  <text x="177" y="248">startup pass</text>
+  <path class="arrow" d="M277 274H87"/>
+  <path class="tip" d="M88 268v12l-10-6Z"/>
+  <g>
+    <rect class="pass" x="12" y="287" width="536" height="49" rx="10" stroke-width="1.5"/>
+    <text class="advance" x="280" y="318.5">KServe is ready for integration</text>
+  </g>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 336V426"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 336V426"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 336V426"/>
+  <text x="177" y="362">Run both</text>
+  <text x="177" y="387">prediction tests</text>
+  <path class="arrow" d="M77 413H267"/>
+  <path class="tip" d="M266 407v12l10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 426V491"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 426V491"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 426V491"/>
+  <text x="177" y="452">OpenShift passes</text>
+  <path class="arrow" d="M277 478H87"/>
+  <path class="tip" d="M88 472v12l-10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 491V556"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 491V556"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 491V556"/>
+  <text x="177" y="517">xKS fails</text>
+  <path class="arrow" d="M277 543H87"/>
+  <path class="tip" d="M88 537v12l-10-6Z"/>
+  <g>
+    <rect class="hold" x="12" y="556" width="536" height="103" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="280" y="587.5">Keep Inference on 649f06f</text>
+    <text x="280" y="614.5">Notify the owner and record the xKS failure</text>
+    <text x="280" y="641.5">in a Jira or GitHub issue.</text>
+  </g>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 659V724"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 659V724"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 659V724"/>
+  <text x="177" y="685">Test OpenShift AI</text>
+  <path class="arrow" d="M77 711H267"/>
+  <path class="tip" d="M266 705v12l10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 724V839"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 724V839"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 724V839"/>
+  <text x="177" y="750">Install, coexistence,</text>
+  <text x="177" y="775">upgrade and</text>
+  <text x="177" y="800">recovery pass</text>
+  <path class="arrow" d="M277 826H87"/>
+  <path class="tip" d="M88 820v12l-10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 839V929"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 839V929"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 839V929"/>
+  <text x="177" y="865">Recheck pins</text>
+  <text x="177" y="890">and approvals</text>
+  <path class="arrow" d="M77 916H267"/>
+  <path class="tip" d="M266 910v12l10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 929V1019"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 929V1019"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 929V1019"/>
+  <text x="383" y="955">Send evidence and</text>
+  <text x="383" y="980">tested digest</text>
+  <path class="arrow" d="M283 1006H473"/>
+  <path class="tip" d="M472 1000v12l10-6Z"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M74 1019V1109"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M280 1019V1109"/>
+  <path class="arrow" stroke-dasharray="5 6" d="M486 1019V1109"/>
+  <text x="383" y="1045">Report artifact and</text>
+  <text x="383" y="1070">policy checks</text>
+  <path class="arrow" d="M483 1096H293"/>
+  <path class="tip" d="M294 1090v12l-10-6Z"/>
+  <g>
+    <rect class="pass" x="12" y="1109" width="536" height="76" rx="10" stroke-width="1.5"/>
+    <text class="advance" x="280" y="1140.5">Promote the OpenShift AI patch</text>
+    <text x="280" y="1167.5">Publish the signed Payload only if checks pass.</text>
+  </g>
+</svg>
