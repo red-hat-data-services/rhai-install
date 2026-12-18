@@ -1,6 +1,6 @@
 # Security and supportability
 
-The initiative separates installation from runtime: elevated privileges apply only during a change, and runtime components keep only the access their responsibilities require. When a change removes or replaces a management layer, compare the privilege surfaces before and after: review what privileged surface remains or is recreated, not the number of controllers. A bounded runtime companion justifies its identity, writes, and boundary to installation authority the same way any runtime component does; a renamed meta-operator that keeps broad lifecycle or RBAC-management authority is the same finding.
+The initiative separates installation from runtime: elevated privileges apply only during a change, and runtime components keep only the access their responsibilities require. When a change removes or replaces a management layer, compare the privilege surfaces before and after: review what privileged surface remains or is recreated, not the number of controllers. A bounded runtime companion justifies its identity, writes, and boundary to installation authority the same way any runtime component does; a renamed meta-operator that keeps broad lifecycle or RBAC-management authority is the same finding. At admission and during recovery, recheck current trust: retirement closes new selections while installed retention and pre-commit recovery still need a qualified decision, and revocation can block recovery.
 
 Identify:
 
