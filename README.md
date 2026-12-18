@@ -34,11 +34,14 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Understand the customer problem | [Initiative brief](docs/initiative-brief.md) | [Shared glossary](docs/glossary.md) |
 | Review the proposed installer experience | [Choose the next action](docs/cli/cli-interface.md#execution-modes) | [Guided screens](docs/cli/cli-tui.md#start-at-home) · [Example workflows](docs/cli/cli-walkthrough.md#quickstart) |
 | Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
+| Start the live CLI POC | [Fresh Model serving install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
 | Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
 | Explore incremental releases | [Build and promotion pipeline](docs/research/build-and-promotion-pipeline.md) | [Worked examples](docs/research/build-and-promotion-examples.md) · [Konflux and GitHub Actions](docs/research/build-and-promotion-pipeline.md#which-implementation-should-we-try) · [Promotion pilot](docs/research/build-and-promotion-pipeline.md#pilot-and-acceptance) |
 | Review the architecture | [Product boundaries](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
 | Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Variant promotion](docs/architecture/variant-promotion.md) |
 | Plan an operator handoff | [Component migration](docs/architecture/modular-operator-component-migration.md) | [Operator inventory](docs/architecture/module-operator-inventory.md) · [Repository map](docs/architecture/module-operator-repos.yaml) · [Forge practices](docs/forge-practices-for-helm-transition.md) |
+
+[ADR 0006](docs/adr/0006-independent-variant-promotion.md) proposes signed payloads for the POC. See the [runtime delivery examples](docs/research/runtime-release-metadata-proposal.md) for platform qualification and optional runtime updates, and the [operator assessments](docs/research/operators.md) for controller responsibilities.
 
 <a id="project-status"></a>
 
@@ -56,7 +59,11 @@ The [Helm packaging experiment](examples/helm-feature-releases/README.md) create
 
 ## Contributing
 
-Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the repository scope for the CLI, shared core, maintained charts and feature bundles. Component applications stay in their own repositories. See the [Go implementation proposal](docs/adr/0007-cli-implementation-language.md) for the choice of Cobra and Bubble Tea.
+Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the scope of this monorepo. The [proposed directory map](docs/adr/0008-monorepo-layout.md#where-changes-belong) lists the paths and owners for new work. Add each directory with its first working example or implementation.
+
+- **CLI and TUI** — Work in [`cmd/rhai`](cmd/rhai/README.md). Run `make lint` and `make test` from the repository root. If commands, flags or the demo catalog change, [regenerate the reference](cmd/rhai/README.md#update-the-reference) before testing. See the [Go implementation proposal](docs/adr/0007-cli-implementation-language.md).
+- **Charts and releases** — Keep component applications in their own repositories. The [Model serving example](docs/adr/0008-monorepo-layout.md#trace-a-model-serving-change) shows where to change a reusable bundle, a component or a product default. Identify affected products in the PR, include the checks you ran and link any [pilot evidence](docs/pilot-proposal.md).
+- **Experiments** — Put isolated rehearsals in [`examples/`](examples/). Explain how to run and clean up each experiment, and which assumptions still need live validation.
 
 ## Review the installer with Codex
 

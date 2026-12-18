@@ -58,9 +58,11 @@ Check the API address before accepting the highlighted context. The current kube
 
 The image shows a subset of the [mock release catalog](../../cmd/rhai/reference.md#feature-bundles-by-release). For a serving-only rehearsal, keep **Model serving** checked and use the arrow keys and **Space** to clear the other defaults. **Optimized inference** requires Model serving. Press **Enter** to resolve dependencies and check the cluster. The product foundation appears in the plan.
 
-The picker uses the signed parent release, promoted variant, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its parent composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-bundles) is also available without opening the TUI.
+The picker uses the verified product, selected qualification, and any selected named profile. For a release with several named compositions, use its designated default or ask for a choice. A release without profiles uses its product composition without a profile screen. Show required bundles as fixed and default bundles as initially selected. Any illustrative prerelease entry is assumed to have reached Technology Preview and completed installer integration. Developer Preview (Experimental) software never appears in the picker, status screens, diagnosis, or support workflows, even when independently installed on the cluster. The read-only [feature bundle list](cli-interface.md#rhai-bundles) is also available without opening the TUI.
 
-Upgrade and configuration flows start with the committed bundle selection and show additions, removals, affected workloads, and remaining consumers of shared providers. Migration maps the discovered source to the target composition, supported configuration, and dependency choices. Unresolved mappings block handoff. Each operation has one installation-level commit decision.
+Upgrade and configuration flows start with the committed bundle selection and show additions, removals, affected workloads, and remaining consumers of shared providers. When a feature offers runtime choices, show the installed registration and default separately from available alternatives. Keep the installed choice until the user selects a qualified replacement. Explain a retired choice and its allowed next actions. A new offer never preselects an update.
+
+Migration maps the discovered source to the target composition, supported configuration, and dependency choices. Unresolved mappings block handoff. Each operation has one installation-level commit decision.
 
 ### Resolve a missing provider
 
@@ -127,7 +129,7 @@ The screen includes the context, installation, run ID, plan digest, recovery cla
 
 ## Disconnected and support workflows
 
-**Prepare an image inventory** selects a pinned parent release and promoted architecture and accelerator variant, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
+**Prepare an image inventory** selects a pinned product and qualified platform from a signed payload, configuration, registry, and optional OLM source inventory. It previews target and rollback artifacts, shows a size estimate when catalog metadata provides one, and writes the same digest-pinned inventory as `rhai images`. Inventory generation requires no cluster or registry connection. Mirror verification remains part of target-cluster preflight.
 
 **Collect a support bundle** first previews contents and redactions, then writes the archive after confirmation. A dry run can save that preview as JSON without collecting an archive. **Inspect a support bundle** is local and read-only. These flows use the same typed requests and results as their CLI equivalents and never display secret values.
 

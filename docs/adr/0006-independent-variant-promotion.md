@@ -9,41 +9,27 @@ role: architecture decision record
 
 ## Context
 
-CPU and accelerator builds for one product release can finish qualification at different times. Customers need a stable identity for the exact artifacts they installed, including when they mirror a release or reproduce an incident after more variants ship.
+CPU and accelerator qualification finishes at different times. A serving registration can add hardware support without changing KServe. Customers need to know which combinations are supported, reproduce an installation offline and keep a working configuration when another runtime ships.
 
 ## Proposed decision
 
-Represent one product version with three immutable, signed artifact types:
+Use a **signed, immutable `Payload` snapshot** as the installer's entry point. Adopt the [runtime delivery design](../research/runtime-release-metadata-proposal.md#four-metadata-kinds-and-the-runtime-role) for the POC. This revises the earlier draft's separate parent, variant manifest and promotion record. Promotion means publishing a qualified scope in a new snapshot.
 
-1. A **parent product release** defines the common product graph and the permitted architecture and accelerator variant slots.
-2. A **variant manifest** materializes the exact artifacts and constraints for one permitted slot and references the parent digest.
-3. A **promotion record** binds one qualified variant-manifest digest to one parent and slot when that variant passes its release gates.
+- [ADR 0004](0004-product-scoped-installation.md) defines what stays fixed for a product version. A payload can list multiple products and versions. Each entry pins one product digest, its platforms, exact optional runtime offers and a qualification attachment by digest.
+- Publish a platform when the advertised composition and applicable defaults qualify there. A later snapshot can add another CPU or accelerator scope with the same product pins. Preserve the earlier decision and executable digests. A mixed installation needs its own approval.
+- A new optional runtime for an existing feature may ship in a new payload at the same product version. Changes to pinned defaults, controllers, shared APIs or required components go through a product release. A provider ownership transfer requires its own qualified transition.
+- Publication changes what customers may select. Only an approved operation changes their installation. A new offer never silently replaces a default or installed choice.
 
-This permits, for example, the `3.8.0` AMD64 CPU variant to become available before the `3.8.0` NVIDIA or ARM64 variants without modifying the parent or an already promoted child.
-
-A mutable channel or availability catalog may index promotions for discovery. It is not authoritative release identity. Plans and installation records pin the immutable parent, variant, and promotion digests.
-
-Allow one promotion per parent and slot. A correction after promotion requires a new z-stream release. See the [artifact contract](../architecture/variant-promotion.md) for fields, verification and qualification.
+For example, OpenShift AI `3.8.2` can gain an optional NVIDIA runtime while keeping its AMD registration and KServe fixed. Changing the default or patching KServe requires a new product version. See the [qualification and admission contract](../architecture/variant-promotion.md) for verification, recovery and mirroring.
 
 ## Alternatives considered
 
-- Wait until every supported variant passes. This couples all delivery dates to the slowest qualification lane.
-- Append variants to a published parent. Each addition changes the signed digest for customers who already installed that version.
-- Publish unrelated releases per variant. This fragments the common product graph and compatibility policy.
+- Wait for every platform. A delayed lane would block all customers.
+- Keep the [previous three-artifact design](https://github.com/red-hat-data-services/rhai-install/blob/cb50c4f01311d9529c09f539f49938dd7c25d746/docs/adr/0006-independent-variant-promotion.md). It supports late platforms but requires another product version for each newly qualified runtime outside the original set.
+- Publish independent product catalogs. This reduces coordination between publishers but makes customers assemble multiple views of availability. Revisit it if concurrent publication or snapshot size becomes a bottleneck.
 
 ## Consequences
 
-### Positive
+Productization must preserve supported upgrade and recovery paths across snapshots, including retired offers. The installer records both the reviewed snapshot and the one checked at admission. Disconnected sites must preserve signed metadata and establish freshness before claiming current availability.
 
-- Variants ship as soon as their own required lanes pass.
-- Product version and common compatibility policy remain immutable.
-- Failed late-variant qualification can produce new candidates without disturbing released variants.
-- Installation, support, mirroring, and reproduction pin an exact materialized bill of materials.
-- A correction to a released variant has an unambiguous z-stream identity.
-
-### Negative
-
-- Release tooling manages three artifact types and verifies their relationship.
-- Availability catalogs and channel pointers are mutable discovery state that must never be mistaken for release identity.
-- Documentation and support communication must qualify availability by variant.
-- The parent must anticipate every permitted slot; adding an unplanned slot requires a new product version.
+Start with [one CPU installation](../pilot-proposal.md#first-live-poc). Before extending support, [rehearse](../research/runtime-release-metadata-proposal.md#evidence-to-collect) late qualification, offer withdrawal, a maintenance update, recovery and interrupted publication. Measure qualification cost and the number of supported combinations across two patch lines. Reconsider independent offers if the work outweighs the release-time savings.
