@@ -146,6 +146,45 @@ func main() {
 	blocked["hold"] = []string{"rhai-inference"}
 	check("partial replay", in, blocked)
 
+	in, want = fresh()
+	// S1 already includes the winning NVIDIA offer. The AMD writer must preserve its decision.
+	stale := "oci://registry.example.com/qualifications/openshift-ai@sha256:<stale-amd>"
+	in["decisions"].(object)[stale] = []string{"sha256:<DECISION-R2>"}
+	in["bindings"].([]any)[0].(object)["qualification"] = stale
+	check("stale qualification misses winner", in, nil)
+	in, _ = fresh()
+	stale = "oci://registry.example.com/qualifications/openshift-ai@sha256:<stale-nvidia>"
+	in["decisions"].(object)[stale] = []string{"sha256:<DECISION-NVIDIA>"}
+	in["bindings"].([]any)[0].(object)["qualification"] = stale
+	check("qualification misses proposed decision", in, nil)
+	in, want = fresh()
+	q2 := in["decisions"].(object)["oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>"].([]any)
+	if len(q2) != 2 || q2[0] != "sha256:<DECISION-NVIDIA>" || q2[1] != "sha256:<DECISION-R2>" {
+		fmt.Println("refreshed Q2 must contain winner and new decision")
+		failed = true
+	}
+	check("refreshed qualification preserves winner", in, want)
+	in["baseline"] = want["next"]
+	in["channel"].(object)["committed"] = []string{"r2/openshift-ai"}
+	in["request"].(object)["base"] = "S2"
+	in["channel"].(object)["head"] = "S2"
+	in["bindings"] = in["bindings"].([]any)[:1]
+	check("lost acknowledgement replay", in, empty)
+
+	// Partial source-merge replay after OpenShift AI is committed.
+	in, want = fresh()
+	in["baseline"] = want["next"]
+	in["request"].(object)["trigger"] = "source-merge"
+	delete(in["request"].(object), "digest")
+	in["request"].(object)["base"] = "S2"
+	in["channel"].(object)["head"] = "S2"
+	in["channel"].(object)["committed"] = []string{"r2/openshift-ai"}
+	in["verifiedBuild"] = object{"id": "r2", "revision": in["request"].(object)["revision"], "inputs": in["request"].(object)["inputs"], "digest": "sha256:<BUILD>"}
+	check("partial source replay reuses verified build", in, blocked)
+	in["request"].(object)["inputs"] = "sha256:<CHANGED-INPUTS>"
+	blocked["build"] = []string{"vllm-amd"}
+	check("partial source replay rebuilds changed inputs", in, blocked)
+
 	for _, field := range []string{"base", "digest"} {
 		in, _ = fresh()
 		delete(in["request"].(object), field)

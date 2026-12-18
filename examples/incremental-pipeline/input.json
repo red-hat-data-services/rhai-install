@@ -4,7 +4,9 @@
     "base": "S1",
     "trigger": "pin-merge",
     "component": "vllm-amd",
-    "digest": "sha256:<I2>"
+    "digest": "sha256:<I2>",
+    "revision": "git:<REV2>",
+    "inputs": "sha256:<BUILD-INPUTS>"
   },
   "channel": {
     "head": "S1",
@@ -30,7 +32,8 @@
       "feature": "gpu-model-serving",
       "peers": ["vllm-amd", "kserve"],
       "platforms": ["linux/amd64"],
-      "qualification": "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>"
+      "qualification": "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>",
+      "decision": "sha256:<DECISION-R2>"
     },
     {
       "product": "rhai-inference",
@@ -38,7 +41,8 @@
       "feature": "inference-serving",
       "peers": ["vllm-amd", "kserve"],
       "platforms": ["linux/amd64"],
-      "qualification": "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q2-xks>"
+      "qualification": "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q2-xks>",
+      "decision": "sha256:<DECISION-XKS>"
     }
   ],
   "results": {
@@ -46,6 +50,12 @@
     "integration/openshift-ai/gpu-model-serving": "pass",
     "product/openshift-ai": "pass",
     "integration/rhai-inference/inference-serving": "fail"
+  },
+  "decisions": {
+    "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q1>": ["sha256:<DECISION-NVIDIA>"],
+    "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>": ["sha256:<DECISION-NVIDIA>", "sha256:<DECISION-R2>"],
+    "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q-xks>": ["sha256:<DECISION-INFERENCE>"],
+    "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q2-xks>": ["sha256:<DECISION-INFERENCE>", "sha256:<DECISION-XKS>"]
   },
   "baseline": [
     {
