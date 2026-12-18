@@ -148,7 +148,7 @@ Follow [ADR 0005](adr/0005-same-minor-olm-helm-conversion.md). Reach the transit
 
 Use reset copies for pre-commit rollback, successful conversion, a separately approved return and a later Helm upgrade. The [mock](../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) demonstrates the choices. The following evidence requires a live cluster.
 
-- Compare installed component identities, executable digests, pod UIDs, restart counters and rollout history before and after both handoffs. Require no conversion-induced rollout, recreation or restart.
+- Compare installed component identities, executable digests, pod UIDs, restart counters and rollout history before and after both handoffs. Require no conversion-induced rollout, recreation or restart of running application workloads. Control-plane certificate and trust changes are permitted only as declared under [ADR 0009](adr/0009-standardize-certificate-management.md) and must match the qualified conversion plan.
 
 - Preserve model resources, data, configuration, endpoint behavior and product-owned integration bindings.
 - Preserve customer custom resources, CRDs, stored versions, conversion and admission behavior, and required webhooks until their qualified lifecycle stages allow a change.
