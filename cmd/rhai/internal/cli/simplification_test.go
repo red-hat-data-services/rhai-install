@@ -19,10 +19,10 @@ func TestCommandDiscovery(t *testing.T) {
 		{"--help", "Getting started|Review and automation|Diagnostics and tools|--demo"},
 		{"convert -h", "Common options|Automation|Advanced options|Disconnected environments|--pause|--demo"},
 		{"help support collect", "--run|--output|--demo"},
-		{"__complete upgrade --context demo-helm --release 3", "3.7.1|3.7.0"},
-		{"__complete install --enable agent", "agent-ops|agent-sandboxing"},
+		{"__complete --demo upgrade --context demo-helm --release 3", "3.7.1|3.7.0"},
+		{"__complete --demo install --enable agent", "agent-ops|agent-sandboxing"},
 		{"__complete --demo status --context demo-o", "demo-olm|demo-openshell"},
-		{"__complete rollback --context demo-olm-rollback --run mig", "mig-demo-03"},
+		{"__complete --demo rollback --context demo-olm-rollback --run mig", "mig-demo-03"},
 	} {
 		cmd := New(store, false)
 		var out bytes.Buffer
@@ -53,7 +53,7 @@ func TestCompletionSkipsUnavailableTransitions(t *testing.T) {
 		var out bytes.Buffer
 		cmd.SetOut(&out)
 		cmd.SetErr(&out)
-		cmd.SetArgs(strings.Fields("__complete " + args + " --release 3"))
+		cmd.SetArgs(strings.Fields("__complete --demo " + args + " --release 3"))
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(args, err)
 		}
@@ -322,7 +322,7 @@ func TestRecoveryRunCompletion(t *testing.T) {
 		var out bytes.Buffer
 		cmd.SetOut(&out)
 		cmd.SetErr(&out)
-		cmd.SetArgs([]string{"__complete", action, "--context", "demo-olm", "--run", ""})
+		cmd.SetArgs([]string{"__complete", "--demo", action, "--context", "demo-olm", "--run", ""})
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
 		}

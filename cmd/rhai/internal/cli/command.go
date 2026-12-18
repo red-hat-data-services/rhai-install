@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/live"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/version"
 	"github.com/spf13/cobra"
@@ -23,6 +24,7 @@ type Exit int
 func (e Exit) Error() string { return fmt.Sprintf("exit %d", e) }
 
 type app struct {
+	reader   ClusterReader
 	store    Backend
 	demo     bool
 	terminal bool
@@ -32,12 +34,18 @@ type app struct {
 }
 
 func New(store Backend, terminal bool) *cobra.Command {
-	a := &app{store: store, terminal: terminal}
+	return newCommand(store, live.Client{}, terminal)
+}
+
+func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Command {
+	a := &app{store: store, reader: reader, terminal: terminal}
 	root := &cobra.Command{
 		Use:   "rhai",
-		Short: "Red Hat OpenShift AI · local mock",
-		Long:  "Red Hat OpenShift AI · local mock\nRun rhai --demo to choose a demo cluster. This build works offline only.",
-		Example: `  rhai --demo --context demo-helm
+		Short: "Red Hat OpenShift AI · read-only cluster discovery",
+		Long:  "Red Hat OpenShift AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nInstallation and lifecycle commands require --demo and use local fixtures.",
+		Example: `  rhai status
+  rhai status --context NAME --format json
+  rhai --demo
   rhai --demo status --context demo-helm --verbose
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json`,
 		SilenceUsage:  true,
@@ -47,10 +55,15 @@ func New(store Backend, terminal bool) *cobra.Command {
 			if a.format != "text" && a.format != "json" {
 				return fmt.Errorf("--format must be text or json")
 			}
-			// Keep the offline default until live discovery is available.
-			// An explicit opt-out must never run against fixtures.
-			if !a.demo && cmd.Name() != "help" && cmd.Name() != "version" && cmd.Name() != "completion" {
-				return errors.New("live cluster access is unavailable in this build. Use --demo for local fixtures")
+			if cmd.Flags().Changed("context") && strings.TrimSpace(a.context) == "" {
+				return errors.New("--context requires a nonempty context name")
+			}
+			if !a.demo && cmd.HasParent() {
+				switch cmd.Name() {
+				case "status", "help", "version", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+				default:
+					return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Live "+cmd.Name()+" is unavailable in this build.", "Use rhai status for read-only discovery or --demo for local fixtures."))
+				}
 			}
 			return nil
 		},
@@ -61,7 +74,7 @@ func New(store Backend, terminal bool) *cobra.Command {
 			return a.runUI(cmd, screenContext, flow{context: a.context, action: "manage"})
 		},
 	}
-	root.PersistentFlags().BoolVar(&a.demo, "demo", true, "use local fixtures without reading kubeconfig")
+	root.PersistentFlags().BoolVar(&a.demo, "demo", false, "use local fixtures without reading kubeconfig")
 	root.AddCommand(a.lifecycle("install"), a.lifecycle("upgrade"), a.lifecycle("convert"), a.applyCommand(),
 		a.inspect("status"), a.inspect("doctor"), a.catalog(), a.version(), a.completion(root),
 		a.images(), a.support())
@@ -97,6 +110,9 @@ func (a *app) catalog() *cobra.Command {
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
+			if release == "" {
+				release = a.store.DefaultRelease(core.State{}, "install")
+			}
 			bundles, err := a.store.Catalog(release)
 			if err != nil {
 				return a.fail(cmd, err)
@@ -130,13 +146,13 @@ func (a *app) catalog() *cobra.Command {
 		},
 	}
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
-	list.Flags().StringVar(&release, "release", a.store.DefaultRelease(core.State{}, "install"), "fixture release")
+	list.Flags().StringVar(&release, "release", "", "fixture release")
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	return list
 }
 
 func (a *app) version() *cobra.Command {
-	return &cobra.Command{Use: "version", Short: "Show the mock build version", Args: cobra.NoArgs,
+	return &cobra.Command{Use: "version", Short: "Show build version and platform", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			text := fmt.Sprintf("rhai %s · plan schema 1\nCommit     %s\nPlatform   %s", buildInfo.Version, buildInfo.Commit, buildInfo.Platform)
 			return a.output(cmd, text, map[string]any{
@@ -166,12 +182,20 @@ func (a *app) completion(root *cobra.Command) *cobra.Command {
 
 func (a *app) output(cmd *cobra.Command, text string, fields map[string]any) error {
 	if a.format == "json" {
-		fields["schemaVersion"], fields["mock"] = 1, true
+		fields["schemaVersion"], fields["mock"] = 1, a.demo
+		fields["mode"] = a.mode()
 		encoder := json.NewEncoder(cmd.OutOrStdout())
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(fields)
 	}
-	_, err := fmt.Fprintln(cmd.OutOrStdout(), "RHAI mock · local fixtures\n"+text)
+	if cmd.Name() != "version" {
+		if a.demo {
+			text = "RHAI mock · local fixtures\n" + text
+		} else {
+			text = "Live · Read-only\n" + text
+		}
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), text)
 	return err
 }
 
@@ -196,8 +220,14 @@ func (a *app) fail(cmd *cobra.Command, err error) error {
 func (a *app) inspect(name string) *cobra.Command {
 	var run, installation, product string
 	cmd := &cobra.Command{
-		Use: name, Short: "Inspect local fixture status and recovery actions", Args: cobra.NoArgs,
+		Use: name, Short: "Check a live OpenShift or Kubernetes target, or inspect demo status", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !a.demo {
+				if run != "" || installation != "" || product != "" {
+					return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Live discovery does not support installation, run or product filters.", "Run rhai status with just the target context."))
+				}
+				return a.liveStatus(cmd)
+			}
 			c, err := a.store.Get(a.contextOrDefault())
 			if err != nil {
 				return a.fail(cmd, err)
@@ -220,7 +250,10 @@ func (a *app) inspect(name string) *cobra.Command {
 	cmd.Flags().StringVar(&run, "run", "", "inspect this fixture run")
 	cmd.Flags().StringVar(&installation, "installation", "", "inspect this fixture installation")
 	if name == "status" {
-		cmd.Flags().StringVar(&product, "product", "", "filter by product ID")
+		cmd.Example = `  rhai status
+  rhai status --context NAME --format json
+  rhai --demo status --context demo-helm`
+		cmd.Flags().StringVar(&product, "product", "", "filter by demo product ID")
 	}
 	return cmd
 }

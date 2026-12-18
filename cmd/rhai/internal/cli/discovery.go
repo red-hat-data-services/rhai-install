@@ -83,6 +83,9 @@ func (a *app) configureCommands(root *cobra.Command) {
 		}
 	}
 	for _, cmd := range append(root.Commands(), root) {
+		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
+			cmd.Short += " (--demo)"
+		}
 		if cmd.Name() == "support" {
 			for _, child := range cmd.Commands() {
 				a.commandFlags(child)
@@ -100,9 +103,9 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 		return
 	case "bundles", "version", "images", "analyze":
 	case "collect":
-		flags.StringVar(&a.context, "context", "", "fixture context")
+		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
 	default:
-		flags.StringVar(&a.context, "context", "", "fixture context")
+		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
 		flags.BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
 	}
 	if cmd.HasParent() {
@@ -127,6 +130,19 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 
 func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	if !a.demo {
+		if key == "format" {
+			return []string{"text", "json"}
+		}
+		if key == "context" && (cmd.Name() == "status" || !cmd.HasParent()) {
+			targets, _ := a.reader.Contexts()
+			var names []string
+			for _, t := range targets {
+				if displayField(t.Name) == t.Name {
+					names = append(names, t.Name)
+				}
+			}
+			return names
+		}
 		return nil
 	}
 	switch key {

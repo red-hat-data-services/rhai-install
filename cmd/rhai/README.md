@@ -1,18 +1,43 @@
 ---
-title: RHAI CLI and TUI mock
+title: RHAI CLI and TUI
 status: draft
 role: runnable prototype guide
 ---
 
-# RHAI CLI and TUI mock
+# RHAI CLI and TUI
 
-The [generated command reference](reference.md) lists the mock commands, options, and feature bundles for each release.
+The [generated command reference](reference.md) lists the available commands, options and demo catalog.
+
+## Live discovery
+
+Run `rhai` in a terminal. Select a kubeconfig context to read the cluster, press **d** to see identity and check details, or choose **Retry checks** after correcting access or prerequisites. **Esc** cancels a read or returns to the picker. If no contexts are available, configure kubeconfig and reload, choose **Try the demo**, or exit.
+
+```bash
+rhai status
+rhai status --context NAME --verbose
+rhai status --context NAME --format json
+```
+
+The CLI uses the current context unless you specify one. It reads the API server version, API groups, Ready uncordoned Linux amd64 nodes and their total allocatable CPU and memory. These totals do not measure free capacity or guarantee scheduling. On OpenShift the identity comes from `ClusterVersion/version.spec.clusterID`. On native Kubernetes it comes from the UID of the existing `kube-system` namespace. An inaccessible OpenShift identity blocks discovery.
+
+Discovery requires cluster-wide list access to nodes, ConfigMaps and Helm Secret metadata. It requests metadata only for ConfigMaps and Helm Secrets. Kubernetes still requires list permission on the underlying resources. It also checks advertised DSC, DSCI and OLM Subscription and ClusterServiceVersion APIs. Known RHOAI installations, likely Helm name conflicts and partial installer records block a fresh install. No resources are written. There is no automatic fallback to fixtures.
+
+| JSON `eligibility` | Meaning | Status exit |
+| --- | --- | --- |
+| `unknown` | Discovery failed. Check the selected context, access or API availability. | 1 |
+| `blocked` | Inspection succeeded and found a conflict or unmet requirement. | 0 |
+| `incomplete` | No known blocker, but product checks remain outstanding. | 0 |
+| `eligible` | All checks for the supplied qualification passed. Reserved for verified product inputs. | 0 |
+
+Check `eligibility` and `blockers` before proceeding. A successful read alone cannot authorize installation. The [first RHAI Inference targets](https://github.com/red-hat-data-services/rhai-install/issues/42#issuecomment-7838418265) are OpenShift 4.22 and native Kind/Kubernetes. This build cannot confirm product eligibility until [#44](https://github.com/red-hat-data-services/rhai-install/issues/44) supplies pinned platforms, required APIs, permissions, ownership and provider contracts. A missing customer-owned OLM provider must be resolved by an administrator. Discovery never creates a Subscription.
+
+Live lifecycle commands stop before opening a plan or fixture. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
 
 ## Install and verify the CLI
 
 Run `rhai --demo` to choose a simulated cluster. The demo never reads kubeconfig or contacts a cluster. It uses the same local fixture state across runs unless you choose a different `RHAI_MOCK_STATE` path.
 
-This build defaults to demo mode while live discovery is under development. Use `--demo` in scripts and saved commands to keep them offline when that default changes. You can place the flag before or after a command.
+Use `--demo` in scripts and saved commands to keep them offline. You can place the flag before or after a command.
 
 ### Try the CLI without installing it
 
@@ -331,9 +356,7 @@ The suite also exercises interrupted runs, plan replacement after a blocked prev
 
 ## Prototype scope
 
-The CLI and TUI share the [installer core](internal/core) for requests, bundle selection, dependency expansion, plan data and recovery actions. Both use the same [backend interface](internal/cli/backend.go) for discovery, release data, planning and execution. The [demo backend](internal/mock) supplies the catalog, synthetic images, local state and simulated failures.
-
-The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
+The CLI and TUI share a [read-only discovery interface](internal/cli/backend.go) and [inspection results](internal/core/discovery.go). The [live reader](internal/live) has no installer or recovery methods. The [demo backend](internal/mock) supplies synthetic release data, local state, lifecycle simulations and failure scenarios. The demo cannot prove cluster readiness. Helm execution, signed release resolution and workload probes remain future work.
 
 ## Update the reference
 

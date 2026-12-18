@@ -20,6 +20,7 @@ type screen int
 
 const (
 	screenContext screen = iota
+	screenReading
 	screenCluster
 	screenRelease
 	screenUnavailable
@@ -47,6 +48,7 @@ type menuItem struct {
 }
 
 type ui struct {
+	live             *liveSession
 	welcomeDismissed bool
 	store            Backend
 	screen           screen
@@ -100,24 +102,42 @@ type renderPathError struct{ err *os.PathError }
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
-	switch initial {
-	case screenContext:
+	if !a.demo && a.reader != nil {
+		m.live = &liveSession{ctx: cmd.Context(), reader: a.reader}
 		if f.context != "" {
-			m.loadContext()
+			m.set(screenReading)
 		} else {
 			m.set(screenContext)
 		}
-	case screenReview:
-		m.set(screenReview)
-		m.plan = saved[0]
-	case screenRecovery:
-		m.loadContext()
+		defer func() {
+			if m.live != nil && m.live.cancel != nil {
+				m.live.cancel()
+			}
+		}()
+	} else {
+		switch initial {
+		case screenContext:
+			if f.context != "" {
+				m.loadContext()
+			} else {
+				m.set(screenContext)
+			}
+		case screenReview:
+			m.set(screenReview)
+			m.plan = saved[0]
+		case screenRecovery:
+			m.loadContext()
+		}
 	}
 	if m.screen == screenPreviewDone {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
 	p := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
-	if _, err := p.Run(); err != nil {
+	_, err := p.Run()
+	// The picker can explicitly switch to fixtures. Label any final output
+	// with the mode that produced it.
+	a.demo = m.live == nil
+	if err != nil {
 		return a.fail(cmd, err)
 	}
 	if m.screen == screenPreviewDone {
@@ -152,6 +172,9 @@ func (m *ui) exitStatus() error {
 }
 
 func (m *ui) Init() tea.Cmd {
+	if m.live != nil && m.screen == screenReading {
+		return m.inspectTarget(m.flow.context)
+	}
 	if !m.welcome() || m.noColor {
 		return nil
 	}
@@ -176,6 +199,10 @@ func (m *ui) set(s screen) {
 	}
 	m.filter, m.filtering, m.help = "", false, false
 	if s == screenContext {
+		if m.live != nil {
+			m.livePicker()
+			return
+		}
 		var err error
 		m.contexts, err = m.store.Clusters()
 		if err != nil {
@@ -426,6 +453,9 @@ func (m *ui) prepare() {
 }
 
 func (m *ui) menu() []menuItem {
+	if m.live != nil {
+		return m.liveMenu()
+	}
 	switch m.screen {
 	case screenCluster:
 		return m.clusterMenu()
@@ -558,6 +588,11 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	switch msg := msg.(type) {
+	case inspected:
+		if m.live != nil && m.screen == screenReading && msg.generation == m.live.generation {
+			m.live.report = msg.report
+			m.set(screenStatus)
+		}
 	case tea.PasteMsg:
 		if m.editingPath() {
 			path := strings.TrimRight(msg.Content, "\r\n")
@@ -698,12 +733,16 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			return m.activate("pause")
 		}
 	case "f":
-		if m.atHome() {
+		if m.live == nil && m.atHome() {
 			m.startTask("", "files")
 		}
 	case "esc":
 		if m.atHome() {
 			return tea.Quit
+		}
+		if m.live != nil {
+			m.set(screenContext)
+			return nil
 		}
 		m.back()
 	case "up", "k", "shift+tab":
@@ -879,6 +918,9 @@ func (m *ui) back() {
 }
 
 func (m *ui) activate(key string) tea.Cmd {
+	if m.live != nil {
+		return m.liveAction(key)
+	}
 	switch m.screen {
 	case screenCluster:
 		m.clusterAction(key)
@@ -1112,6 +1154,9 @@ func (m *ui) View() tea.View {
 }
 
 func (m *ui) layout() (tea.View, scrollBounds) {
+	if m.live != nil {
+		return m.liveLayout()
+	}
 	var title, header, body, note, footer string
 	footer = "↑↓ Move    Enter Select    Esc Back"
 	switch m.screen {

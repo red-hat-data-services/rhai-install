@@ -501,7 +501,11 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	heading := " " + m.styled(style, title)
 	if titleLine == 0 && m.screen != screenResult && m.screen != screenProgress {
-		heading += m.styled(secondaryStyle, "  · mock")
+		label := "  · mock"
+		if m.live != nil {
+			label = "  · live"
+		}
+		heading += m.styled(secondaryStyle, label)
 	}
 	if (m.screen == screenCluster || m.screen == screenRelease) && header != "" {
 		context := "  ·  " + header
@@ -514,7 +518,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		header = ""
 	}
 	items := m.menu()
-	if m.atHome() && width >= 48 {
+	if m.live == nil && m.atHome() && width >= 48 {
 		count := fmt.Sprintf("%d available", len(m.contexts))
 		if m.filter != "" {
 			count = fmt.Sprintf("%d of %d", len(items), len(m.contexts))

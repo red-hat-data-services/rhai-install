@@ -91,7 +91,11 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	if !m.welcome() || height < 10 {
 		return nil, nil
 	}
-	rows := min(len(m.contexts), max(10, height-11)) // Eight banner lines plus three fixed rows.
+	count := len(m.contexts)
+	if m.live != nil {
+		count = max(6, len(m.live.targets)+2)
+	}
+	rows := min(count, max(10, height-11)) // Eight banner lines plus three fixed rows.
 	room := height - rows - 3
 	if width < contextColumns {
 		room-- // The highlighted scenario gets its own line.
@@ -100,7 +104,11 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	// Keep long prerelease names out of the artwork. The version command
 	// always reports the complete build identity.
 	build := m.styled(secondaryStyle, ansi.Truncate("rhai "+buildInfo.Version, 22, "…"))
-	mode := " " + m.styled(secondaryStyle, "Local demo · No cluster connected")
+	label := "Local demo · No cluster connected"
+	if m.live != nil {
+		label = "Live · Read-only discovery"
+	}
+	mode := " " + m.styled(secondaryStyle, label)
 	color := m.color && !m.noColor
 	var mark []string
 	switch {
@@ -169,6 +177,9 @@ func (m *ui) taskBanner(width, height int) []string {
 	right := min(width-2, headerWidth)
 	title := m.styled(headingStyle, productName)
 	mode := "Local demo"
+	if m.live != nil {
+		mode = "Live · Read-only"
+	}
 	build := "   rhai " + buildInfo.Version
 	if ansi.StringWidth(title+build+mode)+3 <= right {
 		title += m.styled(secondaryStyle, build)
