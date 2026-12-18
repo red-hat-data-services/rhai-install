@@ -7,7 +7,7 @@ role: adr index
 
 # Architecture decision records
 
-Each record proposes one decision for review. All records remain drafts until ratified. [ADR 0004](0004-product-scoped-installation.md) defines immutable product bindings and [ADR 0006](0006-independent-variant-promotion.md) defines how signed snapshots publish qualified platforms and runtime offers. [ADR 0005](0005-same-minor-olm-helm-conversion.md) separates same-minor management conversion from product upgrades and describes a qualified return to OLM.
+Each record proposes one decision for review. All records remain drafts until ratified. [ADR 0004](0004-product-scoped-installation.md) defines immutable product bindings and [ADR 0006](0006-independent-variant-promotion.md) defines how signed snapshots publish qualified platforms and runtime offers. [ADR 0005](0005-same-minor-olm-helm-conversion.md) separates same-minor management conversion from product upgrades and describes a qualified return to OLM. [ADR 0009](0009-standardize-certificate-management.md) standardizes component-managed certificates and trust on cert-manager and trust-manager.
 
 ## Scope of future decisions
 
@@ -34,3 +34,4 @@ The [earlier 3.7 hybrid proposal](../architecture/rhoai-3.7-hybrid-management-de
 | [0003](0003-helm-orchestration-and-journal.md) | Orchestrate component chart deployments and derive live status | Proposed | 2026-12-15 |
 | [0004](0004-product-scoped-installation.md) | Compose products from independently scoped lifecycle units | Proposed | 2026-12-15 |
 | [0005](0005-same-minor-olm-helm-conversion.md) | Separate OLM-to-Helm conversion from product upgrades | Proposed | 2026-12-16 |
+| [0009](0009-standardize-certificate-management.md) | Standardize component certificates and trust on cert-manager | Proposed | 2026-12-18 |

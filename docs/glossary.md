@@ -183,7 +183,7 @@ A source-state operator that reconciles one module under the earlier module-onbo
 
 ### Management conversion
 
-Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged.
+Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged. Qualified certificate and trust changes for explicitly identified control planes may occur during conversion under [ADR 0009](adr/0009-standardize-certificate-management.md); running application workloads stay unchanged.
 
 ### OLM
 

@@ -7,7 +7,7 @@ role: architecture decision record
 
 # ADR 0005: Separate OLM-to-Helm conversion from product upgrades
 
-This record proposes that moving an existing OLM-managed installation to installer-managed Helm is a separate, management-only operation rather than one step inside a product upgrade. A customer upgrades to the transition product version through the existing OLM path, converts management to Helm within that same product minor, and performs subsequent product upgrades through Helm. The illustrative journey is `3.6 OLM → 3.7 OLM → 3.7 Helm → a later qualified Helm product release`; `3.7` names an example, not a delivery commitment.
+This record proposes that moving an existing OLM-managed installation to installer-managed Helm is a separate, management-only operation rather than one step inside a product upgrade. A customer upgrades to the transition product version through the existing OLM path, converts management to Helm within that same product minor, and performs subsequent product upgrades through Helm. The illustrative journey is `3.6 OLM → 3.7 OLM → 3.7 Helm → a later qualified Helm product release`; `3.7` names an example, not a delivery commitment. Conversion is management-only for running application workloads; [ADR 0009](0009-standardize-certificate-management.md) defines the one qualified exception, limited to certificate and trust configuration of explicitly identified product control planes.
 
 Terminology follows the [shared glossary](../glossary.md). Like every decision record in this repository, this is a draft under broader review. The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
 
@@ -35,7 +35,9 @@ The target must resolve to the **installed workload identities**, not to its own
 
 ### Change management, not workloads
 
-A qualified conversion preserves the deployed product workloads: operands and product-domain controllers keep their exact component-release identities and executable digests, effective configuration, data, APIs, and stable endpoints. The installer must not cause a workload version change, rollout, recreation, or restart as part of conversion. A candidate requiring any of these is not eligible under this contract; it needs a product upgrade with its own qualification and recovery boundary.
+A qualified conversion preserves the deployed product workloads. All retained components keep their exact component-release identities and executable digests, data, APIs, and stable endpoints. Running application workloads additionally keep their effective configuration, including trust inputs, and receive no conversion-induced version change, rollout, recreation, or restart — directly or through shared Secrets, ConfigMaps, or controller reactions. A candidate requiring any of these is not eligible under this contract; it needs a product upgrade with its own qualification and recovery boundary.
+
+One narrow exception is defined by [ADR 0009](0009-standardize-certificate-management.md): a qualified conversion may change certificate and trust configuration for explicitly identified product control planes — controllers and webhooks — and roll those control planes when the change requires it. A control plane is eligible only when its controller or webhook process is architecturally separate from, and does not itself serve, application data-plane traffic; a component that mixes the two roles is treated as a running application workload. Their component-release identities and executable digests stay unchanged, and the exception is not a product upgrade or general reconfiguration permission. Each qualified conversion names the eligible control-plane objects and the protected workload resources and trust inputs; ambiguous or unsafe classification blocks or defers the change.
 
 Management machinery — OLM Subscriptions, the RHAI Operator, and module operators — may be replaced or removed only through the qualified handoff, with fencing, explicit ownership transfer, and non-destructive finalizer and owner-reference handling.
 
@@ -68,7 +70,7 @@ Retained recovery content is not permission for a live privileged assembly contr
 ## Decision drivers
 
 - A combined OLM-to-Helm handoff and minor-version upgrade couples two major changes in one run, leaving no attributable failure boundary and no independently verifiable recovery claim.
-- Workload continuity is directly observable when management alone changes: probes and digest comparison can prove that nothing but ownership moved.
+- Workload continuity is directly observable when management and, at most, the qualified control-plane certificate changes permitted by [ADR 0009](0009-standardize-certificate-management.md) change: probes and digest comparison can prove that no running application workload moved.
 - Retaining installed component identities removes chart-version skew as a conversion variable.
 - Customers commit more readily when a qualified return to OLM exists after the commit point, not only before it.
 - The existing recovery machinery defines `in_place` per transition; a post-commit return is a bounded, explicit extension rather than a blanket rollback promise.
@@ -95,8 +97,8 @@ Not selected here: [ADR 0004](0004-product-scoped-installation.md) already requi
 
 ### Positive
 
-- Each operation changes one thing, has one verification story, and owns one recovery boundary.
-- Conversion failure is diagnosable: either management did not transfer or workloads provably did not change.
+- Each operation changes one thing — for conversion, management plus only the qualified control-plane certificate changes permitted by [ADR 0009](0009-standardize-certificate-management.md) — and has one verification story and one recovery boundary.
+- Conversion failure is diagnosable: either management did not transfer, workloads provably did not change, or a control-plane change fell outside its qualified certificate closure.
 - Customers can rehearse conversion and still return to OLM after committing.
 - Later Helm product upgrades start from a clean, Helm-managed baseline with retained, qualified workload identities.
 - Qualification of the retained workload set reuses evidence the editions already produce.
@@ -113,16 +115,16 @@ Not selected here: [ADR 0004](0004-product-scoped-installation.md) already requi
 
 This proposal is ready for adoption only when validation shows:
 
-1. An explicitly qualified same-minor pair converts and returns with unchanged workload versions, effective configuration, APIs, and endpoints, and no conversion-induced rollout, recreation, or restart. A same-minor pair that requires workload changes, and a cross-minor conversion attempt, both fail before mutation.
+1. An explicitly qualified same-minor pair converts and returns with unchanged workload versions, effective configuration, APIs, and endpoints, and no conversion-induced rollout, recreation, or restart of running application workloads. Control-plane certificate and trust changes appear in the plan, match the qualified closure declared under [ADR 0009](0009-standardize-certificate-management.md), and are verified against it. A same-minor pair that requires workload changes, and a cross-minor conversion attempt, both fail before mutation.
 2. Independent workload probes and object, template, and artifact comparisons cover preparation, handoff, commit, ordinary accepted activity and data writes, and conversion return. The evidence distinguishes workload continuity from lifecycle-manager health.
-3. Separate pre-commit rollback and completed-conversion return rehearsals restore the pinned OLM source against current data and prove reconciliation of a controlled change, not merely operator pod readiness.
+3. Separate pre-commit rollback and completed-conversion return rehearsals restore the pinned OLM source against current data and prove reconciliation of a controlled change, not merely operator pod readiness. Return after ordinary certificate renewal during the open return window restores usable source control-plane issuance and trust without expired certificate material and without changing protected workload trust inputs.
 4. Interruption and retry in both directions preserve single-writer ownership and recover without garbage-collecting retained resources; repeating a completed action is safe.
 5. Conversion return remains possible after allowed cleanup and a delay with normal workload activity, and disconnected return is proven where that mode is offered. An eligible read or no-op preserves returnability, the qualified return-support period and its end are disclosed before conversion approval, and the next managed-state-changing Helm operation discloses that it closes the window and names its own recovery contract.
 6. The reverse handoff passes the existing migration test-matrix checks: a regular user's workload probe runs through interruption and recovery, customer CRDs, custom resources, and accepted writes survive, and — for a GitOps-managed installation — a sync triggered after the OLM source resumes proves it is the sole writer and that retained resources survive pruning.
 
 ## Relationship to existing work
 
-This record preserves the target architecture of [ADR 0004](0004-product-scoped-installation.md) — no permanent OLM installation chain, no hybrid manager graph, no privileged assembly controller in the target — and the orchestration and journal invariants of [ADR 0003](0003-helm-orchestration-and-journal.md): explicit ownership stages, one installation-level commit point, and stable deployer identities.
+This record preserves the target architecture of [ADR 0004](0004-product-scoped-installation.md) — no permanent OLM installation chain, no hybrid manager graph, no privileged assembly controller in the target — and the orchestration and journal invariants of [ADR 0003](0003-helm-orchestration-and-journal.md): explicit ownership stages, one installation-level commit point, and stable deployer identities. The qualified control-plane certificate exception is defined by [ADR 0009](0009-standardize-certificate-management.md), which keeps this record's running-workload guarantees unchanged.
 
 It narrows and extends the existing migration material rather than superseding it. The [installer architecture](../architecture/installer-architecture.md) describes post-commit recovery as forward repair or restore; this record adds the bounded conversion-return exception for the conversion operation only, and the [component migration design](../architecture/modular-operator-component-migration.md) keeps its commit-point semantics for the conversion run itself.
 

@@ -475,7 +475,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 Complete the [OpenShift AI migration and probe setup](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
-First reach the transition version through OLM. Use the [mock rehearsal](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) to compare an earlier release, a digest mismatch and a qualified source. Only an explicitly qualified pair within one product minor may proceed. In this pilot example compare every observed workload identity and executable digest with the retained plan inventory. Reject any restart, rollout, configuration or API change. The proposed command names and example dates are provisional.
+First reach the transition version through OLM. Use the [mock rehearsal](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) to compare an earlier release, a digest mismatch and a qualified source. Only an explicitly qualified pair within one product minor may proceed. In this pilot example compare every observed workload identity and executable digest with the retained plan inventory. Reject any restart, rollout, configuration or API change outside the qualified control-plane certificate and trust changes permitted by [ADR 0009](../adr/0009-standardize-certificate-management.md). The proposed command names and example dates are provisional.
 
 ```bash
 rhai convert --context demo-olm --release 3.7.0
