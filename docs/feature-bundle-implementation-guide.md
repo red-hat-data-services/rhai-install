@@ -43,13 +43,13 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Component dependency inventory](inventory/dependencies.md) | Evidence-based external operator and API requirements for component-contract seeding and provider resolution |
 | [Dependency inventory YAML](inventory/dependencies.yaml) | Machine-readable research input; not used directly as qualified release metadata |
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
-| [Independent variant promotion](architecture/variant-promotion.md) | Exact architecture and accelerator artifacts for resolved components |
+| [Platform qualification and runtime offers](architecture/variant-promotion.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
 | [Product and feature bundle pilot](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
 
 Two existing statements should remain invariant:
 
-- The parent product release owns composition and component-release policy, the variant manifest owns exact executable manifest digests, and the promotion record authorizes that exact variant; an umbrella chart owns none of those decisions.
+- The product binds its versioned feature requirements to implementations and defaults. The signed payload supplies qualified targets and explicit runtime offers. The publisher qualifies the complete graph.
 - The supported unit remains an immutable product release, not an arbitrary set of independently chosen component versions.
 
 ## 3. Source repositories and implementation pointers
@@ -144,19 +144,20 @@ Treat [hooks](https://helm.sh/docs/topics/charts_hooks/) cautiously. In direct m
 
 ## 4. Suggested metadata split
 
-Avoid one large schema that mixes product policy, component implementation, and observed cluster state.
+Start the [first live POC](pilot-proposal.md#first-live-poc) with one signed payload, one OpenShift AI product, one CPU scope and no additional offers. Keep the [same input contract](architecture/variant-promotion.md) when more products or offers appear.
 
 | Artifact | Owner | Contains | Must not contain |
 | --- | --- | --- | --- |
-| Parent product release | Product release assembly | Product composition, optional fully expanded profiles, feature bundle definitions, dependency definitions, compatibility, support, and transition policy | Mutable cluster state or credentials |
-| Promoted variant manifest | Platform/variant release pipeline | Exact executable OCI manifest digests for charts, images, CRDs, workflows, and collectors | Future or unqualified artifacts |
-| Promotion record | Product release pipeline | Exact parent digest, variant slot, qualified variant-manifest digest, signature, and evidence-policy binding | Executable artifacts or mutable channel state |
-| Component release | Component owner | Immutable build-input identity, platform output slots, and contract metadata for dependencies, owned APIs/resources, configuration, health, lifecycle, and recovery | Exact platform output digests or product-wide feature bundle policy |
+| `Product` | Product team | Version, features, exact bindings, runtime defaults, profiles and policy | Mutable cluster state or credentials |
+| `FeatureBundle` | Feature team | Versioned requirements, dependencies, capabilities and runtime roles | Product-specific implementation pins |
+| `Component` | Component owner | Immutable version, common and target chart digests, contract and build references | Product-wide support decisions |
+| `Payload` | Productization | Product digests, platforms, qualification references, offers and their component definitions | Mutable references as identity |
+| Qualification attachment | Productization | Approved decisions, inventories, controlled values, transitions, recovery and evidence references | Unverified combinations |
 | Dependency inventory | Research maintainers | Source-derived prerequisites, install refs, provides/consumes evidence | Qualified release or support claims |
 | Installation record | Shared installer core | Product, optional profile, selected feature bundles, resolved components, dependency choices, and committed state | Desired policy not present in the resolved release |
 | Run journal | Shared installer core/executor | Plan stages, checkpoints, postconditions, fencing and recovery state | Unbounded logs or Git-desired state |
 
-Feature bundle and dependency definitions are sections of the parent product release, not separately published artifacts. A named profile is another fully expanded selection map in that release and is needed only when one release supports multiple named compositions. Component contract metadata travels with each independently built component release instead of creating another artifact type. Provenance binds each promoted output manifest to that component-release digest and its build inputs; rebuilding or repacking creates a new candidate and cannot reuse qualification evidence.
+Package the bundle and bound component definitions with the product. Resolve an offer's component in the payload file. Reject conflicting definitions for the same name and version. See the [reference lookup table](research/runtime-release-metadata-proposal.md#how-to-resolve-a-component).
 
 ## 5. Schema design guidance
 
@@ -204,8 +205,8 @@ Keep these distinct:
 - Helm chart version.
 - Application version.
 - Component release version and digest.
-- Parent product version and digest.
-- Variant and promotion digests.
+- Product version and digest, reviewed and admitted payload digests.
+- Qualification attachment and decision digests, selected scope, defaults and explicit runtime choices.
 
 Constraints can guide resolution, but supported execution must resolve to exact qualified digests.
 
@@ -228,7 +229,7 @@ An OLM-installed dependency is `external` in the target model. Discovery records
 
 ### 6.1 Recommended inputs
 
-- Verified parent release and promoted variant.
+- Verified payload, selected product, qualification attachment and trust policy.
 - Product release composition, an optional named profile, and requested feature bundle changes.
 - Normalized supported configuration.
 - Observed cluster APIs and existing dependency providers.
@@ -240,7 +241,7 @@ An OLM-installed dependency is `external` in the target model. Discovery records
 A resolved graph containing:
 
 - Product, optional profile, feature bundle, component, dependency, and selected provider-mode identities.
-- Exact artifacts and managers.
+- Reviewed payload, product, qualification attachment and decision digests, exact artifacts and managers.
 - Dependency edges with explanation paths.
 - Selected and rejected provider candidates with reason codes.
 - Directly changed, transitively changed, and unchanged nodes.
@@ -250,14 +251,15 @@ A resolved graph containing:
 ### 6.3 Resolution outline
 
 ```text
-verify release and variant
+authenticate snapshot and verify product and qualification references
 normalize feature bundle request against product composition or optional profile
 expand required feature bundles
 reject conflicts and unsupported selections
-expand exact component releases
+resolve product bindings, defaults and explicitly selected offers by runtime name
+match exact chart overrides or common bindings and verify inventory
 evaluate typed conditional requirements
 resolve each dependency to one qualified provider mode
-check complete graph constraints and support levels
+require one decision covering the complete graph, source, target and recovery
 compare with observed and committed state
 calculate minimal qualified change closure
 emit ordered, explainable plan
@@ -288,7 +290,7 @@ Each primary component chart should:
 - Have one accountable owner and semantic purpose.
 - Carry a strict `values.schema.json` aligned with the component contract, reject unknown keys before mutation, and exclude protected security, lifecycle, ownership, and recovery settings from customer overrides.
 - Render deterministically from an explicit supported values surface.
-- Pin images by digest in the promoted variant.
+- Pin every image by digest in the qualified inventory, including runtime pulls.
 - Avoid installing unrelated external operators as hidden dependencies.
 - Expose health and ownership labels required by the component contract.
 - Keep cluster-scoped RBAC and writes explicit.
@@ -306,7 +308,7 @@ Before adding a coordination chart, document:
 - Common owner and release cadence.
 - Lockstep compatibility and recovery requirement.
 - Narrow values and dependency surface.
-- How exact subchart artifacts remain visible in the variant manifest.
+- How exact subchart artifacts remain visible in the qualified inventory.
 - How the installer observes health and migration results for each child.
 
 The chart should not become a product-level values funnel. A coordination chart is the exception to the independently targetable deployment rule, not an alternative composition mechanism ([ADR 0003](adr/0003-helm-orchestration-and-journal.md)).
@@ -371,11 +373,11 @@ The default product composition belongs in immutable release metadata. Add a nam
 
 ### 9.2 Avoid inheritance chains
 
-When profiles are needed, prefer explicit resolved content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published parent release should make the effective feature bundle set and constraints reviewable without executing template logic.
+When profiles are needed, prefer explicit resolved content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published product file should make the effective feature bundle set and constraints reviewable without executing template logic.
 
 ### 9.3 Cross-product reuse
 
-Reuse feature bundle and component identities where the customer outcome and contract genuinely match. The product release and variant select platform-specific component artifacts and lifecycle metadata where implementations differ.
+Reuse feature bundle and component identities where the outcome and contract match. Bind versions in each product and qualify its executable inventory independently.
 
 For example:
 
@@ -516,7 +518,7 @@ Exit: clean install, no-op reapply, interruption resume, and recovery pass.
 - Change one named bundle instance and demonstrate the derived minimal closure.
 - Verify its peer and unrelated workloads, Helm revisions, data, and manager fields remain unchanged.
 
-Exit: direct and GitOps committed records match; unrelated resources remain unchanged.
+Exit when direct and GitOps results pass the [normalized lifecycle comparison](#113-lifecycle-tests), each retains its own deployer identity and unrelated resources remain unchanged.
 
 ### Phase F: second weakly coupled feature bundle
 
@@ -531,7 +533,7 @@ Exit: the design demonstrates both tightly coordinated and weakly coupled compon
 The work can be reviewed in small, mostly independent changes:
 
 1. **Terminology decision:** product composition, optional profile, feature bundle, component, and dependency.
-2. **Schema proposal:** parent-release and installation-record additions.
+2. **Schema proposal:** product, payload, qualification and installation-record additions.
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Dependency policy:** installer-managed Helm and customer-owned external provider modes, including discovery-only OLM conformance.
 5. **Inventory adapter:** seed component contracts from `dependencies.yaml` without treating it as qualified metadata.
