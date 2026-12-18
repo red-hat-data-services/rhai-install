@@ -1,11 +1,13 @@
 ---
 title: "ADR 0006: Promote architecture and accelerator variants independently"
-status: proposed
+status: superseded
 date: 2026-12-16
 role: architecture decision record
 ---
 
 # ADR 0006: Promote architecture and accelerator variants independently
+
+> **Superseded on 2026-12-18.** [ADR 0009](0009-product-composition-and-release-metadata.md) replaces this as the accepted release-metadata model: immutable products plus signed payload snapshots and qualification attachments replace the parent, variant and promotion tuple. See [product composition and release metadata](../architecture/product-composition-and-release-metadata.md) for the accepted design, including the comparison that preserves this analysis. The [variant promotion contract](../architecture/variant-promotion.md) is retained as history. The decision below is preserved unchanged.
 
 ## Context
 

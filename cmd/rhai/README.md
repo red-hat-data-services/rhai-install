@@ -335,6 +335,8 @@ The CLI and TUI share the [installer core](internal/core) for requests, bundle s
 
 The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
 
+The mock's release fixtures, including its variant and promotion fields, model the superseded [ADR 0006](../../docs/adr/0006-independent-variant-promotion.md) artifact shape. The accepted [release-metadata model](../../docs/architecture/product-composition-and-release-metadata.md) ([ADR 0009](../../docs/adr/0009-product-composition-and-release-metadata.md)) — product releases, signed payload snapshots, qualification attachments and runtime offers — is not implemented by this prototype; its schemas and JSON projection remain open design.
+
 ## Update the reference
 
 After changing commands, flags, or release catalogs, run the following from the repository root and commit the updated [reference](reference.md).

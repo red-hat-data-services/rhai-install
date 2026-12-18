@@ -36,7 +36,7 @@ The initial pilot covers the three pairs below and one cross-product coexistence
 | RHAI Inference | Inference serving | Deploy and invoke a portable inference workload on xKS | Qualified inference controller and runtimes, portable Service or Gateway API integration | Fresh install and upgrade on a non-OpenShift Kubernetes lane, no OpenShift-only resources, and the same customer result through direct and GitOps execution |
 | RHAI Agentic | Agent sandboxing | Run an allowed agent workload while blocking a disallowed action | Agent Sandbox API and domain controller, OpenShell or another qualified client, policy integration | Fresh install and upgrade on xKS, allowed-workload success, controlled denial, and narrowly scoped runtime RBAC |
 
-The contributor column is a starting hypothesis, not bundle authority. The signed parent product release, promoted variant, and component contracts determine the executable graph used by a run. Changing that graph requires a new reviewed product release and evidence.
+The contributor column is a starting hypothesis, not bundle authority. The signed product release, its qualified payload entry ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)), and component contracts determine the executable graph used by a run. Changing that graph requires a new reviewed product release and evidence.
 
 <a id="run-the-connected-pilot"></a>
 
@@ -46,12 +46,12 @@ The contributor column is a starting hypothesis, not bundle authority. The signe
 
 ### 1. Publish reproducible inputs
 
-Develop the shared installer core, CLI and TUI, project-maintained charts, feature-bundle definitions, parent releases, variant manifests, and promotion records in [this POC monorepo](adr/0002-poc-monorepo.md). Follow the [forge practices](forge-practices-for-helm-transition.md) and publish every executable artifact by OCI manifest digest.
+Develop the shared installer core, CLI and TUI, project-maintained charts, feature-bundle definitions, product releases, payload snapshots, and qualification attachments in [this POC monorepo](adr/0002-poc-monorepo.md), following the accepted [release-metadata model](architecture/product-composition-and-release-metadata.md) ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)). Follow the [forge practices](forge-practices-for-helm-transition.md) and publish every executable artifact by OCI manifest digest.
 
 For each lane, publish a versioned runbook containing:
 
 - the installer build and digest;
-- product, product release, variant, promotion record, and trust-policy identities;
+- product, product release, payload snapshot, qualification attachment, and trust-policy identities;
 - exact component release and executable artifact digests;
 - Kubernetes distribution and version, architecture, deployer, cluster identity, and prerequisite owners;
 - the plan, approval, apply, status, recovery, and support-bundle commands;
@@ -128,13 +128,24 @@ Publish one new product z-stream per pilot product in which one component releas
 4. On a reset copy, perform the declared pre-commit rollback and prove the source release reconciles and the customer probe passes.
 5. Report the complete product installation as supported only when the resulting graph is qualified by the target product release.
 
-An independently published component release is not itself an eligible customer upgrade until a product release qualifies it.
+An independently published component release is not itself an eligible customer upgrade until a product release qualifies it. A compatible optional runtime within an approved feature's scope is the narrow exception qualified through a payload refresh ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)).
+
+### 4a. Exercise independent runtime delivery
+
+Using the accepted [release-metadata model](architecture/product-composition-and-release-metadata.md), rehearse one runtime offer end to end. The passing result must show:
+
+- An optional runtime update applied while peers stay active, with unchanged peer Helm revisions, GitOps digests, pod UIDs and field owners; count shared references, behavioral interactions and joint tests, and compare time, approvals and artifacts with the incremental product-release path.
+- Retention of a retired runtime through a qualified peer update, with replacement and rollback exercised from both active and retired sources; removing any required path blocks publication for that scope.
+- A maintenance release that preserves every supported installation in the scope, including retired offers still in use, or publishes a signed replacement or remediation path.
+- Platform and accelerator scopes qualified separately, proving a later scope does not change an earlier one and two single-accelerator approvals cannot authorize a mixed installation.
+
+The full evidence table, including admission, retirement, mirroring and offline recovery scenarios, lives in the [accepted design](architecture/product-composition-and-release-metadata.md#appendix--research-and-pilot-acceptance). None of it is claimed complete here.
 
 ### 5. Exercise the OpenShift AI migration lane
 
 Use the Model serving lane for the required current-installation migration. Start with a pinned, realistic OLM-managed OpenShift AI source and a running model. Before cutover, define and verify the DSC and DSCI field mappings tracked in [issue #19](https://github.com/red-hat-data-services/rhai-install/issues/19).
 
-Follow [ADR 0005](adr/0005-same-minor-olm-helm-conversion.md). Reach the transition product version through OLM first. Record a baseline after that upgrade and before conversion. Qualify the exact observed source and customizations against a same-minor parent release, variant manifest and promotion record. Negative tests must reject a different minor, an unqualified patch and any unmatched workload digest before writes.
+Follow [ADR 0005](adr/0005-same-minor-olm-helm-conversion.md). Reach the transition product version through OLM first. Record a baseline after that upgrade and before conversion. Qualify the exact observed source and customizations against a same-minor product release and its qualified payload entry (snapshot, qualification attachment and applicable decision). Negative tests must reject a different minor, an unqualified patch and any unmatched workload digest before writes.
 
 Use reset copies for pre-commit rollback, successful conversion, a separately approved return and a later Helm upgrade. The [mock](../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) demonstrates the choices. The following evidence requires a live cluster.
 
@@ -176,7 +187,7 @@ After connected direct installation passes, repeat the relevant lanes through th
 - Verify [journal initialization](cli/cli-automation-and-recovery.md#gitops-run-initialization) under concurrent submissions of the same approved run. Require one matching sequence-zero record before the first workload sync. A missing journal on resume must block progress. Verify sync and pruning preserve operational Leases, epochs and journal state.
 - Save a direct plan before Argo CD takes ownership. Replay it afterward and show that it stops before workload or ownership writes.
 - Inject drift and a failed stage. Prove recovery leaves unrelated applications untouched. For privileged stages, exercise [independent cleanup](cli/cli-automation-and-recovery.md#grant-creation-and-cleanup) after interruption. Record the terminal outcome, verify no grants or Jobs remain and confirm a late or repeated submission cannot recreate them.
-- Mirror the parent release, variant, promotion, trust policy, charts, images, lifecycle artifacts, verification artifacts, collectors, and migration recovery content by digest.
+- Mirror the payload snapshot, product release, qualification attachment, trust policy, charts, images, lifecycle artifacts, verification artifacts, collectors, and migration recovery content by digest.
 - Block planning or cutover when a required target or source-restoration artifact is missing, substituted or no longer trusted.
 - Exercise [trusted remediation](architecture/installer-architecture.md#trusted-remediation) in connected and mirrored runs. After installation, change the trust policy so an installed artifact loses trust. Verify ordinary changes stop and recovery rejects untrusted inputs. Apply a separately approved transition using only trusted replacements and recovery artifacts. Retain both the original and current verdicts in status and support evidence.
 - Run Inference serving and Agent sandboxing on at least one qualified non-OpenShift distribution. Add an OpenShift lane where useful, but do not use it as the only xKS evidence.
@@ -213,7 +224,7 @@ The runbook expands every supported combination instead of using an unbounded st
 | Kubernetes version | Every exact version claimed by the pilot release metadata |
 | Execution mode | Direct first, then the qualified Argo CD path |
 | Connectivity | Connected first, then disconnected for every lane claimed to support it |
-| Architecture and accelerator | Initial CPU architecture and accelerator profile, plus negative rejection of an unpromoted variant |
+| Architecture and accelerator | Initial CPU architecture and accelerator profile, plus negative rejection of an unqualified platform or accelerator scope |
 | Product profile | No named profiles in the initial pilot unless a later product release declares and tests them explicitly |
 | Interfaces | CLI, TUI and unattended execution with independent approval, interruption and recovery |
 | Lifecycle | Fresh install and z-stream upgrade for all three, plus OLM migration for OpenShift AI Model serving |

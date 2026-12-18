@@ -1,6 +1,6 @@
 # Red Hat AI Install
 
-`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. **The runnable mock uses local fixtures.** It does not connect to a cluster. The live installer, pilot and architecture decisions are proposals under review.
+`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. **The runnable mock uses local fixtures.** It does not connect to a cluster. The release-metadata model is accepted as [ADR 0009](docs/adr/0009-product-composition-and-release-metadata.md); the live installer and pilot remain proposals under review.
 
 ## Run the CLI and TUI mock
 
@@ -36,14 +36,14 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
 | Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
 | Review the architecture | [Product boundaries](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
-| Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Variant promotion](docs/architecture/variant-promotion.md) |
+| Implement a feature bundle | [Product composition](docs/architecture/feature-bundles-and-product-composition.md) | [Implementation guide](docs/feature-bundle-implementation-guide.md) · [Component dependencies](docs/inventory/dependencies.md) · [Release metadata](docs/architecture/product-composition-and-release-metadata.md) |
 | Plan an operator handoff | [Component migration](docs/architecture/modular-operator-component-migration.md) | [Operator inventory](docs/architecture/module-operator-inventory.md) · [Repository map](docs/architecture/module-operator-repos.yaml) · [Forge practices](docs/forge-practices-for-helm-transition.md) |
 
 <a id="project-status"></a>
 
 ## Document roles
 
-The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
+The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. The [release-metadata architecture](docs/architecture/product-composition-and-release-metadata.md) is accepted ([ADR 0009](docs/adr/0009-product-composition-and-release-metadata.md)); its schemas and wire formats remain open, the mock does not yet implement it, and only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
 
 The current proposal uses independently managed products. [ADR 0005](docs/adr/0005-same-minor-olm-helm-conversion.md) separates an upgrade through OLM, management conversion within one product minor and a later Helm upgrade. Try the [local conversion and return rehearsal](cmd/rhai/README.md#rehearse-olm-handoff-and-recovery). The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
 

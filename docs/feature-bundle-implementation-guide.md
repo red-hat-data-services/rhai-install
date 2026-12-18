@@ -43,13 +43,14 @@ The proposal is an extension of the current architecture rather than a replaceme
 | [Component dependency inventory](inventory/dependencies.md) | Evidence-based external operator and API requirements for component-contract seeding and provider resolution |
 | [Dependency inventory YAML](inventory/dependencies.yaml) | Machine-readable research input; not used directly as qualified release metadata |
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
-| [Independent variant promotion](architecture/variant-promotion.md) | Exact architecture and accelerator artifacts for resolved components |
+| [Variant promotion (superseded)](architecture/variant-promotion.md) | Historical ADR 0006 artifact contract retained for the comparison |
+| [Product composition and release metadata](architecture/product-composition-and-release-metadata.md) | Accepted release model: products, payload snapshots, qualification attachments and runtime offers ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)) |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
 | [Product and feature bundle pilot](pilot-proposal.md) | Selected product, bundle, environment, workload, lifecycle, and qualification lanes |
 
 Two existing statements should remain invariant:
 
-- The parent product release owns composition and component-release policy, the variant manifest owns exact executable manifest digests, and the promotion record authorizes that exact variant; an umbrella chart owns none of those decisions.
+- The product release owns composition and component-release policy, the signed payload snapshot and its qualification attachments own exact executable digests and approved scopes, and an umbrella chart owns none of those decisions ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)).
 - The supported unit remains an immutable product release, not an arbitrary set of independently chosen component versions.
 
 ## 3. Source repositories and implementation pointers
@@ -148,15 +149,15 @@ Avoid one large schema that mixes product policy, component implementation, and 
 
 | Artifact | Owner | Contains | Must not contain |
 | --- | --- | --- | --- |
-| Parent product release | Product release assembly | Product composition, optional fully expanded profiles, feature bundle definitions, dependency definitions, compatibility, support, and transition policy | Mutable cluster state or credentials |
-| Promoted variant manifest | Platform/variant release pipeline | Exact executable OCI manifest digests for charts, images, CRDs, workflows, and collectors | Future or unqualified artifacts |
-| Promotion record | Product release pipeline | Exact parent digest, variant slot, qualified variant-manifest digest, signature, and evidence-policy binding | Executable artifacts or mutable channel state |
+| Product release | Product release assembly | Product composition, optional fully expanded profiles, feature bundle definitions, dependency definitions, compatibility, support, and transition policy | Mutable cluster state or credentials |
+| Payload snapshot | Release engineering | Digest-pinned product references, qualified platforms, qualification-attachment references, and the exact active runtime offers | Executable artifacts or mutable channel state |
+| Qualification attachment | Product release pipeline | Approved scopes: platform and accelerator requirements, exact executable inventories, controlled values, supported sources and targets, retention, recovery and transitions | Executable artifacts or mutable channel state |
 | Component release | Component owner | Immutable build-input identity, platform output slots, and contract metadata for dependencies, owned APIs/resources, configuration, health, lifecycle, and recovery | Exact platform output digests or product-wide feature bundle policy |
 | Dependency inventory | Research maintainers | Source-derived prerequisites, install refs, provides/consumes evidence | Qualified release or support claims |
 | Installation record | Shared installer core | Product, optional profile, selected feature bundles, resolved components, dependency choices, and committed state | Desired policy not present in the resolved release |
 | Run journal | Shared installer core/executor | Plan stages, checkpoints, postconditions, fencing and recovery state | Unbounded logs or Git-desired state |
 
-Feature bundle and dependency definitions are sections of the parent product release, not separately published artifacts. A named profile is another fully expanded selection map in that release and is needed only when one release supports multiple named compositions. Component contract metadata travels with each independently built component release instead of creating another artifact type. Provenance binds each promoted output manifest to that component-release digest and its build inputs; rebuilding or repacking creates a new candidate and cannot reuse qualification evidence.
+Feature bundle and dependency definitions are sections of the product release, not separately published artifacts. A named profile is another fully expanded selection map in that release and is needed only when one release supports multiple named compositions. Component contract metadata travels with each independently built component release instead of creating another artifact type. Provenance binds each executable output manifest to that component-release digest and its build inputs; rebuilding or repacking creates a new candidate and cannot reuse qualification evidence.
 
 ## 5. Schema design guidance
 
@@ -204,8 +205,8 @@ Keep these distinct:
 - Helm chart version.
 - Application version.
 - Component release version and digest.
-- Parent product version and digest.
-- Variant and promotion digests.
+- Product version and digest.
+- Payload snapshot, qualification attachment, and applicable decision digests.
 
 Constraints can guide resolution, but supported execution must resolve to exact qualified digests.
 
@@ -228,7 +229,7 @@ An OLM-installed dependency is `external` in the target model. Discovery records
 
 ### 6.1 Recommended inputs
 
-- Verified parent release and promoted variant.
+- Verified product release, payload snapshot and qualification attachment.
 - Product release composition, an optional named profile, and requested feature bundle changes.
 - Normalized supported configuration.
 - Observed cluster APIs and existing dependency providers.
@@ -250,7 +251,7 @@ A resolved graph containing:
 ### 6.3 Resolution outline
 
 ```text
-verify release and variant
+verify product release, payload snapshot and qualification
 normalize feature bundle request against product composition or optional profile
 expand required feature bundles
 reject conflicts and unsupported selections
@@ -288,7 +289,7 @@ Each primary component chart should:
 - Have one accountable owner and semantic purpose.
 - Carry a strict `values.schema.json` aligned with the component contract, reject unknown keys before mutation, and exclude protected security, lifecycle, ownership, and recovery settings from customer overrides.
 - Render deterministically from an explicit supported values surface.
-- Pin images by digest in the promoted variant.
+- Pin images by digest in the qualification attachment's executable inventory.
 - Avoid installing unrelated external operators as hidden dependencies.
 - Expose health and ownership labels required by the component contract.
 - Keep cluster-scoped RBAC and writes explicit.
@@ -306,7 +307,7 @@ Before adding a coordination chart, document:
 - Common owner and release cadence.
 - Lockstep compatibility and recovery requirement.
 - Narrow values and dependency surface.
-- How exact subchart artifacts remain visible in the variant manifest.
+- How exact subchart artifacts remain visible in the qualification attachment's executable inventory.
 - How the installer observes health and migration results for each child.
 
 The chart should not become a product-level values funnel. A coordination chart is the exception to the independently targetable deployment rule, not an alternative composition mechanism ([ADR 0003](adr/0003-helm-orchestration-and-journal.md)).
@@ -371,11 +372,11 @@ The default product composition belongs in immutable release metadata. Add a nam
 
 ### 9.2 Avoid inheritance chains
 
-When profiles are needed, prefer explicit resolved content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published parent release should make the effective feature bundle set and constraints reviewable without executing template logic.
+When profiles are needed, prefer explicit resolved content over deep inheritance such as `factory -> enterprise -> openshift-ai -> default`. Assembly tooling may use templates, but the published product release should make the effective feature bundle set and constraints reviewable without executing template logic.
 
 ### 9.3 Cross-product reuse
 
-Reuse feature bundle and component identities where the customer outcome and contract genuinely match. The product release and variant select platform-specific component artifacts and lifecycle metadata where implementations differ.
+Reuse feature bundle and component identities where the customer outcome and contract genuinely match. The product release and qualification scopes select platform-specific component artifacts and lifecycle metadata where implementations differ.
 
 For example:
 
@@ -531,7 +532,7 @@ Exit: the design demonstrates both tightly coordinated and weakly coupled compon
 The work can be reviewed in small, mostly independent changes:
 
 1. **Terminology decision:** product composition, optional profile, feature bundle, component, and dependency.
-2. **Schema proposal:** parent-release and installation-record additions.
+2. **Schema proposal:** product-release and installation-record additions.
 3. **Resolver prototype:** deterministic expansion and explanation paths.
 4. **Dependency policy:** installer-managed Helm and customer-owned external provider modes, including discovery-only OLM conformance.
 5. **Inventory adapter:** seed component contracts from `dependencies.yaml` without treating it as qualified metadata.

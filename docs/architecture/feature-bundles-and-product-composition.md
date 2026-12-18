@@ -73,7 +73,7 @@ The missing abstraction is a supported composition layer above component charts 
 - Treat feature bundles as independently installed products or guarantee that every bundle can be upgraded or removed independently.
 - Define one cluster-wide RHAI platform status API.
 - Turn current DSC fields, `odh-gitops` values, repository names, or dependency-inventory component keys directly into a permanent public API.
-- Replace component contracts, parent product releases, promoted variant manifests, installation records, or migration contracts defined by the [installer architecture](installer-architecture.md).
+- Replace component contracts, product releases, payload snapshots, qualification attachments, installation records, or migration contracts defined by the [installer architecture](installer-architecture.md).
 - Make Helm responsible for CRD upgrades, application-data migration, ownership transfer, or product rollback.
 - Allow customers to assemble arbitrary unqualified combinations of feature bundles or component versions.
 
@@ -81,7 +81,7 @@ The missing abstraction is a supported composition layer above component charts 
 
 ### 5.1 Product composition
 
-The parent product release directly declares its required capabilities, customer-owned integration contracts, components, and any required, default, or optional feature bundles. It also supplies product-specific defaults, constraints, supported executor families, and the permitted scope and cardinality of each managed lifecycle unit. A separate product-profile object is unnecessary when the release represents one supported product composition.
+The product release directly declares its required capabilities, customer-owned integration contracts, components, and any required, default, or optional feature bundles. It also supplies product-specific defaults, constraints, supported executor families, and the permitted scope and cardinality of each managed lifecycle unit. A separate product-profile object is unnecessary when the release represents one supported product composition.
 
 A named product profile is optional. Introduce one only when the same product release must offer multiple independently supported deployment shapes. Published profiles must be fully expanded rather than inheriting from one another.
 
@@ -95,7 +95,7 @@ A bundle may be a one-time product selection, such as enabling model-serving cap
 
 ### 5.3 Component
 
-A component remains an independently owned product building block. Its versioned component release contains the machine-readable metadata previously described as its component contract: immutable build-input identity and output slots, dependencies, configuration, ownership, health, lifecycle, diagnostics, and recovery behavior. The promoted variant binds those slots to exact executable OCI manifest digests. Its primary chart packages workloads and any component-owned runtime controller.
+A component remains an independently owned product building block. Its versioned component release contains the machine-readable metadata previously described as its component contract: immutable build-input identity and output slots, dependencies, configuration, ownership, health, lifecycle, diagnostics, and recovery behavior. The qualification attachment's executable inventory binds those slots to exact chart and image digests for the qualified target ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)). Its primary chart packages workloads and any component-owned runtime controller.
 
 ### 5.4 Dependency
 
@@ -116,9 +116,9 @@ Component and dependency contracts declare the lifecycle units they contribute. 
 
 A cluster-scoped dependency does not make a consuming feature bundle cluster-scoped. Several named bundle instances or namespace-scoped unit instances may reference one provider when its contract permits sharing and their exact version, API, webhook, field-ownership, and configuration requirements are compatible. The provider retains one lifecycle owner. Plans calculate all known consumers and choose one qualified action: install, adopt, reuse, or bind to a customer-owned provider. Disablement and removal retain the provider while another qualified or unmanaged consumer needs it.
 
-Cross-product reuse does not make the first consuming product the permanent implicit owner. An installer-managed shared provider has a stable provider record and cluster lifecycle manager independent of product installation identity. Its immutable component release names the engineering owner, publishing authority, signer namespace, and security-advisory owner; each consuming parent, variant, and promotion tuple separately establishes product support eligibility. Transferring cluster lifecycle management changes neither artifact publication authority nor any consuming product's support qualification. Removing the product that first requested it either preserves an independent provider Helm release or GitOps application, performs a qualified ownership handoff while holding every provider and consumer lock, or blocks. Customer-owned providers retain their external owner and are referenced, never adopted merely because several products consume them.
+Cross-product reuse does not make the first consuming product the permanent implicit owner. An installer-managed shared provider has a stable provider record and cluster lifecycle manager independent of product installation identity. Its immutable component release names the engineering owner, publishing authority, signer namespace, and security-advisory owner; each consuming product release and qualification scope separately establishes product support eligibility. Transferring cluster lifecycle management changes neither artifact publication authority nor any consuming product's support qualification. Removing the product that first requested it either preserves an independent provider Helm release or GitOps application, performs a qualified ownership handoff while holding every provider and consumer lock, or blocks. Customer-owned providers retain their external owner and are referenced, never adopted merely because several products consume them.
 
-Every consuming parent product release pins the same exact provider component release, and each promoted variant pins the same executable manifest digests for its shared provider slot. A provider upgrade may commit only when every installed consumer already qualifies the target component release and applicable manifest digests; otherwise the installer blocks or uses one explicit aggregate cross-product plan and commit boundary. That aggregate transaction holds the provider and all consumer Leases, records the provider and consumer targets as pending under one transition ID, and commits them through one compare-and-swap decision and epoch before idempotent record finalization; failure before that decision can roll back, while failure after it can only resume finalization. A provider-only security fix is published through a new z-stream of each consuming product, while unchanged product artifacts carry forward and architecture or accelerator variants promote independently.
+Every consuming product release pins the same exact provider component release, and each qualification scope pins the same executable manifest digests for its shared provider. A provider upgrade may commit only when every installed consumer already qualifies the target component release and applicable manifest digests; otherwise the installer blocks or uses one explicit aggregate cross-product plan and commit boundary. That aggregate transaction holds the provider and all consumer Leases, records the provider and consumer targets as pending under one transition ID, and commits them through one compare-and-swap decision and epoch before idempotent record finalization; failure before that decision can roll back, while failure after it can only resume finalization. A provider-only security fix is published through a new z-stream of each consuming product, while unchanged product artifacts carry forward and platform or accelerator scopes qualify independently.
 
 The metadata model must express mixed-scope graphs, but a product release supports only the exact bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints it qualifies. Expressiveness is not permission for arbitrary combinations.
 
@@ -169,7 +169,7 @@ The proposed default is:
        platform or managed     OLM or Helm choice     external or managed
 ```
 
-The existing parent release, variant, and promotion artifacts remain authoritative. This proposal uses the shorter phrase **resolved product release** when their internal distinction is not important. The feature bundle layer does not create a second release universe or a shared cluster control plane.
+Release identity uses the product release, payload snapshot and qualification artifacts adopted by [ADR 0009](../adr/0009-product-composition-and-release-metadata.md). This proposal uses the shorter phrase **resolved product release** when their internal distinction is not important. The feature bundle layer does not create a second release universe or a shared cluster control plane.
 
 ## 7. Choosing chart and component boundaries
 
@@ -203,7 +203,7 @@ Separate them when most of the following are true:
 
 ### 7.3 When to use a coordination chart
 
-A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and its exact executable artifacts must remain visible in the variant manifest. It is the exception to the independently targetable deployment rule that [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes, justified group by group with shared targeting and recovery boundaries — never a product- or bundle-level composition mechanism.
+A coordination chart is acceptable when Helm dependency rendering genuinely simplifies a tightly coupled group and does not become the authority for product compatibility. Its dependencies must be pinned, its values surface narrow, and its exact executable artifacts must remain visible in the qualification attachment's executable inventory. It is the exception to the independently targetable deployment rule that [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes, justified group by group with shared targeting and recovery boundaries — never a product- or bundle-level composition mechanism.
 
 Do not use a coordination chart merely to obtain one command. `rhai` already provides the product-level command and can coordinate several releases with better ordering, recovery, and status than a large umbrella chart.
 
@@ -236,7 +236,7 @@ Internal components and lifecycle artifacts should not normally appear as select
 
 ## 9. Illustrative Red Hat AI product compositions
 
-These compositions show how one feature bundle catalog could support the portfolio without copying charts. They are architectural examples, not statements of current entitlement or support. Each would normally be expanded into its own parent product release; a named profile is needed only if one release supports multiple qualified shapes.
+These compositions show how one feature bundle catalog could support the portfolio without copying charts. They are architectural examples, not statements of current entitlement or support. Each would normally be expanded into its own product release; a named profile is needed only if one release supports multiple qualified shapes.
 
 | Product | Required or characteristic feature bundles | Common optional feature bundles | Executor and platform notes |
 | --- | --- | --- | --- |
@@ -275,7 +275,7 @@ The dependency inventory and this proposal describe different layers:
 | Install mechanism | Evidence for OLM or Helm alternatives | Dependency definition distinguishes installer-managed Helm from customer-owned external choices, including discovery-only OLM providers |
 | Version meaning | Research pins, OLM channels, chart versions | Exact qualified release artifacts and supported transitions |
 | Upgrade boundary | Not represented | Resolver-derived change closure and product commit behavior |
-| Status | Research; explicitly not installable release metadata | Proposed supported release model |
+| Status | Research; explicitly not installable release metadata | Accepted release model ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)) |
 
 The inventory should feed the component-contract and resolver work, not be copied directly into the customer API. In particular:
 
@@ -303,7 +303,7 @@ Workspaces and pipelines can integrate closely in the user journey without shari
 
 ## 11. Release metadata model
 
-The exact schema remains an implementation decision. The following excerpt is illustrative and omits signatures, full digests, recovery details, and variant materialization:
+The exact schema remains an implementation decision. The [product composition and release metadata](product-composition-and-release-metadata.md) design shows the accepted four-kind metadata examples; the following excerpt is a composition sketch for this proposal, not a competing wire schema. It is illustrative and omits signatures, full digests, recovery details, and the executable inventory:
 
 ```yaml
 product:
@@ -382,13 +382,13 @@ dependencies:
 
 OLM-backed dependencies are customer-owned external providers in this target model. The installer may discover and validate their APIs, versions, and ownership, but creating or upgrading `Subscription`, `OperatorGroup`, catalog, InstallPlan, CSV, generated RBAC, or shared CRDs is not an implied dependency-provider mode. A future product that needs to own that lifecycle requires a first-class OLM provider contract and qualification decision.
 
-The promoted variant replaces logical component artifacts with exact platform- and accelerator-specific chart, image, CRD, workflow, and collector digests. An optional named profile can supply another fully expanded `selection` map, but it cannot broaden what the parent release and variant qualify.
+The qualification attachment's executable inventory replaces logical component artifacts with exact platform- and accelerator-specific chart, image, CRD, workflow, and collector digests for each qualified scope. An optional named profile can supply another fully expanded `selection` map, but it cannot broaden what the product release and qualification scopes cover.
 
 ## 12. Resolution and planning
 
 For an install or upgrade, the shared core should:
 
-1. Resolve the requested product version and promoted variant.
+1. Resolve the requested product version, payload snapshot and applicable qualification scope.
 2. Validate requested feature-bundle selections or named instances, component instances, namespaces, cluster-scoped units, sharing rules, and coexistence policies against observed installations.
 3. Load the product's feature bundle selection policy and, when applicable, one named profile.
 4. Normalize requested feature bundle enablement and configuration.
@@ -412,7 +412,7 @@ Each installation record stores cluster identity, product identity, installation
 
 An upgrade can target one feature bundle or named bundle instance while retaining qualified versions of unrelated components and instances. The resolver derives the required closure, including shared dependencies and consumers, and the complete graph must still belong to one immutable product release's compatibility envelope. Independent builds do not authorize unsupported independent upgrades.
 
-For a named instance, the product release declares every exact permitted source and target version, coexistence constraints, and recovery contract. The plan locks and changes only that instance's declared lifecycle and data boundaries. It must prove that an untouched peer receives no chart revision, workload restart, data migration, or managed-field change. A component version published after the product release requires a new product release that qualifies the resulting complete graph.
+For a named instance, the product release declares every exact permitted source and target version, coexistence constraints, and recovery contract. The plan locks and changes only that instance's declared lifecycle and data boundaries. It must prove that an untouched peer receives no chart revision, workload restart, data migration, or managed-field change. A component version published after the product release requires a new product release that qualifies the resulting complete graph, except for a compatible optional runtime within an approved feature's scope, which [ADR 0009](../adr/0009-product-composition-and-release-metadata.md) qualifies through a signed payload refresh.
 
 ### 13.3 Disablement
 
@@ -532,7 +532,7 @@ Rejected because it duplicates release metadata and weakens incremental lifecycl
 ## 17. Adoption sequence
 
 1. Approve product installation, managed-unit scope, feature bundle, component, dependency, and customer-owned integration terminology.
-2. Add feature-bundle selection or named-instance policy, managed-unit scope, cardinality, sharing policy, instance identity, component references, integration contracts, and dependency choices to the parent-release and installation-record schema prototypes.
+2. Add feature-bundle selection or named-instance policy, managed-unit scope, cardinality, sharing policy, instance identity, component references, integration contracts, and dependency choices to the product-release and installation-record schema prototypes.
 3. Use the dependency inventory to seed component requirements, retaining evidence and conditional paths.
 4. Select the pilot bundles and environments in the follow-on validation plan rather than making them part of this architecture decision.
 5. Resolve and plan the selected bundles through direct and GitOps executors without adding bundle-specific branches to the shared core.

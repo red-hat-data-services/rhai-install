@@ -7,7 +7,7 @@ role: architecture decision record
 
 # ADR 0002: Use this repository as the installer POC monorepo
 
-This record proposes where the installer proof of concept (POC) is developed: this repository becomes the monorepo for the work on the CLI, including the Helm chart sources the installer project maintains and the feature-bundle content. It decides a repository location for the POC, not a product release model. Terminology follows the [shared glossary](../glossary.md). Like every document in this repository, it is a draft under broader review; nothing here is accepted architecture until review ratifies it.
+This record proposes where the installer proof of concept (POC) is developed: this repository becomes the monorepo for the work on the CLI, including the Helm chart sources the installer project maintains and the feature-bundle content. It decides a repository location for the POC, not a product release model. Terminology follows the [shared glossary](../glossary.md). This record remains a proposal under broader review; the release-metadata model it defers to is accepted as [ADR 0009](0009-product-composition-and-release-metadata.md).
 
 ## Proposed decision
 
@@ -16,7 +16,7 @@ Develop the installer POC in this repository as a monorepo.
 - The POC work on the `rhai` CLI lives here: the command-line interface, the shared installer core it is built on, and the proposed TUI adapter.
 - The Helm chart sources the installer project itself maintains live here. This is where the installer's own charts are developed; it is not a mandate to move every component's application code or every upstream chart into this repository.
 - The actual feature-bundle content lives here: the definitions that compose a product release from feature bundles, component releases, and dependencies, as proposed in [feature bundles and product composition](../architecture/feature-bundles-and-product-composition.md).
-- Product composition and release assembly inputs live here beside the bundle content. The publisher assembles the release artifacts and publishes them to registries by digest. [ADR 0006](0006-independent-variant-promotion.md) describes the proposed publication model.
+- Product composition and release assembly inputs live here beside the bundle content. The publisher assembles the release artifacts and publishes them to registries by digest. [ADR 0009](0009-product-composition-and-release-metadata.md) records the accepted publication model.
 - Component application implementations stay in their own repositories. This decision is about co-locating installer-facing work — CLI, project-maintained charts, and bundle content — not about consolidating component source.
 - This is a POC arrangement. It implies nothing about productization: no release model, versioning scheme, distribution channel, or release coupling between CLI, charts, and bundle content is decided here, and none should be inferred from co-location.
 

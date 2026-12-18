@@ -9,7 +9,7 @@ role: architecture decision record
 
 This record proposes that moving an existing OLM-managed installation to installer-managed Helm is a separate, management-only operation rather than one step inside a product upgrade. A customer upgrades to the transition product version through the existing OLM path, converts management to Helm within that same product minor, and performs subsequent product upgrades through Helm. The illustrative journey is `3.6 OLM → 3.7 OLM → 3.7 Helm → a later qualified Helm product release`; `3.7` names an example, not a delivery commitment.
 
-Terminology follows the [shared glossary](../glossary.md). Like every decision record in this repository, this is a draft under broader review. The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
+Terminology follows the [shared glossary](../glossary.md). This record remains a proposal under broader review; the release-metadata identity it binds conversion targets to is accepted as [ADR 0009](0009-product-composition-and-release-metadata.md). The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
 
 ## Proposed decision
 
@@ -25,10 +25,10 @@ Three operations therefore stay separate, each with its own plan, verification, 
 
 ### Qualify conversion pairs within one product minor
 
-The source product release and the target parent product release must share the same product **major.minor** version; the patch need not match. Same-minor matching is a necessary precondition, never sufficient support: a candidate pair is admitted only through an explicit qualification that binds:
+The source product release and the target product release must share the same product **major.minor** version; the patch need not match. Same-minor matching is a necessary precondition, never sufficient support: a candidate pair is admitted only through an explicit qualification that binds:
 
 - The exact source product release and the observed live installation state it must accept, including supported customization.
-- The exact target parent product release, variant manifest, and promotion record.
+- The exact target product release and its qualified payload entry: payload snapshot, qualification attachment, and the applicable approved decision covering the retained workloads.
 - The complete retained component inventory: every installed product workload must be resolvable in the target compatibility envelope at its installed component-release identity and executable digest.
 
 The target must resolve to the **installed workload identities**, not to its own defaults, wherever the two differ. A broad semantic-version range alone does not admit a pair, and adopting Helm edition defaults must never silently upgrade a deployed workload.

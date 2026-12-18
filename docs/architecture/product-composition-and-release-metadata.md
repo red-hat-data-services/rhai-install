@@ -1,50 +1,52 @@
 ---
 title: Product composition and release metadata
-status: draft
-date: 2026-12-17
-role: research and architecture proposal
+status: accepted
+date: 2026-12-18
+role: architecture design
 ---
 
 # Product composition and release metadata
+
+> **Accepted on 2026-12-18.** [ADR 0009](../adr/0009-product-composition-and-release-metadata.md) records the decision to adopt this model, drafted here as research on 2026-12-17. It replaces the parent, variant and promotion release model proposed by [ADR 0006](../adr/0006-independent-variant-promotion.md); the [comparison below](#comparison-with-the-superseded-variant-promotion-model) preserves that analysis. The YAML examples are illustrative: schemas, wire formats and offline freshness rules remain open decisions, and live qualification evidence is still required for pilot acceptance.
 
 ## Why separate runtime delivery from product releases?
 
 OpenShift AI `3.8.2` runs KServe `0.15.0` with NVIDIA and AMD serving registrations. A new `vllm-nvidia@2.7.1` chart supports another GPU on AMD64. The controller and APIs already meet its requirements. **Can the customer update just the NVIDIA runtime and stay on `3.8.2`?**
 
-The [current draft](../architecture/installer-architecture.md#21-incremental-releases) already limits work to affected components. It uses a z-stream for a security fix and a prerelease for a managed Technology Preview refresh. It carries unchanged artifacts forward. A newly released runtime outside the approved set still needs a new product version. The draft leaves the release classification of a new generally available GPU option open.
+The [installer architecture](installer-architecture.md#21-incremental-releases) already limits work to affected components. It uses a z-stream for a security fix and a prerelease for a managed Technology Preview refresh. It carries unchanged artifacts forward. Under this model, a newly released runtime inside an approved feature's scope no longer needs a new product version; one outside that scope still does. This design records how the additional choice is qualified and published.
 
-**We propose letting a signed payload qualify that additional choice for `3.8.2`.** The administrator reviews one runtime change. The AMD registration, KServe and product defaults stay pinned. A later product can adopt the new default. The release examples are illustrative.
+A signed payload qualifies that additional choice for `3.8.2`. The administrator reviews one runtime change. The AMD registration, KServe and product defaults stay pinned. A later product can adopt the new default. The release examples are illustrative.
 
 The design assumes that adding a CPU architecture to an established control plane is relatively infrequent. Once teams have ported their controllers and set up builds and tests, they can reuse that work across releases. Individual components may gain support at different times. Each release still needs evidence for the platforms it advertises. Serving runtimes and notebook images can change repeatedly while that control plane stays stable.
 
-## Comparison with the current draft
+## Comparison with the superseded variant-promotion model
 
-### What the current model guarantees
+### What the superseded model guarantees
 
-The current draft, proposed in [ADR 0006](../adr/0006-independent-variant-promotion.md), lets a product ship on one platform while another is still being qualified. It splits the release decision across three signed artifacts. A **slot** is a permitted combination of CPU architecture and accelerator profile. The CLI currently implements a prototype. This comparison concerns the two proposed architectures. [Initiative brief](../initiative-brief.md) · [Prototype scope](../../cmd/rhai/README.md#prototype-scope)
+The superseded model, proposed in [ADR 0006](../adr/0006-independent-variant-promotion.md) with its [artifact contract](variant-promotion.md), let a product ship on one platform while another was still being qualified. It splits the release decision across three signed artifacts. A **slot** is a permitted combination of CPU architecture and accelerator profile. The CLI mock's release fixtures still model that design. This comparison concerns the superseded and accepted architectures. [Initiative brief](../initiative-brief.md) · [Prototype scope](../../cmd/rhai/README.md#prototype-scope)
 
 1. The **parent product release** fixes the feature bundles, eligible component releases, defaults, supported transitions and permitted slots. Each component release identifies its contract, build inputs and expected outputs.
 2. A **variant manifest** references the parent and fills one slot with exact chart, image and lifecycle artifact digests, platform constraints and evidence. A team can revise a candidate while that slot awaits qualification.
-3. A **promotion record** authorizes one manifest for that parent and slot. The installer verifies and pins all three digests. Together they form the current draft's *platform payload*. A discovery catalog helps locate them.
+3. A **promotion record** authorizes one manifest for that parent and slot. The installer verifies and pins all three digests. Together they form the superseded model's *platform payload*. A discovery catalog helps locate them.
 
-This distinction matters after publication. An ARM64 slot declared at launch can receive its first promotion later. An already promoted AMD64 slot can have only one approved manifest for that parent. An administrator can switch to a previously qualified alternative when the resulting installation remains supported. Adding a newly published component outside that set requires a new product release. [Variant artifact contract](../architecture/variant-promotion.md) · [Product qualification](../adr/0004-product-scoped-installation.md#allow-independently-targeted-lifecycle-operations-within-the-product-boundary) · [Platform payload](../glossary.md#platform-payload)
+This distinction matters after publication. An ARM64 slot declared at launch can receive its first promotion later. An already promoted AMD64 slot can have only one approved manifest for that parent. An administrator can switch to a previously qualified alternative when the resulting installation remains supported. Adding a newly published component outside that set requires a new product release. [Variant artifact contract](variant-promotion.md) · [Product qualification](../adr/0004-product-scoped-installation.md#allow-independently-targeted-lifecycle-operations-within-the-product-boundary) · [Platform payload](../glossary.md#platform-payload)
 
 ### One runtime release under both models
 
 Assume the relevant AMD64 accelerator slot (for example, `linux-amd64-nvidia`) has already been promoted and `2.7.1` falls outside the parent’s qualified set. Both designs let the publisher build the runtime independently, reuse the KServe build and test the affected integration. The difference is **which signed decision can authorize the new runtime**.
 
-| Step | Current draft | Proposed model |
+| Step | Superseded model | Accepted model |
 | --- | --- | --- |
 | Qualify the pairing | Expand the eligible set in a new parent product release. Qualify the new AMD64 inventory against it. | Qualify `vllm-nvidia@2.7.1` for the existing `3.8.2` serving feature on AMD64. |
 | Publish the result | Publish the new parent, AMD64 variant and its promotion. The original slot stays frozen. | Publish a signed `Payload` snapshot with the new offer. It references the same `3.8.2` product digest. |
 | Plan the customer's update | Target the new product version. The plan can reuse the existing controller and change only affected deployments. | Stay on `3.8.2`, select the offer and review the runtime deployment change. |
 | Reproduce the selection | Record the parent, variant, promotion and installed artifact identities. | Record the snapshot, product, qualification and selected component artifact identities. |
 
-If `2.7.1` instead requires a newer KServe release outside the product's approved composition, **both paths require a product release**. The proposal saves a product release only when the runtime fits an existing feature's approved scope.
+If `2.7.1` instead requires a newer KServe release outside the product's approved composition, **both paths require a product release**. The payload saves a product release only when the runtime fits an existing feature's approved scope.
 
 ### Where the responsibilities go
 
-| Current draft | Proposed model | Practical effect |
+| Superseded model | Accepted model | Practical effect |
 | --- | --- | --- |
 | Product identity and parent release | `Product` carries a stable name and one immutable version. | A release file defines the composition and default versions. |
 | Reusable feature bundle | `FeatureBundle` names requirements. Each product binds versions. | Two products can already share a bundle. The YAML makes their distinct bindings visible. |
@@ -55,7 +57,7 @@ If `2.7.1` instead requires a newer KServe release outside the product's approve
 
 ### When architectures arrive at different times
 
-Suppose KServe is ready for ARM64 in June and the notebook controller follows in July. In the current draft, a declared ARM64 slot can wait for its remaining components while AMD64 ships. In the proposed model, productization tracks component readiness and lists ARM64 for the product once its advertised composition, including the optional workbenches feature and pinned defaults, qualifies there.
+Suppose KServe is ready for ARM64 in June and the notebook controller follows in July. In the superseded model, a declared ARM64 slot can wait for its remaining components while AMD64 ships. In the accepted model, productization tracks component readiness and lists ARM64 for the product once its advertised composition, including the optional workbenches feature and pinned defaults, qualifies there.
 
 - **Existing pins work on ARM64.** If the same chart and image references already cover ARM64, completing qualification updates the payload and its qualification reference. The product digest stays the same. Optional runtime offers have their own platform lists.
 - **A component needs new artifacts.** A new notebook controller release or a changed product pin goes through a product release. A distinct ARM64 chart already pinned in that component release can qualify later. Adding a chart to a published component requires a new component version.
@@ -63,11 +65,11 @@ Suppose KServe is ready for ARM64 in June and the notebook controller follows in
 
 ### What gets simpler?
 
-Both models expose default versions in the product release. For a platform-specific alternative, the current draft lists eligible versions in the parent, pins executable digests in the variant and authorizes that variant through its promotion. The proposed payload puts the runtime offer, eligible platforms and referenced chart digest in one file. This is most useful when runtime choices change frequently while the control plane stays stable. [Parent release](../architecture/installer-architecture.md#111-parent-product-release) · [Variant discovery](../architecture/variant-promotion.md#discovery-and-channels)
+Both models expose default versions in the product release. For a platform-specific alternative, the superseded model lists eligible versions in the parent, pins executable digests in the variant and authorizes that variant through its promotion. The accepted payload puts the runtime offer, eligible platforms and referenced chart digest in one file. This is most useful when runtime choices change frequently while the control plane stays stable. [Parent release](variant-promotion.md#parent-product-release) · [Variant discovery](variant-promotion.md#discovery-and-channels)
 
-For one new runtime on one already promoted slot with a direct upgrade path, the current draft publishes a new parent, variant and promotion. This proposal reuses the parent product file and publishes a new qualification attachment and payload. Both publish the changed component and evidence. Both still require **one reviewed plan, verification and one commit**. Neither needs to restart an unaffected controller. [Upgrade contract](../architecture/installer-architecture.md#152-upgrade)
+For one new runtime on one already promoted slot with a direct upgrade path, the superseded model publishes a new parent, variant and promotion. The accepted model reuses the parent product file and publishes a new qualification attachment and payload. Both publish the changed component and evidence. Both still require **one reviewed plan, verification and one commit**. Neither needs to restart an unaffected controller. [Upgrade contract](installer-architecture.md#152-upgrade)
 
-The potential saving is the time to qualify and distribute an offer without coordinating another product version. Maintaining offers across supported patches adds work. For the same runtime change, measure build-to-availability time, artifacts including attachments, approval steps, test runs and affected deployments in both rehearsals. If the measured saving is small, keep the current design. It already handles divergent platform inventories. [Independent deployments](../adr/0003-helm-orchestration-and-journal.md) · [Platform inventories](../architecture/installer-architecture.md#112-variant-manifest)
+The potential saving is the time to qualify and distribute an offer without coordinating another product version. Maintaining offers across supported patches adds work. For the same runtime change, measure build-to-availability time, artifacts including attachments, approval steps, test runs and affected deployments in both rehearsals. If the measured saving is small, reconsider this direction; the superseded design already handles divergent platform inventories. [Independent deployments](../adr/0003-helm-orchestration-and-journal.md) · [Platform inventories](variant-promotion.md#variant-manifest)
 
 ## Design principles
 
@@ -80,7 +82,7 @@ The potential saving is the time to qualify and distribute an offer without coor
 
 **A runtime is a component.** The reference tells the reader how the product uses it. The same chart release can be a default in one product and an optional offer in another. Its `Component` definition stays identical.
 
-![A signed Payload references two Products. Each selects FeatureBundles and binds Component versions. Green boxes show components used as runtime defaults or additional offers.](images/runtime-metadata-relationships.svg)
+![A signed Payload references two Products. Each selects FeatureBundles and binds Component versions. Green boxes show components used as runtime defaults or additional offers.](../research/images/runtime-metadata-relationships.svg)
 
 | Concept | YAML kind | Responsibility |
 | --- | --- | --- |
@@ -101,7 +103,7 @@ Start with the exact product entry in `Payload.spec.products[]`. Follow its dige
 | `Product.spec.features[].runtime.defaults[]` | Registrations installed by default with the feature | `vllm-nvidia@2.5.0` | Product file |
 | `Payload.spec.products[].runtimes[]` | Additional choice for that product, feature and platform | `vllm-nvidia@2.7.1` | Payload file |
 
-For OpenShift AI `3.8.2`, the reusable `gpu-model-serving@1.0.0` bundle requires `kserve` by name. The product binds KServe and two independently versioned charts. Each chart owns a distinct registration and has its own deployment identity. For example, the [CUDA](https://github.com/opendatahub-io/odh-model-controller/blob/c8eeeb632459e3018c511b9c3b0f7b12add1f95b/config/runtimes/vllm/csr-kserve-vllm-cuda.yaml) and [ROCm](https://github.com/opendatahub-io/odh-model-controller/blob/c8eeeb632459e3018c511b9c3b0f7b12add1f95b/config/runtimes/vllm/csr-kserve-vllm-rocm.yaml) manifests already use distinct names and images. Packaging them separately is proposed here. Within one feature instance the pilot selects one version **per runtime name**. Different names can coexist.
+For OpenShift AI `3.8.2`, the reusable `gpu-model-serving@1.0.0` bundle requires `kserve` by name. The product binds KServe and two independently versioned charts. Each chart owns a distinct registration and has its own deployment identity. For example, the [CUDA](https://github.com/opendatahub-io/odh-model-controller/blob/c8eeeb632459e3018c511b9c3b0f7b12add1f95b/config/runtimes/vllm/csr-kserve-vllm-cuda.yaml) and [ROCm](https://github.com/opendatahub-io/odh-model-controller/blob/c8eeeb632459e3018c511b9c3b0f7b12add1f95b/config/runtimes/vllm/csr-kserve-vllm-rocm.yaml) manifests already use distinct names and images. Packaging them separately is adopted here. Within one feature instance the pilot selects one version **per runtime name**. Different names can coexist.
 
 An offer for an existing name replaces only the selected version of that name. A new name adds an optional registration to an existing feature if the product already supports its requirements. New selections require explicit approval. Updates preserve other installed choices. The publisher rejects offers that change the controller, shared API or provider ownership.
 
@@ -118,7 +120,7 @@ An offer for an existing name replaces only the selected version of that name. A
 
 ### Who validates what?
 
-**The publisher decides which combinations are supported. The CLI verifies that the decision applies here.** Promotion is the pipeline action of publishing an approved choice.
+**The publisher decides which combinations are supported. The CLI verifies that the decision applies here.** Publication is the pipeline action of releasing an approved choice.
 
 | Owner | Responsibility |
 | --- | --- |
@@ -139,11 +141,11 @@ Each entry in the signed payload pins a product digest, platform list, exact off
 
 On install, the CLI matches the requested platform and registrations to one approved scope and shows the applicable defaults and offers. It asks for a choice if the target is ambiguous. On upgrade, the recorded scope and installed registrations must match the signed source decision. Changing the accelerator set requires an approved transition. The CLI cannot combine separate approvals or silently drop a registration to make a plan fit.
 
-For example, two AMD64 clusters can run different OpenShift versions. A missing driver or unsupported distribution blocks the selected operation. Missing, ambiguous or mismatched decisions also stop the plan before writes. The CLI checks live ownership, drift, trust and artifact bytes again at execution. It never reconstructs compatibility from version order or reruns the publisher's tests. The [worked decision](#from-customer-selection-to-a-verified-plan) illustrates the required inputs. Its wire format remains a pilot choice. [Artifact trust policy](../architecture/installer-architecture.md#119-artifact-trust-policy)
+For example, two AMD64 clusters can run different OpenShift versions. A missing driver or unsupported distribution blocks the selected operation. Missing, ambiguous or mismatched decisions also stop the plan before writes. The CLI checks live ownership, drift, trust and artifact bytes again at execution. It never reconstructs compatibility from version order or reruns the publisher's tests. The [worked decision](#from-customer-selection-to-a-verified-plan) illustrates the required inputs. Its wire format remains a pilot choice. [Artifact trust policy](installer-architecture.md#119-artifact-trust-policy)
 
 ### How the publisher qualifies an update
 
-Keep the existing [component contract](../architecture/installer-architecture.md#114-component-contract) and [deployment profile](../architecture/installer-architecture.md#612-make-managed-unit-scope-explicit) for each runtime. The short `Component` records below are the chart lookup portion. The pipeline uses the full contracts.
+Keep the existing [component contract](installer-architecture.md#114-component-contract) and [deployment profile](installer-architecture.md#612-make-managed-unit-scope-explicit) for each runtime. The short `Component` records below are the chart lookup portion. The pipeline uses the full contracts.
 
 For each release and target, require a digest-bound contract listing the APIs provided and consumed, objects and fields read or written, hooks, shared providers and version constraints, and state restored together before commit. Include runtime selection rules such as formats, protocols, automatic selection and priority. A missing declaration leaves the interaction unknown.
 
@@ -154,7 +156,7 @@ Build a graph from these contracts and rendered resources. Connect providers and
 3. **Reuse evidence only where independence holds.** An unchanged notebook deployment with separate ownership and no affected dependency can keep its evidence. For an unknown interaction, widen testing or withhold the offer for that scope. A failed pairing blocks publication even if each chart passed alone.
 4. **Cover supported sources.** For the same product release, qualify forward updates and recovery from the default and every applicable earlier supported version, including withdrawn offers still in use. Account for retained peers. Changes of product version require their own signed transitions.
 
-Every choice available together within a scope must be supported. The question for the pilot is how often existing evidence can establish that guarantee. For each release, count eligible combinations, combinations requiring joint tests, those covered by reused evidence alone and those withheld for missing evidence. Track actual joint test runs separately. If most changes involve most peers, the proposed saving disappears. [Current qualification policy](../architecture/installer-architecture.md#21-incremental-releases)
+Every choice available together within a scope must be supported. The question for the pilot is how often existing evidence can establish that guarantee. For each release, count eligible combinations, combinations requiring joint tests, those covered by reused evidence alone and those withheld for missing evidence. Track actual joint test runs separately. If most changes involve most peers, the proposed saving disappears. [Current qualification policy](installer-architecture.md#21-incremental-releases)
 
 ## Metadata and worked examples
 
@@ -167,6 +169,33 @@ Each of the four release metadata kinds uses `apiVersion`, `kind`, `metadata` an
 | OCI manifest digest | Exact published bytes of an artifact. Identifies a payload snapshot even as the distribution name stays the same. |
 
 Use annotations for display text and labels for discovery. A product declares `support.level` and optionally `support.until`. A feature binding may narrow that support. A component publisher may describe its own maintenance period with `maintenance.until`. Dates describe support commitments independently of snapshot freshness.
+
+### Feature selection policy
+
+Each product binding of a feature declares one of three selection policies:
+
+| Policy | Initial selection | Can the customer omit it? |
+| --- | --- | --- |
+| `required` | Always included. | No. The installer rejects explicit removal or disablement. |
+| `default` | Included unless the customer chooses otherwise. | Yes, unless a selected feature or dependency requires it. |
+| `optional` | Included only when the customer selects it. | Yes, unless another selected feature requires it. |
+
+The policy belongs to the product's feature binding, not to the reusable bundle: two products may bind the same bundle with different policies. Dependencies and the qualified graph still constrain every selection. Deselecting a feature that another selected feature requires is blocked, and an explicit selection cannot exceed what the product release qualifies. This feature-level policy is distinct from a bundle's required and optional **components** and from `runtime.defaults`, which chooses component versions and registrations within an enabled feature rather than enabling it.
+
+For example, a product could make serving metrics visible by default while leaving it deselectable:
+
+```yaml
+# Illustrative: a feature selected by default that the customer can deselect.
+# Not part of the worked examples below.
+features:
+  - name: serving-metrics-visibility
+    version: "1.0.0"
+    selection: default
+    components:
+      - {name: serving-metrics, version: "1.1.0"}
+```
+
+The OpenShift AI example below binds both of its features as `optional` and the RHAI Inference example binds serving as `required`; those are each product's policy choices, not constraints of the model.
 
 ### OpenShift AI with serving and workbenches
 
@@ -287,7 +316,7 @@ spec:
 
 ### Hypothetical reuse across two products
 
-The pilot distinguishes OpenShift AI Model serving from portable Inference serving. The example below deliberately assumes a shared GPU feature to demonstrate bundle reuse when two products offer the same capability. The actual pilot can reuse components while keeping distinct bundle identities. [Pilot bundles](../pilot-proposal.md#selected-pilot-bundles) · [Product composition](../architecture/feature-bundles-and-product-composition.md)
+The pilot distinguishes OpenShift AI Model serving from portable Inference serving. The example below deliberately assumes a shared GPU feature to demonstrate bundle reuse when two products offer the same capability. The actual pilot can reuse components while keeping distinct bundle identities. [Pilot bundles](../pilot-proposal.md#selected-pilot-bundles) · [Product composition](feature-bundles-and-product-composition.md)
 
 `rhai-inference-1.2.0.yaml` packages the same `gpu-model-serving@1.0.0` definition. The product binds KServe `0.16.0`, makes serving required and defaults to NVIDIA alone. The bundle author maintains one definition. Each product team qualifies its own bindings.
 
@@ -508,7 +537,7 @@ evidence: "sha256:<mixed-amd-tests>"
 
 Use an OCI image manifest for each artifact, an empty `application/vnd.oci.empty.v1+json` config and one `application/vnd.redhat.rhai.metadata.v1+yaml` layer. Set the filename in `org.opencontainers.image.title`. The external CLI starts from the signed payload. It follows the selected product and qualification references, then the required `chart.ref` values. Charts keep their native Helm packaging. [OCI artifact guidance](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md#guidelines-for-artifact-usage) · [Helm OCI registries](https://helm.sh/docs/topics/registries/)
 
-The manifest protects its layer. References inside YAML identify separate artifacts. An offline exporter must follow the selected references and include the platform's executable inventory, required trust material and recovery inputs. Preserve the signed bytes and map repositories at the mirror. Keep detailed qualification evidence in digest-bound attachments for audit. Include required attachments in the mirror inventory so discovery works when registry referrers are unavailable. [Disconnected preservation](../architecture/installer-architecture.md#118-oci-relationships-and-disconnected-preservation)
+The manifest protects its layer. References inside YAML identify separate artifacts. An offline exporter must follow the selected references and include the platform's executable inventory, required trust material and recovery inputs. Preserve the signed bytes and map repositories at the mirror. Keep detailed qualification evidence in digest-bound attachments for audit. Include required attachments in the mirror inventory so discovery works when registry referrers are unavailable. [Disconnected preservation](installer-architecture.md#118-oci-relationships-and-disconnected-preservation)
 
 ## Installation, updates and retirement
 
@@ -586,7 +615,7 @@ Publishing an unrelated notebook offer after approval of a serving-only NVIDIA u
 
 A pinned payload proves what the publisher offered at that digest. For a channel claiming current availability, consider a signed channel document binding a payload digest, increasing revision and expiry. Preserve the highest accepted revision per channel across runners. Reject older revisions and conflicting digests at the same revision. Check again at admission so an approved plan cannot bypass retirement.
 
-An offline mirror would import this document and the separately authenticated [trust policy](../architecture/installer-architecture.md#119-artifact-trust-policy). Without a trusted clock, a trusted starting revision or fresh metadata, report current availability as unknown and block new selections relying on it. A disconnected site can miss a withdrawal until its next refresh or expiry. Decide the permitted delay and bootstrap procedure before claiming current offline availability. Keep installed support, retirement and emergency revocation distinct.
+An offline mirror would import this document and the separately authenticated [trust policy](installer-architecture.md#119-artifact-trust-policy). Without a trusted clock, a trusted starting revision or fresh metadata, report current availability as unknown and block new selections relying on it. A disconnected site can miss a withdrawal until its next refresh or expiry. Decide the permitted delay and bootstrap procedure before claiming current offline availability. Keep installed support, retirement and emergency revocation distinct.
 
 [CLI upgrade workflow](../cli/cli-interface.md#rhai-upgrade) · [Plan approval and recovery](../cli/cli-automation-and-recovery.md)
 
@@ -649,7 +678,6 @@ All four pairs had distinct priorities. For example, MLServer and SKLearnServer 
 | GitOps | Argo CD owns activation, repair and prune through reviewed Git. With auto-sync enabled, stage without activating and reject stale sync in both directions. After reviewed rollback, queued NVIDIA `2.7.1` cannot undo restored `2.6.1`. Repair only the current trusted revision. |
 | Mirroring | Reject an unauthorized signer before export. Compare tested, published, mirrored and consumed chart manifest and image digests and provenance across E and F. With referrers disabled, omit D's attachment. Reject fallback to C, then restore D by digest. |
 | Offline recovery | Without upstream access, update NVIDIA from C to D and restore retired `2.6.1` from recovery-only inputs. Verify inference. Repeat after revoking the source. Stop before applying it. Redacted must-gather shows owner, platform, source and target digests, admission snapshot, current trust, failed checkpoint and remediation. |
-
 | Reproducibility | Give an outside operator a pinned revision, commands and expected results for discovery, default install, explicit selection, upgrade, withdrawal and recovery. Confirm JSON outcomes and exit codes. Repeat with a workbench image before claiming equivalent behavior. |
 
 Use explicitly selected signed snapshots in the first rehearsal. Serialize acceptance and first activation across runners. Preserve the approved plan, admission snapshot and durable recovery checkpoint.

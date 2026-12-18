@@ -1,13 +1,15 @@
 ---
 title: Variant promotion and qualification
-status: draft
+status: superseded
 date: 2026-12-16
-role: release artifact contract
+role: historical release artifact contract
 ---
 
 # Variant promotion and qualification
 
-[ADR 0006](../adr/0006-independent-variant-promotion.md) proposes independent promotion for each permitted architecture and accelerator combination. This contract defines the signed records, their validation and the evidence required to qualify each combination. See the [glossary](../glossary.md) for terminology.
+> **Superseded on 2026-12-18.** [ADR 0009](../adr/0009-product-composition-and-release-metadata.md) records the accepted release-metadata model, which replaces parent product releases, variant manifests and promotion records with immutable products, signed payload snapshots and qualification attachments. This contract is preserved as history for the superseded design. See [product composition and release metadata](product-composition-and-release-metadata.md) for the accepted model. The contents below are unchanged.
+
+[ADR 0006](../adr/0006-independent-variant-promotion.md) proposed independent promotion for each permitted architecture and accelerator combination. This contract defines the signed records, their validation and the evidence required to qualify each combination. See the [glossary](../glossary.md) for terminology.
 
 ## Parent product release
 

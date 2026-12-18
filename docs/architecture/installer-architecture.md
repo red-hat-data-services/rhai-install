@@ -22,7 +22,7 @@ The CLI and TUI are thin front ends. They use the same release resolver, cluster
 
 Helm is the packaging layer, not the lifecycle architecture. The complete design also includes:
 
-- An immutable, signed parent release plus independently promoted architecture and accelerator manifests defining each installable product variant.
+- An immutable, signed product release plus signed payload snapshots and qualification attachments defining each installable selection ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)).
 - Versioned component contracts declaring dependencies, capabilities, ownership, health, and lifecycle behavior.
 - Explicit lifecycle management for CRDs, custom resources, persisted data, webhooks, and shared services.
 - Deterministic plans with durable checkpoints, rollback boundaries, and audit records.
@@ -143,7 +143,7 @@ Installation, upgrade, and migration are finite administrative operations. The i
 
 ### 6.4 Preserve qualified products without preserving one platform
 
-Each Red Hat AI product retains its own product version and support contract. The parent release defines the default component policy, the exact additional component-release identities qualified within its compatibility envelope, the scope and cardinality of every managed unit, and the permitted variant slots. Each promoted child materializes one slot's exact executable manifest digests. Products may reuse components without sharing one RHAI runtime control plane.
+Each Red Hat AI product retains its own product version and support contract. The product release defines the default component policy, the exact additional component-release identities qualified within its compatibility envelope, the scope and cardinality of every managed unit, and the qualified platform and accelerator scopes. Each qualification scope pins one target's exact executable manifest digests, and the payload snapshot publishes the active offers. Products may reuse components without sharing one RHAI runtime control plane.
 
 ### 6.5 Treat compatibility and ownership as data
 
@@ -169,7 +169,7 @@ Installing Developer Preview software does not by itself change the support stat
 
 The external Developer Preview publisher owns a compatibility declaration and preflight gate against supported product releases. Before mutation, that delivery path must reject conflicting CRDs, webhooks, cluster-scoped providers, field ownership, and API versions. This responsibility is not transferred to `rhai`, but it cannot be omitted merely because the software is outside the managed inventory. Until an external publisher implements and proves that gate, coexistence with a supported installation is an unresolved decision rather than an assumed-safe path.
 
-Integration begins no earlier than Technology Preview. At that point the component-release identity must enter a signed parent release with a support level, dependencies, ownership, health, lifecycle, diagnostics, and qualified transition paths; each promoted variant pins its exact executable manifests. Promotion does not imply automatic adoption of an earlier Developer Preview installation. The product may require customers to remove the Developer Preview instance before upgrade, install the Technology Preview or GA version in a new namespace, or use a separately designed and qualified migration. `rhai` offers in-place adoption only when that transition is explicitly represented and tested.
+Integration begins no earlier than Technology Preview. At that point the component-release identity must enter a signed product release with a support level, dependencies, ownership, health, lifecycle, diagnostics, and qualified transition paths; each qualification scope pins its exact executable manifests. Publication does not imply automatic adoption of an earlier Developer Preview installation. The product may require customers to remove the Developer Preview instance before upgrade, install the Technology Preview or GA version in a new namespace, or use a separately designed and qualified migration. `rhai` offers in-place adoption only when that transition is explicitly represented and tested.
 
 ### 6.10 Expose explicit configuration, not universal overrides
 
@@ -187,7 +187,7 @@ AI assistance does not establish product behavior or support policy. The impleme
 
 A product or feature bundle does not have one lifecycle scope. Component and dependency contracts declare the independently managed units they contribute, and every unit declares its scope, cardinality, lifecycle owner, sharing policy, and instance identity rules. A feature bundle declares whether it is selected once or supports multiple named instances and composes qualified units without acquiring their broadest scope. One product or bundle may therefore combine shared cluster-scoped units with one or more namespace-scoped unit instances.
 
-Every independently targetable unit also declares a digest-bound deployment profile: the component output slot and variant-pinned chart manifest; installer-controlled values and post-rendering; release or reconciliation name and namespace rules; the rendered resource and field ownership set; shared-resource exclusions and references; and every hook or finite stage's identity, effects, and reversal contract. A second instance may reuse shared providers only by reference and must not render their objects. Qualification renders the supported instance combinations and proves that separately targetable instances own disjoint resources and fields except for explicitly declared shared references.
+Every independently targetable unit also declares a digest-bound deployment profile: the component output slot and qualification-pinned chart manifest; installer-controlled values and post-rendering; release or reconciliation name and namespace rules; the rendered resource and field ownership set; shared-resource exclusions and references; and every hook or finite stage's identity, effects, and reversal contract. A second instance may reuse shared providers only by reference and must not render their objects. Qualification renders the supported instance combinations and proves that separately targetable instances own disjoint resources and fields except for explicitly declared shared references.
 
 A cluster-scoped unit has an explicit singleton or keyed cardinality and may own disclosed cluster-scoped resources. A namespace-scoped unit has an instance name and namespace and may support multiple coexisting instances. A component may contribute units at both scopes. A cluster-scoped dependency does not make its consumers cluster-scoped: compatible named bundle instances or namespace-scoped unit instances may reuse one provider under one lifecycle owner. The installation record, plan, status, and lifecycle commands identify those units and consumers explicitly, and the resolver blocks unknown ownership or conflicting versions, CRDs, webhooks, cluster roles, fields, or configuration before mutation.
 
@@ -210,8 +210,8 @@ The shared core standardizes result models and support evidence, but every produ
 ## 7. Logical architecture
 
 ```text
-                    Product-scoped parent release
-                    + promoted variant
+                    Product-scoped product release
+                    + qualified payload snapshot
                     + component and integration contracts
                                   |
                                   v
@@ -328,7 +328,7 @@ The TUI has the following responsibilities.
 
 ### 9.3 Configuration parity
 
-CLI flags and TUI forms produce the same versioned configuration document. Product, optional named profile, feature bundle, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use parent and variant defaults. The schema exposes only contract-declared configuration points; explicit defaults do not imply that every internal chart or controller setting is a public override.
+CLI flags and TUI forms produce the same versioned configuration document. Product, optional named profile, feature bundle, or release selections supplied through more than one input must agree; a conflict blocks planning instead of silently choosing precedence. Omitted values retain supported installation settings where applicable and otherwise use the product release defaults. The schema exposes only contract-declared configuration points; explicit defaults do not imply that every internal chart or controller setting is a public override.
 
 The resolved configuration is included in the plan with secrets represented only by references. Once saved, the plan is the authoritative input to `apply`, which uses its recorded actions.
 
@@ -336,11 +336,11 @@ The resolved configuration is included in the plan with secrets represented only
 
 ### 10.1 Release loader
 
-- Resolves a product version, release channel, or security advisory to one immutable parent-release digest.
-- Resolves the requested architecture and accelerator to one independently promoted variant manifest and promotion record under that parent.
-- Verifies signatures, provenance, the parent-to-slot-to-child relationship, qualification evidence, and artifact digests.
-- Accepts the connected release source or pinned local parent, variant, and promotion files while preserving the same resolved identity.
-- Supports disconnected resolution through mirrored parent, variant, and promotion artifacts.
+- Resolves a product version, release channel, or security advisory to one immutable product-release digest, and authenticates the signed payload snapshot that lists it ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)).
+- Matches the requested platform and accelerator set to one approved scope in the product entry's qualification attachment, including its runtime offers.
+- Verifies signatures, provenance, the snapshot-to-product-to-attachment relationships, qualification evidence, and artifact digests.
+- Accepts the connected release source or pinned local snapshot, product, and qualification files while preserving the same resolved identity.
+- Supports disconnected resolution through mirrored snapshots, product releases, qualification attachments, and their artifacts.
 
 ### 10.2 Discovery and inventory
 
@@ -354,7 +354,7 @@ The resolved configuration is included in the plan with secrets represented only
 - Validates dependencies, conflicts, Kubernetes range, architecture, accelerator, capabilities, and support level.
 - Validates bring-your-own shared services against conformance requirements.
 - Calculates the smallest qualified change closure for an incremental release: directly changed components, transitively required dependencies, shared contracts, and lifecycle artifacts.
-- Rejects an independently published component version unless a signed parent release permits it and the promoted child qualifies the resulting complete graph.
+- Rejects an independently published component version unless the signed product release permits it and a qualification scope covers the resulting complete graph. A compatible optional runtime within an approved feature's scope is the narrow exception qualified through a payload refresh ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)).
 
 ### 10.4 Plan engine
 
@@ -397,13 +397,15 @@ The [grant creation and cleanup contract](../cli/cli-automation-and-recovery.md#
 
 ## 11. Authoritative artifacts
 
-### 11.1 Parent product release
+### 11.1 Product release
 
-The parent product release is the source of truth for the common meaning of a product version. It is immutable, content-addressed, signed, and distributed through OCI. Its digest is the product version's common assembly identity.
+<a id="111-parent-product-release"></a>
+
+The product release is the source of truth for the common meaning of a product version. It is immutable, content-addressed, signed, and distributed through OCI. Its digest is the product version's common assembly identity ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)).
 
 It contains:
 
-- Unique product version, release channel, and schema version. A published product version is never repointed to a different parent.
+- Unique product version, release channel, and schema version. A published product version is never repointed to a different product release.
 - Per-unit scope, cardinality, lifecycle owner, sharing policy, instance identity rules, and coexistence constraints for cluster-scoped APIs and shared dependencies.
 - Customer-facing feature bundles with required, default, or optional selection, one-time-selection or named-instance policy, direct component and dependency mappings, and any optional fully expanded product profiles. Profiles are used only when one release needs several named compositions and cannot admit artifacts outside the component compatibility envelope.
 - Exact per-instance version alternatives, coexistence constraints, peer non-mutation requirements, and supported transitions for bundles that permit named instances.
@@ -411,7 +413,7 @@ It contains:
 - Per-component support and test level, dependencies, conflicts, compatibility constraints, security minimums, and denied versions.
 - Release reason and advisory identifiers, including installer-managed Technology Preview refreshes and security fixes where applicable.
 - Exact qualified distribution families and versions, including OpenShift versions where applicable; supported deployer versions; required platform adapters and APIs; and the Kubernetes ranges within those distribution envelopes. Capability discovery may narrow or reject a qualified lane but may not broaden support to an unlisted distribution.
-- Permitted architecture and accelerator variant slots and their qualification policies, without future child digests.
+- Qualified platform and accelerator scopes and their qualification policies, without executable digests, which the qualification attachments pin.
 - Feature gates and support levels.
 - Supported source releases and migration identifiers.
 - A recovery contract for every supported source-to-target transition, including the recovery class, rollback boundary, retained source artifacts, compatibility requirements, backup and restore requirements, and recovery procedure.
@@ -443,23 +445,27 @@ components:
       minimumSecureVersion: 1.4.3
 ```
 
-This intentionally generic tracking component illustrates qualification metadata, not the current or target MLflow resource model; that requires a separate component deep dive. The schema may encode ranges for dependency solving, but only the exact version-and-component-release-digest entries are eligible for supported resolution. A component release digest identifies immutable contract metadata, build inputs, and declared platform output slots; it does not duplicate executable output identity. The variant manifest pins every exact executable OCI manifest digest. The real schema uses complete digests and machine-readable support and test metadata. A child may select only outputs whose provenance binds them to a component release allowed by the parent; it may not broaden compatibility or change the common manager graph.
+This intentionally generic tracking component illustrates qualification metadata, not the current or target MLflow resource model; that requires a separate component deep dive. The schema may encode ranges for dependency solving, but only the exact version-and-component-release-digest entries are eligible for supported resolution. A component release digest identifies immutable contract metadata, build inputs, and declared platform output slots; it does not duplicate executable output identity. The qualification attachment's executable inventory pins every exact executable OCI manifest digest for the qualified target. The real schema uses complete digests and machine-readable support and test metadata. A qualification may select only outputs whose provenance binds them to a component release allowed by the product; it may not broaden compatibility or change the common manager graph.
 
-### 11.2 Variant manifest
+### 11.2 Payload snapshot and runtime offers
 
-An immutable, signed variant manifest references one parent digest and one variant slot declared by that parent. It owns the exact OCI manifest digest of every executable chart, image, controller, CRD, migration, verification, and support-collector artifact for that architecture and accelerator profile, along with variant-specific platform constraints and evidence references. OCI manifest identity is distinct from a package layer or blob digest; installation, publication, and mirroring use the manifest digest selected here.
+<a id="112-variant-manifest"></a>
 
-Each output carries provenance that binds its manifest digest to the immutable component-release digest and build inputs. A later architecture may produce a new candidate without changing the parent, but qualification freezes that candidate's complete digest set. Rebuilding, repacking, or substituting a manifest produces a new candidate digest and requires new evidence; promotion rejects any output that differs from the qualified candidate.
+A signed, immutable payload snapshot is the distribution's discovery entry point ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)). Each entry identifies one product release by name, version, and digest-pinned reference, lists its qualified platforms, binds one qualification attachment by digest, and names the exact active runtime offers. Each offer selects one component release for one feature and a nonempty subset of the entry's platforms. Several product versions can coexist in one snapshot, and each offered component version is packaged once even when several products offer it.
 
-### 11.3 Variant promotion record
+A new snapshot changes availability; it never changes a published product release. Retiring an offer closes new selections of that exact name and version while installed support, update and pre-commit recovery paths continue under their qualified decisions.
 
-[ADR 0006](../adr/0006-independent-variant-promotion.md) proposes one signed promotion per parent and slot. The release loader follows the [variant promotion contract](variant-promotion.md) to verify the parent, variant and promotion digests before planning. Installation records retain all three for reproduction.
+### 11.3 Qualification attachment
+
+<a id="113-variant-promotion-record"></a>
+
+Each product entry binds one immutable qualification attachment by manifest digest. The attachment lists the independently approved scopes: the platform and accelerator requirements, applicable runtime names, exact executable inventories for charts, images, controllers, CRDs, migration, verification, and support artifacts, controlled values, required APIs and driver capabilities, supported source and target digests, retention, recovery and permitted transitions, each bound to a stable decision digest. Partial approvals never combine: a mixed installation requires one approved scope covering it. The release loader verifies the attachment and its decisions before planning; installation records retain the snapshot, product, attachment, and applicable decision digests for reproduction.
 
 ### 11.4 Component contract
 
 Every component release includes versioned machine-readable contract metadata declaring:
 
-- Identity, version, immutable build-input identity, declared platform output slots, component maturity, accountable engineering owner, build and release-publishing authority, authorized signer namespace, and security-advisory owner. Product support eligibility and support level remain decisions of each consuming parent, variant, and promotion tuple.
+- Identity, version, immutable build-input identity, declared platform output slots, component maturity, accountable engineering owner, build and release-publishing authority, authorized signer namespace, and security-advisory owner. Product support eligibility and support level remain decisions of each consuming product release and qualification scope.
 - Whether it is chart-only or includes a runtime controller.
 - Required and optional dependencies and capabilities.
 - Owned APIs, CRDs, fields, namespaces, webhooks, and cluster resources.
@@ -473,7 +479,7 @@ Every component release includes versioned machine-readable contract metadata de
 - RBAC and exceptional privileges.
 - Runtime service accounts; required SCC and Pod Security Admission posture; arbitrary namespace-assigned UID/GID compatibility; capabilities, seccomp, privilege-escalation, and writable-path requirements; and the smallest separately owned exception when the restricted path cannot work.
 - Volume types, writable ownership, `fsGroup` and SELinux behavior, StorageClass, access-mode and topology constraints, snapshots or backup requirements, and data checks for restart, upgrade, and recovery.
-- Build-input identity and platform output slots for images, charts, and other executable artifacts; exact executable OCI manifest digests are selected by the variant manifest.
+- Build-input identity and platform output slots for images, charts, and other executable artifacts; exact executable OCI manifest digests are pinned by the qualification attachment's executable inventory.
 - For every independently targetable managed unit, a deployment profile naming its component output slot, installer-controlled values and post-rendering, deployer naming and namespace rules, rendered resource and field ownership, shared-resource exclusions, and hook or finite-stage effects and reversal.
 
 ### 11.5 Saved plan
@@ -495,7 +501,7 @@ The cluster contains four kinds of versioned state. A product installation recor
 Installation IDs are unique across products and management namespaces on the canonical cluster. All products use the same installation Lease for a given ID. Before a fresh install, check committed records and pending reservations across products. Recheck under that Lease and reserve the ID in the run journal before deploying resources. A competing reservation, incomplete discovery or conflicting record blocks creation. Only the owning run may resume its reservation. Commit transfers the reservation to the installation record and verified cancellation or rollback releases an unused reservation.
 
 - One installation-record ConfigMap per installation containing the last committed state, including the trust-policy digest, version, and install-time verification verdict used to admit its artifacts.
-- One shared-provider record per installer-managed cluster provider, keyed independently of any consuming product installation and containing its stable identity; immutable component-release digest from which engineering, publishing, signing, and advisory authority are verified; cluster lifecycle manager; exact executable manifest digests; trust-policy digest, version, and install-time verification verdict; deployer identity; provider Lease and active run; deletion policy; recorded plus discovered consumer installation identities; and each consumer's parent, variant, and promotion tuple from which product support eligibility is derived. Customer-owned providers remain external and are referenced rather than adopted into this record.
+- One shared-provider record per installer-managed cluster provider, keyed independently of any consuming product installation and containing its stable identity; immutable component-release digest from which engineering, publishing, signing, and advisory authority are verified; cluster lifecycle manager; exact executable manifest digests; trust-policy digest, version, and install-time verification verdict; deployer identity; provider Lease and active run; deletion policy; recorded plus discovered consumer installation identities; and each consumer's product, payload, and qualification identity from which product support eligibility is derived. Customer-owned providers remain external and are referenced rather than adopted into this record.
 - One run-journal ConfigMap per operation containing the plan digest, approval mode, monotonic step sequence, checkpoints, postconditions, and current execution state. A cross-product migration journal also identifies every pending target record and the aggregate source commit decision. [Approval record](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation)
 - One `coordination.k8s.io/v1` Lease per installation or shared-dependency scope, providing exclusive mutation rights.
 
@@ -503,13 +509,13 @@ The plan identifies every installation and shared-dependency Lease required by t
 
 A replacement process may take an expired Lease only after inventorying live state and reconciling it with the last durable journal step. A stale process whose Lease or epoch no longer matches must stop before another mutation. Runtime component controllers cannot update installer Leases or journals.
 
-An operation that changes an installer-managed provider acquires its provider Lease and every affected consumer-installation Lease. Removing a product installation does not silently remove or orphan a provider it originally provisioned. Provider desired state uses an independent Helm release or independently reconcilable GitOps application that outlives any consumer, or it is transferred atomically before the consumer application is removed. The plan either retains the stable provider lifecycle manager, performs an explicit qualified ownership handoff and updates the provider plus every consumer record before commit, or blocks. Provider upgrade and final removal likewise validate every recorded and discovered consumer; an unmanaged or stale consumer blocks destructive action until ownership is resolved. Every installed consumer product release must already qualify the provider's exact target component-release digest and complete variant-pinned executable manifest-digest set, or one aggregate cross-product plan coordinates compatible product z-streams and the provider change. The aggregate path uses the same decision and commit epoch for the provider record and every consumer installation record; none may expose the target support state independently.
+An operation that changes an installer-managed provider acquires its provider Lease and every affected consumer-installation Lease. Removing a product installation does not silently remove or orphan a provider it originally provisioned. Provider desired state uses an independent Helm release or independently reconcilable GitOps application that outlives any consumer, or it is transferred atomically before the consumer application is removed. The plan either retains the stable provider lifecycle manager, performs an explicit qualified ownership handoff and updates the provider plus every consumer record before commit, or blocks. Provider upgrade and final removal likewise validate every recorded and discovered consumer; an unmanaged or stale consumer blocks destructive action until ownership is resolved. Every installed consumer product release must already qualify the provider's exact target component-release digest and complete qualification-pinned executable manifest-digest set, or one aggregate cross-product plan coordinates compatible product z-streams and the provider change. The aggregate path uses the same decision and commit epoch for the provider record and every consumer installation record; none may expose the target support state independently.
 
 For an aggregate migration or provider change, the provider record and product installation records are written as pending with the same transition ID and cannot be reported as independently committed support state. The aggregate transition record contains one decision (`pending`, `committed`, or `rolled_back`), a monotonic commit epoch, the exact provider and consumer target-record identities and digests, and finalization progress. While holding every source, target, consumer, and provider Lease, commit rechecks fresh aggregate evidence and uses compare-and-swap to advance that one decision from `pending` to `committed`; this atomic decision closes the shared rollback window. It then idempotently finalizes the provider record and every target installation record with the same transition ID and commit epoch. During partial fan-out, status reports `committed · finalizing_records`, derives the committed provider and consumer graph from the aggregate record, and blocks new lifecycle operations and source cleanup. A replacement runner resumes finalization. Cleanup begins only after every record verifies the epoch. If the aggregate decision remains `pending`, rollback may instead advance it to `rolled_back`, restore every source declaration and manager, and remove or tombstone every pending target. Once `committed`, rollback cannot reopen.
 
 It records:
 
-- Product version, release channel, applicable advisory identifiers, parent-release digest, normalized variant identifier, variant-manifest digest, and promotion-record digest.
+- Product version, release channel, applicable advisory identifiers, product-release digest, payload-snapshot digest, qualification-attachment digest, and the applicable approved-scope or decision digest.
 - Product identifier, installation identity, and canonical cluster identity; selected feature bundles or named bundle instances; and each managed unit's identity, scope, cardinality, sharing policy, lifecycle owner, instance name, and namespace when applicable.
 - Per-instance selected component versions, support levels, configuration checksums, and artifact digests.
 - Trust-policy digest and version plus the install-time artifact-verification verdict.
@@ -530,9 +536,9 @@ The core applies CRD changes as explicit plan stages. It does not depend on Helm
 
 ### 11.8 OCI relationships and disconnected preservation
 
-The release schema assigns versioned OCI media types to parent product releases, variant manifests, promotion records, component releases, CRD lifecycle artifacts, migration artifacts, verification bundles, and support collectors. Simple searchable attributes such as product ID, version, variant slot, and schema version use OCI annotations; executable policy and evidence never live only in mutable tags or annotations.
+The release schema assigns versioned OCI media types to product releases, payload snapshots, qualification attachments, component releases, CRD lifecycle artifacts, migration artifacts, verification bundles, and support collectors. Simple searchable attributes such as product ID, version, platform scope, and schema version use OCI annotations; executable policy and evidence never live only in mutable tags or annotations.
 
-Every installable relationship is digest-bound and acyclic. The parent product release contains no variant digest. A variant manifest references its parent digest and the exact executable manifest digests it materializes. A promotion record references that parent digest, variant slot, and qualified variant-manifest digest. Plans and installation records pin the resulting three-digest tuple. Signatures, provenance, SBOMs, qualification results, and certification evidence are OCI referrers using their standard media types when supported. The release metadata also records each required attachment's artifact type and digest so discovery does not depend exclusively on a registry preserving the Referrers API. A deterministic tag fallback may locate an attachment, but verification must resolve the expected subject and attachment digests before use.
+Every installable relationship is digest-bound and acyclic. A payload snapshot references exact product-release digests and their qualification attachments; it never embeds a product. A qualification attachment binds the approved scopes, exact executable inventories, and permitted transitions to stable decision digests. Plans and installation records pin the resulting snapshot, product, attachment, and applicable decision digests. Signatures, provenance, SBOMs, qualification results, and certification evidence are OCI referrers using their standard media types when supported. The release metadata also records each required attachment's artifact type and digest so discovery does not depend exclusively on a registry preserving the Referrers API. A deterministic tag fallback may locate an attachment, but verification must resolve the expected subject and attachment digests before use.
 
 Mirror inventory walks this complete subject-and-attachment closure, copies every object by digest, preserves subject relationships and media types, and records the mirror mapping without changing verified identity. Disconnected preflight fails before mutation when a required release object, executable artifact, recovery artifact, signature, provenance statement, SBOM, or qualification attachment is absent or bound to another digest. The exact media-type registry is versioned with the release schemas and tested against both Referrers-capable and fallback-only registries.
 
@@ -552,7 +558,7 @@ Only currently trusted tools, charts, Jobs and recovery artifacts may run. The t
 
 ## 12. Packaging and component model
 
-Each product uses independent Helm charts assembled by its parent release and promoted variant:
+Each product uses independent Helm charts assembled by its product release and qualified payload snapshot:
 
 - A product-foundation chart may provide the smallest resources required by that product; no common RHAI runtime core is required.
 - Product-owned service charts are included only when that product intentionally owns their lifecycle.
@@ -603,7 +609,7 @@ Both modes must converge on the same qualified product graph, customer behavior,
 
 ### 15.1 Fresh installation
 
-1. Resolve and verify the target parent release, variant manifest, and promotion record.
+1. Resolve and verify the target payload snapshot, product release, qualification attachment, and the applicable approved scope.
 2. Discover the qualified distribution and version, APIs, architecture, security constraints, storage behavior, and capabilities.
 3. Resolve components, customer-owned integrations, and any explicitly product-owned providers.
 4. Validate support, configuration, exact RBAC by scope, runtime service accounts, SCC or Pod Security admission, arbitrary-UID and volume ownership, StorageClass and topology, networking, certificates, images, backup requirements, and capacity.
@@ -702,7 +708,7 @@ Portability testing covers behavior, upgrades, policy, storage, and traffic, not
 
 ## 20. Disconnected operation
 
-The core calculates the transitive artifact set for the chosen release, components, platform, architectures, accelerators, and migration path. It mirrors only that set, including the parent release, selected variant manifest, promotion record, signatures, charts, images, CRD artifacts, migration artifacts, and support collectors.
+The core calculates the transitive artifact set for the chosen release, components, platform, architectures, accelerators, and migration path. It mirrors only that set, including the payload snapshot, selected product release, qualification attachment, signatures, charts, images, CRD artifacts, migration artifacts, and support collectors.
 
 References are resolved through a recorded mirror mapping without changing the verified artifact identity. Preflight proves that all required digests are available before mutation.
 
@@ -712,23 +718,25 @@ An OpenShift AI release is assembled rather than rebuilt monolithically. This pr
 
 1. A component pipeline builds, signs, scans, and tests its artifacts.
 2. Contract tests validate the component independently.
-3. Release assembly updates that component in a candidate parent release and computes the transitive compatibility closure.
-4. The parent receives a new immutable product version: a new z-stream for a security fix, or a new prerelease version for an installer-managed Technology Preview refresh.
-5. Candidate variant manifests materialize the exact artifacts for each permitted architecture and accelerator slot.
+3. Release assembly updates that component in a candidate product release and computes the transitive compatibility closure.
+4. The product receives a new immutable version: a new z-stream for a security fix, or a new prerelease version for an installer-managed Technology Preview refresh.
+5. The publisher refreshes the signed payload snapshot with the new product entry, its qualified platforms and its offers.
 6. Product CI tests each candidate graph, affected upgrade and rollback paths, changed component workloads, and integration boundaries with unchanged dependents.
 7. Unchanged versions and digests carry forward, and qualification proves that the installer neither applies nor restarts them.
-8. Each variant receives its own signed promotion record when its required lanes pass; other variants may remain pending.
-9. The immutable parent plus one promoted child defines an installable product variant.
+8. Each platform scope receives its own signed qualification when its required lanes pass; other scopes may remain pending.
+9. The immutable product release plus one qualified payload entry defines an installable selection.
 
-This mechanism supports installer-managed Technology Preview refreshes and urgent security fixes without rebuilding or upgrading the entire product. The parent identifies the reason, channel, advisory, directly changed components, transitive closure, and unchanged inventory. Security fixes ship in z-stream releases. A security fix may use an accelerated qualification policy, but it does not bypass dependency resolution, artifact verification, recovery classification, or the required affected-path tests. An `early-access` channel, if retained as a release-channel name, contains only components integrated at Technology Preview or later; it never imports Developer Preview software into installer management.
+This mechanism supports installer-managed Technology Preview refreshes and urgent security fixes without rebuilding or upgrading the entire product. The product release identifies the reason, channel, advisory, directly changed components, transitive closure, and unchanged inventory. Security fixes ship in z-stream releases. A security fix may use an accelerated qualification policy, but it does not bypass dependency resolution, artifact verification, recovery classification, or the required affected-path tests. An `early-access` channel, if retained as a release-channel name, contains only components integrated at Technology Preview or later; it never imports Developer Preview software into installer management.
+
+A compatible optional runtime within an approved feature's scope is the narrow exception to step 4: the publisher qualifies it through a payload refresh against the unchanged product digest ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md)). A runtime that needs a newer controller, shared API, provider change, or a new product pin still requires a product release.
 
 Each product release defines a component compatibility envelope. The default exact version and digest are used for a new installation, while an existing qualified version may be retained during upgrade. Version ranges express compatibility constraints but do not admit untested future artifacts; support requires an exact version and digest on the release record's qualified allowlist. If a customer independently installs a qualified component artifact, the installer may validate and retain it, but it records the target product release only after the complete observed graph satisfies that release and passes verification.
 
 Membership in each component's qualified set is necessary but not sufficient. The resolved graph must also satisfy cross-component constraints and the release's qualification policy; qualification does not imply that every Cartesian combination of listed component versions was tested. The release record links the default graph, each permitted alternative, and any dependent combinations to their test evidence and support level.
 
-The supported unit remains an immutable product release, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot enter supported state until a product release qualifies it. Expanding an envelope requires a new product version and release record; it never silently changes the meaning of an existing release. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
+The supported unit remains an immutable product release, not an arbitrary set of component versions chosen at install time. A raw component artifact cannot enter supported state until a product release qualifies it. Expanding a component envelope requires a new product version and release record; qualifying a compatible optional runtime offer within an approved feature's scope is the narrow exception recorded by [ADR 0009](../adr/0009-product-composition-and-release-metadata.md). Neither path silently changes the meaning of an existing release. If a component change requires a shared API, CRD, service, or dependent component change, those artifacts join the closure and the plan explains why.
 
-Independent builds do not permit unqualified combinations to be published. Product communication qualifies availability by variant; an absent promotion means that product version is not yet available for that architecture and accelerator slot.
+Independent builds do not permit unqualified combinations to be published. Product communication qualifies availability by platform and accelerator scope; an absent qualification means that product version is not yet available there.
 
 ## 22. Health, diagnosis, and support
 
@@ -746,7 +754,7 @@ The shared core provides one view per product composition containing:
 
 Reason codes and shared result envelopes are stable enough for automation, while readiness criteria remain product-specific. A cluster-wide `FeatureBundle` custom resource is not required. Support bundles are deterministic, redacted, scoped to the selected product and managed-unit instances, and contain the exact plan and release metadata needed for reproduction.
 
-The same read-only status and diagnosis API can select a shared provider by stable provider ID without requiring the originating product to exist. An installer-managed result reports the immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; cluster lifecycle manager; native Helm or independently reconcilable GitOps deployer identity; exact executable digests; recorded and discovered consumers; each consumer's parent, variant, and promotion qualification tuple; active lock and run; deletion policy; derived per-consumer support eligibility; health; and eligible action. A customer-owned result instead reports the external owner, provider kind and observed version, discovery and conformance evidence, consumer references, and eligible administrator action; installer component-release, deployer, Lease, run, deletion, and support-authority fields are explicitly inapplicable. Both results report the install-time trust-policy identity when recorded and a separately derived current trust verdict. Provider lifecycle plans use the installer-managed identity and remain product-qualified: an upgrade selects compatible consumer product z-streams or an aggregate transition, while removal requires zero managed and discovered consumers.
+The same read-only status and diagnosis API can select a shared provider by stable provider ID without requiring the originating product to exist. An installer-managed result reports the immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; cluster lifecycle manager; native Helm or independently reconcilable GitOps deployer identity; exact executable digests; recorded and discovered consumers; each consumer's product, payload, and qualification identity; active lock and run; deletion policy; derived per-consumer support eligibility; health; and eligible action. A customer-owned result instead reports the external owner, provider kind and observed version, discovery and conformance evidence, consumer references, and eligible administrator action; installer component-release, deployer, Lease, run, deletion, and support-authority fields are explicitly inapplicable. Both results report the install-time trust-policy identity when recorded and a separately derived current trust verdict. Provider lifecycle plans use the installer-managed identity and remain product-qualified: an upgrade selects compatible consumer product z-streams or an aggregate transition, while removal requires zero managed and discovered consumers.
 
 On OpenShift, every supported release includes digest-pinned product collector images that can be supplied to standard `oc adm must-gather`. The collector envelope reports product, installation, and managed-unit identity; exact release and artifact digests; install-time trust-policy identity and verdict; current trust-policy identity and re-verification verdict; lifecycle owner; failed stage and checkpoint; recovery class and boundary; and the eligible next action. On other Kubernetes distributions, `rhai support collect` invokes the same collector contract. Both paths collect by explicit allowlist, preserve references to customer-owned resources without copying their contents, and exclude Secrets, service-account tokens, kubeconfigs, credential-bearing logs, and secret values.
 
@@ -794,8 +802,8 @@ Required lanes include:
 36. Real persistent-volume write, restart, upgrade, and rollback with the qualified StorageClass, access mode, topology, `fsGroup`, SELinux, snapshot, and backup contract.
 37. Every declared OpenShift and xKS distribution/version lane plus a negative portability lane proving Route, SCC, OLM, and other OpenShift-only resources never render on xKS.
 38. The exact qualified ingress path on OpenShift and xKS, including a regular-user request after install, provider and certificate rotation, upgrade, and rollback; tests cover field ownership, ReferenceGrant policy where applicable, TLS and CA ownership, DNS responsibility, and endpoint stability.
-39. One artifact's OCI manifest digest traced without substitution through component build provenance, variant qualification and promotion, direct and GitOps installation records, publication, and disconnected mirroring; rebuilding or repacking after qualification is rejected.
-40. Two products sharing one installer-managed provider through direct/direct, GitOps/GitOps, and mixed deployers: remove the first consumer application without losing provider reconciliation or discoverability, publish a provider-only security fix through both product z-streams, promote variants independently, mirror recovery artifacts, and upgrade or remove safely from the surviving context without changing artifact or support authority during lifecycle handoff. Exercise an aggregate provider-plus-consumer change with failure before commit, immediately after the atomic decision, and during partial record finalization; prove rollback is available only before commit and no record exposes a mixed support state.
+39. One artifact's OCI manifest digest traced without substitution through component build provenance, payload and qualification publication, direct and GitOps installation records, and disconnected mirroring; rebuilding or repacking after qualification is rejected.
+40. Two products sharing one installer-managed provider through direct/direct, GitOps/GitOps, and mixed deployers: remove the first consumer application without losing provider reconciliation or discoverability, publish a provider-only security fix through both product z-streams, qualify platforms and offers independently, mirror recovery artifacts, and upgrade or remove safely from the surviving context without changing artifact or support authority during lifecycle handoff. Exercise an aggregate provider-plus-consumer change with failure before commit, immediately after the atomic decision, and during partial record finalization; prove rollback is available only before commit and no record exposes a mixed support state.
 41. Race two products requesting one installation ID in different namespaces. Only one can reserve it. Verify consistent target selection across status, diagnosis, upgrade, removal and support collection. Exercise two instances of the same bundle addressed by installation ID, bundle ID, and instance name. Verify that an ambiguous selector blocks before mutation. Status and JSON emit a copyable exact selector and deployer identity. Targeted direct apply or GitOps sync, rollback, and removal leave peer identity, application history, prune scope, and fields unchanged.
 42. Plan on cluster A, then prove direct apply, GitOps sync, resume, commit, and rollback all reject cluster B before Lease acquisition or any write on both OpenShift and a qualified xKS distribution, using the recorded canonical identity provider rather than context name or API URL.
 43. Exercise [per-writer recovery](modular-operator-component-migration.md#17-rollback-and-commit-point) from `prepared` and mixed writer states. Inject runner loss on both sides of the source fence, during ownership transfer and during restoration. Prove restoration precedes source writes, stale transitions fail and every continuous duty stays within its declared pause bound without dual writers.
@@ -805,7 +813,7 @@ Required lanes include:
 
 ### Phase 1: isolated working variant
 
-1. Finalize feature-bundle instantiation, managed-unit scope, cardinality and sharing, parent-release, variant-manifest, promotion-record, component-contract, integration-contract, and installation-record schemas.
+1. Finalize feature-bundle instantiation, managed-unit scope, cardinality and sharing, product-release, payload-snapshot, qualification-attachment, component-contract, integration-contract, and installation-record schemas.
 2. Implement the shared core and its structured API and event model.
 3. Implement the CLI and automated contract tests.
 4. Implement the TUI over the same API and events.
@@ -814,7 +822,7 @@ Required lanes include:
 7. Implement product- and bundle-scoped status, doctor, support-bundle, and image-inventory workflows.
 8. Demonstrate customer-owned provider discovery and wiring without a persistent RHAI assembly controller.
 9. Demonstrate the pilot's workload probes, an incremental named-instance update, and one current-installation migration with its declared recovery boundary.
-10. Pass the pilot's exact supported version, distribution, execution-mode, architecture, accelerator, and, when the release declares named profiles, product-profile matrix. Rehearse one product z-stream in which one component changes, unchanged artifact digests and workloads carry forward, one variant promotes while another remains pending, and the later promotion does not change the first. If Phase 1 declares no named profiles, record that limit explicitly instead of omitting the dimension.
+10. Pass the pilot's exact supported version, distribution, execution-mode, architecture, accelerator, and, when the release declares named profiles, product-profile matrix. Rehearse one product z-stream in which one component changes, unchanged artifact digests and workloads carry forward, one platform scope qualifies while another remains pending, and the later qualification does not change the first. If Phase 1 declares no named profiles, record that limit explicitly instead of omitting the dimension.
 11. Finalize and test the installer artifact trust policy, including connected and offline root distribution, signer scope, rotation, revocation, and fail-closed behavior.
 12. Generate or draft Phase 1 documentation with AI assistance where useful, assign an accountable reviewer, and execute every acceptance-path command and example against the referenced build.
 
@@ -823,7 +831,7 @@ Required lanes include:
 1. Complete a reviewed downstream-system inventory before implementation: accountable owners, source repositories, Konflux Application and Component objects where applicable, build pipeline inputs and outputs, signing and provenance policy, ReleasePlan and ReleasePlanAdmission or equivalent promotion authority, registry destinations, advisory flow, and artifact retention for every release, chart, image, migration, verification, and collector type.
 2. Review the variant with product, support, security, certification, release engineering, and field stakeholders.
 3. Onboard component repositories and pipelines to the component contract and prove that output provenance binds each exact manifest digest to its component release.
-4. Integrate parent assembly, variant qualification, independent promotion, trust-policy publication, and advisory z-streams into the inventoried product release systems with named owners and fail-closed gates.
+4. Integrate product assembly, payload publication, qualification, trust-policy publication, and advisory z-streams into the inventoried product release systems with named owners and fail-closed gates.
 5. Land the shared core, interfaces, charts, migration artifacts, support collectors, and must-gather workflows.
 6. Publish customer documentation, lifecycle policy, support policy, and disconnected content.
 7. Retire old assembly paths only after parity, migration, and production-release gates pass.
@@ -834,9 +842,9 @@ The target does not retain the RHAI Operator or module operators. Any time-bound
 
 **CLI and TUI behavior diverges.** Keep all decisions and mutations in the shared core; test both adapters against identical request and event fixtures.
 
-**Independent releases create unsupported skew.** Use immutable parent releases, promoted variant manifests, constraint resolution, contract tests, and product-level qualification.
+**Independent releases create unsupported skew.** Use immutable product releases, signed payload snapshots with qualification, constraint resolution, contract tests, and product-level qualification.
 
-**Customers become integration engineers.** Keep the parent release, promoted variant, and installer as the supported assembly layer; raw independent charts are not the primary workflow.
+**Customers become integration engineers.** Keep the product release, qualified payload, and installer as the supported assembly layer; raw independent charts are not the primary workflow.
 
 **Helm cannot manage CRD evolution safely.** Use dedicated CRD lifecycle artifacts and explicit plan stages.
 
@@ -849,7 +857,7 @@ The target does not retain the RHAI Operator or module operators. Any time-bound
 ## 26. Important open questions
 
 1. Exact product-foundation resources, if any, required by each product composition.
-2. Parent-release, variant-manifest, promotion-record, and component-contract schemas and signing authority.
+2. Product-release, payload-snapshot, qualification-attachment, and component-contract schemas and signing authority.
 3. Accepted non-interactive approval attestation format and the exact CLI syntax for supplying an expected plan digest.
 4. Installation-state retention, archival, and support-bundle limits after the ConfigMap and Lease schemas are prototyped.
 5. GitOps repository layout, approval integration, and garbage collection for completed stage Jobs and RBAC.
@@ -870,7 +878,8 @@ This architecture relates to the repository documents below and consolidates fin
 - [ADR 0004: Compose products from independently scoped lifecycle units](../adr/0004-product-scoped-installation.md)
 - [Operator Migration Options](operator-migration-options.md)
 - [CLI Implementation Language Decision](../adr/0007-cli-implementation-language.md)
-- [Independent Architecture and Accelerator Variant Promotion](variant-promotion.md)
+- [Variant Promotion and Qualification](variant-promotion.md) — superseded ADR 0006 artifact contract, retained as history
+- [Product Composition and Release Metadata](product-composition-and-release-metadata.md) — accepted release model ([ADR 0009](../adr/0009-product-composition-and-release-metadata.md))
 - [RHOAI 3.7 Hybrid Management Decision](rhoai-3.7-hybrid-management-decision.md)
 - [Feature Bundles and Product Composition](feature-bundles-and-product-composition.md)
 - [Shared Glossary](../glossary.md)

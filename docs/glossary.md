@@ -11,27 +11,27 @@ This glossary defines terms used across the draft architecture, decision records
 
 ## Usage conventions
 
-- Use **parent product release**, **variant manifest**, or **promotion record** instead of the unqualified word *release* when artifact identity matters.
+- Use **product release**, **payload snapshot**, or **qualification attachment** instead of the unqualified word *release* when artifact identity matters. **Parent product release**, **variant manifest** and **promotion record** name the superseded artifacts of [ADR 0006](adr/0006-independent-variant-promotion.md); use them only as history.
 - Use **component release** for an independently published component and **product release** for the qualified, tested, supported customer assembly. Do not use unqualified *release* when that distinction matters.
-- The **parent product release**, **variant manifest**, and **promotion record** are three separately pinned artifact kinds: each is immutable and signed with its own digest, each is resolved and verified independently, and none contains another — the promotion record binds digests by reference.
+- The **product release**, **payload snapshot**, and **qualification attachment** are separately pinned artifact kinds: each is immutable and signed with its own digest, each is resolved and verified independently, and none contains another — the snapshot references products and attachments by digest, and the attachment binds approved scopes and inventories by digest.
 - Use **product version** for the customer-visible version and a **digest** for immutable artifact identity.
 - Use **manager** for software that controls lifecycle state, **deployer** for the mechanism applying a plan, and **field manager** for Kubernetes Server-Side Apply ownership.
 - Use **rollback**, **restore**, and **forward recovery** only according to the declared recovery class.
-- A walkthrough or fixture is **illustrative** unless a proposed interface or architecture document explicitly makes the behavior part of its contract.
+- A walkthrough or fixture is **illustrative** unless a proposed interface or architecture document explicitly makes it part of its contract.
 
 ## Terms
 
 ### Accelerator variant
 
-A materialized product variant for an accelerator family or stack, such as NVIDIA. It is identified by a variant slot and may also constrain CPU architecture, drivers, operators, and component artifacts.
+A qualified product selection for an accelerator family or stack, such as NVIDIA. In the accepted release model it is an accelerator scope within a payload entry's qualification rather than a separately promoted artifact; it may also constrain CPU architecture, drivers, operators, and component artifacts.
 
 ### Architecture variant
 
-A materialized product variant for one CPU architecture or an explicitly supported architecture set, such as `amd64` or `arm64`. In this repository, *architecture* means CPU instruction-set architecture unless the text says *system architecture*.
+A qualified product selection for one CPU architecture or an explicitly supported architecture set, such as `amd64` or `arm64`. In this repository, *architecture* means CPU instruction-set architecture unless the text says *system architecture*. In the accepted release model, platform availability is a payload fact qualified per product entry rather than a separately promoted artifact.
 
 ### Assembly identity
 
-The immutable digest of the parent product release. All promoted variants of one product version share this common identity while retaining their own variant and promotion digests.
+The immutable digest of the product release. All qualified scopes of one product version share this common identity while the payload snapshot and qualification digests vary.
 
 ### Capability
 
@@ -39,7 +39,7 @@ An implementation or environmental function supplied by a component, shared serv
 
 ### Channel
 
-A mutable discovery label, such as `stable` or `early-access`, that helps locate candidate product versions. A channel is not immutable release identity and must resolve to pinned parent, variant, and promotion digests before planning.
+A mutable discovery label, such as `stable` or `early-access`, that helps locate candidate product versions. A channel is not immutable release identity and must resolve to pinned product, payload, and qualification digests before planning.
 
 ### Checkpoint
 
@@ -59,7 +59,7 @@ A small controller shipped beside a component for one named continuous product-d
 
 ### Compatibility envelope
 
-The parent product release's default component release and exact additional component version-and-digest entries qualified for that product version, together with cross-component constraints, security floors, denied versions, and test evidence. Membership of individual components is necessary but may not be sufficient for the complete graph.
+The product release's default component release and exact additional component version-and-digest entries qualified for that product version, together with cross-component constraints, security floors, denied versions, and test evidence. Membership of individual components is necessary but may not be sufficient for the complete graph.
 
 ### Compatible
 
@@ -71,7 +71,7 @@ An independently owned product building block with a versioned component contrac
 
 ### Component contract
 
-Versioned machine-readable metadata describing a component's immutable build inputs and output slots, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact; the promoted variant binds output slots to exact executable OCI manifest digests.
+Versioned machine-readable metadata describing a component's immutable build inputs and output slots, dependencies, capabilities, configuration surface, ownership, RBAC, health, lifecycle, diagnostics, and recovery behavior. It is normally published inside the component release rather than as a separate artifact; the qualification attachment's executable inventory binds output slots to exact chart and image digests for the qualified target.
 
 ### Component release
 
@@ -119,7 +119,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, instantiation policy, and support level. A bundle has no derived Kubernetes scope and may compose cluster-scoped and namespace-scoped managed units together. Its contract separately declares whether it is selected once or supports multiple named instances. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing parent product release, not a Kubernetes custom resource.
+A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, instantiation policy, and support level, and independently binds its selection policy as required, default, or optional. A bundle has no derived Kubernetes scope and may compose cluster-scoped and namespace-scoped managed units together. Its contract separately declares whether it is selected once or supports multiple named instances. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. It is composition metadata in each referencing product release, not a Kubernetes custom resource.
 
 ### Feature-bundle instance
 
@@ -139,7 +139,7 @@ Execution in which `rhai` renders immutable, digest-pinned chart declarations an
 
 ### Helm release
 
-Helm's stored instance of a chart in a cluster, with a release name, namespace, revision, values, and status. It is distinct from an OpenShift AI product version, parent product release, or component release. Helm stores its records in the cluster — normally as Secrets in the release namespace — and they describe Helm's operation state, not continuously reconciled workload health.
+Helm's stored instance of a chart in a cluster, with a release name, namespace, revision, values, and status. It is distinct from an OpenShift AI product version, product release, payload snapshot, or component release. Helm stores its records in the cluster — normally as Secrets in the release namespace — and they describe Helm's operation state, not continuously reconciled workload health.
 
 ### Hybrid component graph
 
@@ -151,7 +151,7 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed product composition with a stable installation ID unique across all products on the cluster. Its installation record identifies the committed product version, promoted variant, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
+One managed product composition with a stable installation ID unique across all products on the cluster. Its installation record identifies the committed product version, payload snapshot and applicable qualification, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
 
 ### Independent lifecycle operation
 
@@ -167,7 +167,7 @@ The lifecycle boundary declared for one managed unit rather than for a product o
 
 ### Installation record
 
-Versioned cluster state containing the last committed product and variant identity, selected feature bundles or named bundle instances, resolved components and dependency choices, managed-unit identities and sharing policy, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+Versioned cluster state containing the last committed product, payload and qualification identity, selected feature bundles or named bundle instances, resolved components and dependency choices, managed-unit identities and sharing policy, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
 
 ### Lease
 
@@ -195,7 +195,11 @@ A component whose lifecycle remains under the RHAI Operator, installed and upgra
 
 ### Parent product release
 
-The immutable, signed artifact defining the common meaning of one product version: component compatibility envelopes, manager assignments, recovery contracts, support policy, and permitted variant slots. Its digest is the assembly identity. It deliberately does not contain future child digests. It is pinned and verified as its own artifact; nothing else embeds it.
+Historical term from the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) model: the immutable, signed artifact defining the common meaning of one product version, with component compatibility envelopes, manager assignments, recovery contracts, support policy, and permitted variant slots. Replaced by the **product release** and **payload snapshot** of [ADR 0009](adr/0009-product-composition-and-release-metadata.md); retained for history.
+
+### Payload snapshot
+
+A signed, immutable OCI artifact that is the distribution's discovery entry point. Each entry references one product release by exact digest, lists its qualified platforms, binds one qualification attachment by digest, and names the exact active runtime offers. A new snapshot changes availability; it never changes a published product release. ([ADR 0009](adr/0009-product-composition-and-release-metadata.md))
 
 ### Plan
 
@@ -207,7 +211,7 @@ The canonical digest of the executable content of a plan. Interactive confirmati
 
 ### Platform payload
 
-The verified three-digest tuple of parent product release, variant manifest, and promotion record, with their activation and compatibility rules, resolved and pinned before planning. These remain three separate immutable artifacts: the variant references its parent, and the promotion record references both parent and variant. Umbrella synonyms in other documents include *release record*; the installer consumes the tuple as the platform payload.
+Historical term from the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) model: the verified three-digest tuple of parent product release, variant manifest, and promotion record, resolved and pinned before planning. In the accepted model, the equivalent pinned identity is the payload snapshot, product release, and qualification attachment ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)). Umbrella synonyms in older documents include *release record*.
 
 ### Platform operator
 
@@ -219,23 +223,27 @@ An independently releasable and supportable Red Hat AI assembly presented to cus
 
 ### Product profile
 
-An optional named composition used only when one immutable parent product release offers multiple supported deployment shapes. A profile supplies a fully expanded required, default, and optional feature-bundle selection map plus product-specific constraints. It is release policy, not a mutable Helm values preset or an inheritance layer.
+An optional named composition used only when one immutable product release offers multiple supported deployment shapes. A profile supplies a fully expanded required, default, and optional feature-bundle selection map plus product-specific constraints. It is release policy, not a mutable Helm values preset or an inheritance layer.
 
 ### Product release
 
-The customer-visible, qualified, tested, and supported product assembly. It identifies the exact component releases and combinations, integrations, transitions, recovery contracts, and evidence it supports. In the artifact model, the parent product release defines common policy and a variant becomes installable only when its variant manifest is bound by a promotion record. Qualifying a newly published component release requires a new product release; support metadata is not added retroactively.
+The customer-visible, qualified, tested, and supported product assembly. It identifies the exact component releases and combinations, integrations, transitions, recovery contracts, and evidence it supports. A product becomes selectable on a platform only when a payload entry's qualification covers it. Qualifying a newly published component release requires a new product release — except for a compatible optional runtime within an approved feature's scope ([ADR 0009](adr/0009-product-composition-and-release-metadata.md)) — and support metadata is not added retroactively.
 
 ### Product version
 
-The customer-visible immutable version, such as `3.8.0`, assigned to one parent product release. Availability of that version is qualified by architecture and accelerator variant; a product version alone is not a complete installable identity.
+The customer-visible immutable version, such as `3.8.0`, assigned to one product release. Availability of that version is qualified per platform and accelerator scope by the payload entry; a product version alone is not a complete installable identity.
 
 ### Promotion record
 
-An immutable, signed artifact binding one qualified variant-manifest digest to one parent product release and one permitted variant slot. It references the parent and variant by digest and embeds neither. Correcting a promoted variant requires a new product z-stream.
+Historical term from the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) model: an immutable, signed artifact binding one qualified variant-manifest digest to one parent product release and one permitted variant slot. Replaced by the qualification attachment and payload snapshot of [ADR 0009](adr/0009-product-composition-and-release-metadata.md); retained for history.
+
+### Qualification attachment
+
+An immutable, signed OCI artifact referenced by a payload entry. It lists the independently approved scopes — platform and accelerator requirements, applicable runtime names, exact executable inventories, controlled values, environment requirements, supported source and target digests, retention, recovery and permitted transitions — each bound to a stable decision digest. Partial approvals never combine into a mixed scope. ([ADR 0009](adr/0009-product-composition-and-release-metadata.md))
 
 ### Qualified
 
-Included by exact identity in the applicable parent and promoted variant and backed by the required evidence for its declared support level. A qualified component combination must also satisfy all graph-wide constraints.
+Included by exact identity in the applicable product release and qualification scope and backed by the required evidence for its declared support level. A qualified component combination must also satisfy all graph-wide constraints.
 
 ### Recovery class
 
@@ -253,7 +261,7 @@ The resources, data, endpoints, owners, and managers that one transition must re
 
 ### Release record
 
-An umbrella phrase for signed release metadata. Use the precise terms **parent product release**, **variant manifest**, and **promotion record** whenever identity or mutability matters.
+An umbrella phrase for signed release metadata. Use the precise terms **product release**, **payload snapshot**, and **qualification attachment** whenever identity or mutability matters. **Parent product release**, **variant manifest**, and **promotion record** are the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) terms.
 
 ### RHAI Operator
 
@@ -267,6 +275,10 @@ An operation that returns management and workload behavior to the pinned source 
 
 One durable execution of an approved plan. A run has an identifier, journal, state transitions, checkpoints, evidence, Lease fencing information, and final outcome. A plan may be reviewed before a run exists.
 
+### Runtime offer
+
+An entry in a payload snapshot that makes one exact runtime component release selectable for one product release, feature, and platform within its signed scope. Offers cannot change the controller, shared APIs or provider ownership. Retiring an offer closes new selections while installed support, update and pre-commit recovery paths continue under their qualified decisions. ([ADR 0009](adr/0009-product-composition-and-release-metadata.md))
+
 ### Shared installer core
 
 The UI-independent application logic used by the CLI, TUI, tests, direct executor, and GitOps renderer for discovery, compatibility, planning, approval, execution, recovery, health, and support.
@@ -277,7 +289,7 @@ A product or customer-provided capability consumed by multiple components, such 
 
 ### Shared-provider record
 
-Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; exact executable digests; install-time trust-policy identity and verdict; cluster lifecycle manager and deployer identity; Lease and active run; deletion policy; recorded plus discovered consumers; and each consumer's parent, variant, and promotion tuple from which product support eligibility is derived. It is not a runtime control plane or a support authority. Customer-owned providers remain external and are referenced rather than adopted into this record.
+Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; exact executable digests; install-time trust-policy identity and verdict; cluster lifecycle manager and deployer identity; Lease and active run; deletion policy; recorded plus discovered consumers; and each consumer's product, payload, and qualification identity from which product support eligibility is derived. It is not a runtime control plane or a support authority. Customer-owned providers remain external and are referenced rather than adopted into this record.
 
 ### Source and target
 
@@ -301,11 +313,11 @@ The earliest phase at which a capability may enter `rhai`. Installer integration
 
 ### Variant manifest
 
-An immutable, signed child of one parent product release. It materializes exact platform-specific charts, images, controllers, lifecycle artifacts, constraints, and evidence for one permitted architecture and accelerator slot. A candidate is not installable until a promotion record binds it. It is pinned and verified separately from its parent.
+Historical term from the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) model: an immutable, signed child of one parent product release materializing exact platform-specific artifacts for one permitted slot. Replaced by the qualification attachment's executable inventory and payload offers of [ADR 0009](adr/0009-product-composition-and-release-metadata.md); retained for history.
 
 ### Variant slot
 
-A normalized architecture and accelerator coordinate permitted by a parent product release, such as `linux-amd64-cpu` or `linux-amd64-nvidia`. Adding an unanticipated slot requires a new parent and product version.
+Historical term from the superseded [ADR 0006](adr/0006-independent-variant-promotion.md) model: a normalized architecture and accelerator coordinate permitted by a parent product release. The accepted model expresses the same coordinate as a platform and accelerator scope within a payload entry's qualification.
 
 ### Workload verification
 
