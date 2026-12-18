@@ -73,7 +73,7 @@ Flags:
       --context string   kubeconfig context or demo fixture name
       --demo             use local fixtures without reading kubeconfig
   -h, --help             help for rhai
-  -v, --verbose          show plan and status details, including the installation ID
+  -v, --verbose          show target identity, checks and status evidence
 
 Use "rhai [command] --help" for more information about a command.
 ```
@@ -341,7 +341,7 @@ Flags:
       --installation string   inspect this fixture installation
       --product string        filter by demo product ID
       --run string            inspect this fixture run
-  -v, --verbose               show plan and status details, including the installation ID
+  -v, --verbose               show target identity, checks and status evidence
 
 Global Flags:
       --demo   use local fixtures without reading kubeconfig

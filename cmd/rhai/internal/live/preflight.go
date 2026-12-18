@@ -14,10 +14,11 @@ import (
 // Requirements comes from the selected CPU product, never from demo fixtures.
 // Production has no verified product yet (#44). An absent contract cannot pass.
 type Requirements struct {
-	Platform     string
-	Versions     []string
-	Providers    []Provider
-	HelmReleases []string
+	Platform          string
+	Versions          []string
+	Providers         []Provider
+	HelmReleases      []string
+	RequiredOperators []string // OpenShift ClusterOperator names from the product contract.
 }
 
 type Provider struct {
@@ -32,12 +33,12 @@ type item struct {
 		Labels          map[string]string
 	}
 	Spec struct {
-		Name, Channel string
-		Unschedulable bool
+		Name, Channel, Version string
+		Unschedulable          bool
 	}
 	Status struct {
 		Phase, InstalledCSV string
-		Conditions          []struct{ Type, Status string }
+		Conditions          []struct{ Type, Status, Reason, LastTransitionTime string }
 		Allocatable         map[string]resource.Quantity
 	}
 }
@@ -79,6 +80,7 @@ const jsonType = "application/json"
 
 func (s scan) inspect(req *Requirements) *core.Problem {
 	r := s.report
+	s.progress("Connecting to the API server")
 	var version struct{ GitVersion string }
 	if p := s.get("/version", jsonType, &version); p != nil {
 		return p
@@ -87,6 +89,7 @@ func (s scan) inspect(req *Requirements) *core.Problem {
 	if r.Kubernetes == "" {
 		return incomplete("Kubernetes version")
 	}
+	s.progress("Identifying the cluster")
 	var groups metav1.APIGroupList
 	if p := s.get("/apis", jsonType, &groups); p != nil {
 		return p
@@ -115,6 +118,7 @@ func (s scan) inspect(req *Requirements) *core.Problem {
 		r.ClusterID = ns.Metadata.UID
 	}
 	r.Checks = append(r.Checks, "Cluster identity and versions")
+	s.progress("Checking node capacity")
 	if p := s.nodes(); p != nil {
 		return p
 	}
@@ -123,11 +127,17 @@ func (s scan) inspect(req *Requirements) *core.Problem {
 	if binding != nil && binding.Platform != r.Platform {
 		binding = nil
 	}
+	if r.Platform == "OpenShift" {
+		if p := s.clusterOperators(binding); p != nil {
+			return p
+		}
+	}
+	s.progress("Checking existing installations")
 	if p := s.ownership(groups, binding); p != nil {
 		return p
 	}
 	if req == nil || len(req.Versions) == 0 {
-		r.Blockers = append(r.Blockers, core.Block("REQUIREMENTS_PENDING", "RHAI Inference prerequisites are not available in this build.", "Retry with a build containing the verified CPU product inputs (#44)."))
+		r.Blockers = append(r.Blockers, core.Block("REQUIREMENTS_PENDING", "This preview cannot verify all product requirements.", "Use a build with verified prerequisites before installing."))
 		return nil
 	}
 	versionToCheck := r.Kubernetes
@@ -150,14 +160,35 @@ func (s scan) openShiftIdentity() *core.Problem {
 	var cv struct {
 		Spec   struct{ ClusterID string }
 		Status struct {
-			Desired struct{ Version string }
-			History []struct{ State, Version string }
+			Conditions []struct{ Type, Status, Reason string }
+			Desired    struct{ Version string }
+			History    []struct{ State, Version string }
 		}
 	}
 	if p := s.get("/apis/config.openshift.io/v1/clusterversions/version", jsonType, &cv); p != nil {
 		return p
 	}
 	r.ClusterID = cv.Spec.ClusterID
+	// Availability and failure are independent ClusterVersion conditions.
+	// Report both without inventing an additional qualification policy.
+	for _, condition := range cv.Status.Conditions {
+		switch condition.Type {
+		case "Available":
+			switch condition.Status {
+			case "True":
+				r.PlatformStatus = "Available"
+			case "False":
+				r.PlatformStatus = "Unavailable"
+			}
+		case "Failing":
+			if condition.Status == "True" {
+				r.PlatformWarning = condition.Reason
+				if r.PlatformWarning == "" {
+					r.PlatformWarning = "ClusterVersion reports a failure"
+				}
+			}
+		}
+	}
 	for _, h := range cv.Status.History {
 		if h.State == "Completed" {
 			r.OpenShift = h.Version
@@ -177,30 +208,47 @@ func (s scan) nodes() *core.Problem {
 	var cpu, memory resource.Quantity
 	var missingCapacity bool
 	r := s.report
+	var total, ready, workers, readyWorkers, eligible int
 	p := s.list("/api/v1/nodes", jsonType, func(n item) {
-		if n.Spec.Unschedulable || n.Metadata.Labels["kubernetes.io/os"] != "linux" || n.Metadata.Labels["kubernetes.io/arch"] != "amd64" {
-			return
+		total++
+		_, worker := n.Metadata.Labels["node-role.kubernetes.io/worker"]
+		if worker {
+			workers++
 		}
+		isReady := false
 		for _, c := range n.Status.Conditions {
-			if c.Type == "Ready" && c.Status == "True" {
-				nodeCPU, nodeMemory := n.Status.Allocatable["cpu"], n.Status.Allocatable["memory"]
-				if nodeCPU.Sign() <= 0 || nodeMemory.Sign() <= 0 {
-					missingCapacity = true
-					break
-				}
-				r.ReadyNodes++
-				cpu.Add(nodeCPU)
-				memory.Add(nodeMemory)
+			if c.Type == "Ready" {
+				isReady = c.Status == "True"
 				break
 			}
 		}
+		if !isReady {
+			return
+		}
+		ready++
+		if worker {
+			readyWorkers++
+		}
+		if n.Spec.Unschedulable || n.Metadata.Labels["kubernetes.io/os"] != "linux" || n.Metadata.Labels["kubernetes.io/arch"] != "amd64" {
+			return
+		}
+		nodeCPU, nodeMemory := n.Status.Allocatable["cpu"], n.Status.Allocatable["memory"]
+		if nodeCPU.Sign() <= 0 || nodeMemory.Sign() <= 0 {
+			missingCapacity = true
+			return
+		}
+		eligible++
+		cpu.Add(nodeCPU)
+		memory.Add(nodeMemory)
 	})
 	if p != nil {
 		return p
 	}
+	r.TotalNodes, r.TotalReadyNodes, r.Workers, r.ReadyWorkers = total, ready, workers, readyWorkers
 	if missingCapacity {
 		return incomplete("allocatable CPU and memory")
 	}
+	r.ReadyNodes = eligible
 	if r.ReadyNodes == 0 {
 		r.Blockers = append(r.Blockers, core.Block("NO_CPU_NODES", "No Ready, uncordoned Linux amd64 nodes.", "Check node readiness and architecture, then retry."))
 	} else {
@@ -211,6 +259,7 @@ func (s scan) nodes() *core.Problem {
 }
 
 func (s scan) conflict(kind string, v item) {
+	s.report.Records = append(s.report.Records, core.InstallationRecord{Kind: kind, Namespace: v.Metadata.Namespace, Name: v.Metadata.Name})
 	name := v.Metadata.Name
 	if ns := v.Metadata.Namespace; ns != "" {
 		name = ns + "/" + name
@@ -220,6 +269,7 @@ func (s scan) conflict(kind string, v item) {
 
 func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Problem {
 	before := len(s.report.Blockers)
+	var evidence installationEvidence
 	// A missing optional CRD is normal on a fresh cluster. If advertised,
 	// a failed list (including 404) is inconclusive, never evidence of absence.
 	for _, g := range groups.Groups {
@@ -236,12 +286,19 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 			return incomplete(g.Name)
 		}
 		path := "/apis/" + g.Name + "/" + g.PreferredVersion.Version + "/" + plural
-		if p := s.list(path, jsonType, func(v item) { s.conflict(plural, v) }); p != nil {
+		if p := s.list(path, jsonType, func(v item) {
+			s.conflict(plural, v)
+			if plural == "datascienceclusters" {
+				evidence.dsc = append(evidence.dsc, v.Status.Phase)
+			} else {
+				evidence.dsci = append(evidence.dsci, v.Status.Phase)
+			}
+		}); p != nil {
 			return p
 		}
 	}
 	if hasGroup(groups, "operators.coreos.com") {
-		if p := s.operators(req); p != nil {
+		if p := s.operators(req, &evidence); p != nil {
 			return p
 		}
 	} else if req != nil {
@@ -249,6 +306,8 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 			s.missingProvider(dep)
 		}
 	}
+	s.report.Installation = evidence.summary()
+	s.progress("Checking Helm and installer records")
 	seen := map[string]bool{}
 	for _, path := range []string{"/api/v1/secrets", "/api/v1/configmaps"} {
 		p := s.list(path, metadataOnly, func(v item) {
@@ -283,7 +342,7 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 	return nil
 }
 
-func (s scan) operators(req *Requirements) *core.Problem {
+func (s scan) operators(req *Requirements, evidence *installationEvidence) *core.Problem {
 	const olm = "/apis/operators.coreos.com/v1alpha1/"
 	subs := map[string]item{}
 	csv := map[string]string{}
@@ -291,6 +350,7 @@ func (s scan) operators(req *Requirements) *core.Problem {
 		pkg := v.Spec.Name
 		if pkg == "rhods-operator" || pkg == "opendatahub-operator" || pkg == "rhoai-operator" {
 			s.conflict("OLM Subscription", v)
+			evidence.subs = append(evidence.subs, v)
 		}
 		subs[v.Metadata.Namespace+"/"+pkg] = v
 	}); p != nil {
@@ -300,6 +360,7 @@ func (s scan) operators(req *Requirements) *core.Problem {
 		name := v.Metadata.Name
 		if v.Metadata.Labels["olm.copiedFrom"] == "" && (strings.HasPrefix(name, "rhods-operator.") || strings.HasPrefix(name, "opendatahub-operator.") || strings.HasPrefix(name, "rhoai-operator.")) {
 			s.conflict("ClusterServiceVersion", v)
+			evidence.csvs = append(evidence.csvs, v)
 		}
 		csv[v.Metadata.Namespace+"/"+name] = v.Status.Phase
 	}); p != nil {
@@ -309,6 +370,7 @@ func (s scan) operators(req *Requirements) *core.Problem {
 		return nil
 	}
 	for _, dep := range req.Providers {
+		s.progress("Checking required providers")
 		sub := subs[dep.Namespace+"/"+dep.Package]
 		ready := sub.Spec.Channel == dep.Channel && csv[dep.Namespace+"/"+sub.Status.InstalledCSV] == "Succeeded"
 		for _, api := range dep.APIs {

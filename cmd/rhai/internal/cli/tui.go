@@ -140,6 +140,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Pl
 	if err != nil {
 		return a.fail(cmd, err)
 	}
+	if m.live != nil && m.live.printCommand != "" {
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), m.live.printCommand)
+		return err
+	}
 	if m.screen == screenPreviewDone {
 		if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
 			return err
@@ -588,10 +592,14 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	switch msg := msg.(type) {
+	case liveFrame:
+		if m.live != nil && m.screen == screenReading && int(msg) == m.live.generation {
+			m.live.frame++
+			return m, nextLiveFrame(int(msg))
+		}
 	case inspected:
 		if m.live != nil && m.screen == screenReading && msg.generation == m.live.generation {
-			m.live.report = msg.report
-			m.set(screenStatus)
+			m.finishInspection(msg.report)
 		}
 	case tea.PasteMsg:
 		if m.editingPath() {
@@ -665,10 +673,19 @@ func (m *ui) finishResult(msg operationDone) {
 }
 
 func (m *ui) supportsDetails() bool {
+	if m.live != nil && m.screen == screenStatus {
+		return m.live.page == "" || m.live.warning != nil
+	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
 
 func (m *ui) detailHint() string {
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil {
+		if m.details {
+			return "d Warning"
+		}
+		return "d Technical details"
+	}
 	if m.details {
 		return "d Summary"
 	}
@@ -708,15 +725,48 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 		return nil
 	}
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil {
+		page := m.live.warning
+		switch msg.String() {
+		case "left", "right":
+			step := 1
+			if msg.String() == "left" {
+				step = -1
+			}
+			page.index = (page.index + step + len(page.items)) % len(page.items)
+			m.scroll, m.cursor, m.feedback = 0, 0, ""
+			return nil
+		case "d", "esc":
+			if msg.String() == "esc" && !m.details {
+				m.backToStatus()
+			} else {
+				m.details, m.scroll, m.feedback = !m.details, 0, ""
+			}
+			return nil
+		}
+	}
+	if m.live != nil && m.screen == screenContext && m.live.targetDetails {
+		switch msg.String() {
+		case "esc", "d":
+			m.live.targetDetails, m.scroll = false, 0
+			return nil
+		case "pgup", "pgdown", "enter":
+			// Keep the original selection fixed while reading its details.
+		default:
+			return nil
+		}
+	}
 	if m.screen == screenContext || m.screen == screenBundles {
 		if msg.String() == "/" {
+			if m.live != nil && m.filter == "" {
+				m.live.filterOrigin = m.cursor
+			}
 			m.scroll = 0
 			m.filtering = true
 			return nil
 		}
 		if msg.String() == "esc" && m.filter != "" {
-			m.filter = ""
-			m.cursor = 0
+			m.clearFilter()
 			return nil
 		}
 	}
@@ -740,6 +790,10 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		if m.atHome() {
 			return tea.Quit
 		}
+		if m.live != nil && m.screen == screenStatus && m.live.page != "" {
+			m.backToStatus()
+			return nil
+		}
 		if m.live != nil {
 			m.set(screenContext)
 			return nil
@@ -754,7 +808,16 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.cursor++
 		}
 	case "d":
-		if m.supportsDetails() {
+		if m.live != nil && m.screen == screenContext && m.cursor < len(items) {
+			_, m.live.targetDetails = m.live.target(items[m.cursor].key)
+			m.scroll = 0
+		} else if m.live != nil && m.screen == screenStatus {
+			if m.live.page == "" {
+				m.openStatusPage(primaryDetails(m.live.report).key)
+			} else {
+				m.backToStatus()
+			}
+		} else if m.supportsDetails() {
 			m.details = !m.details
 			m.scroll = 0
 		}

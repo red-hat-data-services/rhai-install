@@ -19,11 +19,16 @@ type nextCommand struct {
 // Keep copied commands on fixtures even when live discovery becomes the default.
 func demoCommand(args ...string) string {
 	for i, arg := range args {
-		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
-			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
-		}
+		args[i] = shellArgument(arg)
 	}
 	return "rhai --demo " + strings.Join(args, " ")
+}
+
+func shellArgument(arg string) string {
+	if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
+		return "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
+	}
+	return arg
 }
 
 // Action IDs describe intent. Include the actual command path for each
@@ -106,7 +111,11 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
 	default:
 		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
-		flags.BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
+		verboseHelp := "show plan and status details, including the installation ID"
+		if !cmd.HasParent() || cmd.Name() == "status" {
+			verboseHelp = "show target identity, checks and status evidence"
+		}
+		flags.BoolVarP(&a.verbose, "verbose", "v", false, verboseHelp)
 	}
 	if cmd.HasParent() {
 		flags.StringVar(&a.format, "format", "text", "result format (text or json)")

@@ -94,7 +94,7 @@ contexts:
 - name: demo-helm
   context: {cluster: test, user: tester}
 - name: alternate
-  context: {cluster: test, user: tester}
+  context: {cluster: test, user: tester, namespace: sandbox}
 `, server.URL)
 	path := filepath.Join(t.TempDir(), "config")
 	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
@@ -113,19 +113,22 @@ func TestPlatforms(t *testing.T) {
 			if p != nil || len(targets) != 2 || !targets[1].Current || targets[0].Name != "alternate" || calls.Load() != 0 {
 				t.Fatal(targets, p)
 			}
-			if r := c.Inspect(t.Context(), "absent"); !r.Failed || calls.Load() != 0 {
+			if targets[0].Namespace != "sandbox" || targets[1].Namespace != "default" || targets[0].Cluster != "test" || targets[0].User != "tester" {
+				t.Fatal(targets)
+			}
+			if r := c.Inspect(t.Context(), "absent", nil); !r.Failed || calls.Load() != 0 {
 				t.Fatal(r)
 			}
-			r := c.Inspect(t.Context(), "")
+			r := c.Inspect(t.Context(), "", nil)
 			if r.Eligibility() != "incomplete" || r.Context != "demo-helm" || r.ClusterID != test.id || r.Platform != test.platform || r.ReadyNodes != 1 || r.CPU != "3500m" || r.Memory != "8Gi" {
 				t.Fatalf("%+v", r)
 			}
 			c.Requirements = &Requirements{Platform: test.platform, Versions: []string{test.version}}
-			if got := c.Inspect(t.Context(), "alternate"); got.Eligibility() != "eligible" || got.Context != "alternate" {
+			if got := c.Inspect(t.Context(), "alternate", nil); got.Eligibility() != "eligible" || got.Context != "alternate" {
 				t.Fatalf("%+v", got)
 			}
 			c.Requirements.Versions = []string{"different"}
-			if got := c.Inspect(t.Context(), ""); got.Eligibility() != "blocked" {
+			if got := c.Inspect(t.Context(), "", nil); got.Eligibility() != "blocked" {
 				t.Fatal(got)
 			}
 		})
@@ -147,7 +150,7 @@ func TestDiscoveryFailures(t *testing.T) {
 			api := responses(tc.path != namespace)
 			api[tc.path] = tc.body
 			serve(t, api)
-			r := (Client{}).Inspect(t.Context(), "")
+			r := (Client{}).Inspect(t.Context(), "", nil)
 			data, _ := json.Marshal(r)
 			if !r.Failed || r.Eligibility() != "unknown" || r.Blockers[0].Reason != tc.reason || strings.Contains(string(data), "sensitive") || strings.Contains(string(data), "test-only") {
 				t.Fatal(string(data))
@@ -189,7 +192,7 @@ func TestFreshInstallBlockers(t *testing.T) {
 				api[key] = `{"kind":"PartialObjectMetadataList","items":[{"metadata":{"name":"rhai-run-abc"}}]}`
 			}
 			serve(t, api)
-			r := (Client{}).Inspect(t.Context(), "")
+			r := (Client{}).Inspect(t.Context(), "", nil)
 			if r.Eligibility() != "blocked" || len(r.Blockers) != 2 {
 				t.Fatalf("%+v", r)
 			}
@@ -215,7 +218,7 @@ func TestCustomerOwnedOperator(t *testing.T) {
 			api["/apis/test.io/v1"] = `{"resources":[{"name":"widgets"}]}`
 		}
 		serve(t, api)
-		got := client.Inspect(t.Context(), "alternate")
+		got := client.Inspect(t.Context(), "alternate", nil)
 		if ready {
 			if got.Eligibility() != "eligible" {
 				t.Fatal(got)
@@ -236,8 +239,153 @@ func TestCustomerOwnedOperator(t *testing.T) {
 func TestNativeTargetSkipsOpenShiftBindings(t *testing.T) {
 	serve(t, responses(false))
 	c := Client{Requirements: &Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}, Providers: []Provider{{Package: "ocp-only"}}}}
-	got := c.Inspect(t.Context(), "")
+	got := c.Inspect(t.Context(), "", nil)
 	if got.Eligibility() != "blocked" || len(got.Blockers) != 1 || got.Blockers[0].Reason != "UNSUPPORTED_VERSION" {
 		t.Fatal(got)
+	}
+}
+
+const operatorPath = "/apis/config.openshift.io/v1/clusteroperators"
+
+const insightsWarning = `{"items":[{"metadata":{"name":"insights"},"status":{"conditions":[{"type":"Available","status":"False","reason":"NotAuthorized","lastTransitionTime":"2026-12-12T13:32:51Z"},{"type":"Degraded","status":"True","reason":"NotAuthorized"}]}},{"metadata":{"name":"network"},"status":{"conditions":[{"type":"Available","status":"True"},{"type":"Degraded","status":"False"}]}}]}`
+
+func TestInstallationEvidence(t *testing.T) {
+	for _, tc := range []struct{ state, want string }{
+		{"installed", "Ready"}, {"wrong namespace", "Unknown"}, {"wrong CSV", "Unknown"}, {"missing DSC", "Unknown"}, {"unready DSC", "Not ready"}, {"failed operator", "Not ready"}, {"ambiguous", "Unknown"}, {"copied", "Unknown"},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			api := responses(true)
+			api[operatorPath] = insightsWarning
+			api[clusterVersion] = strings.Replace(api[clusterVersion], `"desired":`, `"conditions":[{"type":"Failing","status":"True","reason":"ClusterOperatorNotAvailable"},{"type":"Available","status":"True"}],"desired":`, 1)
+			for group, plural := range map[string]string{"datasciencecluster.opendatahub.io": "datascienceclusters", "dscinitialization.opendatahub.io": "dscinitializations"} {
+				api[groupsPath] = strings.Replace(api[groupsPath], "]}", `,{"name":"`+group+`","preferredVersion":{"version":"v1"}}]}`, 1)
+				path := "/apis/" + group + "/v1/" + plural
+				api[path] = `{"items":[{"metadata":{"name":"existing"},"status":{"phase":"Ready"}}]}`
+				if plural == "datascienceclusters" {
+					switch tc.state {
+					case "missing DSC":
+						api[path] = `{"items":[]}`
+					case "unready DSC":
+						api[path] = strings.ReplaceAll(api[path], "Ready", "Failed")
+					}
+				}
+			}
+			sub := `{"metadata":{"name":"operator","namespace":"ns"},"spec":{"name":"rhods-operator"},"status":{"installedCSV":"rhods-operator.v3.6.0"}}`
+			csv := `{"metadata":{"name":"rhods-operator.v3.6.0","namespace":"ns"},"spec":{"version":"3.6.0"},"status":{"phase":"Succeeded"}}`
+			switch tc.state {
+			case "wrong namespace":
+				csv = strings.ReplaceAll(csv, `"ns"`, `"other"`)
+			case "wrong CSV":
+				sub = strings.ReplaceAll(sub, "3.6.0", "3.7.0")
+			case "failed operator":
+				csv = strings.ReplaceAll(csv, "Succeeded", "Failed")
+			case "ambiguous":
+				sub += "," + sub
+			case "copied":
+				csv = strings.Replace(csv, `"metadata":{`, `"metadata":{"labels":{"olm.copiedFrom":"another"},`, 1)
+			}
+			api[olm+"subscriptions"] = `{"items":[` + sub + `]}`
+			api[olm+"clusterserviceversions"] = `{"items":[` + csv + `]}`
+			serve(t, api)
+			var stages []string
+			r := (Client{}).Inspect(t.Context(), "", func(s string) { stages = append(stages, s) })
+			if r.Eligibility() != "blocked" || r.Installation == nil || r.Installation.Readiness != tc.want || r.PlatformStatus != "Available" || r.PlatformWarning != "ClusterOperatorNotAvailable" {
+				t.Fatalf("incorrect observation %+v %+v", r, r.Installation)
+			}
+			if len(r.OperatorWarnings) != 1 || r.OperatorWarnings[0].Requirement != "unknown" {
+				t.Fatal(r.OperatorWarnings)
+			}
+			if tc.state == "installed" && (r.Installation.Manager != "OLM" || r.Installation.OperatorVersion != "3.6.0" || r.Installation.Product != "OpenShift AI" || len(r.Blockers) != 5) {
+				t.Fatalf("%+v", r.Installation)
+			}
+			if tc.state == "installed" {
+				if r.Installation.OperatorNamespace != "ns" || len(r.Records) != 4 {
+					t.Fatalf("unexpected installation metadata %+v, %+v", r.Installation, r.Records)
+				}
+				for _, rec := range r.Records {
+					switch rec.Kind {
+					case "dscinitializations", "datascienceclusters":
+						if rec.Name != "existing" || rec.Namespace != "" {
+							t.Fatal(rec)
+						}
+					case "OLM Subscription", "ClusterServiceVersion":
+						if rec.Namespace != "ns" || rec.Name == "" {
+							t.Fatal(rec)
+						}
+					default:
+						t.Fatal(rec)
+					}
+				}
+			}
+			if r.Installation.Manager == "" && r.Installation.OperatorNamespace != "" {
+				t.Fatal("unverified operator namespace")
+			}
+			if len(stages) != 6 || stages[0] != "Connecting to the API server" || stages[5] != "Checking Helm and installer records" {
+				t.Fatal(stages)
+			}
+		})
+	}
+}
+
+func TestOperatorWarningImpact(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, required, eligibility string
+		failing                           bool
+	}{
+		{"advisory", insightsWarning, "", "eligible", true},
+		{"unrelated", insightsWarning, "network", "eligible", false},
+		{"required", insightsWarning, "insights", "blocked", false},
+		{"missing", insightsWarning, "storage", "blocked", false},
+		{"unknown", `{"items":[{"metadata":{"name":"network"}}]}`, "network", "blocked", false},
+		{"optional denied", "denied", "", "eligible", true},
+		{"required denied", "denied", "network", "unknown", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := responses(true)
+			if tc.failing {
+				api[clusterVersion] = strings.Replace(api[clusterVersion], `"desired":`, `"conditions":[{"type":"Failing","status":"True","reason":"ClusterOperatorNotAvailable"}],"desired":`, 1)
+			}
+			api[operatorPath] = tc.body
+			serve(t, api)
+			req := &Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}}
+			if tc.required != "" {
+				req.RequiredOperators = []string{tc.required}
+			}
+			r := (Client{Requirements: req}).Inspect(t.Context(), "", nil)
+			if r.Eligibility() != tc.eligibility || !r.HasWarnings() {
+				t.Fatalf("%+v", r)
+			}
+			if tc.body == insightsWarning {
+				w := r.OperatorWarnings[0]
+				want := "optional"
+				if tc.required == "insights" {
+					want = "required"
+				}
+				if w.Name != "insights" || w.State != "unavailable" || w.Reason != "NotAuthorized" || w.LastTransitionTime != "2026-12-12T13:32:51Z" || string(w.Requirement) != want {
+					t.Fatal(w)
+				}
+			}
+			if tc.name == "optional denied" && (r.OperatorLookupError == nil || r.OperatorLookupError.Reason != "ACCESS_DENIED") {
+				t.Fatal(r)
+			}
+			if tc.eligibility == "blocked" && r.Blockers[0].Reason != "REQUIRED_OPERATOR_NOT_READY" {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
+func TestWorkerReadinessAndCapacity(t *testing.T) {
+	api := responses(false)
+	api[nodes] = `{"items":[
+        {"metadata":{"name":"worker","labels":{"node-role.kubernetes.io/worker":"","kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"2","memory":"4Gi"}}},
+        {"metadata":{"name":"offline","labels":{"node-role.kubernetes.io/worker":""}},"status":{"conditions":[{"type":"Ready","status":"False"}]}},
+        {"metadata":{"name":"cordoned","labels":{"node-role.kubernetes.io/worker":"","kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"}},"spec":{"unschedulable":true},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
+        {"metadata":{"name":"control-plane","labels":{"node-role.kubernetes.io/control-plane":"","kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"3","memory":"8Gi"}}}
+    ]}`
+	serve(t, api)
+	r := (Client{}).Inspect(t.Context(), "", nil)
+	if r.Failed || r.Workers != 3 || r.ReadyWorkers != 2 || r.TotalNodes != 4 || r.TotalReadyNodes != 3 || r.ReadyNodes != 2 || r.CPU != "5" || r.Memory != "12Gi" {
+		t.Fatalf("%+v", r)
 	}
 }

@@ -47,7 +47,7 @@ var welcomeHat = sync.OnceValue(func() image.Image {
 })
 
 func (m *ui) welcome() bool {
-	return m.atHome() && !m.welcomeDismissed && !m.help
+	return m.atHome() && !m.welcomeDismissed && !m.help && (m.live == nil || !m.live.targetDetails)
 }
 
 // Each row uses Unicode block elements available in JetBrains Mono.
@@ -93,11 +93,19 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	}
 	count := len(m.contexts)
 	if m.live != nil {
-		count = max(6, len(m.live.targets)+2)
+		// Reserve the column header, demo and its separator. The compact
+		// table also puts the focused user on a separate line.
+		count = max(6, len(m.live.targets)+3)
+		if m.pickerColumns().user == 0 {
+			count++
+		}
 	}
 	rows := min(count, max(10, height-11)) // Eight banner lines plus three fixed rows.
 	room := height - rows - 3
-	if width < contextColumns {
+	if m.live != nil && height <= 16 {
+		room = min(room, 2)
+	}
+	if m.live == nil && width < contextColumns {
 		room-- // The highlighted scenario gets its own line.
 	}
 	title := " " + m.styled(headingStyle, productName)
@@ -186,6 +194,9 @@ func (m *ui) taskBanner(width, height int) []string {
 	}
 	gap := max(1, right-ansi.StringWidth(title+mode))
 	lines := []string{" " + title + strings.Repeat(" ", gap) + m.styled(secondaryStyle, mode), m.divider(width)}
+	if m.live != nil && m.screen == screenStatus && height < 18 {
+		return lines[:1]
+	}
 	if height >= 18 {
 		lines = append([]string{""}, lines...)
 	}
@@ -211,6 +222,20 @@ func (m *ui) bodyStyle(body string) string {
 	lines := strings.Split(body, "\n")
 	for i, line := range lines {
 		switch {
+		case m.live != nil && line == "Fresh install Blocked":
+			lines[i] = m.styled(errorStyle, line)
+		case m.live != nil && strings.HasPrefix(line, "Warning "):
+			lines[i] = m.styled(warningStyle, line)
+		case m.live != nil && (line == "Impact" || line == "Recommended action" || line == "Existing installation" || line == "Cluster" || line == "Cluster warnings" || line == "Control plane health" || line == "Preview limitation" || line == "Passed checks"):
+			lines[i] = m.styled(headingStyle, line)
+		case m.live != nil && (m.live.page == "resources" || m.live.page == "ownership") && !strings.HasPrefix(line, " "):
+			lines[i] = m.styled(headingStyle, line)
+		case strings.HasPrefix(line, "Readiness    "), m.live != nil && (strings.HasPrefix(line, "Installation  ") || strings.HasPrefix(line, "Status        ") || strings.HasPrefix(line, "Fresh install ") || line == "Ownership verification required" || m.live.page == "installation" && strings.Contains(line, " · ")):
+			style := warningStyle
+			if strings.HasSuffix(line, " Ready") {
+				style = successStyle
+			}
+			lines[i] = m.styled(style, line)
 		case strings.HasPrefix(line, "> "):
 			lines[i] = m.styled(focusStyle, line)
 		case strings.HasPrefix(line, "+ "):
@@ -234,13 +259,39 @@ func (m *ui) bodyStyle(body string) string {
 }
 
 func (m *ui) hints(width int, footer string) string {
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil && !m.help && width < ansi.StringWidth(footer)+1 {
+		hint := "d Details"
+		if m.details {
+			hint = "d Warning"
+		}
+		if len(m.live.warning.items) > 1 {
+			hint = "←→ Warnings  " + hint
+		}
+		if strings.Contains(footer, "PgUp/PgDn") {
+			hint = "PgUp/PgDn  " + hint
+		} else {
+			hint = "↑↓  Enter  " + hint
+		}
+		return " " + hint + "  Esc Back"
+	}
 	if width < ansi.StringWidth(footer)+1 {
 		footer = strings.ReplaceAll(footer, "    ", "  ")
+		if m.live != nil && m.screen == screenContext && !m.filtering && !m.help {
+			footer = strings.TrimSuffix(footer, "  ? Help")
+			if ansi.StringWidth(footer)+1 <= width {
+				return " " + footer
+			}
+			footer = strings.ReplaceAll(footer, "↑↓ Move  / Filter  ", "/ Find  ")
+			if ansi.StringWidth(footer)+1 > width {
+				footer = strings.ReplaceAll(footer, "/ Find  ", "/  ")
+			}
+			return " " + footer
+		}
 		if ansi.StringWidth(footer)+1 > width {
 			footer = "↑↓ Move  Enter Select  Esc Back  ?"
 			if m.screen == screenContext {
 				footer = "/ Find  Enter Select  " + m.pickerEscape() + "  ?"
-				if m.atHome() {
+				if m.live == nil && m.atHome() {
 					footer = "/ Find  Enter  f Files  " + m.pickerEscape() + "  ?"
 					if width >= 54 {
 						footer = "↑↓ Move  / Find  Enter Select  f Files  " + m.pickerEscape() + "  ?"

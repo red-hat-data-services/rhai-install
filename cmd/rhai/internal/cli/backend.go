@@ -22,7 +22,7 @@ type planVerifier interface {
 // ClusterReader has no dependency on fixture state or installation privileges.
 type ClusterReader interface {
 	Contexts() ([]core.Target, *core.Problem)
-	Inspect(context.Context, string) core.Inspection
+	Inspect(context.Context, string, func(string)) core.Inspection
 }
 
 // Backend supplies the complete offline workflow. Discovery does not need to

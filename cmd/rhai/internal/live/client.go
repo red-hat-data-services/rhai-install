@@ -46,26 +46,35 @@ func endpoint(server string) string {
 	return u.String()
 }
 
+func localTarget(cfg *api.Config, name string) core.Target {
+	ref := cfg.Contexts[name]
+	t := core.Target{Name: name, Current: name == cfg.CurrentContext}
+	if ref != nil {
+		t.Cluster, t.Namespace, t.User = ref.Cluster, ref.Namespace, ref.AuthInfo
+		if t.Namespace == "" {
+			t.Namespace = "default"
+		}
+		if cluster := cfg.Clusters[ref.Cluster]; cluster != nil {
+			t.Server = endpoint(cluster.Server)
+		}
+	}
+	return t
+}
+
 func (Client) Contexts() ([]core.Target, *core.Problem) {
 	cfg, p := config()
 	if p != nil {
 		return nil, p
 	}
 	targets := make([]core.Target, 0, len(cfg.Contexts))
-	for name, ref := range cfg.Contexts {
-		t := core.Target{Name: name, Current: name == cfg.CurrentContext}
-		if ref != nil {
-			if cluster := cfg.Clusters[ref.Cluster]; cluster != nil {
-				t.Server = endpoint(cluster.Server)
-			}
-		}
-		targets = append(targets, t)
+	for name := range cfg.Contexts {
+		targets = append(targets, localTarget(cfg, name))
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Name < targets[j].Name })
 	return targets, nil
 }
 
-func (c Client) Inspect(ctx context.Context, name string) core.Inspection {
+func (c Client) Inspect(ctx context.Context, name string, progress func(string)) core.Inspection {
 	r := core.Inspection{Context: name}
 	cfg, p := config()
 	if p != nil {
@@ -79,9 +88,8 @@ func (c Client) Inspect(ctx context.Context, name string) core.Inspection {
 	if ref == nil || name == "" {
 		return failure(r, core.Block("CONTEXT_NOT_FOUND", "No matching kubeconfig context.", "Select a context with --context NAME or set the current context."))
 	}
-	if cluster := cfg.Clusters[ref.Cluster]; cluster != nil {
-		r.APIServer = endpoint(cluster.Server)
-	}
+	r.LocalTarget = localTarget(cfg, name)
+	r.APIServer = r.LocalTarget.Server
 	if r.APIServer == "" {
 		return failure(r, core.Block("TARGET_INVALID", "This context has no usable API server.", setup))
 	}
@@ -99,7 +107,10 @@ func (c Client) Inspect(ctx context.Context, name string) core.Inspection {
 	defer client.CloseIdleConnections()
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	s := scan{ctx: ctx, client: client, base: strings.TrimRight(rc.Host, "/"), report: &r}
+	if progress == nil {
+		progress = func(string) {}
+	}
+	s := scan{progress: progress, ctx: ctx, client: client, base: strings.TrimRight(rc.Host, "/"), report: &r}
 	if p := s.inspect(c.Requirements); p != nil {
 		return failure(r, p)
 	}
@@ -113,10 +124,11 @@ func failure(r core.Inspection, p *core.Problem) core.Inspection {
 }
 
 type scan struct {
-	ctx    context.Context
-	client *http.Client
-	base   string
-	report *core.Inspection
+	progress func(string)
+	ctx      context.Context
+	client   *http.Client
+	base     string
+	report   *core.Inspection
 }
 
 // Only request metadata for Helm storage. Never fall back to Secret payloads.
