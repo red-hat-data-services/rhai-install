@@ -1,18 +1,75 @@
 ---
-title: RHAI CLI and TUI mock
+title: RHAI CLI and TUI
 status: draft
 role: runnable prototype guide
 ---
 
-# RHAI CLI and TUI mock
+# RHAI CLI and TUI
 
-The [generated command reference](reference.md) lists the mock commands, options, and feature bundles for each release.
+The [generated command reference](reference.md) lists the available commands, options and demo catalog.
+
+## Live discovery
+
+Run `rhai` in a terminal. The picker groups kubeconfig contexts by cluster and shows the namespace and configured user. **Current** marks the active kubeconfig context. The **>** cursor starts there when available. Moving it does not change kubeconfig. In narrow terminals the user appears beside the API information below the list.
+
+- Press **/** to filter by cluster, namespace, user, context name or API address. You can also search for `current` or `demo`. **Enter** applies the filter. **Esc** clears it and restores the original selection.
+- Check the highlighted API address. Press **d** for the full context name, API address and kubeconfig references. Press **Esc** to return to the list.
+- Press **Enter** on a context to start read-only inspection. Choose **Try the offline demo** for local fixtures. **Esc** exits the unfiltered picker.
+
+If no contexts are available, configure kubeconfig and select **Reload kubeconfig**, or use the offline demo.
+
+A spinner shows the current discovery step in the guided UI and interactive text output. **Esc** cancels a guided read. Redirected output and JSON stay free of progress messages.
+
+**Cluster overview** and `rhai status` show platform health, capacity and the current installation. A known installation shows its product, manager and control-plane status. **Needs attention** means a reported phase is unhealthy. **Not verified** means the evidence is incomplete. If the owner is unclear, choose **View ownership records**. **No installation detected** means discovery completed without finding installation records.
+
+Press **d** on the overview to open the first details screen for the selected cluster.
+
+- **View installation details** shows the product, operator version, manager, verified operator namespace and control-plane phases. Choose **View managed resources** to see the resource names grouped by type.
+- **View cluster details** shows the API endpoint, cluster identity and node capacity. Choose **View technical diagnostics** for reason codes and supporting evidence, or run `rhai status --verbose`.
+- **View installation prerequisites** appears on the overview when no installation records were detected. Otherwise open it from **View cluster details**. It explains fresh-install eligibility, passed checks and preview limitations.
+
+An existing installation can be **Ready** while a second installation is **Blocked**. JSON reports these separately in `installation.readiness` and `eligibility`.
+
+Use **PgUp** or **PgDn** to scroll and **Esc** to return to the original action. **Refresh status** and **Retry checks** repeat discovery on the selected context. **Choose another cluster** returns to the picker.
+
+```bash
+rhai status
+rhai status --context NAME --verbose
+rhai status --context NAME --format json
+```
+
+The CLI uses the current context unless you specify one. It reads the API server version, API groups and node status. **Workers** counts Ready nodes out of all nodes labeled `node-role.kubernetes.io/worker`. Without that label, **Nodes** covers the whole cluster. **Allocatable** totals CPU and memory across Ready, uncordoned Linux amd64 nodes, including any qualifying control-plane nodes. Existing workloads can already be using this capacity. On OpenShift the identity comes from `ClusterVersion/version.spec.clusterID`. On native Kubernetes it comes from the UID of the existing `kube-system` namespace. An inaccessible OpenShift identity blocks discovery.
+
+When a single OLM Subscription matches its installed ClusterServiceVersion (CSV), the summary shows the operator version and manager. **Ready** requires a succeeded CSV and one Ready DataScienceCluster (DSC) and DSCInitialization (DSCI) each. Missing or ambiguous evidence leaves readiness unknown in JSON. This check does not verify serving workloads. OpenShift can report both availability and a failure through ClusterVersion.
+
+Choose **View cluster warnings** to see the impact and recommended action for each finding. Use **←** and **→** to switch warnings. **d** shows the OpenShift reason codes, the operator requirement and the last condition change in UTC when available. **Esc** returns to the explanation, then to the overview. Refresh keeps the same warning selected if it is still reported. A matching ClusterVersion failure appears in the operator's technical details. Unrelated failures appear separately.
+
+**Copy diagnostic command** copies the command for the displayed finding on terminals that support OSC 52. If clipboard access is unavailable, choose **Print command and exit** to print it at the shell. Both actions preserve the inspected context and leave execution to you. Run `rhai status --verbose` for all findings, technical evidence and diagnostic commands.
+
+**Warning** indicates a cluster issue. **Blocked** identifies a confirmed installation obstacle. **Not verified** means that the preview lacks enough evidence to assess the requirement. **Ready** on an existing installation describes its observed control plane. A fresh install gets **Ready** only after passing the supplied product checks.
+
+When ClusterVersion reports a failure or a product requires specific OpenShift operators, discovery lists ClusterOperators. An unavailable or degraded operator blocks installation only when explicitly required by the selected product. If the CLI lacks permission to list operators, it retains the platform warning and explains the missing access. When a required operator cannot be verified, discovery remains inconclusive.
+
+Use `--verbose` for the full target identity and evidence. JSON preserves raw resource quantities, worker counts and individual blockers. The `installation` object contains the observed installation phases. The `operatorWarnings` array holds per-operator findings separately from `blockers`. Each entry includes `lastTransitionTime` when the operator reports it. Its `requirement` field is `unknown` until the CLI has a matching product qualification. With that qualification it is `required` or `optional`.
+
+Discovery requires cluster-wide list access to nodes, ConfigMaps and Helm Secret metadata. It requests metadata only for ConfigMaps and Helm Secrets. Kubernetes still requires list permission on the underlying resources. It also checks advertised DSC, DSCI and OLM Subscription and ClusterServiceVersion APIs. Known RHOAI installations, likely Helm name conflicts and partial installer records block a fresh install. No resources are written. There is no automatic fallback to fixtures.
+
+| JSON `eligibility` | Meaning | Status exit |
+| --- | --- | --- |
+| `unknown` | Discovery failed. Check the selected context, access or API availability. | 1 |
+| `blocked` | Inspection succeeded and found a conflict or unmet requirement. | 0 |
+| `incomplete` | No known blocker, but product checks remain outstanding. | 0 |
+| `eligible` | All checks for the supplied qualification passed. Reserved for verified product inputs. | 0 |
+
+Check `eligibility` and `blockers` before proceeding. A successful read alone cannot authorize installation. The [first RHAI Inference targets](https://github.com/red-hat-data-services/rhai-install/issues/42#issuecomment-7838418265) are OpenShift 4.22 and native Kind/Kubernetes. This build cannot confirm product eligibility until [#44](https://github.com/red-hat-data-services/rhai-install/issues/44) supplies pinned platforms, required APIs, permissions, ownership and provider contracts. A missing customer-owned OLM provider must be resolved by an administrator. Discovery never creates a Subscription.
+
+Live lifecycle commands stop before opening a plan or fixture. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
 
 ## Install and verify the CLI
 
 Run `rhai --demo` to choose a simulated cluster. The demo never reads kubeconfig or contacts a cluster. It uses the same local fixture state across runs unless you choose a different `RHAI_MOCK_STATE` path.
 
-This build defaults to demo mode while live discovery is under development. Use `--demo` in scripts and saved commands to keep them offline when that default changes. You can place the flag before or after a command.
+Use `--demo` in scripts and saved commands to keep them offline. You can place the flag before or after a command.
 
 ### Try the CLI without installing it
 
@@ -331,9 +388,7 @@ The suite also exercises interrupted runs, plan replacement after a blocked prev
 
 ## Prototype scope
 
-The CLI and TUI share the [installer core](internal/core) for requests, bundle selection, dependency expansion, plan data and recovery actions. Both use the same [backend interface](internal/cli/backend.go) for discovery, release data, planning and execution. The [demo backend](internal/mock) supplies the catalog, synthetic images, local state and simulated failures.
-
-The executable uses built-in releases and contexts and simulates verification and lifecycle transitions. It has no kubeconfig, Kubernetes, Helm, registry, or Argo CD integration. Release profiles, real RBAC checks, multi-hop upgrades, and customer workload probes remain part of the [design](../../docs/cli/cli-interface.md).
+The CLI and TUI share a [read-only discovery interface](internal/cli/backend.go) and [inspection results](internal/core/discovery.go). The [live reader](internal/live) has no installer or recovery methods. The [demo backend](internal/mock) supplies synthetic release data, local state, lifecycle simulations and failure scenarios. The demo cannot prove cluster readiness. Helm execution, signed release resolution and workload probes remain future work.
 
 ## Update the reference
 

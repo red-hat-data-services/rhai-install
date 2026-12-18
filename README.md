@@ -1,6 +1,18 @@
 # Red Hat AI Install
 
-`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. **The runnable mock uses local fixtures.** It does not connect to a cluster. The live installer, pilot and architecture decisions are proposals under review.
+`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. By default, the CLI and TUI inspect a real OpenShift or Kubernetes cluster with read-only requests. Installation, upgrades and recovery run only in the explicit offline demo.
+
+## Check a cluster
+
+From this checkout, open the context picker or inspect your current kubeconfig context.
+
+```bash
+go -C cmd/rhai run .
+go -C cmd/rhai run . status
+go -C cmd/rhai run . status --context NAME --format json
+```
+
+The picker loads local context names. Select a target to start discovery or choose **Try the demo**. The [live status guide](cmd/rhai/README.md#live-discovery) covers access requirements, blockers and incomplete verification while the [RHAI Inference product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) are being defined.
 
 ## Run the CLI and TUI mock
 
@@ -47,7 +59,7 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 
 ## Document roles
 
-The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
+The CLI guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
 
 The current proposal uses independently managed products. [ADR 0005](docs/adr/0005-same-minor-olm-helm-conversion.md) separates an upgrade through OLM, management conversion within one product minor and a later Helm upgrade. Try the [local conversion and return rehearsal](cmd/rhai/README.md#rehearse-olm-handoff-and-recovery). The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
 

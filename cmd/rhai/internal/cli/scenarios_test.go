@@ -387,7 +387,7 @@ func TestPlanAndRenderFlagBoundaries(t *testing.T) {
 			reject := func(hint string, args ...string) {
 				t.Helper()
 				cmd := New(store, false)
-				cmd.SetArgs(args)
+				cmd.SetArgs(append([]string{"--demo"}, args...))
 				var stdout bytes.Buffer
 				cmd.SetOut(&stdout)
 				err := cmd.Execute()

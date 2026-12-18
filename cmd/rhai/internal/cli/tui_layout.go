@@ -161,11 +161,18 @@ func (m *ui) matches(label string) bool {
 	return strings.Contains(strings.ToLower(label), strings.ToLower(m.filter))
 }
 
+func (m *ui) clearFilter() {
+	m.filter, m.filtering, m.cursor = "", false, 0
+	if m.live != nil {
+		m.cursor = m.live.filterOrigin
+	}
+}
+
 func (m *ui) editFilter(key tea.KeyPressMsg) tea.Cmd {
 	switch key.String() {
 	case "esc":
-		m.filter = ""
-		m.filtering = false
+		m.clearFilter()
+		return nil
 	case "enter":
 		m.filtering = false
 		return nil
@@ -178,6 +185,9 @@ func (m *ui) editFilter(key tea.KeyPressMsg) tea.Cmd {
 		m.filter += key.Text
 	}
 	m.cursor = 0
+	if m.live != nil && m.filter == "" {
+		m.cursor = m.live.filterOrigin
+	}
 	return nil
 }
 
@@ -484,6 +494,13 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	var bounds scrollBounds
 	style := headingStyle
 	switch {
+	case m.live != nil && m.screen == screenStatus && m.live.warning != nil:
+		style = warningStyle
+		if m.live.warning.current().blocked {
+			style = errorStyle
+		}
+	case m.live != nil && m.screen == screenStatus && m.live.report.Failed:
+		style = errorStyle
 	case (m.screen == screenBlocked && m.problem.Dependency == "") || (m.screen == screenResult && m.runError != nil):
 		style = errorStyle
 	case m.screen == screenProvision || (m.screen == screenBlocked && m.problem.Dependency != ""):
@@ -501,7 +518,11 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	heading := " " + m.styled(style, title)
 	if titleLine == 0 && m.screen != screenResult && m.screen != screenProgress {
-		heading += m.styled(secondaryStyle, "  · mock")
+		label := "  · mock"
+		if m.live != nil {
+			label = "  · live"
+		}
+		heading += m.styled(secondaryStyle, label)
 	}
 	if (m.screen == screenCluster || m.screen == screenRelease) && header != "" {
 		context := "  ·  " + header
@@ -514,7 +535,14 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		header = ""
 	}
 	items := m.menu()
-	if m.atHome() && width >= 48 {
+	livePicker := m.live != nil && m.screen == screenContext
+	targetDetails := livePicker && m.live.targetDetails
+	if targetDetails {
+		items = nil
+	} else if livePicker && m.live.problem == nil {
+		heading += m.styled(secondaryStyle, "  ·  "+m.pickerHeading(items))
+	}
+	if m.live == nil && m.atHome() && width >= 48 {
 		count := fmt.Sprintf("%d available", len(m.contexts))
 		if m.filter != "" {
 			count = fmt.Sprintf("%d of %d", len(items), len(m.contexts))
@@ -522,7 +550,14 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		heading += m.styled(secondaryStyle, "  ·  "+count)
 	}
 	lines = append(lines, heading)
-	if m.filtering || m.filter != "" {
+	if m.live != nil && m.screen == screenStatus {
+		r := m.live.report
+		target := targetLabel(r)
+		if target != "" {
+			lines = append(lines, " "+m.styled(secondaryStyle, compactLabel(target, max(1, width-2))))
+		}
+	}
+	if !targetDetails && (m.filtering || m.filter != "") {
 		query := " / " + m.filter
 		// Short panes can show all matches by sharing the heading row.
 		if m.atHome() && height <= 18 && ansi.StringWidth(heading+query)+2 <= width {
@@ -536,7 +571,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	} else if m.screen != screenProgress && !m.editingPath() {
 		footer += "    ? Help"
 	}
-	if m.filter != "" && len(items) == 0 {
+	if !targetDetails && m.filter != "" && len(items) == 0 {
 		body = "No matches. Esc clears the filter."
 	}
 	if m.screen == screenReview && width < 86 && note != "" {
@@ -552,6 +587,10 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	if footer != "" {
 		tail = append(tail, m.hints(width, footer))
 	}
+	if livePicker && len(items) > 0 && items[0].key != "demo" && m.live.problem == nil && len(lines)+len(tail)+1 < height {
+		cols := m.pickerColumns()
+		lines = append(lines, "   "+m.styled(secondaryStyle, strings.TrimRight(cols.row("Cluster", "Namespace", "User"), " ")))
+	}
 	// Reserve the digest and keyboard actions before allocating the scrolling region.
 	bodyReserve := 5
 	if m.screen == screenContext {
@@ -561,7 +600,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	menuRows := min(len(items), max(1, height-len(lines)-len(tail)-bodyReserve))
 	available := height - len(lines) - len(tail) - menuRows
-	compactReview := m.screen == screenReview && height <= 18
+	compactReview := height <= 18 && (m.screen == screenReview || m.live != nil && m.screen == screenStatus)
 	if available > 5 && height > 16 && !compactReview && m.screen != screenCluster && len(items) > 0 && (header != "" || body != "") {
 		lines = append(lines, "")
 		available--
@@ -623,6 +662,16 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 						}
 					}
 				}
+				if m.live != nil && m.screen == screenStatus {
+					if !m.supportsDetails() {
+						hint = "PgUp/PgDn Scroll    Enter Select    Esc Back"
+					} else if m.live.warning != nil && len(m.live.warning.items) > 1 {
+						hint = "←→ Warnings    " + hint
+					}
+				}
+				if targetDetails {
+					hint = "PgUp/PgDn Scroll    Enter Inspect    Esc Back"
+				}
 				tail[len(tail)-1] = m.hints(width, hint)
 			}
 			wrapped = wrapped[offset : offset+available]
@@ -641,6 +690,9 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 			label := item.label
 			if m.screen == screenCluster {
 				label = m.clusterActionLabel(item, focused, width)
+			}
+			if livePicker && item.key == "demo" && i > 0 && len(lines)+menuRows-i+len(tail) < height {
+				lines = append(lines, "")
 			}
 			lines = append(lines, m.menuLine(label, focused))
 		}
