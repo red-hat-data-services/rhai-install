@@ -1,6 +1,8 @@
 # Migration and reliability
 
-The initiative promises a managed path from an existing OLM installation with workloads running throughout, customer CRDs and custom resources preserved, and rollback available until commit. You own the OLM handoff end to end: its sequencing, commit boundary, and rollback.
+The initiative promises a managed path from an existing OLM installation with workloads running throughout, customer CRDs and custom resources preserved, and rollback available until commit. Qualify that promise by the source and target the reviewed change actually claims and its declared contract: it applies when the change implements, claims, or retires such a migration, not to every fresh-install design. You own the OLM handoff end to end: its sequencing, commit boundary, and rollback.
+
+Under [ADR 0005](../../../../../docs/adr/0005-same-minor-olm-helm-conversion.md), management conversion is its own operation, separate from reaching the transition product version through OLM and from later Helm product upgrades: a qualified pair shares one product minor, and same-minor matching is necessary, never sufficient. Conversion changes management only — installed workload identities, executable digests, effective configuration, data, APIs, and stable endpoints stay fixed, with no conversion-induced rollout, recreation, or restart; a candidate needing any of these is a product upgrade with its own qualification. After commit, a separately planned conversion return may restore the pinned OLM source as manager while the return window is open; it closes at the earlier of the next managed-state-changing Helm operation or the end of the qualified return-support period, and reads, no-ops, and ordinary accepted writes leave it open. Do not apply the conversion's no-restart invariant to an ordinary upgrade that declares its own recovery class.
 
 Walk a representative source installation through preparation, ownership transfer, verification, rollback, and commit, and identify:
 
@@ -19,4 +21,4 @@ Flag:
 - Rollback that is described but not exercised, or that depends on state the migration already removed.
 - Success judged by component readiness rather than by the customer workload.
 
-Do not require zero change for workloads that the design explicitly and safely restarts within the stated continuity promise. Leave Helm adoption mechanics to the Helm and release architecture expert, OLM platform mechanics to the OpenShift platform integration expert, and the Git side of a GitOps migration to the Customer GitOps expert.
+Do not require zero change for workloads that the design explicitly and safely restarts within the stated continuity promise. A fresh-install scope that explicitly defers OLM migration does not owe migration qualification, but a deferral is not a safety waiver: any handoff the change does perform keeps the safeguards above, and destructive operations keep them regardless of a proof-of-concept label. Leave Helm adoption mechanics to the Helm and release architecture expert, OLM platform mechanics to the OpenShift platform integration expert, and the Git side of a GitOps migration to the Customer GitOps expert.

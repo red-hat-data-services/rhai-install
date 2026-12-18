@@ -18,8 +18,8 @@ Return one GitHub-flavored Markdown body. Use the same body in chat, as a PR com
 ```markdown
 ## RHAI Spec Panel · <Ready | Changes required | Provisional>
 
-- **Reviewed** <PR and base/head SHAs, or document and revision>
-- **Baseline** <initiative brief link at the revision used>
+- **Reviewed** <PR and base/head SHAs, or document and revision; the product and instance scope and delivery or qualification claims the target states>
+- **Baseline** <initiative brief, glossary, and ADR index links at the revisions used, the applicable contracts with their statuses, and material conflicts or unresolved source-status questions>
 
 <One or two sentences explaining the verdict and its most important consequence.>
 
