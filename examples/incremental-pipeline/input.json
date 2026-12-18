@@ -1,0 +1,103 @@
+{
+  "request": {
+    "id": "r2",
+    "base": "S1",
+    "trigger": "pin-merge",
+    "component": "vllm-amd",
+    "digest": "sha256:<I2>"
+  },
+  "channel": {
+    "head": "S1",
+    "committed": []
+  },
+  "candidate": {
+    "apiVersion": "ai.redhat.com/v1alpha1",
+    "kind": "Component",
+    "metadata": {
+      "name": "vllm-amd"
+    },
+    "spec": {
+      "version": "2.6.1",
+      "chart": {
+        "ref": "oci://registry.example.com/charts/vllm-amd@sha256:<H>"
+      }
+    }
+  },
+  "bindings": [
+    {
+      "product": "openshift-ai",
+      "version": "3.8.2",
+      "feature": "gpu-model-serving",
+      "peers": ["vllm-amd", "kserve"],
+      "platforms": ["linux/amd64"],
+      "qualification": "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>"
+    },
+    {
+      "product": "rhai-inference",
+      "version": "1.2.0",
+      "feature": "inference-serving",
+      "peers": ["vllm-amd", "kserve"],
+      "platforms": ["linux/amd64"],
+      "qualification": "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q2-xks>"
+    }
+  ],
+  "results": {
+    "component/vllm-amd": "pass",
+    "integration/openshift-ai/gpu-model-serving": "pass",
+    "product/openshift-ai": "pass",
+    "integration/rhai-inference/inference-serving": "fail"
+  },
+  "baseline": [
+    {
+      "apiVersion": "ai.redhat.com/v1alpha1",
+      "kind": "Payload",
+      "metadata": {
+        "name": "rhai"
+      },
+      "spec": {
+        "products": [
+          {
+            "name": "openshift-ai",
+            "version": "3.8.2",
+            "ref": "oci://registry.example.com/products/openshift-ai@sha256:<P>",
+            "qualification": {
+              "ref": "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q1>"
+            },
+            "platforms": ["linux/amd64"],
+            "runtimes": [
+              {
+                "name": "vllm-nvidia",
+                "version": "2.7.1",
+                "feature": "gpu-model-serving",
+                "platforms": ["linux/amd64"]
+              }
+            ]
+          },
+          {
+            "name": "rhai-inference",
+            "version": "1.2.0",
+            "ref": "oci://registry.example.com/products/rhai-inference@sha256:<P-xks>",
+            "qualification": {
+              "ref": "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q-xks>"
+            },
+            "platforms": ["linux/amd64"],
+            "runtimes": []
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "ai.redhat.com/v1alpha1",
+      "kind": "Component",
+      "metadata": {
+        "name": "vllm-nvidia"
+      },
+      "spec": {
+        "version": "2.7.1",
+        "chart": {
+          "ref": "oci://registry.example.com/charts/vllm-nvidia@sha256:<N>"
+        }
+      }
+    }
+  ]
+}
