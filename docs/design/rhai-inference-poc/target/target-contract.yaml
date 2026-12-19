@@ -1,0 +1,184 @@
+# Target contract for the RHAI Inference CPU POC (#55, task 005).
+#
+# This is the authoritative integrated record binding the design package
+# together. Companion files hold the details; this file names the graph, the
+# verified identities it rests on, the gate conditions for downstream work, and
+# what is explicitly NOT claimed. Acceptance of this contract (recorded in
+# approval-records.yaml) is the #55 completion gate; the review subject is the
+# exact digest set listed there.
+format: rhai-inference-poc/target-contract/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 005 of .context/plans/gh-55
+status: proposed-pending-acceptance
+
+authoritative_records:
+  path_convention: paths are relative to the package root (docs/design/rhai-inference-poc)
+  sources_and_evidence: evidence/sources.yaml
+  duty_map: evidence/assembly-map.yaml
+  provider_contracts: contracts/prerequisites.yaml
+  post_exit_ownership: contracts/ownership.yaml
+  security_and_recovery: contracts/security-and-recovery.md
+  validation_contract: contracts/validation.yaml
+  selected_composition: target/composition.yaml
+  design_narrative: design.md
+  schema_specification: target/schema-spec.md
+  downstream_handoff: README.md
+  approval_subject: approval-records.yaml (review-set manifest)
+
+# Summary of target/composition.yaml. The runtime binding belongs to inference-serving.
+selected_graph:
+  product: rhai-inference 0.1.0-poc
+  bundle: inference-serving (required)
+  runtime:
+    role: predictor
+    defaults:
+      - {name: serving-runtimes, version: 0.1.0-poc}
+  components:
+    - id: kserve
+      mode: Standard InferenceService (raw deployment; Knative default overridden)
+      endpoint: per-ISVC HTTPRoute (default mode httproute) or Ingress/none per the endpoint.mode enum; route creation re-enabled by explicit chart values, never inherited
+      source_pin: red-hat-data-services/kserve@f4d172447ecc578535743eab64bb582ff0fae6de
+    - id: inference-gateway
+      required: false
+      selected_when: endpoint.mode == httproute and gateway.enabled == true
+      owner: separate Helm release or GitOps application
+    - id: cert-manager
+      required: false
+      selected_when: certManager.enabled == true
+      owner: shared provider deployment
+    - id: trust-manager
+      required: false
+      selected_when: component declares application CA bundles and trustManager.enabled == true
+      owner: shared provider deployment
+  certificate_dependencies:
+    proposal: https://github.com/red-hat-data-services/rhai-install/pull/61
+    default: reuse compatible external providers without changing ownership
+    provisioning: explicit opt-in per qualified provider, one Helm release or GitOps application per cluster provider
+    sharing: managed providers serve only the owning installation, customer-owned providers can serve multiple installations
+    cert-manager: required on both targets for component TLS, including cainjector for webhook CA injection
+    trust-manager: required only for application CA bundles, absent from the current webhook-only trust path
+    issuer: bind an existing ready issuer or a qualified issuer stage before requesting certificates
+    exclusions: [customer ingress credentials, external service certificates]
+    removal: retain external providers and any managed provider with consumers or uncertain ownership
+  gateway_dependency:
+    capability: gateway-api
+    required_when: endpoint.mode == httproute
+    external: [Gateway API implementation, GatewayClass, DNS, TLS credentials]
+    gateway_enabled_default: false
+    disabled: require endpoint.gatewayRef to a customer Gateway in httproute mode
+    enabled: render inference-gateway and derive endpoint.gatewayRef from its output
+    other_modes: omit the dependency and reject enabled provisioning or a Gateway reference
+    lifecycle: see design.md section Gateway ownership and replacement
+  optional_mock_bundle:
+    id: maas
+    selection: optional
+    default: not-selected
+    component: maas-mock
+    statement: >-
+      An explicitly inert MOCK occupies the MaaS slot to exercise the
+      optional-capability selection path (one ConfigMap; maturity mock;
+      excluded from any support claim). MaaS functionality remains excluded
+      exactly as recorded below - the mock is not MaaS and grants no MaaS
+      capability.
+  excluded_components: [odh-model-controller, llmisvc, localmodel, kernelcache, WVA, modelexpress, modelcache, observability, console-dashboards]
+  excluded_providers: [sail-istio, lws, rhcl, xks-gateway, AI Grid]
+  explicit_exclusions:
+    - id: maas
+      statement: >-
+        Models as a Service (MaaS) is NOT included in this POC - in the graph,
+        in qualification, or in any artifact slot. The shipped MaaS surface
+        (aigateway module with modelsAsAService/aiGrid/batchGateway, the MaaS
+        gateway hooks and bootstrap secrets, RHCL/Kuadrant AuthPolicy
+        enforcement, and odh-model-controller's EnvoyFilter/AuthPolicy wiring)
+        is fully inventoried in evidence/assembly-map.yaml
+        (CHART-MAAS-AIGRID, DEP-RHCL) and deliberately excluded: the POC
+        outcome is a plain InferenceService with a CPU predictor through the
+        qualified endpoint, which none of that machinery serves.
+      reinclusion_path: >-
+        A future bundle or product release would propose MaaS as an
+        independently selectable capability (administrator-selectable
+        lifecycle per the bundle principle) with its own prerequisite
+        contracts (RHCL, gateway auth, tenant APIs) and qualification. The
+        current mock bundle (optional_mock_bundle above) demonstrates the
+        selection mechanics only; replacing it with a real capability is that
+        future proposal. Until then, no artifact in this package may be read
+        as MaaS-capable.
+  endpoint_mode:
+    enum: [httproute, ingress, none]
+    default: httproute
+    qualified: {openshift-4-22: [httproute], kubernetes-kind: [httproute, none]}
+    note: mode none reproduces the shipped bring-your-own-routing behavior; ingress is a recorded fallback
+  validation_workload: contracts/validation.yaml
+  validation_note: >-
+    the qualification workload (pinned model, fixed request, exact-match
+    oracle, deadlines, capacity) is validation scope owned by #59 - it is NOT
+    part of any product record; see contracts/validation.yaml
+
+# Design requirements for a future signed release. No scope is published here.
+release_requirements:
+  platform: linux/amd64
+  accelerators: []
+  availability: general
+  freshInstall: true
+  upgradeFrom: []
+  runtime_selection: product defaults only
+  eligibility: match one signed scope for the exact target and deployer, all selected features and provider choices
+  configuration: validate customer inputs against signed constraints and record the effective digest per deployment
+
+deployment_profiles:
+  profiles:
+    - id: openshift-4-22
+      distribution: one exact OpenShift 4.22 patch (pinned at packaging)
+      endpoint: httproute mode via the Ingress Operator GatewayClass (GA, admin-created, platform-owned); external or managed Gateway; real Gateway endpoint for the regular-user probe
+      adapter_values: [restricted-SCC security context]
+    - id: kubernetes-kind
+      distribution: one pinned linux/amd64 Kind configuration (pinned at packaging)
+      endpoint: httproute mode via pinned cloud-provider-kind (conformance-tested); mode none plus loopback port-forward to the Headed predictor Service is the documented fallback; real xKS implementations are customer-owned (Istio via Sail is a qualified customer option, never product-installed)
+      adapter_values: []
+  shared_invariant: portable charts render no OpenShift-only object and require no OpenShift API at startup, watch, health or inference
+
+install_ordering:
+  1: verify the pinned release, minimum CLI version, signed scope and effective inputs, then check bindings, capacity, ownership, permissions and prerequisites before writes
+  2: establish selected managed provider CRDs and deploy each shared provider once in dependency order, checking readiness before consumers
+  3: establish serving CRDs and product namespace, resolve issuer and trust sources, apply any planned issuer stage and wait for issuer readiness
+  4: in httproute mode deploy inference-gateway only if enabled and require the selected Gateway to be ready
+  5: deploy kserve with its Certificate and injection annotations, then verify issuance, injected trust, controller and webhook TLS before consumers
+  6: deploy the resolved serving-runtimes release once and verify the selected runtime objects and image digests
+  7: before CLI commit a regular user creates the validation ISVC and verifies routing where applicable, the prediction and running image digest
+  8: reconcile the journal with live state and commit only on successful verification, then end elevated access
+  9: after CLI exit the regular user deploys the same model in a fresh InferenceService and repeats the prediction, recording a separate result
+
+gate_conditions_for_downstream:
+  - "The design owner and the #45 and #46 contacts accept this review set in approval-records.yaml."
+  - "#56 packages the charts under the import contract in design.md Part III and the artifact slots in composition.yaml."
+  - "#57 validates the fixed defaults, scope rules and executable inventory and rejects unresolved artifact slots in released mode."
+  - "#58/#59 follow the gh-44 execution and publication gates. Design approval alone does not clear them."
+  - Any change to a file in the review set after acceptance invalidates the affected acceptance and requires re-approval (see approval-records.yaml method).
+
+open_blockers:
+  - id: serving-runtimes-inventory
+    detail: reconcile every packaged runtime with the pinned distribution, including template variants, image digests and applicable target values
+    owner: "#56 packaging and #57 offline validation"
+  - id: certificate-provider-qualification
+    detail: qualify each advertised provider combination, issuer binding, reload mechanism and any application trust sources per target before release
+    owner: "#56 packaging and #59 qualification"
+  - id: platform-versions
+    detail: exact OpenShift 4.22 patch and Kind node image versions are packaging-time facts
+    owner: "#56/#59 (recorded when first pinned)"
+  - id: oracle-golden-value
+    detail: captured on the target environment at qualification harness preparation
+    owner: "#59"
+  - id: model-content-digests
+    detail: opt-125m content digests recorded at harness preparation (URI revision pinned now)
+    owner: "#59"
+  - id: issue-46-owner
+    detail: "#46 has no assignee; an accountable contact must be named and must accept the handoff"
+    owner: "user/Lukasz to name"
+
+not_claimed:
+  - Models as a Service (MaaS) is explicitly NOT part of this POC; see explicit_exclusions under selected_graph. The optional maas bundle is an inert MOCK that demonstrates selection mechanics only - the design neither installs, qualifies nor advertises any MaaS capability.
+  - No chart, controller, metadata record or artifact exists yet; all future outputs are named slots with producers.
+  - No cluster has run anything; no image was executed; runtime compatibility, effective-authority behavior and prediction correctness are unverified until #59.
+  - No publication, signing or qualification has occurred; design approval is not qualification.
+  - The shipped v3.6 chart's operator/CCM/module assembly is removed by design; its behavior is mapped, not preserved.

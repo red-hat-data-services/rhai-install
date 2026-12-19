@@ -1,0 +1,235 @@
+# Post-exit ownership records for the RHAI Inference POC (#55, task 003).
+#
+# One record per candidate managed unit. "After Helm exits" means: who or what
+# owns each concern once the finite installer has finished and no installer
+# process remains. Unit set is CANDIDATE - task 004 ratifies the final graph;
+# dropping a unit requires recording the decision, not silent omission.
+format: rhai-inference-poc/ownership/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 003 of .context/plans/gh-55
+source_basis: evidence/assembly-map.yaml duties + evidence/sources.yaml shipped inputs
+role_legend: >-
+  owner roles are functional, filled by whatever the final graph selects:
+  helm-release (Helm owns rendered steady-state fields), domain-controller (a
+  retained reconciler), customer-admin (cluster administrator), product-user
+  (regular user), installer-stage (finite, runs only during install/remove).
+
+shared_provider_lifecycle:
+  scope: one independent provider record per cluster and capability
+  external: record the owner, never adopt, upgrade, restart, prune or remove
+  managed: >-
+    Render each selected chart once per plan. Assign a stable Helm release
+    or GitOps application independent of the first consuming feature.
+    Record the owning installation ID, provider identity, version, inventory
+    and consumers. Only features in that installation can share it. Block
+    reuse by any other installation, including through external mode.
+  change: >-
+    Require compatibility with every consumer. Disabling provisioning
+    cannot transfer ownership. Before switching, verify replacement
+    issuance, trust and reload. Keep the existing provider on interruption.
+  removal: >-
+    Remove only through a separate provider action after all consumers,
+    including unmanaged ones, are accounted for and detached. Block
+    deletion and GitOps pruning on uncertainty. Retain provider CRDs by default.
+
+units:
+
+  - id: cert-manager
+    candidate: yes
+    scope: shared cluster provider
+    release_boundary: external owner or dedicated cert-manager deployment including cainjector
+    ownership:
+      crd_installation: provider owner, explicit CRD stage for managed mode
+      crd_retention: shared_provider_lifecycle
+      certificate_rotation: cert-manager issues and renews, cainjector updates API trust
+      credential_rotation: issuer owner controls CA credentials
+      readiness: cert-manager contract in prerequisites.yaml
+      cleanup: shared_provider_lifecycle, account for Certificates and dependent trust-manager
+      recovery: provider owner restores issuance and injection, consumers reload and verify TLS
+    contact: {technical: provider operator, accountable: pending, confirmation: pending}
+
+  - id: trust-manager
+    candidate: conditional
+    activation: component declares application CA bundles
+    scope: shared cluster provider
+    release_boundary: external owner or dedicated trust-manager deployment
+    ownership:
+      crd_installation: provider owner, explicit CRD stage for managed mode
+      crd_retention: shared_provider_lifecycle
+      certificate_rotation: distribute updated public CA material to declared targets
+      credential_rotation: authorized trust source owner
+      readiness: trust-manager contract in prerequisites.yaml
+      cleanup: shared_provider_lifecycle, account for all Bundles and target consumers
+      recovery: provider owner restores synchronization, component owners verify reload
+    contact: {technical: provider operator, accountable: pending, confirmation: pending}
+
+  - id: serving-crds
+    candidate: yes
+    description: serving.kserve.io CRDs (InferenceService, ClusterServingRuntime, ServingRuntime, LLMInferenceService*, localmodel/kernelcache if selected)
+    scope: cluster-scoped, singleton set
+    release_boundary: explicit CRD lifecycle artifact (not ordinary chart templates; installed as a named finite stage before dependent charts)
+    ownership:
+      crd_installation: installer-stage (SSA field manager recorded; never Helm's default crds/ upgrade path)
+      crd_retention: retained on uninstall by default (user objects depend on them); removal is a separately documented command
+      crd_conversion: none required for the CPU graph (task 004 confirms no conversion webhook need; if needed, the webhook service owner is the serving controller and must exist before CRD dependent use)
+      certificate_rotation: see serving-controllers for webhook TLS
+      credential_rotation: none (no product credentials on CRDs)
+      readiness: require CRDs Established before deploying KServe, then verify webhooks before applying dependent resources
+      cleanup: >-
+        Uninstall removes no CRDs by default. If removal is explicitly
+        requested: verify no user CRs remain (blocking check, not silent GC),
+        then delete.
+      recovery: >-
+        No installer-mediated recovery in POC scope: a deleted CRD is an
+        administrator event; reinstall restores definitions but not stored
+        objects. Restart recovery of controllers is in serving-controllers.
+    contact: {technical: Luca Burgazzoli (design), accountable: pending task-004 ratification, confirmation: pending}
+
+  - id: serving-controllers
+    candidate: yes
+    description: upstream KServe controllers (InferenceService/LLMInferenceService/graphs; only the subset task 004 selects is installed)
+    scope: cluster-scoped Deployment watching user namespaces
+    release_boundary: its own Helm release in the product namespace
+    ownership:
+      crd_installation: none (consumes serving-crds)
+      crd_retention: n/a
+      crd_conversion: n/a (see serving-crds)
+      certificate_rotation: >-
+        KServe chart owns the Certificate and injection annotations.
+        cert-manager renews the serving Secret and cainjector owns webhook
+        caBundle fields. The component owner supplies and qualifies reload
+        or controlled restart without the installer.
+      issuer_binding: >-
+        The customer retains existing issuers. For a qualified issuer stage,
+        record its owner separately from the provider release. Retain the
+        issuer and signing material while certificates depend on them.
+      application_trust: >-
+        When declared, the component owns its Bundle specification and
+        refresh behavior. trust-manager maintains the selected ConfigMaps.
+        The authorized source owner supplies only public CA certificates.
+      credential_rotation: none product-managed; any pull secret referenced, never owned
+      readiness: >-
+        Installer stage waits for Deployment Available + webhook endpoint
+        serving; post-install, the controller's own conditions are the health
+        source consumed by status tooling. Unknown is not healthy.
+      cleanup: >-
+        Helm uninstall of the release. Controller must not own installer
+        namespaces' resources; user-created ISVCs are NOT deleted by uninstall
+        (they become orphaned-but-valid against retained CRDs - documented
+        explicitly).
+      recovery: >-
+        Pod restart re-watches and reconciles (domain duty). Certificate
+        renewal + restart convergence is a #59 verification case, not an
+        installer promise.
+    effective_authority_requirements: see security-and-recovery.md section 2; RBAC enumerated per domain API group, no wildcard apiGroups, no installer namespaces
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+  - id: model-controller
+    candidate: conditional
+    description: odh-model-controller - OpenShift route/metrics/KEDA/registry-sync companion
+    scope: cluster-scoped Deployment reacting to the same user objects as serving-controllers
+    release_boundary: separate Helm release; inclusion is a task-004 decision from actual duties (assembly-map KSM-OMC-METADATA-EXCLUSION boundary - metadata exclusion is not proof of portability or necessity)
+    ownership:
+      crd_installation: none
+      crd_retention: n/a
+      crd_conversion: n/a
+      certificate_rotation: same pattern as serving-controllers
+      credential_rotation: none product-managed
+      readiness: Deployment Available; conditions on managed objects
+      cleanup: own release uninstall; retained user objects untouched
+      recovery: pod restart reconciles; rotation recovery verified downstream
+    effective_authority_requirements: if selected, needs route.openshift.io access on OpenShift ONLY; on native Kubernetes it must not require OpenShift APIs (xKS overlay deletions are the checklist)
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+  - id: serving-runtimes
+    candidate: yes
+    description: Kubernetes resources rendered by the serving-runtimes chart with qualified values
+    scope: one release owning the selected cluster and namespaced runtime objects
+    release_boundary: dedicated Helm release or GitOps application after kserve
+    ownership:
+      crd_installation: none (consumes serving-crds)
+      crd_retention: retain serving CRDs when removing the runtime chart
+      crd_conversion: n/a
+      certificate_rotation: n/a
+      credential_rotation: n/a
+      readiness: verify the rendered set by kind, namespace, name, owned labels and annotations, spec and image digests
+      cleanup: check for dependent InferenceServices before removing chart-owned resources and preserve customer runtimes
+      recovery: n/a (static object; controller reconciles consumers)
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+  - id: product-namespaces
+    candidate: yes
+    description: installer-created product namespaces (serving controller namespace; model namespace for the fixture is user-owned instead)
+    scope: namespace-scoped
+    release_boundary: chart-owned Namespace objects with explicit labels
+    ownership:
+      crd_installation: n/a
+      crd_retention: >-
+        Namespaces are RETAINED on uninstall by default (may contain user
+        workloads) unless empty-and-installer-owned - explicit removal is a
+        documented command, never a default.
+      crd_conversion: n/a
+      certificate_rotation: n/a
+      credential_rotation: n/a
+      readiness: namespace Exists
+      cleanup: retention-first policy (mirrors shipped uninstall.cleanupNamespaces=false semantics)
+      recovery: n/a
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+  - id: gateway-wiring
+    candidate: conditional
+    activation: endpoint.mode == httproute
+    description: KServe reconciles per-InferenceService HTTPRoutes against the resolved parent
+    scope: one Gateway reference per serving deployment, routes in user namespaces
+    release_boundary: >-
+      The kserve release owns the parent reference in its configuration.
+      An external Gateway has no product release. When gateway.enabled is
+      true, inference-gateway owns one dedicated Gateway in the product
+      namespace through its own Helm release or GitOps application.
+    ownership:
+      crd_installation: customer owns Gateway API CRDs, implementation and GatewayClass
+      crd_retention: external APIs and classes are always retained
+      crd_conversion: external
+      certificate_rotation: customer owns listener TLS Secrets, renewal and trust distribution
+      credential_rotation: customer owns DNS and provider credentials
+      readiness: see gateway-api in prerequisites.yaml for preflight, deployment and route checks
+      cleanup: >-
+        Never patch, adopt or delete a customer Gateway. On replacement
+        verify the new route and endpoint before removing the old managed
+        deployment. Block deletion or pruning while consumers remain or
+        ownership is unclear. KServe owns the routes for the life of each ISVC.
+      recovery: >-
+        The customer restores the implementation and external Gateway.
+        A managed Gateway is reconciled by its GitOps application or restored
+        by the administrator through a reviewed Helm operation. Report a
+        degraded endpoint until route attachment and connectivity recover.
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+  - id: model-fixture-resources
+    candidate: yes
+    description: the pinned InferenceService and model resources created by the regular user for verification
+    scope: namespace-scoped, user-owned
+    release_boundary: none (user objects; never installer-owned)
+    ownership:
+      crd_installation: n/a
+      crd_retention: entirely user-owned; uninstall never touches them
+      crd_conversion: n/a
+      certificate_rotation: n/a
+      credential_rotation: storage Secret stays user-owned (see prerequisites model-storage)
+      readiness: ISVC Ready condition is the user's signal; prediction correctness is the acceptance oracle
+      cleanup: user-initiated only
+      recovery: domain controllers reconcile user edits; not installer scope
+    contact: {technical: Luca Burgazzoli (design), accountable: pending, confirmation: pending}
+
+post_exit_invariants:
+  - No installer process, Lease, cron or assembly operator may be required for serving to keep working after the finite install exits.
+  - Every retained controller has an enumerated domain duty (assembly-map dispositions); nothing is retained "just in case".
+  - Certificates: renewal automatic via cert-manager; reload behavior per-unit recorded above and verified downstream.
+  - Credentials: the installer holds no long-lived cluster credentials; pull secret is referenced, never owned.
+  - Retention defaults: CRDs and namespaces retained; user objects always retained; product-owned objects removed with their releases.
+
+contact_gaps:
+  - "#46 planning owner: UNASSIGNED - blocks task-005 acceptance until named."
+  - "Platform/component owner contacts beyond the design author: UNKNOWN - to be named in task 004/005 review."
+  - "Pending assignment is not approval; acceptance records land in task 005."
