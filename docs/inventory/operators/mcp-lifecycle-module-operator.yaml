@@ -1,0 +1,30 @@
+role: module
+module: mcplifecycleoperator
+purpose: Manage conversion, storage migration and TLS profile propagation.
+instances: MCPServer, MCPGatewayBinding (deployed operator)
+platformInputs:
+  applicationsNamespace: uses its own namespace
+  monitoringNamespace: unused
+  platformType: unused (hardcoded OpenDataHub)
+  gatewayDomain: unused (MCPGatewayExtension discovery)
+  trustedCA: unused
+  auth: unused
+  siblings: unused
+duties:
+  continuous: gateway discovery status, conversion-health + storage-migration loops are window-bounded
+  finite: bundle install, posture flip
+dscField: spec.components.mcplifecycleoperator
+moduleCR: components.platform.opendatahub.io/v1alpha1 MCPLifecycleOperator default
+handler: internal/controller/modules/mcplifecycleoperator
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/mcp-lifecycle-module-operator  # deploys the vendored kubernetes-sigs mcp-lifecycle-operator
+shippedManifests: red-hat-data-services/mcp-lifecycle-module-operator rhoai-3.6@a3c62d5 config
+operandImageGroups:
+  mcp-operators:
+  - RELATED_IMAGE_ODH_MCP_LIFECYCLE_MODULE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_MCP_LIFECYCLE_OPERATOR_IMAGE
+  notInjected:
+  - embedded SHA-pinned odh-mcp image  # fallback when the env var is absent
+  - MCPServer workload images  # user-supplied ContainerImages
+analyzedRef: main@b83dee0
+historicalVerdict: chart-with-rehoming

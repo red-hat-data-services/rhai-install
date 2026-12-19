@@ -1,0 +1,13 @@
+purpose: Run the KServe serving controllers and registry of runtimes.
+provides:
+- clusterservingruntimes.serving.kserve.io
+- clusterstoragecontainers.serving.kserve.io
+- inferencegraphs.serving.kserve.io
+- inferenceservices.serving.kserve.io
+- llminferenceserviceconfigs.serving.kserve.io
+- llminferenceservices.serving.kserve.io
+- servingruntimes.serving.kserve.io
+- trainedmodels.serving.kserve.io
+coverage:
+  provides: complete
+upstream: kserve/kserve

@@ -183,13 +183,10 @@ not module state. Delegated framework behavior (apply/GC/finalizer) was
 traced at FM's selected versions; uninspected transitive internals remain a
 gap.
 
-Inventory soundness: `dependencies.yaml` `modules.data` and its Markdown
-projection confirmed for composition; `consumes: []` **conflicts** with
-FC's MLflow-CR discovery (`mlflow_discover.go`) — flagged for inventory
-follow-up, not edited; repo-map `chart-direct` verdict **stale** at its
-rhoai-3.6 ref (current module adds DCH + registry machinery); old
-module-inventory "no periodic requeue" claim **conflicts** with the current
-5-minute default requeue.
+The [data module](../../inventory/modules/data.yaml) now records Feast's MLflow
+discovery (`mlflow_discover.go`). The 3.6 wrapper assessment predates DCH
+and registry machinery. The five-minute default requeue also contradicts
+the earlier claim that the operator never polls.
 
 ### Current deployment and scope
 
@@ -306,7 +303,7 @@ identities, so a mixed install needs a complete ownership migration.
 Retained: FC and DC controllers (genuine domain work). Wrapper retirement
 requires: an FC chart (none exists) and assessment of DC's existing chart
 as a comparator; faithful port of both teardown protocols; per-instance
-naming work; the inventory `consumes` follow-up. All proposals — no
+naming work. All proposals — no
 approval implied.
 
 ### Evidence gaps and next validation
@@ -326,3 +323,7 @@ Unexecuted checks, each with its settling stimulus:
 Performed checks (static only): source reads across FM/FC/DC and both
 bundled pins at frozen refs; cache-only `go list` provenance for FM's
 framework dependencies; marker-file verification of the bundled pins.
+
+The survey distinguished the vendored Feast fork from its module wrapper. The Feast uninstall wait is bounded at five minutes. DCH instead waits for a fresh cleanup token and cannot force removal on timeout.
+
+[December 11 installation evidence](../../inventory/operators/feast-module-operator.md)

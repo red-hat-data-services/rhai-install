@@ -1,0 +1,6 @@
+purpose: Run OGX server sites and their workloads per OGXServer.
+provides:
+- ogxservers.ogx.io
+coverage:
+  provides: complete
+upstream: ogx-ai/ogx-k8s-operator

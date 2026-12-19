@@ -9,7 +9,7 @@ role: historical transition analysis
 
 > **Historical analysis.** [ADR 0001](../adr/0001-migration-options.md) proposed Option C and was withdrawn. [ADR 0004](../adr/0004-product-scoped-installation.md) defines the current target proposal. Any temporary use of Option A requires a separate release decision with an exit plan.
 
-Use this comparison to identify responsibilities that need a new owner when module operators retire. The [operator inventory](module-operator-inventory.md) records current behavior. The [migration design](modular-operator-component-migration.md) explains how to transfer that behavior and verify workloads.
+Use this comparison to identify responsibilities that need a new owner when module operators retire. The [operator inventory](../inventory/operators/README.md) records operator roles and sources. The [platform analysis](../inventory/operators/opendatahub-operator.md) traces installation and handoff. The [migration design](modular-operator-component-migration.md) explains how to transfer that behavior and verify workloads.
 
 ## What removing module operators loses
 
@@ -127,6 +127,6 @@ Option C decomposes as B does, then gives displaced integration and status dutie
 
 ## Relationship to existing work
 
-The [module operator inventory](module-operator-inventory.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) governs the proposed product, ownership, and controller boundaries. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
+The [module operator inventory](../inventory/operators/README.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) governs the proposed product, ownership, and controller boundaries. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
 
 Migration is planned product by product: discover the current OLM-managed state, map it to one or more target products, preserve declared APIs, data, endpoints, and workloads, and transfer ownership with a verified recovery boundary. Selecting any bridge requires a separate release decision, a qualified manager graph, named exit criteria, and a final removal release; it does not relax the target security requirement.

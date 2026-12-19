@@ -1,0 +1,9 @@
+scope: accelerator
+refs:
+  olm:
+    id: nfd
+    channel: stable
+provides:
+- nodefeaturediscoveries.nfd.openshift.io
+requirement: conditional
+when: NVIDIA GPU hardware; required by the NVIDIA GPU operator

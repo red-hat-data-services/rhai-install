@@ -1,0 +1,4 @@
+role: operand
+module: kserve
+component: model-express
+purpose: Deploy a model weight coordinator for each ModelExpressServer.

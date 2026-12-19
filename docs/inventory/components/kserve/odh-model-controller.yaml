@@ -1,0 +1,6 @@
+purpose: Serve NIM accounts and integrate models with the platform.
+note: The controller always deploys. spec.nim.managementState gates only its NIM functionality.
+provides:
+- accounts.nim.opendatahub.io
+coverage:
+  provides: complete

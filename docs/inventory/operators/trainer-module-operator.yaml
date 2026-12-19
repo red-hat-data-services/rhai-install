@@ -1,0 +1,36 @@
+role: module
+module: trainer
+purpose: Deploy the TrainJob controller and propagate changes to the cluster TLS profile.
+instances: TrainJob etc. (wrapped)
+platformInputs:
+  applicationsNamespace: read (cache scope only)
+  monitoringNamespace: unused
+  platformType: unused
+  gatewayDomain: unused
+  trustedCA: unused
+  auth: unused
+  siblings: JobSetOperator CR. No corresponding DSC read.
+duties:
+  continuous: drift, JobSet monitor, TLS watcher
+  finite: finalizer strip migration, render/apply
+dscField: spec.components.trainer
+moduleCR: components.platform.opendatahub.io/v1alpha1 Trainer default-trainer
+handler: internal/controller/modules/trainer
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/trainer-operator  # Kubeflow Trainer v2 stack
+shippedManifests: red-hat-data-services/trainer-operator rhoai-3.6@5b6a9d9 config
+note: trainer-operator is ARCHIVED on GitHub as of 2026-12; the module operator code has moved to opendatahub-io/trainer
+  (rhoai/operator subtree). The rhoai-3.6 pin still resolves trainer-operator.
+operandImageGroups:
+  trainer-stack:
+  - RELATED_IMAGE_ODH_TRAINER_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_TRAINER_IMAGE
+  training-runtimes:
+  - RELATED_IMAGE_ODH_TH_TORCH_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_TH_TORCH_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_TH_TORCH_ROCM_PY312_IMAGE
+  model-ops:
+  - RELATED_IMAGE_RHAII_MODEL_OPT_CUDA_IMAGE
+  - RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+analyzedRef: main@4de61ee
+historicalVerdict: chart-with-rehoming

@@ -1,0 +1,8 @@
+scope: module
+refs:
+  olm:
+    id: tempo-product
+    channel: stable
+provides:
+- tempomonolithics.tempo.grafana.com
+- tempostacks.tempo.grafana.com

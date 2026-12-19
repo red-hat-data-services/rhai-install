@@ -175,6 +175,8 @@ coverage level.
 ### Evidence gaps and next validation
 
 - Deep read of the template rendering per component (Argo, API server).
-- Webhook details (the module inventory notes a ValidatingAdmissionPolicy
+- Webhook details (the December 11 review notes a ValidatingAdmissionPolicy
   on DSPA). Argo integration internals.
 Performed checks: registration/watch surface read from source.
+
+[December 11 installation evidence](../../inventory/operators/ai-pipelines-module-operator.md)

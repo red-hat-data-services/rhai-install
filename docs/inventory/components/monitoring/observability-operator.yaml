@@ -1,0 +1,4 @@
+purpose: Reconcile the monitoring module and instrument user workloads.
+provides: []
+coverage:
+  provides: complete

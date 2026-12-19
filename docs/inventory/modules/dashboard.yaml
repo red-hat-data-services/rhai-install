@@ -1,0 +1,53 @@
+managementAPIs:
+- dashboards.components.platform.opendatahub.io
+dependencies:
+  cluster-observability-operator:
+    requirement: conditional
+    when: observability dashboards enabled (the dashboard lists/deletes PersesDashboards and reports ObservabilityAvailable=False
+      without the CRD)
+  opentelemetry-product:
+    requirement: conditional
+    when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+consumes:
+- persesdashboards.perses.dev
+- routes.route.openshift.io
+- subscriptions.operators.coreos.com
+webhooks:
+- type: validating
+  intercepts:
+  - acceleratorprofiles.dashboard.opendatahub.io
+  - hardwareprofiles.dashboard.opendatahub.io
+  targets:
+  - acceleratorprofiles.dashboard.opendatahub.io
+  - hardwareprofiles.dashboard.opendatahub.io
+  description: Deny the deprecated dashboard-scoped profile APIs and direct to the infrastructure replacements.
+images:
+- RELATED_IMAGE_ODH_AUTOML_IMAGE
+- RELATED_IMAGE_ODH_AUTORAG_IMAGE
+- RELATED_IMAGE_ODH_CORE_BFF_IMAGE
+- RELATED_IMAGE_ODH_DASHBOARD_IMAGE
+- RELATED_IMAGE_ODH_DASHBOARD_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_AGENT_OPS_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_AUTOML_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_AUTORAG_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_DATA_CONNECT_HUB_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_DATA_REGISTRY_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_EVAL_HUB_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_GEN_AI_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_MAAS_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_MLFLOW_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_MODEL_REGISTRY_IMAGE
+- RELATED_IMAGE_ODH_MOD_ARCH_NOTEBOOKS_IMAGE
+- RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+- RELATED_IMAGE_ODH_RHAII_DASHBOARD_IMAGE
+- RELATED_IMAGE_POSTGRESQL_16_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: The deprecated acceleratorprofiles/hardwareprofiles dashboard APIs have no established supplier
+  in the studied sources, so they appear only as webhook targets; hardwareprofiles.infrastructure.opendatahub.io
+  is platform-owned.

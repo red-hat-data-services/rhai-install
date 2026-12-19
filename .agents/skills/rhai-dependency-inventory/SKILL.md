@@ -5,121 +5,45 @@ description: "Use when building, refreshing, updating, or migrating a RHAI depen
 
 # RHAI dependency inventory
 
-Produce, maintain, or migrate the repository's compact catalog:
-`dependencies.yaml` and `dependencies.md` under `docs/inventory/`, grouped into
-`platform`, `accelerators`, and `modules`. `docs/inventory/` is the default
-location; an explicit request may name a different destination, and in a
-repository that already has a catalog, use its established location instead.
-If only one of the two files exists, or they live in different places, treat
-that as an anomaly and ask rather than guessing which is authoritative.
-The catalog records, per module: **external operator prerequisites** (with
-installation refs), **directly consumed external APIs**, **functional
-components** with their **provided Kubernetes APIs**, the module's aggregated
-**provides**, **webhooks** (compact resource-based interception records),
-**`RELATED_IMAGE_*` inputs** actually consumed, and per-field research
-**coverage**. It is research input for the future `rhai` installer and is
-never a qualified or installable release catalog.
+Start with the [inventory](../../../docs/inventory/README.md). These are research
+snapshots. Keep install decisions and release qualification separate.
 
-## Hard limits
+## Answer a question
 
-- **Write boundary.** An explicit inventory-write request authorizes only the
-  two catalog files at the established or requested inventory location
-  (`docs/inventory/` by default). Nothing else in the project tree.
-  Never stage, commit, push, or publish automatically.
-- **Input compatibility.** Check the live pair's schema before any write.
-  An ordinary selected update or refresh against the legacy `components`
-  schema stops with both files unchanged and requests explicit
-  whole-catalog migration authorization. Mixed or partially migrated input
-  (both top-level aliases present, YAML/Markdown disagreeing on schema, or
-  entries mixing old and new structures) stops for an authoritative baseline
-  or repair decision — never silently enrich, guess precedence, or partially
-  write. A fresh build with no existing catalog uses the current schema
-  directly. Read-only questions face no gate but must label legacy answers
-  and report missing-module-field answers as unavailable, not populate them.
-- **Selected updates preserve unrelated facts.** Capture the baseline first.
-  Shared platform-definition changes, accelerator-wide changes, and
-  inline⇄platform promotion affect unselected modules — list affected users
-  and ask first, counting distinct modules (two children of one module do
-  not count twice). The same protection covers every unselected module's
-  composition, provides, webhooks, images, and coverage. A selected child
-  update recomputes only its parent module's aggregate provides/coverage
-  within the selected module.
-- **No invented facts.** Unknown install mechanisms, refs, channels, API
-  owners, purposes, and coverage stay unclaimed with a short local note.
-  An OLM channel is not a version; a Helm appVersion or image tag is not a
-  chart version; an error message saying "install operator X" is not proof X
-  supplies an API; a bundled-but-unreachable CRD is not an integrated API.
-  An unknown image value stays `null`; an unset value and unexamined evidence
-  are different facts, carried by the value and the coverage status.
-- **No cluster, registry, source-repository, or deployment mutation.**
-  Research is source analysis only. Reference checkouts are read-only; never
-  refresh, fork, or edit them. Image values resolve from frozen sources only.
-- **Scratch stays ignored.** Research notes, raw webhook evidence, rehearsals,
-  and old→new projection correspondences go to disposable scratch verified
-  with `git check-ignore -v <path>`. If no ignored location is evident, ask;
-  never edit ignore configuration to make one.
+Use filenames to narrow the search before reading records. From `docs/inventory/`:
 
-## Workflow
+- Read `modules/<id>.yaml` for effective prerequisites, direct API use,
+  webhook routes and image inputs. Follow only the needed `dependencies/<id>.yaml`.
+- Glob `components/*/<name>.yaml` to find an owner. List `components/<id>/`
+  for one module's composition. Combine child `provides` with `managementAPIs`
+  only when asked for the module's full API set.
+- Search `operators/*.yaml` for `^module: <id>$`. Use `role: module` or `role: in-tree`
+  for integration and `role: operand` for individual controllers where documented.
+  Open the adjacent Markdown file for detailed evidence.
+  Match a legacy name against DSC fields or handler paths.
+- For reverse lookups, search YAML for the exact provider key or API, then
+  verify the matching field. Distinguish consumption, prerequisites and
+  webhook interception. Report applicable conditions, coverage and source
+  boundaries. Avoid inferring dependency paths from a flat closure.
 
-1. **Establish the request.** Which operation — build, refresh, selected
-   update (module or child), or explicit legacy migration — and which
-   release/refs? Ask when the baseline is ambiguous; never mix version lines.
-   Classify the live pair per the input-compatibility gate before writing.
-   Confirm the scratch location is ignored.
-2. **Load the guide and sources** per
-   [inventory-guide.md](references/inventory-guide.md). It defines the
-   discovery procedures, the exact output schema, projection/notation rules,
-   and the factual pitfalls already hit (API ownership, aggregation gaps,
-   rule-resource projection, compact-webhook lossiness, migration gates).
-3. **Derive facts:** module roster; functional-component composition with
-   purposes and activation conditions; producer-proven provided APIs at child
-   and module level; flat external dependency closure with inherited
-   conditions; install refs; `consumes` (direct external use); compact
-   webhooks (type, intercepted resources, delivered targets, one-sentence
-   descriptions); `RELATED_IMAGE_*` consumer lists; and per-field
-   coverage (`complete`/`partial`/`unknown` for components, provides,
-   webhooks, images).
-4. **Write the two files** in the grouped format; render the Markdown from
-   the same facts so per-module parity is structural.
-5. **Check and report** (exit criteria): run the guide's full checklist —
-   structure, schema, notation, coverage, and YAML/Markdown parity per
-   module, component, aggregate, and webhook record — plus the regression
-   spot-checks against source facts. After any update operation, diff
-   unselected facts against baseline; only explicitly authorized changes may
-   differ. Report what changed per module/child/API/record, which coverage
-   statuses are not `complete` and why, and what remains unknown. Keep the
-   evidence log in scratch unless asked.
+Read-only queries never authorize edits. For missing facts, verify against the
+same baseline and distinguish recorded facts from source-confirmed details.
 
-## Read-only questions
+## Build or refresh
 
-"Who depends on / requires X?" and "who provides / consumes X?" are answerable
-without writes: report module-level effective dependency classifications
-(required/conditional/optional) with every applicable `when`; resolve
-providers via child provides, module provides, and dependency definitions
-(distinguishing child ownership from the parent aggregate); report recorded
-`consumes` for API use and webhook interception records as distinct facts —
-supporting reads live in scratch evidence, not the published catalog. Flattened closure lists no direct paths — never attribute a
-module prerequisite to each child, never reconstruct chains from sibling
-order, never turn API use into an install requirement. Answer from the
-current catalog pair, using same-baseline sources only for missing detail;
-bound negative answers to the searched scope. Guidance and full query
-recipes: [inventory-guide.md](references/inventory-guide.md).
+1. Confirm the selected scope and source baseline. Read the relevant kind
+   guides and schemas and the [research guide](references/inventory-guide.md).
+   Capture the affected records first. Use ignored scratch for raw evidence.
+2. Trace the selected modules, children and providers through active source
+   paths. Preserve established facts when evidence is incomplete. Report
+   gaps using coverage and short notes. Keep different snapshots distinct.
+3. Edit only requested YAML records in the inventory or explicit destination.
+   Check all consumers before changing a shared definition. Seek approval
+   for changes outside the selected scope. Preserve unrelated records,
+   source pins and assessments. Keep the guides free of record mirrors.
+4. Run `uv run .github/scripts/validate-repo-data.py` from the repository root.
+   Check source regressions and report changed facts, gaps and affected users.
 
-## Rehearsal and evals when changing this skill
-
-When authoring or materially changing this skill, rehearse it:
-[evals/evals.json](evals/evals.json) defines the regression scenarios
-(fresh build, no-change refresh, shared-impact approval, alternative-install
-transitivity, API attribution traps, routing limits, interception surface
-with image classification, moved handlers, unknowns/conflicts/coverage,
-module composition and aggregation, legacy migration gates, and read-only
-relationship questions). Run the build, migration, selected-update and
-negative cases with scratch fixtures; walk the rest against the guide.
-
-## Routing exclusions
-
-Do not use this skill for: application package dependency audits or SBOMs,
-cluster installation/upgrade/diagnostics (use installer/deployment skills),
-implementing the `rhai` CLI, or creating/modifying skills (use whatever
-skill-authoring guidance your environment provides). An explanation-only
-question reads sources and the catalog but does not rewrite either.
+Do not modify reference checkouts, clusters or registries. Never automatically
+stage, commit, push or publish. Route package audits, deployment tasks and
+operator replacement assessments to their respective workflows.

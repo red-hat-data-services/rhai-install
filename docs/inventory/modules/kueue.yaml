@@ -1,0 +1,23 @@
+managementAPIs: []
+dependencies:
+  cert-manager:
+    requirement: conditional
+    when: chart-declared dependency when the chart installs the Kueue operator
+  kueue-operator:
+    requirement: required
+    when: Kueue integration enabled (Managed/Unmanaged)
+consumes:
+- clusterqueues.kueue.x-k8s.io
+- kueues.kueue.openshift.io
+- localqueues.kueue.x-k8s.io
+- resourceflavors.kueue.x-k8s.io
+webhooks: []
+images: []
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: The platform owns the in-tree Kueue CR (rhods-operator@5ed79ff0). The chart condition above does
+  not imply Managed support in the 3.6 operator snapshot. The DSC spec toggles the integration. It has
+  no functional child, webhook or owned API. The external kueue-operator supplies the workload APIs.

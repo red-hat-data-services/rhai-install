@@ -166,12 +166,10 @@ Boundary: one logical component — module wrapper, domain controllers
 operator is context only. Its own integration pin (`rhoai-3.7-ea.1@
 920c856…`) is older and not the baseline.
 
-Inventory soundness: `dependencies.yaml` `modules.mlflowoperator` and its
-Markdown projection confirmed against source (composition, APIs, images;
-`webhooks: []` consistent with the Warn-only admission policy); repo-map
-`chart-with-rehoming` verdict marked stale at its rhoai-3.6 ref; the old
-module-inventory "no runtime-event handling" claim conflicts with
-`SetupWithManager` and is overruled by code.
+The [MLflow module](../../inventory/modules/mlflowoperator.yaml) agrees with
+the source on composition, images and APIs. Its empty webhook list is consistent
+with the Warn-only policy. The 3.6 verdict needs reassessment because
+`SetupWithManager` registers watches that the earlier analysis missed.
 
 ### Current deployment and scope
 
@@ -314,3 +312,5 @@ Unexecuted checks, each with its settling stimulus:
 
 Performed checks (static only): dual `helm template` renders; UP/OP
 recursive path diff; source reads across all eight repositories.
+
+[December 11 installation evidence](../../inventory/operators/mlflow-module-operator.md)

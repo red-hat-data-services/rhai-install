@@ -1,0 +1,7 @@
+purpose: Reconcile Workspace and WorkspaceKind resources.
+provides:
+- workspacekinds.kubeflow.org
+- workspaces.kubeflow.org
+coverage:
+  provides: complete
+when: workbenchesV2 submodule Managed (default Removed; CRDs stay installed while disabled).

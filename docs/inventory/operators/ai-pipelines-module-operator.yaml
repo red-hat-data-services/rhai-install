@@ -1,0 +1,50 @@
+role: module
+module: aipipelines
+purpose: Supervise DSPA reconciliation, including database and object storage health gates.
+instances: DataSciencePipelinesApplication
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: read (RHOAI monitoring)
+  platformType: unused
+  gatewayDomain: unused
+  trustedCA: watched to trigger a rebuild
+  auth: unused
+  siblings: MLflow CR, legacy component CR
+duties:
+  continuous: 20s DB/S3 health probes, drift repair, CA/rotation/version/MLflow reaction, Argo asset
+    drift, webhook refcount
+  finite: per-DSPA stack install, legacy CR handoff, credential generation
+dscField: spec.components.aipipelines
+moduleCR: components.platform.opendatahub.io/v1alpha1 AIPipelines default-aipipelines
+handler: internal/controller/modules/aipipelines
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/data-science-pipelines-operator
+shippedManifests: red-hat-data-services/data-science-pipelines-operator rhoai-3.6@efa8b42 config
+operandImageGroups:
+  kfp-v2-stack:
+  - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_OPERATOR_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_API_SERVER_V2_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_DRIVER_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_LAUNCHER_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_PERSISTENCEAGENT_V2_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_SCHEDULEDWORKFLOW_V2_IMAGE
+  - RELATED_IMAGE_ODH_MLMD_GRPC_SERVER_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINES_COMPONENTS_IMAGE
+  - RELATED_IMAGE_ODH_ML_PIPELINES_RUNTIME_GENERIC_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  argo:
+  - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_WORKFLOWCONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_DATA_SCIENCE_PIPELINES_ARGO_ARGOEXEC_IMAGE
+  - RELATED_IMAGE_DSP_PROXYV2_IMAGE
+  storage-db:
+  - RELATED_IMAGE_DSP_MARIADB_IMAGE
+  - RELATED_IMAGE_DSP_TOOLBOX_IMAGE
+  genai-pipelines:
+  - RELATED_IMAGE_ODH_AUTOML_IMAGE
+  - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+  - RELATED_IMAGE_DSP_INSTRUCTLAB_NVIDIA_IMAGE
+  notInjected:
+  - minio operand image  # no default, must be supplied in the DSPA spec
+  - sample-pipeline base image  # hardcoded ubi9 python-311
+analyzedRef: main@028ea04
+historicalVerdict: controller-stays

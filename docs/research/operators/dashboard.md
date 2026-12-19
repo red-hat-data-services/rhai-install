@@ -72,7 +72,7 @@ regardless of how the operator is packaged.
 whose unique duties (demand snapshot, gateway projection) move to plan-
 time values or die with the platform module. The backend's runtime
 coupling is application behavior, not controller reconciliation. The
-module inventory's `chart-with-rehoming` verdict is confirmed. Confidence
+December 11 review's `chart-with-rehoming` verdict is confirmed. Confidence
 medium: the operator surface is an installer; the re-homing needs
 (demand snapshot → static config; namespaced RBAC consent) are known but
 not designed.
@@ -155,3 +155,5 @@ live module gating); namespaced-RBAC consent handling → Git-rendered.
 - The namespaced-RBAC consent mechanism (not read).
 - The dashboard-operator's reconciliation pipeline (lifecycle_rhoai.go).
 Performed checks: structure and packaging surface read from source.
+
+[December 11 installation evidence](../../inventory/operators/dashboard-module-operator.md)

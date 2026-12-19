@@ -1,0 +1,14 @@
+purpose: Run the Argo workflow engine backing pipeline executions.
+provides:
+- applications.app.k8s.io
+- clusterworkflowtemplates.argoproj.io
+- cronworkflows.argoproj.io
+- viewers.kubeflow.org
+- workflowartifactgctasks.argoproj.io
+- workfloweventbindings.argoproj.io
+- workflows.argoproj.io
+- workflowtaskresults.argoproj.io
+- workflowtasksets.argoproj.io
+- workflowtemplates.argoproj.io
+coverage:
+  provides: complete

@@ -1,9 +1,16 @@
-"""Validate the dependency inventory and repository skills."""
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["PyYAML>=6,<7", "jsonschema>=4.23,<5"]
+# ///
+"""Run with uv run .github/scripts/validate-repo-data.py from the repository root."""
 
 import json
+import re
 from pathlib import Path
 
 import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 
 
 def require(condition, location, message):
@@ -15,204 +22,99 @@ def nonempty_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def validate_dependencies(group, location, platform_names=None, *, require_requirement=True):
-    require(isinstance(group, dict), location, "expected a mapping")
-    dependencies = group.get("dependencies")
-    require(isinstance(dependencies, list), location, "dependencies must be a list")
-    names = set()
-    for index, dependency in enumerate(dependencies):
-        entry = f"{location}.dependencies[{index}]"
-        require(isinstance(dependency, dict), entry, "expected a mapping")
-        name = dependency.get("name")
-        require(nonempty_text(name), entry, "expected a dependency name")
-        entry = f"{entry} ({name})"
-        require(name not in names, entry, "duplicate dependency")
-        require(name > max(names, default=""), entry, "dependencies must be lexically ordered by name")
-        names.add(name)
-
-        if platform_names is None or "refs" in dependency or "provides" in dependency:
-            # Platform and accelerator entries are definitions, as are inline
-            # component dependencies. Entries without refs and provides refer to platform definitions.
-            require(
-                platform_names is None or name not in platform_names,
-                entry,
-                "use the existing platform definition instead of an inline definition",
-            )
-            refs = dependency.get("refs")
-            require(isinstance(refs, dict) and refs, entry, "expected install refs")
-            for mechanism, ref in refs.items():
-                require(
-                    isinstance(ref, dict)
-                    and all(
-                        key in ref and (ref[key] is None or nonempty_text(ref[key]))
-                        for key in ("id", "version")
-                    ),
-                    f"{entry}.refs.{mechanism}",
-                    "id and version must each be a string or null",
-                )
-            provides = dependency.get("provides")
-            require(
-                isinstance(provides, list) and all(map(nonempty_text, provides)),
-                entry,
-                "provides must be a list of API names",
-            )
-            require(
-                provides == sorted(provides),
-                f"{entry}.provides",
-                "provides must be a lexically ordered list of API names",
-            )
-        else:
-            require(name in platform_names, entry, "undefined platform dependency")
-
-        requirement = dependency.get("requirement")
-        if require_requirement or "requirement" in dependency:
-            require(
-                requirement in ("required", "conditional", "optional"),
-                entry,
-                "requirement must be required, conditional, or optional",
-            )
-        if requirement == "conditional":
-            require(nonempty_text(dependency.get("when")), entry, "conditional dependency needs when")
-    return names
+class InventoryLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep)
+        require(len(result) == len(node.value), node.start_mark, "duplicate YAML key")
+        return result
 
 
-COVERAGE_STATES = ("complete", "partial", "unknown")
-WEBHOOK_TYPES = ("mutating", "validating", "conversion")
+def read_kind(root, kind):
+    directory = root / kind
+    schema = json.loads((directory / "schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    depth = 2 if kind == "components" else 1
+    records = {}
+    for path in sorted(directory.rglob("*.yaml")):
+        key = path.relative_to(directory).with_suffix("")
+        valid_id = all(re.fullmatch(r"[a-z][a-z0-9-]*", part) for part in key.parts)
+        require(len(key.parts) == depth and valid_id, path, "invalid record path")
+        require(not path.is_symlink(), path, "expected a local record")
+        with path.open(encoding="utf-8") as stream:
+            record = yaml.load(stream, Loader=InventoryLoader)
+        error = next(validator.iter_errors(record), None)
+        if error:
+            raise ValueError(f"{path} {error.json_path}: {error.message}")
+        for field in ("provides", "managementAPIs", "consumes", "images", "dependencies"):
+            values = record.get(field, [])
+            require(list(values) == sorted(values), path, f"sort {field}")
+        records[str(key)] = record
+    require(records, directory, "no inventory records")
+    return records
 
 
-def api_name(value):
-    return isinstance(value, str) and bool(value.strip())
-
-
-def api_list(value, entry):
-    require(isinstance(value, list) and all(map(api_name, value)), entry, "expected a list of API names")
-    require(value == sorted(value), entry, "expected a sorted, unique list of API names (duplicates are never merged)")
-
-
-def webhook_sort_key(webhook):
-    return (
-        webhook["type"],
-        tuple(webhook["intercepts"] or [""]),
-        tuple(webhook["targets"] or [""]),
-    )
-
-
-def validate_modules(modules, platform, path):
-    require(isinstance(modules, dict), path, "modules must be a mapping")
+def validate_inventory(root):
+    require(not any(root.glob("*.yaml")), root, "place records in their kind directory")
+    modules = read_kind(root, "modules")
+    dependencies = read_kind(root, "dependencies")
     for name, module in modules.items():
-        location = f"{path}.modules.{name}"
-        require(
-            set(module) == {"dependencies", "consumes", "components", "provides", "webhooks", "images", "coverage"},
-            location,
-            "expected dependencies, consumes, components, provides, webhooks, images, and coverage",
-        )
-        validate_dependencies(module, location, platform)
-        api_list(module["consumes"], f"{location}.consumes")
+        path = root / "modules" / f"{name}.yaml"
+        for provider in module["dependencies"]:
+            require(provider in dependencies, path, f"unknown dependency {provider}")
+        routes = [(w["type"], w["intercepts"] or [], w["targets"] or []) for w in module["webhooks"]]
+        require(routes == sorted(routes), path, "sort webhooks by type, intercepts and targets")
+        require(all(a != b for a, b in zip(routes, routes[1:])), path, "merge identical webhook routes")
 
-        components = module["components"]
-        require(isinstance(components, list), f"{location}.components", "components must be a list")
-        child_names = set()
-        child_apis = set()
-        require(
-            [component["name"] for component in components]
-            == sorted({component["name"] for component in components}),
-            f"{location}.components",
-            "component names must be sorted",
-        )
-        for index, component in enumerate(components):
-            entry = f"{location}.components[{index}]"
-            require(isinstance(component, dict), entry, "expected a mapping")
-            require(
-                set(component) <= {"name", "purpose", "provides", "coverage", "when"},
-                entry,
-                "unexpected component fields",
-            )
-            require(api_name(component.get("name")), entry, "expected a component name")
-            entry = f"{entry} ({component['name']})"
-            require(component["name"] not in child_names, entry, "duplicate component name in module")
-            child_names.add(component["name"])
-            if "when" in component:
-                require(nonempty_text(component["when"]), entry, "component needs a condition or no when field")
-            provides = component.get("provides")
-            api_list(provides, f"{entry}.provides")
-            child_apis.update(provides)
-            coverage = component.get("coverage")
-            require(
-                isinstance(coverage, dict) and coverage.get("provides") in COVERAGE_STATES,
-                f"{entry}.coverage",
-                "expected provides coverage: complete, partial, or unknown",
-            )
+    components = read_kind(root, "components")
+    for key, component in components.items():
+        name = key.split("/")[0]
+        require(name in modules, key, "unknown parent module")
+        require(set(component["provides"]).isdisjoint(modules[name]["managementAPIs"]),
+                key, "component APIs duplicated on module")
 
-        api_list(module["provides"], f"{location}.provides")
-        require(
-            child_apis <= set(module["provides"]),
-            location,
-            "module provides is missing APIs provided by its components",
-        )
+    operators = read_kind(root, "operators")
+    directory = root / "operators"
+    require("retired" in operators and "retired" in operators["retired"], directory, "missing retired fields")
+    require(operators.get("opendatahub-operator", {}).get("role") == "platform", directory, "missing platform operator")
+    covered = set()
+    for name, operator in operators.items():
+        if name == "retired":
+            continue
+        path = directory / f"{name}.yaml"
+        role = operator.get("role")
+        require(role, path, "expected operator record")
+        require((role == "platform") == (name == "opendatahub-operator"), path, "unexpected platform operator")
+        require((role == "module") == name.endswith("-module-operator"), path, "module operator suffix mismatch")
+        if role != "platform":
+            module = operator["module"]
+            require(module in modules, path, f"unknown module {module}")
+            if role == "operand":
+                key = f"{module}/{operator['component']}"
+                require(key in components, path, f"unknown component {key}")
+            else:
+                require(module not in covered, path, f"duplicate operator for {module}")
+                covered.add(module)
+        validate_operator_doc(path, operator)
 
-        webhooks = module["webhooks"]
-        require(isinstance(webhooks, list), f"{location}.webhooks", "webhooks must be a list")
-        for index, webhook in enumerate(webhooks):
-            entry = f"{location}.webhooks[{index}]"
-            require(isinstance(webhook, dict), entry, "expected a mapping")
-            require(
-                set(webhook) == {"type", "intercepts", "targets", "description"},
-                entry,
-                "expected exactly type, intercepts, targets, and description",
-            )
-            entry = f"{entry} ({webhook['type']})"
-            require(webhook["type"] in WEBHOOK_TYPES, entry, "type must be mutating, validating, or conversion")
-            for field in ("intercepts", "targets"):
-                value = webhook[field]
-                if value is None:
-                    continue
-                require(isinstance(value, list) and value, entry, f"{field} must be a non-empty list or null")
-                require(
-                    all(isinstance(item, str) and item.strip() for item in value),
-                    entry,
-                    f"{field} must be a list of resource identifiers",
-                )
-            description = webhook["description"]
-            require(
-                description is None or nonempty_text(description),
-                entry,
-                "description must be a non-empty sentence or null",
-            )
-        require(
-            webhooks == sorted(webhooks, key=webhook_sort_key),
-            f"{location}.webhooks",
-            "webhook records must be lexically ordered by (type, intercepts, targets)",
-        )
-
-        images = module["images"]
-        require(
-            isinstance(images, list) and all(map(nonempty_text, images)) and images == sorted(images),
-            f"{location}.images",
-            "images must be a sorted list of RELATED_IMAGE_* names",
-        )
-
-        coverage = module["coverage"]
-        require(
-            isinstance(coverage, dict)
-            and set(coverage) == {"components", "provides", "webhooks", "images"}
-            and all(state in COVERAGE_STATES for state in coverage.values()),
-            f"{location}.coverage",
-            "expected components, provides, webhooks, and images coverage states",
-        )
+    missing = modules.keys() - covered
+    require(not missing, directory, f"missing operator records for {sorted(missing)}")
+    for doc in directory.glob("*.md"):
+        if doc.name != "README.md":
+            require(doc.stem in operators and doc.stem != "retired", doc, "unpaired operator document")
 
 
-def validate_inventory(path):
-    inventory = yaml.safe_load(path.read_text(encoding="utf-8"))
-    require(
-        isinstance(inventory, dict) and set(inventory) == {"platform", "accelerators", "modules"},
-        path,
-        "expected platform, accelerators, and modules sections",
-    )
-    platform = validate_dependencies(
-        inventory["platform"], f"{path}.platform", require_requirement=False
-    )
-    validate_dependencies(inventory["accelerators"], f"{path}.accelerators")
-    validate_modules(inventory["modules"], platform, f"{path}")
+def validate_operator_doc(path, operator):
+    doc = path.with_suffix(".md")
+    require(doc.is_file() and not doc.is_symlink(), path, "missing local operator evidence")
+    opening, separator, body = doc.read_text(encoding="utf-8").partition("\n---\n")
+    require(opening.startswith("---\n") and separator, doc, "expected YAML frontmatter")
+    metadata = yaml.load(opening.removeprefix("---\n"), Loader=InventoryLoader)
+    expected = {"kind": "operator", "name": path.stem, "role": operator["role"]}
+    if "module" in operator:
+        expected["module"] = operator["module"]
+    require(metadata == expected, doc, f"expected frontmatter {expected}")
+    require(f"({path.name})" in body, doc, f"expected a link to {path.name}")
 
 
 def validate_skill(path):
@@ -244,14 +146,14 @@ def validate_skill(path):
 
 
 def main():
-    checks = [(validate_inventory, Path("docs/inventory/dependencies.yaml"))]
+    checks = [(validate_inventory, Path("docs/inventory"))]
     skills = sorted(Path(".agents/skills").glob("*/SKILL.md"))
     checks.extend((validate_skill, path) for path in skills)
     failed = False
     for validate, path in checks:
         try:
             validate(path)
-        except (OSError, ValueError, yaml.YAMLError) as error:
+        except (OSError, ValueError, SchemaError, yaml.YAMLError) as error:
             print(f"{path}: {error}" if isinstance(error, yaml.YAMLError) else error)
             failed = True
     return int(failed)
