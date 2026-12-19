@@ -44,7 +44,7 @@ Infrastructure capabilities such as ingress, Gateway API implementations, certif
 
 The cluster administrator owns cluster infrastructure. `rhai` discovers available providers, validates compatibility, explains missing prerequisites, and can generate or apply the product-side wiring with explicit approval. The installed product consumes that wiring but does not take lifecycle ownership of the provider.
 
-For example, RHAI Inference may expose Services and supported `HTTPRoute` attachment points. `rhai` can detect compatible Gateway API resources and prepare the bindings. The customer chooses and owns the Gateway implementation, Gateway, listeners, DNS, and ingress policy. The product does not install or continuously manage that ingress machinery.
+For RHAI Inference, the customer owns the Gateway API implementation, GatewayClass, DNS, TLS credentials and ingress policy. By default KServe attaches HTTPRoutes to a customer-provided Gateway. A product release may also qualify a separate, optional chart that manages a dedicated Gateway and its listeners on the customer's class. The selected deployer owns that instance for its full lifecycle. Switching to an external Gateway changes the route binding and leaves the replacement under customer ownership.
 
 This document calls that pattern a **customer-owned integration**. It replaces the ambiguous phrase *passive actor*: the product owns a clear integration contract, and the CLI actively assists, but infrastructure lifecycle remains outside the product.
 

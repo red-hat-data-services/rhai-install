@@ -1,0 +1,82 @@
+# Approval records for the RHAI Inference POC design package (#55, task 005).
+#
+# METHOD: the review-set digest is sha256 over the sorted "<file>  <sha256>" lines
+# below (two spaces, LF endings, trailing newline), where each <sha256> is the
+# digest of the file's exact bytes. approval-records.yaml itself is EXCLUDED from
+# the review set, so recording an acceptance never changes the approved subject.
+# Any change to a listed file invalidates every acceptance bound to a manifest
+# digest that no longer matches; re-approval repeats this flow.
+format: rhai-inference-poc/approval-records/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-19
+
+review_set:
+  digest_method: >-
+    sha256 over sorted "path  digest" lines (paths relative to this package
+    root, LF, trailing newline); per-file sha256 over exact bytes.
+    approval-records.yaml itself is excluded.
+  manifest_digest: bee2ee08db44cfaf194e84b774a5d97167d9646d46e680de3c51c5eaa4ca92b8
+  files:
+    - path: README.md
+      sha256: 91322f2d9e9b3ca213cffb8574bdd8bb85937e6e70929d43866762229f4a554b
+      bytes: 12882
+    - path: contracts/ownership.yaml
+      sha256: 615a612e467ebabca1dfc22e4ea37f9a0db8be38c93792ca73d96882f9e46260
+      bytes: 14124
+    - path: contracts/prerequisites.yaml
+      sha256: 85ef9cdb01159514d4412b8a0b8a6b4cecccc5348c729663745c09a24498a174
+      bytes: 16185
+    - path: contracts/security-and-recovery.md
+      sha256: 3cca1b12ef148f3f1c95afc520e1b4693ba40ed5ba611896c74f8c34980e9ad1
+      bytes: 8876
+    - path: contracts/validation.yaml
+      sha256: 6b8268efcfd9b87d650bbeb144e7ae080cebced77b32046765ea0537309025b5
+      bytes: 4371
+    - path: design.md
+      sha256: 0b2f2d25e066aa844fb9d4bbd842f7f7ca10cc27ca0a18b54ad15a218a8fb31f
+      bytes: 34056
+    - path: evidence/assembly-map.yaml
+      sha256: ca00091cd7164886c46be61a499601c4f98c7218e9e82b8a035e91ea43f8fc09
+      bytes: 38788
+    - path: evidence/sources.yaml
+      sha256: ad201fca4dd490272ad924413acd4e12ac9a4f6614fba8cf1ab16a733480ea31
+      bytes: 19304
+    - path: target/composition.yaml
+      sha256: d5b31dea418ef0c35e93ce781fb28e61fadae820495ee2aab33aa1830f529cce
+      bytes: 19318
+    - path: target/schema-spec.md
+      sha256: af5b7da20e447bd6363450012d6fd68645bc5e38237d406bc7f0e850d4cca3d1
+      bytes: 31214
+    - path: target/target-contract.yaml
+      sha256: 7df3d6157179178319f2c1e9806fe49f27bde5faea6757cc8601f3692e6e2cc3
+      bytes: 11630
+
+acceptances:
+  - scope: design-owner acceptance of the complete review set (graph, contracts, security, fixture, handoff)
+    reviewer: Luca Burgazzoli (design owner)
+    status: pending
+    accepted_digest: null
+    date: null
+    source: null
+    notes: recorded upon explicit user confirmation in the gh-55 run session
+  - scope: "#45 discovery/preflight records (contracts/prerequisites.yaml detection/readiness/outcome semantics, applicability rules)"
+    reviewer: LukaszCmielowski (#45 assignee)
+    status: pending
+    accepted_digest: null
+    date: null
+    source: null
+    notes: authenticated GitHub comment (posted only with separate write approval) or explicit user-relayed confirmation
+  - scope: "#46 planning/schema records (target/schema-spec.md, target/composition.yaml graph inputs, error semantics)"
+    reviewer: UNASSIGNED
+    status: blocked
+    accepted_digest: null
+    date: null
+    source: null
+    notes: an accountable #46 owner must be named before this acceptance can be requested
+
+invalidation_rule: >-
+  Acceptances bind the manifest_digest recorded at acceptance time. Editing any
+  review-set file afterward changes its sha256 and therefore the recomputed
+  manifest; every recorded acceptance whose accepted_digest no longer matches is
+  void and must be obtained again. Acceptance records themselves are never part
+  of the review set.

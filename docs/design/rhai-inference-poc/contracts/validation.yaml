@@ -1,0 +1,78 @@
+# Validation contract for the RHAI Inference CPU POC (#55).
+#
+# The QUALIFICATION WORKLOAD: the pinned model, fixed request and expected
+# answer that prove the customer outcome on each qualified target. This is
+# validation scope - #59-owned test data, NOT product metadata, and never
+# shipped in a release artifact. Keep fixture fields out of product records.
+#
+# Ownership split: design DEFINES here (task 004 decisions, relocated from
+# composition.yaml in task 005); #59 CAPTURES the golden value, model content
+# digests and probe evidence on the target environment; #48 REPLAYS the same
+# model/request/expected result through the live CLI; the runbook (#12 of the
+# gh-44 plan) publishes the result.
+format: rhai-inference-poc/validation/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 005 of .context/plans/gh-55 (content decided in task 004)
+
+scope:
+  proves: >-
+    A regular user creates the InferenceService with spec.predictor.model.runtime
+    set to csr-kserve-vllm-cpu-x86. Check predictor readiness, the actual
+    image digest against the qualified inventory and the exact prediction
+    through the selected endpoint. Record readiness separately.
+  reference_run: >-
+    After the reference deployment exits, verify model creation and prediction
+    without installer privileges. Capture the evidence for CLI replay.
+  cli_replay: >-
+    Before commit, use a separate regular-user identity to deploy and probe
+    the same model. Verify the prediction and running image digest against
+    the reference. After the CLI exits and elevated access ends, the regular
+    user creates a fresh InferenceService for the same model and repeats
+    the request. Record actual and expected predictions for both probes.
+  negative_runs: >-
+    Deny predictor pod admission while the controller stays ready. In a
+    separate run inject a running digest mismatch. Each must block commit,
+    report recovery and require fresh verification after correction.
+  out_of_scope:
+    - not a benchmark (no latency or throughput SLOs; deadlines only bound the probe)
+    - not broad coverage (one model, one runtime, one request; multi-model, GPU and upgrades are out)
+    - not designed-guessed (the golden value and content digests are captured at qualification, never invented here)
+    - not the offline CLI demo fixtures (#43 uses its own mock fixtures)
+    - release metadata (fixture fields belong only to this validation contract)
+
+workload:
+  id: cpu-opt-125m
+  model:
+    uri: "hf://facebook/opt-125m:27dcfa74d334bc871f3234de431e71c6eeba5dd6"
+    revision_sha: 27dcfa74d334bc871f3234de431e71c6eeba5dd6
+    revision_last_modified: "2023-09-15"
+    revision_evidence: HF API read 2026-12-18 (read-only); URI revision-pinning verified in kserve@f4d1724 python/storage/kserve_storage/kserve_storage.py ("hf://owner/model[:revision]")
+    content_digests: to-freeze at harness preparation (recorded as a #59 input, not invented here)
+    license: other (facebook/opt-125m terms; redistribution of weights not granted - fixture downloads at run time)
+  request:
+    endpoint: /v1/completions
+    body: {"prompt": "Hello, my name is", "max_tokens": 10, "temperature": 0, "seed": 0}
+  oracle:
+    policy: >-
+      Exact-match on the normalized completion captured at qualification
+      harness preparation on the target environment (temperature 0, seed 0).
+      Normalization strips whitespace only. Tolerance policy: zero tolerance on
+      the frozen environment; any difference is a failure to investigate, not
+      a threshold to relax. The golden value is a #59 artifact - never guessed
+      in design.
+  deadlines:
+    readiness: 900s (initial design value; smoke fixture uses similar magnitude)
+    request_timeout: 30s
+  capacity:
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "2", memory: 7Gi}
+    isa: AVX2 baseline (vLLM CPU documented requirement; verified against target nodes by #59 preflight)
+    note: fixture values derived from the inspected smoke fixture; task 005 confirms final numbers
+
+ownership:
+  design_definition: this file
+  golden_value_capture: "#59 (qualification child)"
+  content_digests: "#59 (recorded at harness preparation)"
+  cli_replay: "#48 (same model, request and expected result on both platforms)"
+  runbook_publication: "#12 of the gh-44 plan"

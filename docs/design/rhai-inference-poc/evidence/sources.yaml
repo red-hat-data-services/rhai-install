@@ -1,0 +1,341 @@
+# Source lock for the RHAI Inference POC (#55, task 001).
+#
+# Status legend:
+#   verified-source  - identity confirmed against the published artifact or the
+#                      exact commit that built it during this task.
+#   inspected        - exact commit checked out locally; content read directly.
+#   not-verified     - referenced but not established by this task; do not build on
+#                      it without closing the named gap.
+#
+# This file records *shipped 3.6 inputs*. It is not a target release record: no
+# target chart, image or product digest exists yet, and nothing here authorizes
+# redistribution of Red Hat entitled content.
+format: rhai-inference-poc/source-lock/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 001 of .context/plans/gh-55
+selection_rule: >-
+  The plain version tag is the canonical release pointer. The timestamped tag it
+  equals is recorded so the build identity survives a later tag move.
+
+published_chart:
+  status: verified-source
+  registry: registry.redhat.io
+  repository: rhai/rhai-on-xks-chart
+  selected_tag: v3.6.0
+  equivalent_tags: [v3.6, v3.6.0-1797506880]
+  superseded_tag: v3.6.0-1797444770
+  oci:
+    manifest_digest: sha256:8c01385c1978e254ce26f1ea1d45aae84edb0e84e04440bcccb137c9ef36524c
+    config:
+      media_type: application/vnd.cncf.helm.config.v1+json
+      digest: sha256:c6a1a3b77b32eb371dd1d11a0d03f147ac465c7ffa4b0d9f7b5dfcbe10a9572e
+      size_bytes: 497
+    chart_layer:
+      media_type: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+      digest: sha256:2b49c43c646d0f5c07c090d8efb804c5dbd11eccb69aee1d67c3577dc1510e81
+      size_bytes: 168343
+    annotations:
+      org.opencontainers.image.created: "2026-12-17T08:27:16Z"
+      org.opencontainers.image.title: rhai-on-xks-chart
+      org.opencontainers.image.version: v3.6.0
+    superseded_manifest_digest: sha256:b82acd9b12d1f1a2c4e8dd71b60b0b3465138b13e9c28f57b4341adb356f717e
+  chart_metadata:
+    name: rhai-on-xks-chart
+    version: v3.6.0
+    appVersion: v3.6.0
+    type: application
+  dependencies_packaged:
+    - name: cert-manager-operator
+      version: "1.1.0"
+      condition: cert-manager-operator.enabled
+    - name: xks-gateway
+      version: "0.1.0"
+  chart_lock_digest: sha256:9ec70e093a959909e26416b3d9da219ca7d7f5afbc2b922440a94fdb4b5b463c
+  retrieval:
+    date: "2026-12-18"
+    method: crane (go-containerregistry) authenticated read; chart layer streamed and extracted to an execution-local cache
+    authentication: user-managed registry.redhat.io login; read-only; credentials never captured in this repository
+
+chart_source:
+  status: verified-source
+  repository: red-hat-data-services/RHOAI-Build-Config
+  branch: rhoai-3.6
+  revision: 250dc8a62d0b3bf2b842550530205d74c9e0cbeb
+  revision_subject: "Merge pull request #40955 (fix/36-grid-chart-images), 2026-12-17T08:26:17Z"
+  path: helm/rhai-on-xks-chart
+  verification: >-
+    templates, files, README.md and values.schema.json are byte-identical between
+    the packaged chart and this revision; only Chart.yaml packaging fields and the
+    packaged charts/ dependency directory differ.
+  build_pipeline: .tekton/rhai-on-xks-chart-v3-6-scheduled.yaml
+  build_pipeline_facts:
+    builder: konflux helm-chart-build (pipelines/helm-chart-build.yaml from red-hat-data-services/konflux-central)
+    output_image: quay.io/rhoai/rhai-on-xks-chart:rhoai-3.6
+    additional_tags: ["{target_branch}-{revision}", "{target_branch}-nightly"]
+    path_context: helm/rhai-on-xks-chart
+  values_maintenance: >-
+    Image pins in helm/rhai-on-xks-chart/values.yaml are maintained by automation
+    commits ("Updating the bundle-csv and helm chart values with latest images").
+    Commit 27a8b42 (2026-12-17T08:27:32Z, 16s after this build) replaced the
+    operator image with a newer digest, so later builds differ from this artifact.
+
+operator_image:
+  status: verified-source
+  reference: registry.redhat.io/rhoai/odh-rhel9-operator@sha256:c9f7c36d20418293153af8860eac130205fe3374ad69fe0531c26e038c5769c2
+  media_type: application/vnd.docker.distribution.manifest.list.v2+json
+  platforms:
+    linux/amd64: sha256:614c87ee83cba22288d642cfa67772081c109dd6997178254379c7d7fea68ca2
+    linux/ppc64le: sha256:79a760cfdc99a82bac74e84839efaa354ee60638d167156b93b469d5593837a6
+    linux/s390x: sha256:09f852893f25d27877c22c7851957f05cabce581f43a88064fa2e869967b5f80
+    linux/arm64/v8: sha256:73f65745be6dc71784ca7282326a69d60515654c8031e3216aa9b9cd76c9a1f4
+  image_labels:
+    org.opencontainers.image.revision: 6c093610a50ec39f85ef17b3adf928676c831fdc
+    git.url: https://github.com/red-hat-data-services/rhods-operator
+    version: v3.6.0
+    build-date: "2026-12-08T22:25:34Z"
+    cpe: cpe:/a:redhat:openshift_ai:3.6::el9
+    vendor: Red Hat, Inc.
+  entrypoint: [/manager]
+  user: "1001"
+
+operator_source:
+  status: inspected
+  repository: red-hat-data-services/rhods-operator
+  revision: 6c093610a50ec39f85ef17b3adf928676c831fdc
+  revision_subject: "Updating the operator repo with latest images and manifests"
+  local_checkout: .context/repos/red-hat-data-services/rhods-operator@6c093610a50ec39f85ef17b3adf928676c831fdc
+  pinning_record: manifests-config.yaml at this revision
+  build_config_pin:
+    rhoai: red-hat-data-services/RHOAI-Build-Config rhoai-3.6@61c300114bdc0856c72e1b9fcf6f1eacc7d0f13a
+  component_pins:
+    kserve-module-operator:
+      repo: red-hat-data-services/kserve
+      ref: rhoai-3.6@f4d172447ecc578535743eab64bb582ff0fae6de
+      source_path: kserve-module/config
+    ray:
+      repo: red-hat-data-services/ray-module-operator
+      ref: rhoai-3.6@a5285e21cf66390de372708809f5f3268b29150f
+      source_path: config
+    trustyai:
+      repo: red-hat-data-services/trustyai-service-operator
+      ref: rhoai-3.6@b0fcb9757cbd82380bb3371e496b612ccd05a8b3
+      source_path: trustyai-operator-module/config
+    aihub:
+      repo: red-hat-data-services/model-registry-operator
+      ref: rhoai-3.6@e6980166907a322279592fffb771b43130733767
+      source_path: config
+    datasciencepipelines:
+      repo: red-hat-data-services/data-science-pipelines-operator
+      ref: rhoai-3.6@6b9150118e4054919d5b2fcf2e69bbe43cce2234
+      source_path: config
+    ogx:
+      repo: red-hat-data-services/ogx-k8s-operator
+      ref: rhoai-3.6@9edc15446d79c9fe9cf8a0cb5b6255ad4c99ed0f
+      source_path: ogx-module/config
+    trainer:
+      repo: red-hat-data-services/trainer-operator
+      ref: rhoai-3.6@5b6a9d9e0ed25c16db36d669ae6e474e2bc48caf
+      source_path: config
+    mlflowoperator:
+      repo: red-hat-data-services/mlflow-operator
+      ref: rhoai-3.6@751de578d3b916307c564fef128e9cebf3cf92ca
+      source_path: config
+    sparkoperator:
+      repo: red-hat-data-services/spark-operator
+      ref: rhoai-3.6@9d6dc62c7f1cf5e3cc7db98301b6a831160d860d
+      source_path: spark-operator-module/config
+    aigateway:
+      repo: red-hat-data-services/ai-gateway-operator
+      ref: rhoai-3.6@0e164ee63527cb377aeaed3bd8523c73deae24dc
+      source_path: config
+    mcplifecycleoperator:
+      repo: red-hat-data-services/mcp-lifecycle-module-operator
+      ref: rhoai-3.6@0cf1d0319c444fe19d4b20bf164a302605a89423
+      source_path: config
+  ccm_chart_pins:
+    shared_repo: red-hat-data-services/odh-gitops
+    shared_ref: rhoai-3.6@c1972976822cfd5348415131048cb9deb270676d
+    charts:
+      - charts/dependencies/lws-operator
+      - charts/dependencies/sail-operator
+      - charts/dependencies/gateway-api
+      - charts/dependencies/rhcl-operator
+  component_chart_pins:
+    dashboard-operator:
+      repo: red-hat-data-services/odh-dashboard
+      ref: rhoai-3.6@5fa77303af47c30c9b102f7281f67bba29de0bd0
+      source_path: dashboard-operator/charts/dashboard
+    workbenches:
+      repo: red-hat-data-services/workbenches-operator
+      ref: rhoai-3.6@56dbb38f76ac8ab5733fb5d829f3e099c9c245eb
+      source_path: charts/operator
+    data:
+      repo: red-hat-data-services/feast-module-operator
+      ref: rhoai-3.6@242026ada3647372b16f8c2ec2fa191c772bf290
+      source_path: config/chart
+    databaseservice:
+      repo: red-hat-data-services/rhai-db-operator
+      ref: rhoai-3.6@001ac78af40c571fc35944a7f0ba5500d5cb2353
+      source_path: config/chart
+    odh-observability:
+      repo: red-hat-data-services/odh-observability
+      ref: rhoai-3.6@69bae7c1343b503ce6778f410b3a56e58d808abf
+      source_path: charts/odh-observability
+
+kserve_module_source:
+  status: inspected
+  repository: red-hat-data-services/kserve
+  revision: f4d172447ecc578535743eab64bb582ff0fae6de
+  revision_subject: "Merge remote-tracking branch 'upstream/main' into rhoai-3.6"
+  local_checkout: .context/repos/red-hat-data-services/kserve@f4d172447ecc578535743eab64bb582ff0fae6de
+  consumed_path: kserve-module/config
+
+cpu_runtime_image:
+  status: verified-source
+  env_var: RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE
+  reference: registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:599229f81c2b56aa23c6cff4f5e1e0fbf865f5343fa608ab6ba4ea672041e979
+  upstream_version_env: 0.31.0+rhaiv.8.cpu
+  image_labels:
+    name: rhaii/vllm-cpu-rhel9
+    version: "3.6.0"
+    org.opencontainers.image.revision: 8f2b7b562ab63e6a964b6a9bc2aebb3d1c581ffa
+    description: Red Hat AI Inference Server 3.6.0 for CPU on RHEL 9
+    com.redhat.component: rhaii/vllm-cpu-rhel9-container
+  source_repo:
+    status: not-verified
+    note: >-
+      The image labels carry a revision but no git.url; the source repository for
+      8f2b7b562ab63e6a964b6a9bc2aebb3d1c581ffa must be confirmed before building on
+      it. Do not assume a repository from the image name.
+
+shipped_related_images:
+  status: verified-source
+  count: 104
+  source: packaged chart values.yaml (rhaiOperator.relatedImages plus cloud-manager stanzas)
+  cpu_relevant_subset:
+    - name: RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-controller-rhel9@sha256:29523ead7eeaee56542fedca01a28804883d41259ece5aff875bc36e4c6fa109
+    - name: RELATED_IMAGE_ODH_KSERVE_LLMISVC_CONTROLLER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-llmisvc-controller-rhel9@sha256:b01e2160289ba912726a3b338b3ffcbbc2f935b94ffceb3fbd18bb4325db1b55
+    - name: RELATED_IMAGE_ODH_KSERVE_MODULE_OPERATOR_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-module-operator-rhel9@sha256:7e91d6d42ab003908ec221673cb3f80b8933f1231ffe7115ca98b256d7943f41
+    - name: RELATED_IMAGE_ODH_MODEL_CONTROLLER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-model-controller-rhel9@sha256:a41db5c86d8766e7453184584f962b3018764837925f0e62255be546dc788e93
+    - name: RELATED_IMAGE_ODH_MODEL_SERVING_API_IMAGE
+      reference: registry.redhat.io/rhoai/odh-model-serving-api-rhel9@sha256:39e5be90cd560268bc3546cda6ec78b4385a02d1f807cfb869ca085df4448f2b
+    - name: RELATED_IMAGE_ODH_KSERVE_AGENT_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-agent-rhel9@sha256:56ccea8548d384f788657d4e97b6ea2ebfab427eace3e96bcca49b97c4ca7b32
+    - name: RELATED_IMAGE_ODH_KSERVE_ROUTER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-router-rhel9@sha256:89bc86acd301ceae83271ab312aa7649eae275f49c4c7c8b27569a28ce0df630
+    - name: RELATED_IMAGE_ODH_KSERVE_STORAGE_INITIALIZER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-storage-initializer-rhel9@sha256:6439e5472112449c16c75f655df5b053ea8fe5752421623352f12a9eed5cd0ef
+    - name: RELATED_IMAGE_ODH_KSERVE_LOCALMODEL_CONTROLLER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-localmodel-controller-rhel9@sha256:2c72bc11e05bc775939eb74e98742e111fff88785a0efd8e217be7570e50dbad
+    - name: RELATED_IMAGE_ODH_KSERVE_LOCALMODELNODE_AGENT_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kserve-localmodelnode-agent-rhel9@sha256:832a7375636f12d484da1d09d1993dd4085459a23a572f35f002935b23a668eb
+    - name: RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      reference: registry.redhat.io/rhoai/odh-kube-rbac-proxy-rhel9@sha256:13d34c022abff12e0026f2714fde190edbea762081b4e3e9d8a8be1a4304d900
+    - name: RELATED_IMAGE_ODH_MLSERVER_IMAGE
+      reference: registry.redhat.io/rhoai/odh-mlserver-rhel9@sha256:0b596a450d80463e56bff14f44d8ef01bbb8cd34209ad45b039b8aa7a5da9464
+    - name: RELATED_IMAGE_OSC_STORAGE_HELPER_IMAGE
+      reference: registry.redhat.io/openshift-sandboxed-containers/osc-storage-helper@sha256:c65fb8f12888705d4989d6b8f0e4e3f144224b43f72b609d5f496e77b3b73917
+  hook_images:
+    - name: hooks.cliImage
+      reference: registry.redhat.io/openshift4/ose-cli-rhel9@sha256:15b1ce791f9d9a2f5ecb36bbbabfb898e696e06b5ba81948c01603362525e9c7
+
+planning_snapshot_mismatches:
+  - planning_baseline: red-hat-data-services/rhods-operator rhoai-3.6 branch head 7dccfa10f672c53db4923f161b02642104bd1ec2
+    shipped: 6c093610a50ec39f85ef17b3adf928676c831fdc
+    resolution: the shipped operator source is the image-label revision; branch head was research only
+  - planning_baseline: red-hat-data-services/kserve rhoai-3.6 branch head 4c9fcd741aae9a9639fb4418ec40c9801ba7db7a
+    shipped: f4d172447ecc578535743eab64bb582ff0fae6de (kserve-module-operator pin)
+    resolution: later tasks must read kserve at the pin, not the branch head
+  - planning_baseline: red-hat-data-services/odh-gitops rhoai-3.6 branch head 675978d222b4af0de39117804fd0b29a9f4dc48f assumed as chart source
+    shipped: chart builds from RHOAI-Build-Config@250dc8a62d0b3bf2b842550530205d74c9e0cbeb (vendored copy)
+    resolution: odh-gitops@c1972976822cfd5348415131048cb9deb270676d remains the CCM dependency-chart pin inside the shipped operator
+  - planning_baseline: RHOAI-Build-Config@61c300114bdc0856c72e1b9fcf6f1eacc7d0f13a values (operator image sha256:2000e437...)
+    shipped: chart values reference operator sha256:c9f7c36d...
+    resolution: the operator's buildConfig pin lags the chart build; the chart source revision 250dc8a holds the shipped values
+
+limitations:
+  - No cluster deployment or chart execution was performed; runtime compatibility is not claimed.
+  - The quay.io/rhoai staging repository and the v3.6.0-source tags were not inspected; they are not needed for this lock.
+  - The vllm-cpu image source repository is not verified (see cpu_runtime_image.source_repo).
+  - All images are Red Hat entitled content; authenticated pull access exists, but no redistribution right is granted or assumed.
+  - registry.redhat.io tags are mutable; only the recorded digests are immutable identities. The v3.6.0 tag already moved once during the qualification window (superseded build b82acd9b).
+
+# ---------------------------------------------------------------------------
+# Evidence narrative (merged from the former source-evidence.md; task 001)
+# ---------------------------------------------------------------------------
+
+method: >-
+  Authenticated read-only registry inspection with crane (go-containerregistry)
+  on 2026-12-18; the chart OCI manifest, Helm config and chart layer were
+  streamed and the layer tarball extracted to an execution-local cache outside
+  Git. Chart content was compared file-by-file against candidate source trees;
+  the operator image was inspected for manifest-list structure and labels; every
+  pinned commit was checked out read-only under .context/repos at the exact SHA
+  with rev-parse HEAD asserted equal to the pin; and the chart build revision
+  was located with git log -S over the operator-image digest, confirmed by
+  byte-level template diff. Credentials are user-managed and never captured in
+  this repository.
+
+verified_chain: >-
+  registry.redhat.io/rhai/rhai-on-xks-chart:v3.6.0 (OCI manifest
+  sha256:8c01385c, created 2026-12-17T08:27:16Z) was built by the konflux
+  pipeline from a vendored chart copy at RHOAI-Build-Config@250dc8a (rhoai-3.6,
+  path helm/rhai-on-xks-chart) - templates byte-identical to the packaged
+  chart. Its values pin the operator image
+  registry.redhat.io/rhoai/odh-rhel9-operator@sha256:c9f7c36d (linux/amd64
+  manifest sha256:614c87ee) whose labels name the source
+  rhods-operator@6c093610; that revision's manifests-config.yaml pins
+  kserve@f4d1724 (kserve-module/config), the CCM dependency charts at
+  odh-gitops@c197297, the build config at RHOAI-Build-Config@61c3001, and the
+  remaining component pins recorded above.
+
+key_findings:
+  chart_source_is_not_odh_gitops: >-
+    The published xKS chart is built from a vendored copy inside
+    RHOAI-Build-Config (kept in sync by automation commits), not from
+    odh-gitops; odh-gitops remains the CCM dependency-chart pin (c197297) -
+    a different role. Fork/reuse decisions must target the right repository
+    per artifact.
+  image_identity_moves_daily: >-
+    Image digests are maintained by automation; during verification alone the
+    v3.6.0 tag was repointed once (superseded build sha256:b82acd9b), commit
+    27a8b42 replaced the operator digest 16 seconds after this chart build,
+    and the operator's own build-config pin references an older operator
+    digest than the chart shipped. Target artifacts must be pinned by digest;
+    a moving baseline between design and packaging must be expected.
+  shipped_cpu_runtime: >-
+    RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE is
+    rhaii/vllm-cpu-rhel9@sha256:599229f8 (upstream 0.31.0+rhaiv.8.cpu) - the
+    entitled CPU predictor image the target design evaluates first; its source
+    repository is NOT verified (labels carry a revision without git.url) and
+    must be confirmed before any fork decision builds on it.
+  snapshot_mismatches: >-
+    rhods-operator branch head 7dccfa10 is not the shipped 6c093610; kserve
+    branch head 4c9fcd7 is not the pinned f4d1724; odh-gitops branch head
+    675978d is not the chart source; RHOAI-Build-Config@61c3001 values lag the
+    chart build. Later tasks must use the pins in this file, not branch heads.
+  render_only_analysis_is_insufficient: >-
+    The chart render shows 51 objects and none of the serving stack; the
+    runtime surface (operator-embedded manifests, hook-created wrapper CRs,
+    CCM-rendered dependency charts including Istio, continuously enforced
+    ConfigMap overrides) appears only after installation - see the
+    post_install_visibility_inventory in assembly-map.yaml.
+
+evidence_boundaries:
+  read_only: Registry reads only; no push, tag or delete; no image executed; no chart installed; no cluster contacted.
+  entitled_content: All registry.redhat.io images are Red Hat entitled content; authenticated pull access exists but no redistribution right is granted or assumed.
+  immutable_identities: Only the recorded digests are stable; registry tags are mutable and the v3.6.0 tag moved during the verification window.
+  not_inspected: The quay.io/rhoai staging repository and the v3.6.0-source tags were not needed and not examined; the vLLM CPU image source repository is pending verification.
+  local_checkouts: Pinned commits are checked out read-only under .context/repos/; research clones from planning remain untouched and are not evidence.
+
+what_this_unblocks: >-
+  Task 002+ can read the exact shipped sources - the chart at
+  RHOAI-Build-Config@250dc8a, the operator and CCM at rhods-operator@6c093610,
+  the serving module at kserve@f4d1724 and the CCM dependency charts at
+  odh-gitops@c197297. The vendored-chart provenance and automation-driven
+  image churn are first-class architectural facts, not incidental build detail.

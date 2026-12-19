@@ -1,0 +1,663 @@
+# Assembly responsibility map for the RHAI Inference POC (#55, task 002).
+#
+# Every duty observed in the shipped 3.6 inputs gets one record with a proposed
+# target disposition. Dispositions are PROPOSALS for task 004 review, not
+# decisions. Source pointers are immutable (repo@sha). Evidence statuses:
+#   verified-source - read at the exact pin in sources.yaml
+#   not-verified    - named gap that blocks a final disposition
+format: rhai-inference-poc/assembly-map/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 002 of .context/plans/gh-55
+baseline: sources.yaml (chart sha256:8c01385c…, operator rhods-operator@6c093610, module kserve@f4d1724, ccm charts odh-gitops@c197297)
+render_evidence: >-
+  Offline `helm template` of the packaged chart (azure profile) produced 51
+  objects: 5 Namespaces, 2 CRDs, 3 Deployments, 1 CertManager CR, 5 hook Jobs,
+  10 ServiceAccounts, 9 ClusterRoles, 7 ClusterRoleBindings, 3 Roles,
+  3 RoleBindings, 3 Services. The operator ClusterRole carries 95 rules
+  including apiGroups:["*"] over deployments/services/statefulsets with full
+  verbs. No serving workload is rendered at chart level: KServe operands are
+  applied at runtime from manifests embedded in the operator image.
+
+duties:
+  # ---------------------------------------------------------------- chart ----
+  - id: CHART-PROVIDER-SELECT
+    title: Cloud provider selection and validation
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/validation.yaml
+    trigger: helm install/upgrade with values
+    phase: finite
+    current_owner: helm chart render
+    behavior: >-
+      Enforces exactly one of aws/azure/coreweave enabled; fails render otherwise.
+      Values carry per-provider cloudManager namespace and kubernetesEngine spec
+      (gatewayAPI/lws/sailOperator/rhcl management policies).
+    proposed_disposition: chart
+    proposed_owner: product values schema (task 004 decides provider model for the POC targets)
+    cpu_relevance: neutral - Kind must not fake a cloud identity; provider selection stays OpenShift/xKS-specific
+    evidence: verified-source
+
+  - id: CHART-ASSEMBLY-OPERATOR
+    title: RHAI platform operator Deployment (assembly controller)
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/manager/deployment-rhods-operator.yaml
+    trigger: chart install
+    phase: continuous
+    current_owner: rhai-operator Deployment (redhat-ods-operator)
+    authority: 95-rule ClusterRole incl. apiGroups:["*"] deployments/services/statefulsets; CRD create/delete; OLM objects
+    behavior: >-
+      Runs /manager with XKS disable flags, copies /opt/manifests via init
+      container, registers webhooks (webhook-service), leader election. Installs
+      and supervises every module/CCM at runtime - the operator-installs-operator
+      chain the target architecture removes.
+    proposed_disposition: removed
+    proposed_owner: none (its install-time duties move to charts/finite stages; its supervision duties are deleted)
+    cpu_relevance: blocking - retained assembly controller fails #55 acceptance
+    evidence: verified-source
+
+  - id: CHART-PLATFORM-WRAPPER
+    title: Synthetic platforms.config.opendatahub.io CRD and Platform CR trigger
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/crds (platform CRD); templates/hooks/_crs-definitions.tpl:moduleApplyCommands
+    trigger: chart install; post-install hook
+    phase: finite
+    current_owner: chart CRD + hook Job
+    behavior: >-
+      Installs a CRD whose own doc-comment says it exists as a reconcile trigger
+      for the module reconciler; hook always creates Platform default with
+      module managementState projected from values, waits for CRD establishment
+      with bounded retry loop.
+    proposed_disposition: removed
+    proposed_owner: none - module selection becomes product composition metadata; module config becomes chart values or explicit CRs
+    cpu_relevance: blocking - synthetic wrapper CRD fails the no-assembly target
+    evidence: verified-source
+
+  - id: CHART-ENGINE-CRD-CCM-DEPLOY
+    title: Provider KubernetesEngine CRD and cloud-manager Deployment (CCM entry)
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/cloudmanager/{aws,azure,coreweave}
+    trigger: chart install when provider enabled
+    phase: finite (Deployment) / continuous (CCM reconcile)
+    current_owner: chart + azure-cloud-manager-operator Deployment (rhai-cloudmanager-system)
+    behavior: >-
+      Installs infrastructure.opendatahub.io/v1alpha1 engine CRDs and runs the
+      provider CCM binary (same odh-rhel9-operator image) which then renders and
+      applies the dependency charts.
+    proposed_disposition: removed
+    proposed_owner: dependency management redistributed (see CCM-* duties)
+    cpu_relevance: blocking - CCM is the assembly chain being decomposed
+    evidence: verified-source
+
+  - id: CHART-HOOK-CRS
+    title: Post-install wrapper CR creation hook
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/hooks/post-install-crs-job.yaml + _crs-definitions.tpl:crApplyCommands
+    trigger: post-install,post-upgrade (hook weight 1)
+    phase: finite
+    current_owner: ose-cli hook Job (rhai-post-install-crs) with hook RBAC
+    behavior: >-
+      Creates provider KubernetesEngine CR, Platform CR, then Kserve/AIGateway
+      CRs after waiting for their CRDs (5s polls, 300s bounds); permanent-failure
+      classes exit immediately. Deletes disabled component CRs (label-checked)
+      so upgrades clean up.
+    proposed_disposition: finite stage
+    proposed_owner: installer reference driver stage (or chart values where possible)
+    proposed_detail: >-
+      Replace wrapper-CR waits with ordered chart releases + explicit readiness
+      stages; component enablement becomes composition metadata, not CR patching.
+    cpu_relevance: required - this hook is the bootstrap cycle the README warns about
+    evidence: verified-source
+
+  - id: CHART-HOOK-GATEWAY
+    title: Inference gateway creation hook
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/hooks/post-install-gateway-job.yaml + files/create-gateway.sh
+    trigger: post-install,post-upgrade (hook weight 2) when components.kserve.gateway.create
+    phase: finite
+    current_owner: ose-cli hook Job (rhai-post-create-gateway)
+    behavior: >-
+      Waits for gateway-api CRDs (installed by CCM), rhai-ca cert-manager Secret,
+      builds rhai-ca-bundle ConfigMap and inference-gateway-config ConfigMap
+      (CA mount for istio-proxy, Azure health-probe annotation), waits for istio
+      GatewayClass, creates inference-gateway Gateway in the applications
+      namespace with allowedRoutes policy (required - chart fails if unset).
+    proposed_disposition: external provider + product-side binding
+    proposed_owner: KServe owns HTTPRoutes. The customer supplies the Gateway by default or selects the inference-gateway chart to manage a dedicated instance. The implementation and GatewayClass stay external.
+    cpu_relevance: required for serving traffic on xKS; loopback port-forward baseline on Kind may avoid it
+    evidence: verified-source
+
+  - id: CHART-HOOK-UNINSTALL
+    title: Pre-delete CR cleanup hook
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/hooks/pre-delete-crs-job.yaml
+    trigger: pre-delete
+    phase: finite
+    current_owner: ose-cli hook Job
+    behavior: >-
+      Deletes component CRs before the chart removes controllers/credentials so
+      operands are cleaned while controllers still run; deletes Platform CR.
+    proposed_disposition: finite stage
+    proposed_owner: installer removal ordering (explicit stage, not hidden hook)
+    cpu_relevance: required for safe uninstall semantics
+    evidence: verified-source
+
+  - id: CHART-HOOK-UPGRADE-CLEANUP
+    title: Pre-upgrade disabled-CR and cert-manager migration hooks
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/hooks/pre-upgrade-delete-crs-job.yaml; pre-upgrade-migrate-certmanager-job.yaml
+    trigger: pre-upgrade
+    phase: finite
+    current_owner: ose-cli hook Jobs
+    behavior: >-
+      Deletes disabled component CRs while credentials exist; migrates 3.5
+      kubectl-installed cert-manager resources to the 3.6 subchart (README: needs
+      --take-ownership --force-conflicts once).
+    proposed_disposition: finite stage / excluded
+    proposed_owner: task 004 decides whether upgrade/migration is in POC scope (currently excluded; fresh install only); the 3.5 to 3.6 migration is explicitly out of scope
+    cpu_relevance: excluded from CPU POC scope (fresh install only); uninstall ordering retained
+    evidence: verified-source
+
+  - id: CHART-PULL-SECRET
+    title: Registry credential distribution
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/pull-secret.yaml; _helpers.tpl imagePullSecrets
+    trigger: chart install when imagePullSecret.dockerConfigJson set
+    phase: finite
+    current_owner: chart Secret + ServiceAccount patching across chart-managed namespaces
+    behavior: >-
+      Creates rhai-pull-secret (name immutable - other dependencies reference
+      it) in operator/applications/release/cloudmanager namespaces (+ dependency
+      namespaces) and wires imagePullSecrets onto chart-managed ServiceAccounts;
+      separate bootstrap secret for the MaaS namespace pre-install Job.
+    proposed_disposition: chart (scoped)
+    proposed_owner: installer setup stage; Secret reference passed explicitly; never committed
+    cpu_relevance: required for registry.redhat.io pulls (all shipped images are entitled)
+    evidence: verified-source
+
+  - id: CHART-CERTMANAGER-SUBCHART
+    title: cert-manager-operator subchart
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/charts/cert-manager-operator (packaged; source pin odh-gitops@c197297 not used for this chart)
+    trigger: chart install (enabled by default)
+    phase: finite install / continuous operator
+    current_owner: subchart installs cert-manager-operator Deployment + CertManager CR (cluster) + namespaces; bundle v1.18.1
+    behavior: >-
+      RHAI installs and manages cert-manager via subchart; enabled=false switches
+      to customer-owned cert-manager. The operator and KServe webhooks depend on
+      its PKI (rhai-ca Secret, rhai-ca-issuer ClusterIssuer).
+    proposed_disposition: external provider (default) or installer-managed chart
+    proposed_owner: customer by default or a separate shared deployment of a qualified cert-manager chart with explicit opt-in
+    cpu_relevance: required - webhook serving certs depend on it
+    evidence: verified-source
+
+  - id: CHART-XKS-GATEWAY-SUBCHART
+    title: xks-gateway optional auth-gateway subchart
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/charts/xks-gateway (packaged)
+    trigger: chart install when xks-gateway.enabled (default false)
+    phase: finite
+    current_owner: subchart (GatewayConfig CRD, rh-ai-gateway namespace, OIDC Secret, cleanup hook)
+    behavior: >-
+      Platform OIDC auth proxy (kube-auth-proxy), separate from the inference
+      gateway; enables the operator GatewayConfig controller when on; retains the
+      CRD when disabled and removes the release-owned GatewayConfig by default.
+    proposed_disposition: excluded with follow-up
+    proposed_owner: none in CPU POC; regular-user access uses namespaced RBAC per task 004
+    cpu_relevance: excluded - not needed for the CPU inference outcome
+    evidence: verified-source
+
+  - id: CHART-MAAS-AIGRID
+    title: MaaS and AI Grid paths
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/templates/ai-grid; templates/hooks/pre-install-maas-ns-job.yaml; post-install-maas-gateway-job.yaml; values components.aigateway
+    trigger: only when components.aigateway.spec.modelsAsAService/aiGrid managementState=Managed (defaults Removed)
+    phase: finite + continuous
+    current_owner: hooks + aigateway module operator at runtime
+    behavior: >-
+      Namespace/credential bootstrap, MaaS Gateway creation with allowedRoutes,
+      AI Grid namespace derivation (<apps>-ai-grid, 55-char limit), grid operator
+      service account pre-creation.
+    proposed_disposition: excluded with follow-up
+    proposed_owner: none in CPU POC; inventory retained so nothing disappears silently
+    cpu_relevance: excluded - no MaaS/Grid in the CPU serving outcome
+    evidence: verified-source
+
+  - id: CHART-RENDER-WAIT-CYCLE
+    title: Bootstrap cycle blocking helm --wait
+    source: RHOAI-Build-Config@250dc8a:helm/rhai-on-xks-chart/README.md (Installation warning)
+    trigger: install with --wait
+    phase: structural
+    current_owner: chart hook/operator design
+    behavior: >-
+      README documents that --wait is unsupported: hooks need CRDs registered by
+      the operators they create, and the operator needs cert-manager to start.
+    proposed_disposition: removed by design
+    proposed_owner: target ordering with provider prerequisites, CRD stage, charts and bounded readiness stages (feeds task 003/004 ordering)
+    cpu_relevance: required - the target must support deterministic bounded install
+    evidence: verified-source
+
+  # ------------------------------------------------------------------- CCM ----
+  - id: CCM-PROVIDER-RECONCILERS
+    title: Provider engine reconcilers
+    source: rhods-operator@6c093610:internal/controller/cloudmanager/{aws,azure,coreweare}/…_controller.go; cmd/cloudmanager/main.go
+    trigger: KubernetesEngine CR reconcile
+    phase: continuous
+    current_owner: provider CCM Deployment
+    authority: operator-grade RBAC; watches CRDs, engine CRs, ServiceMonitor CRD
+    behavior: >-
+      Compose certmanager bootstrap + reconcile action + GC + cleanup finalizer;
+      dynamic ownership predicates; watch ServiceMonitor CRD created/updated to
+      re-render when the API appears.
+    proposed_disposition: removed (redistributed below)
+    cpu_relevance: blocking - the assembly supervisor being decomposed
+    evidence: verified-source
+
+  - id: CCM-CHART-POLICY-STATE
+    title: Dependency chart selection and managed/cleaning/excluded state machine
+    source: rhods-operator@6c093610:internal/controller/cloudmanager/common/charts.go:allChartDefs,BuildHelmCharts,makeStateFn
+    trigger: engine CR reconcile
+    phase: continuous
+    current_owner: CCM
+    behavior: >-
+      Single source of truth for 4 dependency charts (gateway-api, lws-operator,
+      sail-operator, rhcl-operator): Managed deploys everything; Unmanaged+owned
+      CR = chartCleaning (render, filter owned CR, wait); Unmanaged+foreign =
+      chartExcluded (skip; cleanup list). RHCL requires explicit Managed opt-in
+      (heavy: ~30 CRDs, 4 Deployments).
+    proposed_disposition: composition metadata + finite stages
+    proposed_owner: product dependency graph (metadata child) + installer stages; per-dependency provider mode decided in task 004
+    cpu_relevance: each dependency individually assessed (see DEP-*)
+    evidence: verified-source
+
+  - id: CCM-RENDER-APPLY
+    title: Render/apply pipeline (Helm render + SSA, not Helm release ownership)
+    source: rhods-operator@6c093610:pkg/controller/cloudmanager/action_reconcile.go:NewReconcileAction
+    trigger: engine CR reconcile (cache miss on rendered hash)
+    phase: continuous
+    current_owner: CCM (k8s-manifest-kit renderer-helm; SSA apply with labels InfrastructurePartOf)
+    behavior: >-
+      Builds chart list, renders, filters Phase-1 CRs, pre-hooks, SSA deploy with
+      apply order and continue-on-error, post-hooks, cleanupExcludedCharts,
+      monitorDependencies, summarizeDependencyStatus.
+    proposed_disposition: finite stage / chart
+    proposed_owner: installer stages use real Helm releases; no SSA-apply-as-controller
+    cpu_relevance: required - target uses native Helm releases with recorded ownership
+    evidence: verified-source
+
+  - id: CCM-PKI-BOOTSTRAP
+    title: cert-manager PKI bootstrap
+    source: rhods-operator@6c093610:pkg/controller/actions/dependency/certmanager/bootstrap.go
+    trigger: every engine reconcile (no-op when cert-manager CRDs absent)
+    phase: finite resources maintained by continuous reconciler
+    current_owner: CCM (RHAI_* env-overridable names - opendatahub-ca secret, opendatahub-ca-issuer, selfsigned issuer)
+    behavior: >-
+      self-signed ClusterIssuer -> root CA Certificate (100y, cert-sign usage)
+      -> CA-backed ClusterIssuer -> optional platform webhook Certificate.
+      Chart gateway values reference rhai-ca-issuer/rhai-ca.
+    proposed_disposition: finite stage or customer-owned issuer
+    proposed_owner: bind the qualified issuer, let KServe request its webhook Certificate and rely on cert-manager for renewal and cainjector for API trust
+    cpu_relevance: required while serving webhooks need cert-manager-issued certs
+    evidence: verified-source
+
+  - id: CCM-SERVICEMONITOR-SKIP
+    title: Externally owned ServiceMonitor CRD avoidance
+    source: rhods-operator@6c093610:internal/controller/cloudmanager/common/hooks.go:SkipCRDIfPresent
+    trigger: pre-apply for lws-operator chart
+    phase: finite
+    current_owner: CCM pre-apply hook
+    behavior: >-
+      Drops ServiceMonitor CRD from render when already present and not
+      infrastructure-owned - avoids SSA force-ownership conflict with Prometheus
+      Operator.
+    proposed_disposition: external provider contract
+    proposed_owner: discovery/conformance rule - reuse externally owned APIs by reference; presence is not compatibility (feeds task 003 records)
+    cpu_relevance: required pattern for any externally provided API
+    evidence: verified-source
+
+  - id: CCM-SAIL-WEBHOOK-WORKAROUND
+    title: Sail operator webhook ignore-annotation workaround
+    source: rhods-operator@6c093610:internal/controller/cloudmanager/common/hooks.go:AnnotateIstioWebhooksHook (OSSM-12397 / RHOAIENG-52246)
+    trigger: post-apply for sail-operator chart
+    phase: finite (patch) guarding continuous drift
+    current_owner: CCM post-apply hook
+    behavior: >-
+      Annotates istio-sidecar-injector and istio-validator webhook configurations
+      with sailoperator.io/ignore=true to break an infinite reinstall loop on
+      vanilla Kubernetes; TODO to remove once sail-operator ships a fix.
+    proposed_disposition: excluded / upstream issue
+    proposed_owner: if Sail remains a prerequisite, task 004 must pick a fixed version or assign the workaround to its owner; the product must not silently patch customer infrastructure
+    cpu_relevance: applies only if the selected CPU graph needs Istio (task 004)
+    evidence: verified-source
+
+  - id: CCM-DEPENDENCY-HEALTH
+    title: Per-dependency readiness conditions
+    source: rhods-operator@6c093610:pkg/controller/cloudmanager/action_monitor_dependencies.go
+    trigger: engine reconcile after deploy
+    phase: continuous
+    current_owner: CCM (DependenciesReady + per-dependency conditions on engine CR)
+    behavior: >-
+      Tier 1 deployment health (PartOf+resource selector), Tier 2 operand CR
+      health (Degraded/Ready filters); unknown is not healthy; Unmanaged marks
+      the condition true WITHOUT conformance - a shortcut the target must not
+      copy.
+    proposed_disposition: product health checks
+    proposed_owner: component contracts define readiness probes consumed by installer stages and #45/#46 (task 003 records)
+    cpu_relevance: required - bounded readiness per dependency
+    evidence: verified-source
+
+  - id: CCM-TWOPHASE-REMOVAL
+    title: Two-phase dependency removal (operand CR before controller; workloads before RBAC)
+    source: rhods-operator@6c093610:pkg/controller/cloudmanager/action_cleanup.go:cleanupExcludedCharts
+    trigger: dependency switched to Unmanaged (chartExcluded with owned CR)
+    phase: finite with deferred continuation
+    current_owner: CCM (deferred-cleanup map keyed by engine UID; 5s requeue)
+    behavior: >-
+      Pass A deletes non-access-control resources; gate waits until owned
+      workloads are gone (so a terminating operator can release its Lease); Pass
+      B deletes ServiceAccounts/RBAC. Unremovables (CRDs, namespaces, shared
+      objects) are retained by policy.
+    proposed_disposition: finite stage
+    proposed_owner: installer removal ordering; same two-phase semantics preserved as explicit stages
+    cpu_relevance: required for safe uninstall of any installer-managed provider
+    evidence: verified-source
+
+  - id: CCM-GC
+    title: Garbage collection of stale/orphaned CCM resources
+    source: rhods-operator@6c093610:pkg/controller/cloudmanager/action_gc.go
+    trigger: reconcile (GC action last in chain)
+    phase: continuous
+    current_owner: CCM
+    behavior: >-
+      Evaluates every CCM-owned resource and removes stale/orphaned ones;
+      protected bootstrap objects; access-control retained while workload
+      cleanup deferred.
+    proposed_disposition: removed (finite install/uninstall leaves no drift-collector need in POC)
+    proposed_owner: none for fresh-install POC; drift handling is an upgrade concern (out of scope)
+    cpu_relevance: excluded from POC scope; uninstall stages cover removal
+    evidence: verified-source
+
+  - id: CCM-ISTIO-FINALIZER-ORDER
+    title: Istio-first finalizer ordering
+    source: rhods-operator@6c093610:pkg/controller/cloudmanager/action_finalizer_targets.go
+    trigger: engine CR deletion
+    phase: finite
+    current_owner: CCM cleanup finalizer
+    behavior: >-
+      Foreground-deletes the Istio CR so children with blockOwnerDeletion (e.g.
+      IstioRevision) finish before the sail-operator controller is removed.
+    proposed_disposition: finite stage
+    proposed_owner: installer removal ordering when an installer-managed Istio provider is selected
+    cpu_relevance: applies only if Sail/Istio is installer-managed (task 004)
+    evidence: verified-source
+
+  - id: CCM-ENGINE-API
+    title: infrastructure.opendatahub.io/v1alpha1 engine CR APIs
+    source: rhods-operator@6c093610:api/cloudmanager; chart templates/crds
+    trigger: n/a (API surface)
+    phase: structural
+    current_owner: CCM CRDs
+    behavior: AWS/Azure/CoreWeave KubernetesEngine CRs carrying dependency spec only.
+    proposed_disposition: removed
+    proposed_owner: dependency configuration becomes product metadata/controlled values; no engine wrapper API in the target
+    cpu_relevance: blocking - wrapper trigger API removed with the CCM
+    evidence: verified-source
+
+  # ---------------------------------------------------------- kserve module ----
+  - id: KSM-COMPONENT-REGISTRY
+    title: Seven-component module registry with per-component overlays
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/components.go
+    trigger: Kserve CR reconcile
+    phase: continuous (module reconciler) over finite manifest sets
+    current_owner: kserve module operator (deployed by platform operator)
+    behavior: >-
+      Registry of 7 components (kserve, modelcontroller, wva, modelexpress,
+      modelcache, observability, console-dashboards) with enable gates, OCP
+      (overlays/odh) vs xKS (overlays/odh-xks; modelcontroller overlays/xks)
+      overlays, image maps, cert-manager params, post-render and cleanup hooks.
+    proposed_disposition: chart + composition
+    proposed_owner: install-time rendering becomes maintained charts; enablement becomes product composition; retained continuous duties itemized below
+    cpu_relevance: required - this registry defines what CPU serving actually installs
+    evidence: verified-source
+
+  - id: KSM-POST-RENDER-DEFAULTING
+    title: Post-render configuration defaulting
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/components.go:kservePostRender; configmap.go:updateInferenceCM
+    trigger: kserve component reconcile
+    phase: continuous
+    current_owner: module operator
+    behavior: >-
+      Filters fast-variant resources, customizes inferenceservice-config
+      ConfigMap, versions well-known LLMInferenceServiceConfigs with a release
+      prefix, patches tracing presets from platform config, includes existing
+      tracing presets. The ConfigMap customization FORCES runtime overrides of
+      the chart defaults: ingress.disableIngressCreation=true (unconditional),
+      service.serviceClusterIPNone=true unless the Kserve CR spec sets
+      RawDeploymentServiceConfig=Headed (spec default is empty so raw predictor
+      services are HEADLESS in the shipped assembly), plus
+      enableLLMInferenceServiceTLS, oauthProxy resource sizing, localModel
+      enabled/jobNamespace, openshiftConfig auditLoggingProfile (default none)
+      and modelcachePermissionFixImage from the kserve-agent env. Traffic
+      consequence (both platforms - the override has NO cluster-type branch):
+      the shipped assembly creates NO per-ISVC Ingress and headless predictor
+      Services. On xKS traffic routes through the hook-created istio
+      inference-gateway (the reason allowedRoutes is mandatory in the shipped
+      chart); on OpenShift the endpoint is odh-model-controller's per-ISVC
+      Route. Platform endpoints are provider-owned in the shipped assembly;
+      KServe's own raw-Ingress path is disabled everywhere.
+    proposed_disposition: chart values / finite stage
+    proposed_owner: charts own their ConfigMaps; defaulting becomes explicit controlled values; no post-render mutation
+    cpu_relevance: required - target charts must render final config deterministically
+    evidence: verified-source
+
+  - id: KSM-HARDWARE-PRESETS
+    title: Hardware-aware accelerator presets and self-heal
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/setup.go (nodeAllocatableChangedPredicate, DRA watches); components.go:filterHardwareUnavailablePresets,dedupeVersionedAcceleratorPresets
+    trigger: Node allocatable changes; DRA ResourceSlices; preset deletion
+    phase: continuous
+    current_owner: module operator (presets deliberately outside ownerRef chain; self-heal watch recreates)
+    behavior: >-
+      Presets are (re)rendered when accelerator inventory changes; deleted
+      shipped presets are recreated; versioned presets deduped across releases.
+    proposed_disposition: excluded for CPU / owner decision
+    proposed_owner: CPU graph has an empty accelerator set so preset rendering is excluded and the self-heal duty disappears with it; any surviving preset need must get a named owner, not silent module retention
+    cpu_relevance: excluded (no accelerators); revisit only if CPU-serving needs well-known configs
+    evidence: verified-source
+
+  - id: KSM-DIFFERENTIAL-VERSIONING
+    title: Differential versioning and upgrade rendering
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule (versionPrefix, releases.go, upgrade hooks)
+    trigger: module version change
+    phase: finite per upgrade
+    current_owner: module operator
+    behavior: Version-prefixed renders, release status tracking, upgrade hooks for components.
+    proposed_disposition: excluded from POC scope
+    proposed_owner: fresh-install POC does not upgrade; retained for follow-up issue
+    cpu_relevance: excluded (fresh install only)
+    evidence: verified-source
+
+  - id: KSM-COMPONENT-GATES
+    title: Component gates and removal blockers
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/components.go (isWVAEnabled, modelExpressRemovalBlockers, modelCacheComponentPostRender cleanup, consoleDashboards/observability post-render CRD/namespace checks)
+    trigger: reconcile / component disable
+    phase: continuous
+    current_owner: module operator
+    behavior: >-
+      ModelExpress removal blocked while dependencies exist; WVA cleanup
+      force-deletes ownerless 3.5 leftovers; observability/console-dashboards
+      gated on CRD presence and monitoring namespace.
+    proposed_disposition: excluded for CPU (modelexpress/wva/observability/console not selected); removal ordering folded into uninstall stages
+    proposed_owner: task 004 excludes non-CPU components with recorded follow-ups
+    cpu_relevance: mostly excluded; uninstall ordering retained
+    evidence: verified-source
+
+  - id: KSM-IMAGE-MAPS
+    title: RELATED_IMAGE_* injection via params.env
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/images.go (kserveImageParamMap, modelControllerImageParamMap)
+    trigger: manifest render
+    phase: finite
+    current_owner: module operator (env -> params.env substitution)
+    behavior: >-
+      Maps ~48 kserve + ~50 modelcontroller params.env keys to RELATED_IMAGE_*;
+      chart values supply the digests (104 entries verified in source-lock).
+      Late-pulled images (storage-initializer, agent, router, runtimes) flow
+      through the same mechanism into runtime config.
+    proposed_disposition: chart values
+    proposed_owner: each chart pins its images by digest, including model-start pulls. The serving-runtimes chart owns the runtime image references.
+    cpu_relevance: required - the executable inventory depends on this mapping
+    evidence: verified-source
+
+  - id: KSM-XKS-OVERLAY-EXCLUSIONS
+    title: xKS overlay deletions and cert-manager swap (modelcontroller)
+    source: kserve@f4d1724:kserve-module/prefetched-manifests-rhoai/modelcontroller/overlays/xks/kustomization.yaml
+    trigger: xKS render of modelcontroller component
+    phase: finite
+    current_owner: module kustomize overlay
+    behavior: >-
+      Targets all OpenShift Templates and ClusterServingRuntimes for deletion, removes NIM CRD/roles,
+      proxy/metrics objects and service-CA annotations; swaps OpenShift
+      service-CA for cert-manager on webhooks; patches manager env for xKS.
+    proposed_disposition: chart design input
+    proposed_owner: serving-runtimes uses the source definitions before overlay deletion and renders portable runtime objects for the selected profile
+    cpu_relevance: required - defines native-Kubernetes behavior deltas
+    evidence: verified-source
+
+  - id: KSM-OMC-METADATA-EXCLUSION
+    title: xKS runtime-metadata exclusion (NOT controller absence)
+    source: kserve@f4d1724:kserve-module/pkg/kservemodule/releases_test.go:TestSetReleaseStatus_ExcludesModelControllerOnXKS
+    trigger: release status assembly
+    phase: finite
+    current_owner: module operator status
+    behavior: >-
+      On Kubernetes the reported release list omits OMC-sourced runtimes; the
+      test concerns REPORTED METADATA only and is not proof the OMC controller
+      is absent or unneeded.
+    proposed_disposition: design caution
+    proposed_owner: task 004 decides OMC inclusion from actual duties (routes/metrics/KEDA/registry-sync), not from this metadata switch
+    cpu_relevance: required evidence boundary - do not infer portability from it
+    evidence: verified-source
+
+  - id: KSM-MODULE-CR
+    title: components.platform.opendatahub.io/v1alpha1 Kserve wrapper CR
+    source: kserve@f4d1724:kserve-module/pkg/apis/v1alpha1; chart hook crApplyCommands (crName default-kserve)
+    trigger: Kserve CR reconcile
+    phase: structural
+    current_owner: module operator API
+    behavior: Carries module spec (modelExpress/modelCache states, registry state) consumed by the module reconciler.
+    proposed_disposition: removed
+    proposed_owner: module configuration becomes chart values / explicit serving CRs; no wrapper module CR in the target
+    cpu_relevance: blocking - wrapper CR removed with the module assembly layer
+    evidence: verified-source
+
+  # ------------------------------------------------------ dependency charts ----
+  - id: DEP-GATEWAY-API
+    title: gateway-api dependency chart
+    source: odh-gitops@c197297:charts/dependencies/gateway-api
+    trigger: engine dependency gatewayAPI policy Managed
+    phase: finite
+    current_owner: CCM render (chartDef has no deployments and no operator CR)
+    behavior: Gateway API CRDs only (v1.4.0 set); health is management-policy only.
+    proposed_disposition: external provider (required when endpoint.mode=httproute)
+    proposed_owner: customer/platform-owned implementation in every case - Ingress Operator GatewayClass (GA) on OpenShift, pinned cloud-provider-kind on the Kind lane, customer choice on real xKS; contract recorded in prerequisites (task 003)
+    cpu_relevance: mode-conditional - required by the default httproute mode; inapplicable in modes none/ingress
+    evidence: verified-source
+
+  - id: DEP-LWS
+    title: lws-operator dependency chart
+    source: odh-gitops@c197297:charts/dependencies/lws-operator
+    trigger: engine dependency lws policy Managed
+    phase: finite install / continuous operator
+    current_owner: CCM render + LeaderWorkerSetOperator CR
+    behavior: >-
+      Deploys Red Hat lws-operator (bundle 1.1.0); ServiceMonitor CRD skipped if
+      externally owned; required only for WideEP/multi-node serving.
+    proposed_disposition: excluded for CPU POC
+    proposed_owner: none in CPU graph (single-replica CPU serving); recorded follow-up for distributed inference
+    cpu_relevance: excluded
+    evidence: verified-source
+
+  - id: DEP-SAIL
+    title: sail-operator dependency chart (Istio)
+    source: odh-gitops@c197297:charts/dependencies/sail-operator
+    trigger: engine dependency sailOperator policy Managed
+    phase: finite install / continuous operator
+    current_owner: CCM render + Istio CR (v1.30)
+    behavior: >-
+      Deploys servicemesh-operator3 with per-version image pins; carries the
+      webhook-ignore workaround (see CCM-SAIL-WEBHOOK-WORKAROUND); provides the
+      istio GatewayClass the inference gateway waits for.
+    proposed_disposition: excluded with follow-up (customer choice on real xKS only)
+    proposed_owner: never product-installed; the shipped product-managed Sail pattern is rejected (dependency-assembly duty plus OSSM-12397 webhook workaround); recorded as a qualified customer option
+    cpu_relevance: excluded from the product graph; required only if a customer chooses Istio as their Gateway implementation
+    evidence: verified-source
+
+  - id: DEP-RHCL
+    title: rhcl-operator dependency chart (Kuadrant)
+    source: odh-gitops@c197297:charts/dependencies/rhcl-operator
+    trigger: explicit rhcl policy Managed (opt-in only)
+    phase: finite install / continuous operators
+    current_owner: CCM render + Kuadrant CR
+    behavior: ~30 CRDs, four operator Deployments (authorino/limitador/dns/kuadrant); namespace configurable.
+    proposed_disposition: excluded for CPU POC
+    proposed_owner: none; MaaS/AuthPolicy enforcement only
+    cpu_relevance: excluded
+    evidence: verified-source
+
+post_install_visibility_inventory:
+  method_flag: >-
+    Render-only analysis of the packaged chart produces 51 objects and misses
+    the entire runtime surface below. Every item in this inventory produces
+    cluster state or behavior AFTER helm install completes, through operator
+    embedded manifests, hook Jobs and continuous post-render enforcement. Any
+    future investigation of a shipped RHAI chart MUST trace these paths - a
+    template diff is not an inventory.
+  render_invisible_behaviors:
+    - id: PI-1
+      behavior: wrapper CR chain (KubernetesEngine -> Platform -> Kserve CRs) created by hook Jobs, then reconciled by the operator/CCM
+      duty_ids: [CHART-HOOK-CRS, CHART-PLATFORM-WRAPPER, CHART-ENGINE-CRD-CCM-DEPLOY]
+      trigger: post-install hooks, then continuous reconcile
+    - id: PI-2
+      behavior: >-
+        the entire serving stack (7 module component bundles incl. KServe
+        controllers, odh-model-controller, webhooks and their CRDs) is applied
+        at runtime from /opt/manifests inside the operator image - no serving
+        workload exists in the chart render
+      duty_ids: [KSM-COMPONENT-REGISTRY, CHART-ASSEMBLY-OPERATOR]
+      trigger: Platform/Kserve CR reconcile after install
+    - id: PI-3
+      behavior: >-
+        CCM renders and SSA-applies the dependency charts (gateway-api CRDs,
+        lws-operator, sail-operator -> Istio CR -> istio GatewayClass,
+        rhcl-operator) AFTER install; on xKS sailOperator defaults to Managed,
+        so Istio itself is a post-install product-managed artifact
+      duty_ids: [CCM-CHART-POLICY-STATE, CCM-RENDER-APPLY, DEP-GATEWAY-API, DEP-SAIL, DEP-LWS, DEP-RHCL]
+      trigger: engine CR reconcile after install
+    - id: PI-4
+      behavior: >-
+        runtime ConfigMap forcing with no cluster-type branch -
+        disableIngressCreation=true (mode none), headless predictor services,
+        enableLLMInferenceServiceTLS, oauth-proxy sizing, localModel and audit
+        knobs are continuously enforced over inferenceservice-config and would
+        revert any chart-level setting on the next reconcile
+      duty_ids: [KSM-POST-RENDER-DEFAULTING]
+      trigger: continuous reconcile (drift-correction semantics)
+    - id: PI-5
+      behavior: hardware-aware accelerator preset (re)rendering and self-heal of deleted shipped presets
+      duty_ids: [KSM-HARDWARE-PRESETS]
+      trigger: Node allocatable / DRA ResourceSlice changes, preset deletion
+    - id: PI-6
+      behavior: inference-gateway Gateway, CA bundle and gateway-config ConfigMaps created by the post-install hook only after Istio's GatewayClass exists
+      duty_ids: [CHART-HOOK-GATEWAY]
+      trigger: post-install hook (weight 2), gated on CCM output
+    - id: PI-7
+      behavior: >-
+        PKI bootstrap (selfsigned issuer -> root CA -> CA-backed issuer) and
+        platform webhook certificate maintained by the CCM; dependency
+        readiness conditions, two-phase removal and GC run continuously
+      duty_ids: [CCM-PKI-BOOTSTRAP, CCM-DEPENDENCY-HEALTH, CCM-TWOPHASE-REMOVAL, CCM-GC]
+      trigger: engine CR reconcile lifecycle
+    - id: PI-8
+      behavior: >-
+        differential versioning - version-prefixed resources and upgrade hooks
+        appear over time, meaning an upgraded installation's live objects do
+        not match any single chart render
+      duty_ids: [KSM-DIFFERENTIAL-VERSIONING]
+      trigger: module version changes (out of POC scope but visible in live systems)
+
+coverage:
+  source_groups:
+    - RHOAI-Build-Config@250dc8a (chart source; byte-identical templates to shipped chart)
+    - rhods-operator@6c093610 (platform operator + CCM)
+    - kserve@f4d1724 (serving module)
+    - odh-gitops@c197297 (CCM dependency charts)
+  optional_paths_inventoried: [MaaS, AI Grid, LWS, RHCL, Sail/Istio, xks-gateway, GPU presets, modelcache, modelexpress, WVA, observability, console-dashboards, 3.5→3.6 cert-manager migration]
+  not_verified_gaps:
+    - vllm-cpu image source repository (carried from source-lock; task 004 must close before any fork decision)
+    - whether the CPU graph needs odh-model-controller at all (KSM-OMC-METADATA-EXCLUSION boundary; task 004)
