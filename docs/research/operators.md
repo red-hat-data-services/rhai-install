@@ -34,8 +34,8 @@ Each subcomponent is evaluated through four lenses, in order:
 | Component | Helm likelihood | What stays | Why |
 | --- | --- | --- | --- |
 | MLflow | **HIGH** (undetermined) | Nothing proposed | Operator earns nothing bespoke; chart + CLI + reloader proposed but unvalidated |
-| Dashboard | **HIGH** | Nothing | Already Helm-packaged; backend is an application, not a controller |
-| AI Pipelines | **HIGH** | Nothing | DSP operator is a template renderer; DSPAs are admin-created (static) |
+| Dashboard | **HIGH** with lifecycle automation | Module visibility and namespace RBAC | The chart packages the operator. Static values lose live module gating. |
+| AI Pipelines | **HIGH** with lifecycle automation | Per-project installs, health checks and certificate rotation | Users can create DSPAs after installation, including through the dashboard. |
 | Model Registry | **HIGH** (undetermined) | Activation containment, TLS reaction | Catalog rendering is chart-able; containment and TLS duties have no established replacement |
 | OGX | **MEDIUM** | Upstream controller (ogx-ai ★29) | Deployment wrapper from a small community; product decision on fork cost |
 | MCP Lifecycle | **MEDIUM** (unconfirmed) | Possibly nothing | May be a template renderer; Argo CD replacement unconfirmed pending deeper analysis |
@@ -44,29 +44,25 @@ Each subcomponent is evaluated through four lenses, in order:
 | Trainer | **LOW** (wrapper: HIGH) | **TrainJob controller** ★2.3k | Wrapper is Helm-able; upstream controller does runtime resolution |
 | Spark | **LOW** (wrapper: HIGH) | **spark-operator** ★3.2k | Wrapper is Helm-able; upstream controller does submission lifecycle |
 | Feast | **LOW** (wrapper: HIGH) | **feast-operator** ★7.4k + dc-controller | Wrapper is Helm-able; domain controllers reconcile user CRs |
-| TrustyAI | **LOW** | **TAS** + **EvalHub** | TAS does 30s sibling reconciliation; EvalHub does kueue domain work |
+| TrustyAI | **LOW** | **TAS** + **EvalHub** | The December 11 review reports TAS patching sibling deployments every 30s. EvalHub integrates with Kueue. |
 | AI Gateway | **LOW** | **MaaS** + **Grid** + **gateway ctrl** | Three sub-controllers do domain work; only batch-gateway is Helm-able |
 | KServe | **VERY LOW** | **Everything** | Upstream controller + odh-model-controller + node agents + wrapper with bespoke hardware presets |
 | Database Service | **VERY LOW** | **Entire operator** | Stateful engine lifecycle, credential rotation, tenant firewall |
 | Monitoring | **VERY LOW** | **Entire operator** | Accelerator collectors tied to live cluster GPU state |
 
-The December 16 assessment classified 11 components as retaining a component controller,
-two as chart plus lifecycle automation and three as undetermined. The unresolved cases
-were MLflow rotation, Model Registry activation containment and TLS reaction, and MCP
-reconciliation internals. The Helm likelihood estimates include proposals that still need validation.
+The December 16 assessment confirmed **no chart-only replacements**.
+Of the 16 components, **11 retain a component controller**, **2 need a chart plus
+lifecycle automation** (Dashboard and AI Pipelines) and **3 remain undetermined**
+(MLflow rotation, Model Registry activation containment and TLS reaction, and MCP
+Lifecycle reconciliation internals).
 
-**~5 components** can become pure Helm charts — 2 confirmed (Dashboard,
-AI Pipelines), 3 pending unvalidated proposals (MLflow, Model Registry,
-MCP Lifecycle). **~5 more** lose their
-wrapper but keep the upstream controller (two Helm charts, no bespoke
-wrapper). **~6 components** genuinely need controllers — they are the
-platform's differentiation.
+The 11 include Ray, Workbenches, Trainer, Spark and Feast. A chart could replace
+each module wrapper while the domain controllers continue to reconcile user requests.
 
 ## De-operatorization examples
 
-How each HIGH-likelihood component is deployed without its operator.
-Both the `rhai` CLI (target UX) and `helm` (underlying mechanism) are
-shown for every component.
+These proposals show the target `rhai` CLI and underlying Helm commands.
+The commands illustrate installation only.
 
 ### MLflow
 
@@ -141,7 +137,9 @@ helm install dashboard ./charts/dashboard \
 
 The CLI reads the gateway domain and OIDC issuer from the global
 configuration (Git-managed ConfigMap). With plain Helm, you pass them
-as values.
+as values. The [Dashboard assessment](operators/dashboard.md) leaves
+two tasks open. Automation must account for module demand in `ENABLED_APPS`
+and obtain consent for namespace RBAC. The backend still reads cluster APIs.
 
 ---
 
@@ -183,6 +181,11 @@ The CLI resolves the `postgresql` singleton, creates the database,
 configures the MLflow tracking plugin from global config, and renders
 the chart. With plain Helm, you pass the database URI, storage
 config, and MLflow endpoint as values.
+
+The [AI Pipelines proposal](operators/aipipelines.md) would replace
+user-created DSPAs with one Argo CD Application per project. This change
+to the user workflow remains open. Automation must still
+handle database and object-store health checks and certificate rotation.
 
 ---
 
@@ -273,8 +276,8 @@ ecosystem, and their controllers do real work:
 
 ### Deployment-wrapper CRDs (9)
 
-Their controllers render standard resources from templates — exactly
-what Helm does. Replaceable by `helm install` + Argo CD:
+Helm and Argo CD could take over the rendering and deployment of these
+resources. The component assessments cover the remaining lifecycle duties.
 
 | CRD | What the controller renders | Helm equivalent |
 | --- | --- | --- |
@@ -351,8 +354,8 @@ controllers with platform features:
 - **The AI Gateway's MaaS/Grid controllers** manage tenants and
   multi-site routing on top of the inference infrastructure. RHAI-only
   domain controllers that stay.
-- **TrustyAI's TAS** does sibling-deployment reconciliation. RHAI-only,
-  genuinely bespoke.
+- **TrustyAI's TAS** patches sibling deployments. The
+  [TrustyAI survey](operators/trustyai.md) tentatively classifies this as bespoke.
 
 These are the platform's **differentiation** — they're why customers
 choose RHAI over vanilla upstream. They should be maintained as
