@@ -48,8 +48,8 @@
   <g>
     <rect class="test" x="12" y="319" width="536" height="103" rx="10" stroke-width="1.5"/>
     <text class="label" x="280" y="350.5">Qualification attachment Q2</text>
-    <text x="280" y="377.5">Add the decision for P, H and I2.</text>
-    <text x="280" y="404.5">Keep unchanged decision digests.</text>
+    <text x="280" y="377.5">List R2 and its upgrade sources for P.</text>
+    <text x="280" y="404.5">Keep unaffected scope rules.</text>
   </g>
   <path class="arrow" d="M280 426v16"/>
   <path class="tip" d="M274 442h12l-6 10Z"/>
@@ -66,7 +66,7 @@
   <g>
     <rect class="test" x="28" y="626" width="504" height="76" rx="10" stroke-width="1.5"/>
     <text class="label" x="280" y="657.5">Runtime component record</text>
-    <text x="280" y="684.5">Pin chart H. The decision pins image I2.</text>
+    <text x="280" y="684.5">Pin chart H. Q2 pins image I2.</text>
   </g>
   <g>
     <rect class="neutral" x="28" y="717" width="504" height="76" rx="10" stroke-width="1.5"/>
@@ -78,7 +78,7 @@
   <g>
     <rect class="neutral" x="12" y="859" width="536" height="76" rx="10" stroke-width="1.5"/>
     <text class="label" x="280" y="890.5">Explicit customer selection</text>
-    <text x="280" y="917.5">Check one decision for the full installation.</text>
+    <text x="280" y="917.5">Check all choices against one scope.</text>
   </g>
   </g>
 </svg>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="1392" viewBox="0 0 560 1299" role="img" aria-labelledby="title desc">
   <title id="title">From components to a signed Payload</title>
-  <desc id="desc">Resolve product bindings. Assemble a changed product or reuse the approved digest. Carry forward valid decisions and publish only verified selections.</desc>
+  <desc id="desc">Resolve product bindings. Assemble a changed product or reuse the approved digest. Carry forward valid scope rules and publish only verified selections.</desc>
   <style>
     text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 20px; fill: #20394f; text-anchor: middle; }
     .heading { font-size: 25px; font-weight: 700; fill: #102e4c; }
@@ -58,9 +58,9 @@
   <path class="tip" d="M274 591h12l-6 10Z"/>
   <g>
     <rect class="test" x="12" y="602" width="536" height="105" rx="10" stroke-width="1.5"/>
-    <text class="label" x="280" y="634">Qualify the complete installation</text>
-    <text x="280" y="661">Bind one decision to the exact inputs,</text>
-    <text x="280" y="688">target environment and recovery path.</text>
+    <text class="label" x="280" y="634">Qualify each advertised scope</text>
+    <text x="280" y="661">Check all allowed combinations,</text>
+    <text x="280" y="688">upgrade sources and recovery paths.</text>
   </g>
   <path class="arrow" d="M155 711V727"/>
   <path class="tip" d="M149 726h12l-6 10Z"/>
@@ -83,7 +83,7 @@
     <rect class="test" x="12" y="904" width="536" height="105" rx="10" stroke-width="1.5"/>
     <text class="label" x="280" y="936">Assemble the next Payload</text>
     <text x="280" y="963">Pin the product and qualification attachment.</text>
-    <text x="280" y="990">Preserve unchanged decision digests.</text>
+    <text x="280" y="990">Preserve unaffected rules and artifacts.</text>
   </g>
   <path class="arrow" d="M280 1013V1032"/>
   <path class="tip" d="M274 1031h12l-6 10Z"/>

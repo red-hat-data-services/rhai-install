@@ -7,7 +7,7 @@ role: architecture decision record
 
 # ADR 0001: Install components directly with bounded runtime companions
 
-> **Withdrawn on 2026-12-15.** [ADR 0004](0004-product-scoped-installation.md) replaces this as the current proposal. The new direction makes each product a release and support boundary composed from independently scoped lifecycle units, treats infrastructure as customer-owned integration by default, and does not require uniform companion controllers or a cluster-wide `FeatureBundle` custom resource. The options and module-duty analysis below remain useful historical input.
+> **Withdrawn on 2026-12-15.** [ADR 0004](0004-product-scoped-installation.md) replaces this proposal for installation and ownership. The companion controller and `FeatureBundle` custom resource below are historical proposals. See [ADR 0009](0009-product-composition-and-release-model.md#runtime-selection) for the current meaning of a runtime in release metadata.
 
 This record proposed the target end state for replacing the product's OLM installation chain: install the individual components directly through Helm and ship bounded runtime companions beside them. It is one of the three options compared in the [operator migration options](../architecture/operator-migration-options.md) proposal — Option C there — and it preserves why that option was preferred at the time. It is retained as decision history, not current direction.
 
