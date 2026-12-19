@@ -28,10 +28,10 @@ Three operations therefore stay separate, each with its own plan, verification, 
 The source product release and the target product release must share the same product **major.minor** version; the patch need not match. Same-minor matching is a necessary precondition, never sufficient support: a candidate pair is admitted only through an explicit qualification that binds:
 
 - The exact source product release and the observed live installation state it must accept, including supported customization.
-- The signed payload, exact target product digest, qualification attachment and decision permitting this handoff. An optional runtime update is a separate operation.
-- The complete retained component inventory: every installed product workload must be resolvable in the target compatibility envelope at its installed component-release identity and executable digest.
+- The signed payload, exact target product digest, qualification attachment and rule listing this exact handoff. An optional runtime update is a separate operation.
+- The complete workload inventory. Installed components must match the target product bindings and executable digests. The signed handoff must explicitly allow retention of each installed runtime.
 
-The target must resolve to the **installed workload identities**, not to its own defaults, wherever the two differ. A broad semantic-version range alone does not admit a pair, and adopting Helm edition defaults must never silently upgrade a deployed workload.
+A runtime may differ from the product default only when the handoff qualifies its exact installed identity. Conversion preserves that selection. If a target pin would change a controller or another workload, reject the pair before writes. Product and runtime updates require separate operations.
 
 ### Change management, not workloads
 
@@ -51,7 +51,7 @@ Single-writer enforcement applies in both directions: OLM source writers remain 
 
 ### Bound the return window
 
-Conversion-return eligibility opens when conversion commits and closes at the earlier of the next managed-state-changing Helm operation, such as a product upgrade or reconfiguration, or the end of the qualified OLM return-support period for the pinned source release. Reads and no-op operations do not close it.
+Conversion-return eligibility opens when conversion commits and closes at the earlier of the next managed-state-changing Helm operation, such as a product upgrade or reconfiguration, or the end of the qualified OLM return-support period for the pinned source release. A runtime update closes the window at the first managed-state change, even if later rolled back. Preview, approval, Git staging, reads and no-op operations leave it open.
 
 The conversion plan shows both closing conditions before approval. The plan for any operation that would close the window must disclose that it ends conversion-return eligibility and must use that operation's own declared recovery contract. The exact commands, records, and state machine for conversion return remain deferred (see [Deferred decisions](#deferred-decisions)).
 
@@ -89,7 +89,7 @@ Rejected: a bounded post-commit return is what makes conversion committable for 
 
 ### Use a hybrid bridge in the transition release
 
-Not selected here: [ADR 0004](0004-product-scoped-installation.md) already requires any bridge to be a separate release decision with a qualified manager graph and exit criteria. This record is release-neutral and chooses none.
+A bridge would require a separate release decision under [ADR 0004](0004-product-scoped-installation.md#treat-migration-as-a-product-transition). This proposal selects none.
 
 ## Consequences
 
@@ -122,7 +122,7 @@ This proposal is ready for adoption only when validation shows:
 
 ## Relationship to existing work
 
-This record preserves the target architecture of [ADR 0004](0004-product-scoped-installation.md) — no permanent OLM installation chain, no hybrid manager graph, no privileged assembly controller in the target — and the orchestration and journal invariants of [ADR 0003](0003-helm-orchestration-and-journal.md): explicit ownership stages, one installation-level commit point, and stable deployer identities.
+[ADR 0004](0004-product-scoped-installation.md) defines the target ownership model. [ADR 0009](0009-product-composition-and-release-model.md#runtime-selection) distinguishes pinned defaults from optional runtime selections. The handoff preserves each installed selection even if a newer version is available under [ADR 0006](0006-independent-variant-promotion.md). [ADR 0003](0003-helm-orchestration-and-journal.md) governs ownership stages, stable deployer identities and the installation-level commit.
 
 It narrows and extends the existing migration material rather than superseding it. The [installer architecture](../architecture/installer-architecture.md) describes post-commit recovery as forward repair or restore; this record adds the bounded conversion-return exception for the conversion operation only, and the [component migration design](../architecture/modular-operator-component-migration.md) keeps its commit-point semantics for the conversion run itself.
 

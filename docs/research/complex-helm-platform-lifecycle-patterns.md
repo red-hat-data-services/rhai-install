@@ -329,10 +329,10 @@ These features can participate in a broader GitOps system, but JFrog does not pu
 
 The comparison supports several boundaries already present in the proposed architecture:
 
-- Git should contain reviewed intent: exact artifacts, plan digest, run identity, and the currently approved stage.
+- Review the [rendered plan](../cli/cli-automation-and-recovery.md#gitops-workflow), exact artifacts, values, run identity and step order together in Git.
 - The cluster should retain operational truth that Git cannot recreate safely, including Leases, fencing epochs, journals, observed postconditions, and migration results.
-- Finite, idempotent Jobs should perform migration and verification instead of relying on chart rendering or opaque hooks.
-- Advancing to another stage should require successful postconditions and a reviewed promotion.
+- An administrator or CI runner should initialize the journal and perform finite migration and verification steps with its own credentials. Argo CD reconciles the chart resources.
+- Advancing requires matching journal results and live postconditions. A changed plan requires a new review.
 - GitOps reconciliation must not prune or overwrite operational coordination state.
 - Secrets should remain references to an external secret-management process.
 
@@ -347,9 +347,9 @@ The following ratings describe design coverage, not completed implementation.
 | Observed practice | Current `rhai` design |
 | --- | --- |
 | Product orchestration above Helm | The shared core resolves releases, inventories the cluster, plans changes, invokes Helm and Kubernetes, runs migrations, verifies health, and records state. CLI and TUI are adapters over that core. |
-| Machine-readable dependencies and compatibility | Parent releases and component contracts declare supported artifacts, dependencies, conflicts, capabilities, ownership, recovery behavior, and health. The resolver computes a qualified graph and transitive change closure. |
+| Machine-readable dependencies and compatibility | [Product bindings and signed scope rules](../architecture/product-composition-and-release-metadata.md#what-the-signature-covers) identify supported artifacts, dependencies, capabilities, ownership and recovery. The resolver computes a qualified graph and transitive change closure. |
 | Preflight validation | Discovery and planning validate cluster capabilities, ownership, permissions, artifacts, configuration, recovery prerequisites, and stale state before mutation. |
-| Explicit migration code | Imperative work is represented as signed, idempotent Jobs or component commands with durable results. The architecture explicitly avoids hiding it in opaque Helm hooks. |
+| Explicit migration code | The same finite executor runs idempotent migration steps with digest-pinned inputs and durable results in both execution modes. |
 | Durable checkpoints and resume | Plans, run journals, Kubernetes Leases, fencing epochs, postconditions, and idempotent resume behavior are defined. |
 | Health-gated cutover | Component health, dependency health, data integrity, stable endpoints, workload evidence, ownership, and support state gate the `verified` checkpoint and explicit commit. |
 | Delayed irreversible work | The source remains the last committed state through verification. Irreversible work is deferred to the commit boundary or declared as restore-based or forward-only before execution. |
@@ -370,24 +370,15 @@ Relevant design sections include:
 
 #### Release-transition graph
 
-The parent release identifies supported source releases and migration identifiers. The lifecycle engine runs version-pair-specific operations, and the planner resolves a supported source-to-target path.
-
-The design does not yet specify:
-
-- A graph schema for direct edges and required intermediate stops.
-- Whether `rhai` automatically chooses a multi-hop route.
-- Whether one reviewed plan may span multiple product releases.
-- Whether every hop has a separate commit point and recovery contract.
-- How unfinished background work blocks the next hop.
-- How support policy limits skipped versions or direct jumps.
+The [transition contract](../cli/cli-automation-and-recovery.md#supported-transition-paths) now uses eligible source product digests and required stops. A preview shows the full path. Each hop has its own approved plan, run, recovery contract and commit point. Rehearse route selection and skipped-version limits before finalizing the schema.
 
 #### Blocking and background migrations
 
-The design distinguishes preflight, bounded migration, verification, commit, and retryable post-commit cleanup. It does not formally classify migration stages as blocking or background, nor define when a background operation affects readiness, support status, or eligibility for another upgrade.
+The [migration contract](../cli/cli-automation-and-recovery.md#migration-stages) now distinguishes blocking, cutover, background and cleanup work. Test the declared effects on commit and eligibility for the next hop, including after interruption.
 
 #### Standard health and verification model
 
-Every component must provide health checks, diagnostics, endpoints, and workload evidence. The exact common condition vocabulary, evidence freshness rules, and standard support-collector schema remain open.
+Every component must provide health checks, diagnostics, endpoints, and workload evidence. The exact common condition vocabulary, age limits for workload observations, and standard support-collector schema remain open.
 
 #### Concrete recovery procedures
 
@@ -423,7 +414,7 @@ Add a machine-readable transition model containing, at minimum:
 - Required completed migrations before entering or leaving the edge.
 - Maximum supported version skew.
 - Qualification evidence for the edge.
-- Whether one plan may compose the edge with later transitions.
+- How a committed hop permits a separate plan for the next hop.
 
 The planner should explain the selected path and reject an unsupported jump before downloading or mutating product resources.
 
@@ -476,7 +467,7 @@ An explicit policy should state which evidence gates rollout, verification, comm
 Separate the stage protocol from any one GitOps product. The protocol should define:
 
 - The immutable inputs for each stage.
-- The Job or reconciler responsible for execution.
+- The reconciler or finite administrator or CI step responsible for execution.
 - Required health and migration results.
 - Promotion, retry, rollback, and cleanup actions.
 - Operational resources that a GitOps controller must not prune or overwrite.
@@ -489,7 +480,7 @@ Argo CD, Flux, and CI-driven integrations can then translate the same protocol i
 
 For every supported common path:
 
-- One `rhai` operation should discover, plan, explain, and execute the workflow.
+- One plan should explain the workflow and identify the executor for each step.
 - The normal path should require no manually constructed Helm or `kubectl` command sequence.
 - Interruption should resume from a recorded run identifier.
 - A blocked operation should return a stable reason code and safe next action.
@@ -502,4 +493,4 @@ These criteria should be exercised in the [Product and feature bundle pilot](../
 
 Helm is a credible deployment mechanism for a product as complex as OpenShift AI, but it does not replace product lifecycle engineering. GitLab, DataHub, Istio, and JFrog demonstrate that a good experience depends on software above and beside Helm: release metadata, application-aware migrations, preflight checks, durable orchestration, verification, and explicit recovery.
 
-The proposed `rhai` design has already adopted most of those foundations. It is stronger than the surveyed products in some areas, particularly explicit ownership transfer, plan integrity, durable checkpoints, and the distinction between rollback, restore, and forward recovery. Its remaining gaps are concrete enough to address without changing the overall architectural direction: complete the release-transition model, formalize background migration semantics, support optional revisioned rollouts, standardize verification evidence, and define a portable GitOps execution profile or a narrower explicit support boundary.
+The proposed `rhai` design covers ownership transfer, plan integrity, durable checkpoints and several recovery classes. The pilot still needs to demonstrate transition paths, background migration gates, workload evidence and the GitOps handoff. Revisioned rollouts remain optional and require component-specific qualification.

@@ -20,12 +20,12 @@ You are the <Role> expert on an RHAI spec panel. Review read-only: do not edit f
 ## Constraints
 
 - **Delivery phase** <Phase 1 isolated rehearsal, Phase 2 production integration, or unknown>
-- **Milestone** <first live POC, full pilot, separate Phase 1 qualification, or unknown>
+- **Milestone** <first live POC, full pilot, separate Phase 1 qualification, deferred experiment, production integration or unknown>
 - <Other applicable constraints from the request, such as target versions, supported paths, or scope limits>
 
 ## Baseline
 
-<Concise, attributed excerpts from docs/initiative-brief.md (historical initiative commitments), docs/glossary.md (shared terminology), the applicable ADR index entries and current contracts with their statuses, and the signed-payload contracts (revised ADRs 0004 and 0006, the platform qualification contract, and the worked examples in docs/research/runtime-release-metadata-proposal.md) when product composition, release metadata, or distribution claims are in scope. Label each excerpt with its source, location, and status — historical, withdrawn, proposed, or the selected signed-payload design. Include material conflicts between sources and any claims that remain unratified proposals.>
+<Concise, attributed excerpts from docs/initiative-brief.md (historical initiative commitments), docs/glossary.md (shared terminology), the applicable ADR index entries and current contracts with their statuses. For installation, composition or publication claims, include the relevant parts of ADRs 0004, 0009 and 0006, the qualification contract and docs/architecture/product-composition-and-release-metadata.md. Distinguish signed scope rules, exact site plans and illustrative values. Separate fixed-pin delivery from the deferred offers and cross-product provider experiments. Label each excerpt with its source, location, and status — historical, withdrawn, proposed or deferred. Include material conflicts between sources and any claims that remain unratified proposals.>
 
 ## Review rules
 
