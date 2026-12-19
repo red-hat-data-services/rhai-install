@@ -1,0 +1,39 @@
+role: module
+module: monitoring
+purpose: Deploy monitoring subsystems, manage scrape enrollment and detect accelerator changes.
+instances: subsystem CRs (COO/Tempo/OTel/Loki/Perses)
+platformInputs:
+  applicationsNamespace: read (operatorNS value)
+  monitoringNamespace: read as a chart value
+  platformType: unused
+  gatewayDomain: unused
+  trustedCA: unused
+  auth: unused
+  siblings: unused
+duties:
+  continuous: operator watches CR + subsystems, admission webhook, rules
+  finite: chart render, CR create
+dscField: none (driven by DSCInitialization; ConfigFromDSCI)
+moduleCR: services.platform.opendatahub.io/v1alpha1 Monitoring default-monitoring
+handler: internal/controller/modules/monitoring
+packaging: helm-chart
+operatorRepo: opendatahub-io/odh-observability
+shippedManifests: red-hat-data-services/odh-observability rhoai-3.6@69bae7c charts/odh-observability
+operatorDeployedSubsystems:
+- Cluster Observability Operator (MonitoringStack/Thanos)
+- Tempo (traces)
+- OpenTelemetry Collector
+- Loki (logs)
+- Perses (dashboards)
+- korrel8r
+operandImageGroups:
+  observability-stack:
+  - RELATED_IMAGE_ODH_OBSERVABILITY_IMAGE
+  - RELATED_IMAGE_KORREL8R_IMAGE
+  - RELATED_IMAGE_PERSES_IMAGE
+  - RELATED_IMAGE_OSE_PROM_LABEL_PROXY_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  notInjected:
+  - COO / Tempo / OTel / Loki / Perses subsystem operator images  # runtime-detected, not pinned on this module
+analyzedRef: main@0979eb5
+historicalVerdict: controller-stays

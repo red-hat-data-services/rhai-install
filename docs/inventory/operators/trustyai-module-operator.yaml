@@ -1,0 +1,55 @@
+role: module
+module: trustyai
+purpose: Deploy TrustyAI services. TAS periodically reconciles sibling serving deployments.
+instances: TrustyAIService, LMEvalJob, EvalHub, NemoGuardrails
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused
+  platformType: Reads ODH_PLATFORM_TYPE instead of ODH_MODULE_OPERATOR_PLATFORM_TYPE
+  gatewayDomain: unused
+  trustedCA: TAS probe, EvalHub merged bundle
+  auth: unused
+  siblings: InferenceServices + ModelMesh patches, Monitoring CR gate, DSC-derived config CM, Kueue workloads
+duties:
+  continuous: 60s supervisor heartbeat, TAS 30s serving-integration patches onto sibling deployments
+  finite: in-tree adoption, default ConfigMaps
+dscField: spec.components.trustyai
+moduleCR: components.platform.opendatahub.io/v1alpha1 TrustyAI default-trustyai
+handler: internal/controller/modules/trustyai
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/trustyai-service-operator  # trustyai-operator-module subtree
+shippedManifests: red-hat-data-services/trustyai-service-operator rhoai-3.6@5ceb4e7 trustyai-operator-module/config
+operandImageGroups:
+  operators:
+  - RELATED_IMAGE_ODH_TRUSTYAI_MODULE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_PY_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+  runtime-services:
+  - RELATED_IMAGE_ODH_TRUSTYAI_NEMO_GUARDRAILS_SERVER_IMAGE
+  - RELATED_IMAGE_ODH_TRUSTYAI_VLLM_ORCHESTRATOR_GATEWAY_IMAGE
+  - RELATED_IMAGE_ODH_TA_LMES_DRIVER_IMAGE
+  - RELATED_IMAGE_ODH_TA_LMES_JOB_IMAGE
+  - RELATED_IMAGE_ODH_FMS_GUARDRAILS_ORCHESTRATOR_IMAGE
+  - RELATED_IMAGE_ODH_BUILT_IN_DETECTOR_IMAGE
+  - RELATED_IMAGE_ODH_TRUSTYAI_GARAK_LLS_PROVIDER_DSP_IMAGE
+  evaluation:
+  - RELATED_IMAGE_ODH_EVAL_HUB_IMAGE
+  - RELATED_IMAGE_ODH_EVAL_HUB_INSPECTAI_IMAGE
+  - RELATED_IMAGE_ODH_EVAL_HUB_LIGHTEVAL_IMAGE
+  notInjected:  # fixed in params.env, no override var
+  - evalhub-provider-guidellm-image  # quay.io/evalhub/community-guidellm
+  - evalhub-provider-ibm-clear-image  # quay.io/evalhub/community-ibm-clear
+  - evalhub-provider-ragas-image  # quay.io/evalhub/community-ragas
+  - evalhub-provider-deepeval-image  # quay.io/evalhub/community-deepeval
+  - evalhub-provider-ruler-image  # quay.io/evalhub/community-ruler
+  - evalhub-provider-ifbench-image  # quay.io/evalhub/community-ifbench
+  - evalhub-provider-followbench-image  # quay.io/evalhub/community-followbench
+  - evalhub-provider-tooleval-image  # quay.io/evalhub/community-tooleval
+  - evalhub-provider-databench-image  # quay.io/evalhub/community-databench
+  - evalhub-provider-mteb-image  # quay.io/evalhub/community-mteb
+  - evalhub-provider-atif-image  # quay.io/evalhub/community-atif
+  - ragas-provider-image  # quay.io/opendatahub/llama-stack-provider-ragas
+analyzedRef: l1-kube-linter@3ad9c91
+historicalVerdict: controller-stays

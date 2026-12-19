@@ -39,7 +39,7 @@ operator (a separate binary) installs these multi-service workloads.
    connects to MLflow for tracking, builds CA bundles, and manages
    RBAC for MLflow access.
 3. TAS reconciles sibling deployments on a 30-second periodic requeue
-   (the "sibling-deployment reconciliation" the platform inventory
+   (the "sibling-deployment reconciliation" the December 11 review
    flagged as genuinely bespoke).
 4. LMES provides LLM evaluation as a service.
 
@@ -48,7 +48,7 @@ operator (a separate binary) installs these multi-service workloads.
 - **React to user EvalHub CRs** — users create evaluation instances
   post-install; the controller derives the full evaluation stack.
 - **TAS sibling reconciliation** — TAS reconciles sibling deployments on a
-  30-second periodic requeue (per the module inventory). What it checks
+  30-second periodic requeue (per the December 11 review). What it checks
   and repairs was not deep-read; if it only re-applies static
   configuration, the bespoke classification weakens.
 - **MLflow integration** — the EvalHub controller wires MLflow tracking
@@ -70,7 +70,7 @@ operator (a separate binary) installs these multi-service workloads.
 
 **Verdict: component-specific controller remains.** EvalHub controller with kueue integration + TAS reconciliation (the wrapper is chart-able) — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. EvalHub is a user-
 facing dynamic surface; TAS carries a claimed 30-second
-sibling-deployment reconciliation (per the module inventory; internals
+sibling-deployment reconciliation (per the December 11 review; internals
 not deep-read — the EvalHub user-CR reconciliation is the firmer ground
 for retention). The module wrapper installs two
 binaries (module operator + service operator). Confidence medium:
@@ -107,3 +107,7 @@ remains; Confidence: medium.
 - EvalHub kueue job-manager details.
 - LMES and NemoGuardrails service behavior.
 Performed checks: controller registration surface read from source.
+
+The earlier survey classified divergence cost as low and identified TAS and EvalHub as platform additions.
+
+[December 11 installation evidence](../../inventory/operators/trustyai-module-operator.md)

@@ -1,0 +1,4 @@
+role: operand
+module: kserve
+component: odh-model-controller
+purpose: Integrate serving workloads with platform routing, monitoring, autoscaling, registry and trust.

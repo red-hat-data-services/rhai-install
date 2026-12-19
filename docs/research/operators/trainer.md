@@ -96,3 +96,7 @@ remains; Confidence: medium.
 - TrainJob reconcile internals (runtime resolution, LWS creation).
 - The module wrapper's dependency handling (LWS, cert-manager).
 Performed checks: registration surface read from source.
+
+The upstream survey counted 1.2k forks in addition to the reported stars.
+
+[December 11 installation evidence](../../inventory/operators/trainer-module-operator.md)

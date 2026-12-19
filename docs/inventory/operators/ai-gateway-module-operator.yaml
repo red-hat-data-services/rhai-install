@@ -1,0 +1,45 @@
+role: module
+module: aigateway
+purpose: Deploy domain controllers and coordinate MaaS teardown.
+instances: LLMBatchGateway, MaaS + AIGuardrails, grid CRs (deployed operators)
+platformInputs:
+  applicationsNamespace: read (viper)
+  monitoringNamespace: passed to the MaaS flag
+  platformType: read (viper, XKS overlay switch)
+  gatewayDomain: unused (baked maas-default-gateway)
+  trustedCA: unused (operand-side TLS)
+  auth: unused
+  siblings: MaaS Config/default, grid CRDs
+duties:
+  continuous: submodule status mirror, teardown handshake (bounded), XKS overlay switch
+  finite: vendored bundle installs, selector/PodMonitor migrations
+dscField: spec.components.aigateway
+moduleCR: components.platform.opendatahub.io/v1alpha1 AIGateway default-aigateway
+handler: internal/controller/modules/aigateway
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/ai-gateway-operator  # second-level orchestrator; deploys vendored domain operators
+shippedManifests: red-hat-data-services/ai-gateway-operator rhoai-3.6@0e164ee config
+note: absorbs the retired modelsasservice (MaaS) subsystem as an AIGateway submodule.
+operandImageGroups:
+  gateway-operators:
+  - RELATED_IMAGE_ODH_AI_GATEWAY_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_AI_GATEWAY_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_PRAXIS_EXTPROC_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_AUTH_PROXY_IMAGE
+  - RELATED_IMAGE_ODH_PRAXIS_AI_GRID_OPERATOR_IMAGE
+  batch-gateway:
+  - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_APISERVER_IMAGE
+  - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_PROCESSOR_IMAGE
+  - RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_GC_IMAGE
+  - RELATED_IMAGE_ODH_LLM_D_ASYNC_IMAGE
+  maas:
+  - RELATED_IMAGE_ODH_MAAS_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_MAAS_API_IMAGE
+  - RELATED_IMAGE_ODH_MAAS_DISCOVERY_IMAGE
+  - RELATED_IMAGE_ODH_AI_GATEWAY_PAYLOAD_PROCESSING_IMAGE
+  utility-bases:
+  - RELATED_IMAGE_UBI_MINIMAL_IMAGE
+  - RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+analyzedRef: main@6ade648
+historicalVerdict: chart-direct

@@ -1,0 +1,5 @@
+purpose: Serve guardrails for protected model serving.
+provides:
+- nemoguardrails.trustyai.opendatahub.io
+coverage:
+  provides: complete

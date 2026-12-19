@@ -1,0 +1,8 @@
+purpose: Serve the MLflow tracking server deployment and its namespace artifact overrides.
+provides:
+- mlflowconfigs.mlflow.kubeflow.org
+- mlflows.mlflow.opendatahub.io
+coverage:
+  provides: complete
+database: The chart requires a user-provided external database.
+upstream: mlflow/mlflow

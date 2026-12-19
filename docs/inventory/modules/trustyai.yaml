@@ -1,0 +1,31 @@
+managementAPIs:
+- trustyais.components.platform.opendatahub.io
+dependencies:
+  mariadb-operator:
+    requirement: optional
+    when: TrustyAI Service database storage mode
+consumes:
+- destinationrules.networking.istio.io
+- inferenceservices.serving.kserve.io
+- virtualservices.networking.istio.io
+webhooks: []
+images:
+- RELATED_IMAGE_ODH_EVAL_HUB_IMAGE
+- RELATED_IMAGE_ODH_EVAL_HUB_INSPECTAI_IMAGE
+- RELATED_IMAGE_ODH_EVAL_HUB_LIGHTEVAL_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+- RELATED_IMAGE_ODH_TA_LMES_DRIVER_IMAGE
+- RELATED_IMAGE_ODH_TA_LMES_JOB_IMAGE
+- RELATED_IMAGE_ODH_TRUSTYAI_GARAK_LLS_PROVIDER_DSP_IMAGE
+- RELATED_IMAGE_ODH_TRUSTYAI_MODULE_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_TRUSTYAI_NEMO_GUARDRAILS_SERVER_IMAGE
+- RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_TRUSTYAI_SERVICE_PY_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: serverless KServe mode also needs Istio when Istio CRDs are present, but no supported OpenShift
+  installation path for Istio is established.

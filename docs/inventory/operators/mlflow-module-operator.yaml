@@ -1,0 +1,32 @@
+role: module
+module: mlflowoperator
+purpose: Deploy MLflow and maintain status URLs, workspace RBAC and rollouts on trust changes.
+instances: MLflow (singleton model)
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused
+  platformType: unused
+  gatewayDomain: projected via spec.gateway.domain
+  trustedCA: existence watch + CA sidecar
+  auth: read (RBAC reconciler)
+  siblings: No sibling reads. DSP and Feast read the MLflow CR. EvalHub uses the deployment.
+duties:
+  continuous: Credential and CA rotation rollouts, Auth-driven workspace RBAC and event watches. Later
+    evidence supersedes the earlier no-event claim.
+  finite: full stack install, DB migration orchestration (window-bound), teardown
+dscField: spec.components.mlflowoperator
+moduleCR: components.platform.opendatahub.io/v1alpha1 MLflowOperator default-mlflowoperator
+handler: internal/controller/modules/mlflowoperator
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/mlflow-operator
+shippedManifests: red-hat-data-services/mlflow-operator rhoai-3.6@5c18267 config
+operandImageGroups:
+  # One MLflow image family serves every workload including the tracking server,
+  # artifacts server, CA init/sidecar, cron jobs and migration Job.
+  mlflow-stack:
+  - RELATED_IMAGE_ODH_MLFLOW_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_MLFLOW_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+analyzedRef: RHAI-136829-kube-linter@60a4aae
+note: SetupWithManager registers runtime watches. The earlier finding of no event handling was superseded.
+historicalVerdict: chart-with-rehoming

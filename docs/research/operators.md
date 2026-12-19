@@ -8,7 +8,7 @@
 
 Source-based assessments of RHAI/ODH component operators, their CRDs,
 and their disposal mechanisms. One report per logical component in
-[operators/](operators/). Method: [rhai-operators-assessment](../../.agents/skills/rhai-operators-assessment/SKILL.md).
+[operators/](operators/). For factual lookups start with the [inventory](../inventory/README.md). Method: [rhai-operators-assessment](../../.agents/skills/rhai-operators-assessment/SKILL.md).
 
 ## The analysis framework
 
@@ -49,6 +49,11 @@ Each subcomponent is evaluated through four lenses, in order:
 | KServe | **VERY LOW** | **Everything** | Upstream controller + odh-model-controller + node agents + wrapper with bespoke hardware presets |
 | Database Service | **VERY LOW** | **Entire operator** | Stateful engine lifecycle, credential rotation, tenant firewall |
 | Monitoring | **VERY LOW** | **Entire operator** | Accelerator collectors tied to live cluster GPU state |
+
+The December 16 assessment classified 11 components as retaining a component controller,
+two as chart plus lifecycle automation and three as undetermined. The unresolved cases
+were MLflow rotation, Model Registry activation containment and TLS reaction, and MCP
+reconciliation internals. The Helm likelihood estimates include proposals that still need validation.
 
 **~5 components** can become pure Helm charts — 2 confirmed (Dashboard,
 AI Pipelines), 3 pending unvalidated proposals (MLflow, Model Registry,
@@ -292,21 +297,13 @@ whose only purpose is carrying installer configuration).
 
 ## Database consolidation
 
-Seven components carry database dependencies — some deploy their
-own database engine (Model Registry, AI Pipelines), others require
-an external database (DCH, MLflow) or have a configurable metadata
-store (Feast). All are consolidation candidates for a shared
-singleton PostgreSQL chart resolved by the CLI's dependency graph:
-
-| Component | Current database | Consolidation |
-| --- | --- | --- |
-| Model Registry | Own PostgreSQL templates | Shared singleton chart |
-| AI Pipelines | Own MariaDB templates | Shared singleton chart |
-| DCH | Admin-provisioned external | Shared singleton or external |
-| MLflow | User-provided external | Shared singleton or external |
-| Dashboard | Creates DB Secrets + certs | Simplified by shared chart |
-| AI Gateway batch | Own PostgreSQL | Shared singleton chart |
-| Feast metadata | Configurable store | Shared singleton chart |
+Check each [component record](../inventory/components/README.md) for its database use.
+The original proposal would share PostgreSQL across Model Registry, AI Pipelines,
+AI Gateway batch and Feast metadata. It allowed external databases for Data Connect Hub
+and MLflow and aimed to simplify dashboard Secret and certificate management.
+Where supported, preserve the option of an external service. Before sharing a PostgreSQL
+instance, validate engine compatibility, tenant isolation, migrations and rollback.
+In particular, moving a MariaDB workload requires a tested migration path.
 
 **The pattern**: feature bundles declare `requires: postgresql:
 singleton` + `database: {name, migrations}`. The CLI's dependency
@@ -331,53 +328,15 @@ to a split mechanism:
 
 ## Upstream vs RHAI-only
 
-The platform's core value comes from two sources, with very different
-replacement strategies:
+Consult the [component records](../inventory/components/README.md) for upstream projects
+and the linked assessments for divergence costs. Replacing a community controller creates
+an ongoing maintenance burden. A platform-owned wrapper is a candidate for Helm when it
+only renders resources. Domain reconciliation still needs a runtime owner.
 
-### Upstream community projects (the controllers stay)
-
-These have active communities maintaining the domain controllers.
-Replacing them means forking a community project — not a platform
-decision:
-
-| Component | Upstream repo | Community | RHAI relationship |
-| --- | --- | --- | --- |
-| KServe controller | kserve/kserve | ★6.3k | Fork with platform patches |
-| Notebook controller | kubeflow (notebook-controller) | Kubeflow ecosystem | Fork/overlay |
-| TrainJob controller | kubeflow/trainer | ★2.3k, 1.2k forks | Fork/overlay |
-| kuberay (Ray) | kuberay (google/kuberay) | Active community | Fork/overlay |
-| Spark operator | kubeflow/spark-operator | ★3.2k, 1.6k forks | Fork/overlay |
-| Feast operator | feast-dev/feast | ★7.4k | Fork with infra/feast-operator subtree |
-| MLflow server | mlflow/mlflow | ★29k | Fork with plugins (mlflow-integration) |
-| KFP v2 (DSP operand) | kubeflow/pipelines | Kubeflow ecosystem | Wrapped by DSP operator |
-
-**Implication**: the upstream controllers stay regardless of packaging.
-The RHAI value-add is the module wrapper (chart-able), the platform
-companion (odh-model-controller — RHAI-only, needs individual analysis),
-and the deployment configuration (Helm values).
-
-### RHAI-only components (freely replaceable)
-
-These are built and maintained by the RHAI/ODH team with no meaningful
-upstream community. They can be rewritten, replaced, or deleted without
-coordinating with an external project:
-
-| Component | Repo | Community | Classification |
-| --- | --- | --- | --- |
-| odh-model-controller | opendatahub-io | ★13 | **RHAI-only companion** — does real work (routes, metrics, KEDA); stays |
-| rhai-db-operator | red-hat-data-services | (private-ish) | **RHAI-only** — stateful engine lifecycle; stays |
-| Dashboard (backend+frontend) | opendatahub-io/odh-dashboard | ★63 | **RHAI-only application** — chart-able |
-| AI Gateway (all 5 subcomponents) | opendatahub-io/ai-gateway-operator | ★14 | **RHAI-only** — MaaS/Grid/gateway controllers stay; batch is Helm-able |
-| MCP Lifecycle | opendatahub-io/mcp-lifecycle | ★0 | **RHAI-only** — possibly a Deployment wrapper; Argo CD replacement unconfirmed pending deeper analysis |
-| OGX | opendatahub-io/ogx-k8s-operator | ★9 (fork) | **RHAI-only** — Deployment wrapper; Argo CD-able |
-| Monitoring | opendatahub-io/odh-observability | ★11 | **RHAI-only** — GPU-state-reactive; controller stays |
-| All 16 module wrappers | various | — | **RHAI-only installers** — chart-able |
-
-**Implication**: RHAI-only components have no community constraint.
-If they're Deployment wrappers, replace them with Helm + Argo CD. If
-they do genuine domain work (odh-model-controller, Database Service,
-MaaS, Monitoring), they stay — but as platform-owned controllers, not
-upstream forks.
+The earlier proposal considered all 16 platform wrappers candidates for charts.
+The individual assessments test that assumption against runtime responsibilities.
+The community controller, platform wrapper and platform-specific operand can come
+from different repositories, even when they share a release.
 
 ### The mixed case: platform companions
 

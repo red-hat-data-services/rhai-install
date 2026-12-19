@@ -207,7 +207,7 @@ runtime.
 - Portability gaps do not by themselves change a verdict; they live in the
   portability subsection and evidence gaps. Only when no portable target
   exists for a required capability does portability become an index blocker.
-- Inventory pairs that agree with each other but were not verified against
+- Inventory records that were not verified against
   source are recorded as `unverified` — agreement is not verification.
 - `summary_scope`: `full-component` (the only defined scope; a narrower
   scope must be added to this enum before use).
@@ -315,10 +315,8 @@ sync + health + self-heal.
 
 ### 6. Database consolidation
 
-Table of components that carry their own database templates and what
-they consolidate to. Include the three options (external, shared
-singleton, Database Service) and the conditional dependency resolution
-pattern.
+Link to component records for database facts. Discuss external, shared
+singleton and Database Service alternatives and their conditions.
 
 ### 7. Global cluster configuration
 
@@ -327,8 +325,8 @@ where each goes when the platform operator retires.
 
 ### 8. Upstream vs RHAI-only
 
-The roster with community sizes and divergence costs. Include the
-"mixed case" (platform companions like odh-model-controller).
+Explain divergence costs and mixed cases such as platform companions.
+Keep upstream lookup facts in component records.
 
 ### 9. The architectural conclusion
 

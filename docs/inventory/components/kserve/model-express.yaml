@@ -1,0 +1,8 @@
+purpose: Serve Model Express endpoints for catalog models.
+provides:
+- modelcacheentries.modelexpress.nvidia.com
+- modelexpressservers.modelexpress.opendatahub.io
+- modelmetadatas.modelexpress.nvidia.com
+coverage:
+  provides: complete
+when: spec.modelExpress.managementState=Managed.

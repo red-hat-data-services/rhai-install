@@ -1,0 +1,66 @@
+managementAPIs:
+- monitorings.services.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: required
+    when: webhook serving certificate and TargetAllocator mTLS (chart always creates cert-manager resources)
+  cluster-observability-operator:
+    requirement: conditional
+    when: metrics storage enabled (MonitoringStack/ThanosQuerier)
+  loki:
+    requirement: conditional
+    when: logs or usage-logs storage enabled
+  opentelemetry-product:
+    requirement: conditional
+    when: metrics or traces configured (collector pipeline); also required by COO and Tempo paths
+  tempo:
+    requirement: conditional
+    when: traces storage enabled
+consumes:
+- certificates.cert-manager.io
+- clusterlogforwarders.observability.openshift.io
+- instrumentations.opentelemetry.io
+- issuers.cert-manager.io
+- lokistacks.loki.grafana.com
+- monitoringstacks.monitoring.rhobs
+- opentelemetrycollectors.opentelemetry.io
+- perses.perses.dev
+- persesdashboards.perses.dev
+- persesdatasources.perses.dev
+- prometheusrules.monitoring.coreos.com
+- routes.route.openshift.io
+- servicemonitors.monitoring.coreos.com
+- tempomonolithics.tempo.grafana.com
+- tempostacks.tempo.grafana.com
+- thanosqueriers.monitoring.rhobs
+webhooks:
+- type: mutating
+  intercepts:
+  - podmonitors.monitoring.coreos.com
+  - podmonitors.monitoring.rhobs
+  targets:
+  - podmonitors.monitoring.coreos.com
+  - podmonitors.monitoring.rhobs
+  description: Inject the monitoring opt-in label on PodMonitors in opted-in namespaces.
+- type: mutating
+  intercepts:
+  - servicemonitors.monitoring.coreos.com
+  - servicemonitors.monitoring.rhobs
+  targets:
+  - servicemonitors.monitoring.coreos.com
+  - servicemonitors.monitoring.rhobs
+  description: Inject the monitoring opt-in label on ServiceMonitors in opted-in namespaces.
+images:
+- RELATED_IMAGE_KORREL8R_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_OBSERVABILITY_IMAGE
+- RELATED_IMAGE_OSE_PROM_LABEL_PROXY_IMAGE
+- RELATED_IMAGE_PERSES_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: application-log forwarding consumes ClusterLogForwarder when present, but no install mechanism
+  for the Cluster Logging Operator is established in the studied sources. Perses APIs are attributed
+  to COO per its bundle.

@@ -1,0 +1,5 @@
+purpose: Serve the model registry backend.
+provides:
+- modelregistries.modelregistry.opendatahub.io
+coverage:
+  provides: complete

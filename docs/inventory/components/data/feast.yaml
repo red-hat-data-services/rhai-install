@@ -1,0 +1,8 @@
+purpose: Run the Feast feature-store operator and service.
+provides:
+- featurestores.feast.dev
+coverage:
+  provides: complete
+when: spec.capabilities.featureStore.managementState (required while the capabilities block is present).
+database: Configurable metadata store including Redis and PostgreSQL.
+upstream: feast-dev/feast

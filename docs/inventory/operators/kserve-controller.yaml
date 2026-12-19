@@ -1,0 +1,4 @@
+role: operand
+module: kserve
+component: kserve
+purpose: Reconcile InferenceService workloads, routing and status.

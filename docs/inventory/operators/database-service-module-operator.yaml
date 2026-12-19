@@ -1,0 +1,31 @@
+role: module
+module: databaseservice
+purpose: Manage database engines, credentials and claim bindings.
+instances: DatabaseProvider, DatabaseClaim, SchemaClaim
+platformInputs:
+  applicationsNamespace: uses its own namespace through Viper
+  monitoringNamespace: unused
+  platformType: read (viper)
+  gatewayDomain: unused
+  trustedCA: unused
+  auth: unused
+  siblings: unused
+duties:
+  continuous: Internal DB engine lifecycle, StatefulSets, PVCs, TLS, claim-specific network policies
+    and tamper protection for secrets
+  finite: CRD install + controller hot-registration, teardown
+dscField: spec.components.databaseservice
+moduleCR: services.platform.opendatahub.io/v1alpha1 DatabaseService default-db-operator
+handler: internal/controller/modules/databaseservice
+packaging: helm-chart
+operatorRepo: opendatahub-io/opendatahub-db-operator
+shippedManifests: red-hat-data-services/rhai-db-operator rhoai-3.6@34e7cde config/chart  # distinct downstream repository name
+operandImageGroups:
+  db-operator:
+  - RELATED_IMAGE_ODH_DB_OPERATOR_IMAGE
+  notInjected:
+  - RELATED_IMAGE_POSTGRESQL_16_IMAGE  # expected from the platform per db-operator docs, but the platform handler declares RelatedImages empty and manifests-config has no entry — platform installs fall back to the compiled registry.redhat.io/rhel9/postgresql-16
+note: handler reads the Platform CR (infrastructure) only on the delete path; the module CR spec is empty by
+  design.
+analyzedRef: main@32fcc17
+historicalVerdict: controller-stays

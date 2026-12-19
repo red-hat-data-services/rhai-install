@@ -1,0 +1,15 @@
+scope: platform
+refs:
+  olm:
+    id: leader-worker-set
+    channel: stable-v1.0
+provides:
+- leaderworkersetoperators.operator.openshift.io
+- leaderworkersets.leaderworkerset.x-k8s.io
+shippedChart:
+  operatorRepo: opendatahub-io/odh-gitops
+  shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/lws-operator
+  upstreamProject: kubernetes-sigs/lws (LeaderWorkerSet), Red Hat lws-operator bundle 1.1.0
+  operatorCR: LeaderWorkerSetOperator/cluster (operator.openshift.io)
+  analyzedRef: main@b25ec63
+  images: lws-rhel9-operator and the operand image environment variable
