@@ -22,6 +22,13 @@ verification cases. Discovery belongs to #45, resolution to #46 and live
 execution to #47. Use direct Helm commands in the walkthroughs. Do not build
 a parallel installer or implement product metadata validation from #57.
 
+## Repositories needed for #56
+
+- [rhai-install](https://github.com/red-hat-data-services/rhai-install) holds the design and is where the charts, tests and release workflow belong.
+- [odh-gitops](https://github.com/red-hat-data-services/odh-gitops) shows how to install cert-manager via an OpenShift Subscription or directly with Helm on native Kubernetes.
+- [kserve](https://github.com/red-hat-data-services/kserve) supplies the controller chart, CRDs, serving runtime definitions and image variable mappings.
+- [RHOAI-Build-Config](https://github.com/red-hat-data-services/RHOAI-Build-Config) maps those variables to the image digests shipped with RHAI.
+
 ## What to reuse from odh-gitops
 
 The [#55 source trace](https://github.com/red-hat-data-services/rhai-install/blob/4861af8a9d7e8e6d3c9ebabd63a6e98c5fa99833/docs/design/rhai-inference-poc/evidence/sources.yaml)
