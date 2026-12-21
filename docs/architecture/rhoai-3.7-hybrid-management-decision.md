@@ -7,7 +7,7 @@ role: superseded transition proposal
 
 # Earlier RHOAI 3.7 hybrid management proposal
 
-> **Direction update, 2026-12-15:** This is no longer the current 3.7 proposal. [ADR 0004](../adr/0004-product-scoped-installation.md) sets a target with no RHAI Operator, module operators, or replacement meta-operator. Any time-bounded bridge now requires a separate release decision, qualified manager graph, and explicit exit criteria. The analysis below is preserved because its ownership, qualification, recovery, and cleanup constraints remain useful if a hybrid bridge is reconsidered.
+> **Direction update, 2026-12-19:** This is no longer the current 3.7 proposal. [ADR 0004](../adr/0004-product-scoped-installation.md) sets a target with no RHAI Operator, module operators, or replacement meta-operator. Any time-bounded bridge now requires a separate release decision, qualified manager graph, and explicit exit criteria. The analysis below is preserved because its ownership, qualification, recovery, and cleanup constraints remain useful if a hybrid bridge is reconsidered.
 
 Project-wide terminology follows the [shared glossary](../glossary.md); this document's [Terminology](#terminology) section adds transition-specific terms.
 
