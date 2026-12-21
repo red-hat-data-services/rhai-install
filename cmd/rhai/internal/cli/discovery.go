@@ -180,7 +180,7 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	case "deployer":
 		return []string{"direct", "argocd"}
 	case "product":
-		if cmd.Name() == "status" {
+		if cmd.Name() == "status" || cmd.Name() == "bundles" {
 			return []string{mock.Product, core.InferenceProduct}
 		}
 		return []string{mock.Product}
@@ -215,6 +215,13 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 		return ids
 	}
 	if key == "release" && (a.context == "" || cmd.Name() == "install") {
+		if product, _ := cmd.Flags().GetString("product"); cmd.Name() == "bundles" && product == core.InferenceProduct {
+			version, _, err := core.InferenceCatalog()
+			if err != nil {
+				return nil
+			}
+			return []string{version}
+		}
 		return a.store.Releases()
 	}
 	c, err := a.store.Get(a.contextOrDefault())

@@ -167,22 +167,32 @@ func inventoryText(p *core.InferencePreview, details bool) string {
 	return strings.Join(lines, "\n")
 }
 
+func inferenceBundleSummary() []string {
+	return []string{"Feature bundles", "+ " + core.InferenceBundleLabel + " · required", "  Includes the CPU model runtime"}
+}
+
+func inferenceSelection(p *core.InferencePreview) []string {
+	lines := inferenceBundleSummary()
+	if p.ManagedCertManager {
+		lines = append(lines, "Shared prerequisites", "+ Install cert-manager and its cluster-wide CRDs")
+	}
+	return lines
+}
+
 func proposalSummary(p *core.InferencePreview) string {
 	if p == nil {
 		return "Refresh checks before reviewing this cluster."
 	}
-	lines := []string{"Installation blocked · no changes made"}
+	lines := []string{"Install RHAI Inference · preview only"}
+	lines = append(lines, inferenceSelection(p)...)
+	lines = append(lines, "Before installation")
 	if p.Gateway.State != "" {
 		lines = append(lines, "Gateway · "+p.Gateway.State, p.Gateway.Action)
 	}
 	if !p.ManagedCertManager && p.CertManager.Action != "" {
 		lines = append(lines, p.CertManager.Action)
 	}
-	lines = append(lines, "Release team · signed charts and qualification pending.", "", "Proposed changes")
-	if p.ManagedCertManager {
-		lines = append(lines, "+ Shared cert-manager and cluster-wide CRDs")
-	}
-	lines = append(lines, "+ KServe and the CPU serving runtime", "Verify a prediction before commit and again after exit.")
+	lines = append(lines, "Release team · signed charts and qualification pending.")
 	return strings.Join(lines, "\n")
 }
 
@@ -220,10 +230,18 @@ func inventorySummary(p *core.InferencePreview) string {
 	return strings.Join(lines, "\n")
 }
 
-func simulationSummary(plan *rehearsal.Plan) string {
-	lines := []string{"Simulated releases · no cluster access"}
-	for _, s := range plan.Stages {
-		lines = append(lines, "+ "+s.Namespace+"/"+s.Name)
+func simulationSummary(p *core.InferencePreview) string {
+	lines := []string{"Simulate RHAI Inference · no cluster access"}
+	lines = append(lines, inferenceSelection(p)...)
+	if p.ManagedCertManager {
+		lines = append(lines, "+ Configure a certificate issuer")
+	} else {
+		lines = append(lines, "Shared prerequisites", "  Reuse cert-manager")
+	}
+	if p.Gateway.State == "accepted class only" {
+		lines = append(lines, "+ Configure an HTTPS Gateway")
+	} else {
+		lines = append(lines, "  Reuse the existing Gateway")
 	}
 	return strings.Join(append(lines, "Verify a synthetic CPU prediction and save local progress."), "\n")
 }
@@ -231,7 +249,7 @@ func simulationSummary(plan *rehearsal.Plan) string {
 func simulationDigests(plan *rehearsal.Plan) string {
 	lines := []string{"Simulation digest " + plan.Digest}
 	for _, s := range plan.Stages {
-		lines = append(lines, s.Name+" · "+s.Digest)
+		lines = append(lines, s.Namespace+"/"+s.Name+" · "+s.Digest)
 	}
 	return strings.Join(lines, "\n")
 }

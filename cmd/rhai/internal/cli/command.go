@@ -108,6 +108,9 @@ func (a *app) catalog() *cobra.Command {
 	list := &cobra.Command{
 		Use: "bundles", Short: "Explore feature bundles by release, name or component", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if product == core.InferenceProduct {
+				return a.inferenceBundles(cmd, release, filter)
+			}
 			if product != mock.Product {
 				return fmt.Errorf("unknown mock product %q", product)
 			}
@@ -148,7 +151,7 @@ func (a *app) catalog() *cobra.Command {
 	}
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
 	list.Flags().StringVar(&release, "release", "", "fixture release")
-	list.Example = "  rhai --demo bundles --release 3.7.1 --filter serving"
+	list.Example = "  rhai --demo bundles --release 3.7.1 --filter serving\n  rhai --demo bundles --product rhai-inference"
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	return list
 }

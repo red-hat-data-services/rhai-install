@@ -166,6 +166,10 @@ func TestPanelMatrix(t *testing.T) {
 	m.finishInspection(d.Inspect(t.Context(), "demo-ocp", nil))
 	m.openStatusPage("proposal")
 	check("simulation approval", m)
+	requireContent(t, m.View().Content, "Feature bundles", "Inference Serving · required")
+	if strings.Contains(strings.ToLower(m.View().Content), "kserve") {
+		t.Fatal(m.View().Content)
+	}
 	if m.live.simulation == nil || m.menu()[0].key != "return" {
 		t.Fatal("simulation must not be pre-approved")
 	}

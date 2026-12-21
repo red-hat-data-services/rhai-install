@@ -211,7 +211,7 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			}
 			if m.live.simulation != nil {
 				title = "Review offline simulation"
-				body = simulationSummary(m.live.simulation)
+				body = simulationSummary(p)
 				if m.details {
 					body += "\n\n" + simulationDigests(m.live.simulation)
 				}

@@ -96,6 +96,27 @@ func TestInferencePreviewRejectsUnsupportedInputsBeforeDiscovery(t *testing.T) {
 	}
 }
 
+func TestInferenceFeatureBundles(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "fixture")}
+	args := []string{"bundles", "--product", core.InferenceProduct}
+	p := core.PreviewInference((inferenceDemo{}).Inspect(t.Context(), "demo-ocp", nil))
+	for _, filter := range []string{p.Bundle, "Inference Serving", "KServe", p.Predictor} {
+		result := invoke(t, store, 0, append(args, "--filter", filter, "--release", p.Version)...)
+		items := result["featureBundles"].([]any)
+		if len(items) != 1 || result["productVersion"] != p.Version {
+			t.Fatal(result)
+		}
+		b := items[0].(map[string]any)
+		if b["id"] != p.Bundle || b["selection"] != "required" || b["label"] != "Inference Serving" {
+			t.Fatal(b)
+		}
+	}
+	if got := invoke(t, store, 0, append(args, "--filter", "cert-manager")...); len(got["featureBundles"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	invoke(t, store, 1, append(args, "--release", "unknown")...)
+}
+
 func TestInferenceRehearsal(t *testing.T) {
 	for _, name := range []string{"demo-kind", "demo-ocp"} {
 		t.Run(name, func(t *testing.T) {
@@ -135,13 +156,22 @@ func TestInferenceRehearsal(t *testing.T) {
 			m.Update(cmd().(tea.BatchMsg)[0]())
 			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "What needs attention")
 			chooseStatusAction(t, m, "Review proposed installation")
-			if strings.Contains(m.View().Content, "sha256:") {
-				t.Fatal("review digest should be in Details")
+			summary := m.View().Content
+			plain := string(run("install", "--product", core.InferenceProduct, "--dry-run", "--context", name))
+			if !strings.Contains(plain, proposalSummary(core.PreviewInference(m.live.report))) || strings.Contains(strings.ToLower(plain), "kserve") {
+				t.Fatal(plain)
+			}
+			requireContent(t, summary, "Install RHAI Inference", "Feature bundles", "Inference Serving · required", "Includes the CPU model runtime")
+			if strings.Contains(summary, "sha256:") || strings.Contains(strings.ToLower(summary), "kserve") {
+				t.Fatal("component names and review digest belong in Details", summary)
+			}
+			if strings.Contains(summary, "+ Install cert-manager") != (name == "demo-ocp") {
+				t.Fatal(summary)
 			}
 			m.key(tea.KeyPressMsg{Code: 'd'})
-			requireContent(t, m.View().Content, core.PreviewInference(m.live.report).ReviewDigest)
+			requireContent(t, m.View().Content, "kserve", core.PreviewInference(m.live.report).ReviewDigest)
 			chooseStatusAction(t, m, "View resource and image inventory")
-			requireContent(t, m.View().Content, "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
+			requireContent(t, m.View().Content, "kserve", "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
 			chooseStatusAction(t, m, "Save review and exit")
 			requireContent(t, m.View().Content, "Save non-executable review")
 			m.pathInput = []rune(path)

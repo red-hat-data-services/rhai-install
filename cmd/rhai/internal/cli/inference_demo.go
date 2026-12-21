@@ -48,6 +48,28 @@ func (d inferenceDemo) Inspect(_ context.Context, name string, _ func(string)) c
 
 func inferenceContext(name string) bool { return name == "demo-kind" || name == "demo-ocp" }
 
+func (a *app) inferenceBundles(cmd *cobra.Command, release, filter string) error {
+	version, bundle, err := core.InferenceCatalog()
+	if err != nil {
+		return a.fail(cmd, err)
+	}
+	if release != "" && release != version {
+		return a.fail(cmd, core.Block("RELEASE_UNAVAILABLE", "Unknown Inference preview release.", "Use --release "+version+" or omit --release."))
+	}
+	lines := []string{"RHAI Inference · " + version + " · preview only"}
+	matches := []core.Bundle{}
+	if matchesBundle(bundle, filter) {
+		matches = append(matches, bundle)
+		lines = append(lines, inferenceBundleSummary()...)
+		lines = append(lines, "  Bundle ID · "+bundle.ID)
+	} else {
+		lines = append(lines, "No matching bundles. Try a different name or component.")
+	}
+	return a.output(cmd, strings.Join(lines, "\n"), map[string]any{
+		"product": core.InferenceProduct, "productVersion": version, "featureBundles": matches,
+	})
+}
+
 type inferenceStorage interface{ RehearsalPath(string) (string, error) }
 
 func (a *app) runInferenceDemo(cmd *cobra.Command, approval, resume string) error {
@@ -80,8 +102,11 @@ func (a *app) runInferenceDemo(cmd *cobra.Command, approval, resume string) erro
 		return a.fail(cmd, core.Block("SIMULATION_STOPPED", err.Error(), next))
 	}
 	lines := []string{"Offline Helm simulation · " + run.Context, "Run " + run.ID + " · " + run.Phase}
-	for _, s := range run.Releases {
-		lines = append(lines, "  "+s.Namespace+"/"+s.Name)
+	lines = append(lines, inferenceBundleSummary()...)
+	if a.verbose {
+		for _, s := range run.Releases {
+			lines = append(lines, "  "+s.Namespace+"/"+s.Name)
+		}
 	}
 	fields := map[string]any{"result": run.Phase, "run": run, "context": run.Context, "runId": run.ID}
 	if run.Prediction != "" {

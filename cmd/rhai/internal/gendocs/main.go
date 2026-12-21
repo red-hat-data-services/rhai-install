@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/cli"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 	"github.com/spf13/cobra"
 )
@@ -60,6 +61,11 @@ func reference() ([]byte, error) {
 		out.WriteString("```\n")
 	}
 	out.WriteString("\n## Feature bundles by release\n\nThe selections and support levels below describe mock data only.\n")
+	version, bundle, err := core.InferenceCatalog()
+	if err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(&out, "\n### RHAI Inference %s (preview)\n\n%s (%s) is the %s feature bundle. It includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.\n", version, bundle.Label, bundle.ID, bundle.Selection)
 	for _, release := range mock.Releases() {
 		bundles, err := mock.Catalog(release)
 		if err != nil {

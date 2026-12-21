@@ -7,6 +7,21 @@ import (
 
 const InferenceProduct = "rhai-inference"
 
+const InferenceBundleLabel = "Inference Serving"
+
+// InferenceCatalog reads the same CPU proposal as the installation review.
+// It makes no support or platform qualification claims.
+func InferenceCatalog() (string, Bundle, error) {
+	d, err := loadProposal(proposal)
+	if err != nil {
+		return "", Bundle{}, err
+	}
+	return d.Product.Version, Bundle{
+		ID: d.FeatureBundle.Name, Label: InferenceBundleLabel, Selection: "required",
+		Components: append(d.FeatureBundle.Required, d.Product.Predictor),
+	}, nil
+}
+
 type ProviderCheck struct {
 	State   string `json:"state"`
 	Version string `json:"version,omitempty"`

@@ -117,6 +117,7 @@ Usage:
 
 Examples:
   rhai --demo bundles --release 3.7.1 --filter serving
+  rhai --demo bundles --product rhai-inference
 
 Flags:
       --filter string    match a bundle ID, name, or component (case-insensitive)
@@ -493,6 +494,10 @@ Global Flags:
 ## Feature bundles by release
 
 The selections and support levels below describe mock data only.
+
+### RHAI Inference 0.1.0-poc (preview)
+
+Inference Serving (inference-serving) is the required feature bundle. It includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.
 
 ### 3.7.1
 

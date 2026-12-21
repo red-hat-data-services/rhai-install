@@ -261,6 +261,7 @@ func (m *ui) bodyStyle(body string) string {
 		case strings.HasPrefix(line, "  Fault "):
 			lines[i] = m.styled(errorStyle, line)
 		case line == "Changes" || line == "Shared providers" || line == "Feature bundles" ||
+			line == "Shared prerequisites" || line == "Before installation" ||
 			line == "Target details" || line == "Next step" || line == "Last committed installation" ||
 			line == "Active run" || line == "Last run" || line == "Verification" ||
 			strings.HasPrefix(line, "Observed bundle conditions · "):
