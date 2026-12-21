@@ -1,11 +1,11 @@
 ---
-title: "ADR 0009: Standardize component certificates and trust on cert-manager"
+title: "ADR 0010: Standardize component certificates and trust on cert-manager"
 status: proposed
 date: 2026-12-18
 role: architecture decision record
 ---
 
-# ADR 0009: Standardize component certificates and trust on cert-manager
+# ADR 0010: Standardize component certificates and trust on cert-manager
 
 Terminology follows the [shared glossary](../glossary.md). Like every decision record in this repository, this is a draft under broader review. The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
 

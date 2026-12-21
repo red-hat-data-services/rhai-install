@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records
 status: draft
-date: 2026-12-19
+date: 2026-12-21
 role: adr index
 ---
 
@@ -20,6 +20,7 @@ Start with [Product composition and release metadata](../architecture/product-co
 | Which deployments and integrations does an installation own? | [0004 · Installation scope and ownership](0004-product-scoped-installation.md) |
 | How does the installer apply, verify and recover a change? | [0003 · Orchestration and journal](0003-helm-orchestration-and-journal.md) |
 | What can change during an OLM management conversion? | [0005 · Conversion and return](0005-same-minor-olm-helm-conversion.md) |
+| How do components obtain TLS certificates and distribute CA trust? | [0010 · Certificates and trust](0010-standardize-certificate-management.md) |
 
 Start with fixed pins. A new predictor version is a [component in a runtime role](0009-product-composition-and-release-model.md#runtime-selection). Changing its product default requires a new product release. The publisher can add a qualified platform for the same pins in a new signed snapshot. The [pilot](../pilot-proposal.md#when-to-extend-the-release-model) defers optional runtime offers and installer-managed sharing across products. Their examples describe how to evaluate those extensions.
 
@@ -49,3 +50,4 @@ The [earlier 3.7 hybrid proposal](../architecture/rhoai-3.7-hybrid-management-de
 | [0004](0004-product-scoped-installation.md) | Define scope and ownership for product installations | Proposed | 2026-12-15 |
 | [0005](0005-same-minor-olm-helm-conversion.md) | Separate OLM-to-Helm conversion from product upgrades | Proposed | 2026-12-16 |
 | [0009](0009-product-composition-and-release-model.md) | Compose products from versioned features and components | Proposed | 2026-12-19 |
+| [0010](0010-standardize-certificate-management.md) | Standardize component certificates and trust on cert-manager | Proposed | 2026-12-18 |
