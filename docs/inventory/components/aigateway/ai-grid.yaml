@@ -1,0 +1,10 @@
+purpose: Reconcile AI Grid sites, networks and inference providers.
+provides:
+- agenttoolproviders.grid.praxis.fast
+- gridnetworks.grid.praxis.fast
+- gridsites.grid.praxis.fast
+- inferenceproviders.grid.praxis.fast
+- siteinvites.grid.praxis.fast
+coverage:
+  provides: complete
+when: spec.aiGrid.managementState=Managed (default Removed; Removed uninstalls the operator but keeps the CRDs).

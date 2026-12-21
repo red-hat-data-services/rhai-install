@@ -1,0 +1,22 @@
+managementAPIs:
+- ogxs.components.platform.opendatahub.io
+dependencies: {}
+consumes: []
+webhooks:
+- type: validating
+  intercepts:
+  - ogxservers.ogx.io
+  targets:
+  - ogxservers.ogx.io
+  description: Validate OGXServer on create/update, including its distribution name.
+images:
+- RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+- RELATED_IMAGE_ODH_OGX_K8S_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_OGX_MODULE_OPERATOR_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: The legacy llamastackdistributions.llamastack.io CRD exists only for legacy-resource adoption and
+  is not installed on the selected render.

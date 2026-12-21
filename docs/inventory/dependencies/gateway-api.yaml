@@ -1,0 +1,18 @@
+scope: platform
+refs:
+  helm:
+    id: gateway-api
+    version: 1.4.0
+provides:
+- gatewayclasses.gateway.networking.k8s.io
+- gateways.gateway.networking.k8s.io
+- httproutes.gateway.networking.k8s.io
+- referencegrants.gateway.networking.k8s.io
+shippedChart:
+  operatorRepo: opendatahub-io/odh-gitops
+  shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/gateway-api
+  upstreamProject: kubernetes-sigs/gateway-api (v1.4.0 CRDs; Gateways, GatewayClasses, HTTPRoutes, GRPCRoutes,
+    BackendTLSPolicies, ReferenceGrants)
+  note: pure CRDs, no operator, no deployments; health is management-policy-only.
+  images: none (CRDs only)
+  analyzedRef: main@b25ec63

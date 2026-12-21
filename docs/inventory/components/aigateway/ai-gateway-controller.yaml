@@ -1,0 +1,6 @@
+purpose: Expose the model-serving consumer portal and guardrail integration.
+provides:
+- aiguardrails.aigateway.opendatahub.io
+coverage:
+  provides: complete
+when: spec.modelsAsAService.managementState=Managed (same gate as the MaaS controller; no separate knob).

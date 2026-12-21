@@ -1,0 +1,11 @@
+scope: platform
+refs:
+  olm:
+    id: cluster-observability-operator
+    channel: stable
+provides:
+- monitoringstacks.monitoring.rhobs
+- perses.perses.dev
+- persesdashboards.perses.dev
+- persesdatasources.perses.dev
+- thanosqueriers.monitoring.rhobs

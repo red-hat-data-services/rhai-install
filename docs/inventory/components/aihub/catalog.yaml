@@ -1,0 +1,6 @@
+purpose: Serve the model catalog application.
+provides:
+- catalogs.aihub.opendatahub.io
+coverage:
+  provides: complete
+database: Model Registry Catalog includes PostgreSQL in its 10+ YAML templates.

@@ -141,3 +141,5 @@ Confidence: medium.
 - Catalog reconcile internals; activation protocol details.
 - AIHub controller's dependency gating and RBAC.
 Performed checks: registration surface read from source.
+
+[December 11 installation evidence](../../inventory/operators/aihub-module-operator.md)

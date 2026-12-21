@@ -1,0 +1,7 @@
+scope: module
+refs:
+  olm:
+    id: loki-operator
+    channel: stable-6.5
+provides:
+- lokistacks.loki.grafana.com

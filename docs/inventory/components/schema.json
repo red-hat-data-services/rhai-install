@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RHAI components",
+  "$defs": {"text": {"type": "string", "pattern": "\\S"}},
+  "type": "object",
+  "required": ["purpose", "provides", "coverage"],
+  "properties": {
+    "purpose": {"$ref": "#/$defs/text"},
+    "provides": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9.-]+$"},
+      "uniqueItems": true
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["provides"],
+      "properties": {"provides": {"enum": ["complete", "partial", "unknown"]}},
+      "additionalProperties": false
+    },
+    "note": {"$ref": "#/$defs/text"},
+    "when": {"$ref": "#/$defs/text"},
+    "database": {"$ref": "#/$defs/text"},
+    "upstream": {"$ref": "#/$defs/text"}
+  },
+  "additionalProperties": false
+}

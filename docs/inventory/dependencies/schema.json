@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RHAI dependencies",
+  "$defs": {"text": {"type": "string", "pattern": "\\S"}},
+  "type": "object",
+  "required": ["scope", "refs", "provides"],
+  "properties": {
+    "scope": {"enum": ["platform", "module", "accelerator"]},
+    "refs": {
+      "type": "object",
+      "properties": {
+        "olm": {
+          "type": "object",
+          "required": ["id", "channel"],
+          "properties": {
+            "id": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+            "channel": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        },
+        "helm": {
+          "type": "object",
+          "required": ["id", "version"],
+          "properties": {
+            "id": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+            "version": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "provides": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9.-]+$"},
+      "uniqueItems": true
+    },
+    "requirement": {"enum": ["required", "conditional", "optional"]},
+    "when": {"$ref": "#/$defs/text"},
+    "shippedChart": {
+      "type": "object",
+      "required": ["operatorRepo", "shippedManifests", "upstreamProject"],
+      "properties": {
+        "operatorRepo": {"$ref": "#/$defs/text"},
+        "shippedManifests": {"$ref": "#/$defs/text"},
+        "upstreamProject": {"$ref": "#/$defs/text"},
+        "images": {"$ref": "#/$defs/text"},
+        "operatorCR": {"$ref": "#/$defs/text"},
+        "note": {"$ref": "#/$defs/text"},
+        "analyzedRef": {"$ref": "#/$defs/text"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "if": {"properties": {"scope": {"const": "accelerator"}}},
+  "then": {
+    "required": ["requirement"],
+    "if": {"properties": {"requirement": {"const": "conditional"}}},
+    "then": {"required": ["when"]}
+  },
+  "else": {"properties": {"requirement": false, "when": false}}
+}

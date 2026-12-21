@@ -1,0 +1,8 @@
+scope: platform
+refs:
+  olm:
+    id: opentelemetry-product
+    channel: stable
+provides:
+- instrumentations.opentelemetry.io
+- opentelemetrycollectors.opentelemetry.io

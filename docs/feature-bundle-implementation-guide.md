@@ -43,8 +43,8 @@ The proposal is an extension of the current architecture rather than a replaceme
 | --- | --- |
 | [Installer architecture](architecture/installer-architecture.md) | Shared core, independent component charts, immutable releases, component contracts, planning, recovery, direct/GitOps execution |
 | [Shared glossary](glossary.md) | Product, component, capability, manager, deployer, qualification, installation record, recovery classes |
-| [Component dependency inventory](inventory/dependencies.md) | Evidence-based external operator and API requirements for component-contract seeding and provider resolution |
-| [Dependency inventory YAML](inventory/dependencies.yaml) | Machine-readable research input; not used directly as qualified release metadata |
+| [Component dependency inventory](inventory/README.md) | Evidence-based external operator and API requirements for component-contract seeding and provider resolution |
+| [Module records](inventory/modules/README.md) | Machine-readable research input; not used directly as qualified release metadata |
 | [Modular operator migration](architecture/modular-operator-component-migration.md) | Ownership classification, component readiness, adoption, retained state, and live customer handoff |
 | [Platform qualification and runtime offers](architecture/variant-promotion.md) | Exact architecture and accelerator artifacts for resolved components |
 | [Helm lifecycle research](research/complex-helm-platform-lifecycle-patterns.md) | Evidence that orchestration, migration, verification, and recovery must sit above Helm |
@@ -624,7 +624,7 @@ Repository-local sources:
 - [Product composition and release metadata](architecture/product-composition-and-release-metadata.md)
 - [Installer Architecture](architecture/installer-architecture.md)
 - [Shared Glossary](glossary.md)
-- [Component Dependencies and APIs](inventory/dependencies.md)
+- [Component Dependencies and APIs](inventory/README.md)
 - [Modular Operator Component Migration](architecture/modular-operator-component-migration.md)
 - [Lifecycle Patterns in Complex Helm-Installed Kubernetes Products](research/complex-helm-platform-lifecycle-patterns.md)
 - [Product and feature bundle pilot](pilot-proposal.md)

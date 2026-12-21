@@ -7,7 +7,7 @@ role: exploratory catalog
 
 # Feature bundle candidates and portfolio examples
 
-These examples preserve the catalog from the earlier composition study. See [Product composition and release metadata](../architecture/product-composition-and-release-metadata.md) for the proposed model, the [pilot](../pilot-proposal.md#selected-pilot-bundles) for selected outcomes and the [dependency inventory](../inventory/dependencies.md) for component requirements.
+These examples preserve the catalog from the earlier composition study. See [Product composition and release metadata](../architecture/product-composition-and-release-metadata.md) for the proposed model, the [pilot](../pilot-proposal.md#selected-pilot-bundles) for selected outcomes and the [dependency inventory](../inventory/modules/README.md) for component requirements.
 
 ## Proposed feature bundle catalog
 

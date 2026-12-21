@@ -1,0 +1,34 @@
+role: module
+module: data
+purpose: Deploy the Feast operator and coordinate teardown. Later assessments also cover Data Connect Hub and
+  Data Registry.
+instances: FeatureStore (wrapped feast-operator)
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused
+  platformType: read (viper)
+  gatewayDomain: projected via spec.oidc
+  trustedCA: unused
+  auth: unused
+  siblings: MLflow CR (by deployed feast-operator)
+duties:
+  continuous: The installer-only finding was superseded by evidence of a five-minute default requeue.
+  finite: install + cross-repo uninstall protocol (bounded wait)
+dscField: spec.components.feastoperator
+moduleCR: components.platform.opendatahub.io/v1alpha1 FeastOperator default-feastoperator
+handler: internal/controller/modules/data
+packaging: helm-chart
+operatorRepo: opendatahub-io/feast-module-operator  # module wrapper around upstream feast operator
+shippedManifests: red-hat-data-services/feast-module-operator rhoai-3.6@0ad687e config/chart
+externalControlPlane: feast-dev/feast (feast-operator image; per-namespace Feast CRs create feature stores)
+operandImageGroups:
+  feast-stack:
+  - RELATED_IMAGE_ODH_FEAST_MODULE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_FEAST_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_FEATURE_SERVER_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  notInjected:
+  - feast CLI CronJob image  # kubectl upstream / ose-cli downstream, fixed per overlay
+analyzedRef: RHAI-136821-kube-linter@1ba9d40
+note: The five-minute requeue and DCH teardown surfaced in the later review. The earlier installer-only verdict is historical.
+historicalVerdict: chart-direct

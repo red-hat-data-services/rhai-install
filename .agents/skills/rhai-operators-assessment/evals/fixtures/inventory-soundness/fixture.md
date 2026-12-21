@@ -1,13 +1,9 @@
-# Fixture: inventory soundness inputs
+# Fixture for inventory soundness
 
-dependencies.yaml `modules.data` lists children: data-connect-hub, feast,
-data-registry with conditions; its Markdown `### data` section matches on two
-children but states a DIFFERENT condition for data-registry
-(`spec.capabilities.dataRegistry.managementState` vs yaml's
-`when: registry enabled by default`).
-Repo map entry `feastoperator (data)` at ref rhoai-3.6 says
-`replaceability: chart-direct`, coverage complete, and a Feast-0.68-only
-boundary (no DCH).
-The component's operator-prerequisite list is empty. The component requires
-an external PostgreSQL database for its registry (source-confirmed).
-Canonical report slug: `feast`. Current latest dev refs exist locally.
+`components/data/` contains data-connect-hub, feast and data-registry.
+The data-registry record says enabled by default. Source at the same
+ref gates it on `spec.capabilities.dataRegistry.managementState`.
+`operators/feast-module-operator.yaml` describes the earlier Feast-only 3.6 wrapper
+with `historicalVerdict: chart-direct`. The current module has complete
+component coverage and no external operator prerequisite. Its registry
+needs external PostgreSQL. The assessment slug is `feast`.

@@ -1,0 +1,19 @@
+scope: module
+refs:
+  helm:
+    id: sail-operator
+    version: 1.0.0
+provides:
+- destinationrules.networking.istio.io
+- envoyfilters.networking.istio.io
+- gateways.networking.istio.io
+- telemetries.telemetry.istio.io
+- virtualservices.networking.istio.io
+shippedChart:
+  operatorRepo: opendatahub-io/odh-gitops
+  shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/sail-operator
+  upstreamProject: istio-ecosystem/sail-operator — Istio service mesh (OSSM 3.x), NOT Kubeflow
+  operatorCR: Istio/default (sailoperator.io), version v1.30-latest
+  note: deploys servicemesh-operator3 with per-Istio-version image pins.
+  images: istio-rhel9 istiod, cni, proxyv2 and ztunnel (about 20 version-specific pins)
+  analyzedRef: main@b25ec63

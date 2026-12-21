@@ -1,0 +1,18 @@
+managementAPIs:
+- databaseservices.services.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: required
+    when: internal PostgreSQL provider TLS; the operator creates Issuer/Certificate resources
+consumes:
+- certificates.cert-manager.io
+- issuers.cert-manager.io
+webhooks: []
+images:
+- RELATED_IMAGE_ODH_DB_OPERATOR_IMAGE
+- RELATED_IMAGE_POSTGRESQL_16_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete

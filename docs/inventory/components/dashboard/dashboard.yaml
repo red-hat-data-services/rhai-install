@@ -1,0 +1,9 @@
+purpose: Serve the web console, its content and configuration APIs.
+provides:
+- odhapplications.dashboard.opendatahub.io
+- odhdashboardconfigs.opendatahub.io
+- odhdocuments.dashboard.opendatahub.io
+- odhquickstarts.console.openshift.io
+coverage:
+  provides: complete
+database: Creates PostgreSQL secrets and certificates.

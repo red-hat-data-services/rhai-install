@@ -1,0 +1,32 @@
+role: module
+module: ogx
+purpose: Deploy the root operator that reconciles OGXServer instances.
+instances: OGXServer (deployed root operator)
+platformInputs:
+  applicationsNamespace: read (+RHAI_ alias)
+  monitoringNamespace: unused
+  platformType: read (name-based overlay)
+  gatewayDomain: unused (Praxis convention)
+  trustedCA: root operator auto-detects
+  auth: unused
+  siblings: unused
+duties:
+  continuous: root supervision, 10s requeues until ready, root operator 5-min requeue + live HTTP probes
+  finite: LlamaStack adoption, Praxis cutover job
+dscField: spec.components.ogx
+moduleCR: components.platform.opendatahub.io/v1alpha1 OGX default-ogx
+handler: internal/controller/modules/ogx
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/ogx-k8s-operator  # ogx-module subtree + root OGXServer operator
+shippedManifests: red-hat-data-services/ogx-k8s-operator rhoai-3.6@1711bd4 ogx-module/config
+note: replaces the retired llamastackoperator module (llama-stack-distribution upstream; LlamaStackDistribution
+  CRD retained read-only for adoption).
+operandImageGroups:
+  ogx-stack:
+  - RELATED_IMAGE_ODH_OGX_MODULE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_OGX_K8S_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+  notInjected:
+  - ogx distribution images  # embedded distributions.json bases overridden by the core image: starter, remote-vllm, meta-reference-gpu, postgres-demo
+analyzedRef: odh@8c4ee3b
+historicalVerdict: chart-direct

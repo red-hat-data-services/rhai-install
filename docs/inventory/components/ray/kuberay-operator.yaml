@@ -1,0 +1,9 @@
+purpose: Reconcile Ray clusters, jobs, cron jobs and services.
+provides:
+- rayclusters.ray.io
+- raycronjobs.ray.io
+- rayjobs.ray.io
+- rayservices.ray.io
+coverage:
+  provides: complete
+upstream: kuberay-project/kuberay

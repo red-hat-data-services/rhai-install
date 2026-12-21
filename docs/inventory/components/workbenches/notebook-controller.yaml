@@ -1,0 +1,6 @@
+purpose: Reconcile Notebook workbenches and their images.
+provides:
+- notebooks.kubeflow.org
+coverage:
+  provides: complete
+upstream: Kubeflow notebook controller
