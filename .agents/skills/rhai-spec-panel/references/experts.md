@@ -15,14 +15,14 @@ A PR that triggers more than five roles is itself worth reporting: the change ma
 | Role | Trigger |
 |---|---|
 | [Customer GitOps](experts/customer-gitops.md) | Changes to what is applied from Git, how it is applied, or a step that must happen outside Git |
-| [Control plane and Kubernetes runtime](experts/control-plane-and-kubernetes-runtime.md) | Service APIs, workloads, controllers, CRDs, or ownership of a field or resource |
+| [Control plane and Kubernetes runtime](experts/control-plane-and-kubernetes-runtime.md) | Service APIs, workloads, controllers, CRDs, product or instance scope, shared-cluster-resource ownership, or ownership of a field or resource |
 | [Migration and reliability](experts/migration-and-reliability.md) | OLM handoff, state preservation, continuity, or recovery |
-| [Operator and developer UX](experts/operator-and-developer-ux.md) | Changes to a command, input, output, error, or documented journey |
-| [Helm and release architecture](experts/helm-and-release-architecture.md) | Helm charts, chart lifecycle, OCI artifact format, or release architecture |
-| [OpenShift platform integration](experts/openshift-platform-integration.md) | Helm or GitOps behavior specific to OpenShift, OLM platform mechanics, OpenShift APIs or admission, or supported OpenShift versions |
+| [Operator and developer UX](experts/operator-and-developer-ux.md) | Changes to a command, input, output, error, or documented journey, including persona-scoped journeys and approval boundaries |
+| [Helm and release architecture](experts/helm-and-release-architecture.md) | Helm charts, chart lifecycle, OCI artifact format, release metadata and distribution, or release and resource coexistence across instances |
+| [OpenShift platform integration](experts/openshift-platform-integration.md) | Helm or GitOps behavior specific to OpenShift, OLM platform mechanics, OpenShift APIs or admission, supported OpenShift versions, or claimed portable behavior on other Kubernetes distributions |
 | [Downstream productization](experts/downstream-productization.md) | Pipeline inputs, packaging, versioning, artifact digests, qualification, reuse, signing, or publication |
-| [Security and supportability](experts/security-and-supportability.md) | Privileges, artifact trust, credentials, diagnostics, or support handoff |
-| [Requirements and qualification](experts/requirements-and-qualification.md) | Every design document or plan. For a PR, only when it claims an acceptance or qualification result, or changes scope or delivery phase |
+| [Security and supportability](experts/security-and-supportability.md) | Privileges, artifact trust, credentials, diagnostics, support handoff, or removed and recreated privilege surfaces |
+| [Requirements and qualification](experts/requirements-and-qualification.md) | Every design document or plan. For a PR, only when it claims an acceptance or qualification result, changes scope or delivery phase, or presents a proposal as settled |
 
 ## Topic owners
 
@@ -33,4 +33,5 @@ Each shared topic has one owning role, so a failure is reported once with full d
 | OLM handoff sequencing, commit, and rollback | Migration and reliability | OpenShift: OLM platform mechanics. GitOps: how OLM declarations leave Git. |
 | Artifact digest identity from qualification through publication and mirroring | Downstream productization | Helm: OCI artifact format, attachments, and their discovery. |
 | Authority for each field or resource between the service, Kubernetes, and GitOps | Control plane and Kubernetes runtime | GitOps: reviewed Git versus out-of-band writes. |
-| Claimed versus demonstrated evidence against the brief | Requirements and qualification | All roles: evidence for their own findings. |
+| Product and instance scope, identity, shared artifacts, and multi-instance coexistence | Control plane and Kubernetes runtime | Helm: release and resource collisions across instances. Security: effective privilege of shared artifacts. Platform: capability and ownership split across customer, cluster, and product. |
+| Claimed versus demonstrated evidence against the baselines | Requirements and qualification | All roles: evidence for their own findings. |
