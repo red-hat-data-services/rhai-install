@@ -2,8 +2,13 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"os"
+	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/rehearsal"
+	"github.com/spf13/cobra"
 )
 
 // These synthetic observations exercise both review paths without ever
@@ -32,10 +37,63 @@ func (d inferenceDemo) Inspect(_ context.Context, name string, _ func(string)) c
 		if name == "demo-ocp" {
 			r.CertManager = core.ProviderCheck{State: "missing", Action: "Review proposed cert-manager provisioning and verify the issuer binding."}
 			r.ServedAPIs["cert-manager.io/v1"] = []string{}
+			r.Gateway = core.ProviderCheck{State: "accepted class only", Action: "Rehearse a namespaced HTTPS Gateway using the external fixture class and TLS reference."}
 			r.Platform = "OpenShift"
 			r.OpenShift = "4.22.1"
 		}
 		return r
 	}
 	return core.Inspection{Context: name, Failed: true, Blockers: []*core.Problem{core.Block("CONTEXT_NOT_FOUND", "Unknown Inference fixture.", "Choose demo-kind or demo-ocp.")}}
+}
+
+func inferenceContext(name string) bool { return name == "demo-kind" || name == "demo-ocp" }
+
+type inferenceStorage interface{ RehearsalPath(string) (string, error) }
+
+func (a *app) runInferenceDemo(cmd *cobra.Command, approval, resume string) error {
+	store, ok := a.store.(inferenceStorage)
+	if !a.demo || !ok || !inferenceContext(a.context) {
+		return a.fail(cmd, core.Block("CONTEXT_REQUIRED", "Choose an Inference fixture.", "Use --demo --context demo-kind or --demo --context demo-ocp."))
+	}
+	path, err := store.RehearsalPath(a.context)
+	if err != nil {
+		return a.fail(cmd, err)
+	}
+	var run rehearsal.Run
+	if cmd.Name() == "status" || approval == "" && resume == "" {
+		run, err = rehearsal.Load(path)
+		if err == nil && run.Context != a.context {
+			return a.fail(cmd, core.Block("CONTEXT_MISMATCH", "The recorded fixture differs from the requested target.", "Use a fresh RHAI_MOCK_STATE path."))
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return a.output(cmd, "No simulation recorded on "+a.context, map[string]any{"context": a.context, "result": "empty"})
+		}
+	} else {
+		inspect := func() core.Inspection { return (inferenceDemo{}).Inspect(cmd.Context(), a.context, nil) }
+		run, err = rehearsal.Execute(cmd.Context(), path, inspect, approval, resume)
+	}
+	if err != nil {
+		next := demoCommand("status", "--context", a.context)
+		if run.ID != "" && run.Phase != "verified" {
+			next = demoCommand("resume", "--context", a.context, "--run", run.ID)
+		}
+		return a.fail(cmd, core.Block("SIMULATION_STOPPED", err.Error(), next))
+	}
+	lines := []string{"Offline Helm simulation · " + run.Context, "Run " + run.ID + " · " + run.Phase}
+	for _, s := range run.Releases {
+		lines = append(lines, "  "+s.Namespace+"/"+s.Name)
+	}
+	fields := map[string]any{"result": run.Phase, "run": run, "context": run.Context, "runId": run.ID}
+	if run.Prediction != "" {
+		lines = append(lines, "Synthetic prediction · "+run.Prediction)
+	}
+	if run.Phase != "verified" {
+		next := demoCommand("resume", "--context", run.Context, "--run", run.ID)
+		fields["nextAction"] = next
+		if run.Phase == "committed" {
+			lines = append(lines, "Repeat the synthetic prediction in a separate invocation.")
+		}
+		lines = append(lines, next)
+	}
+	return a.output(cmd, strings.Join(lines, "\n"), fields)
 }

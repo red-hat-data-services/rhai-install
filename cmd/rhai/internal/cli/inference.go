@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/rehearsal"
 	"github.com/spf13/cobra"
 )
 
@@ -17,7 +18,8 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 		}
 		hint = "Use " + demoCommand("install", "--product", core.InferenceProduct, "--context", name, "--dry-run") + "."
 	}
-	if !f.dryRun || yes {
+	simulate := a.demo && !f.dryRun && !cmd.Flags().Changed("output")
+	if !simulate && (!f.dryRun || yes) {
 		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Inference execution is unavailable.", hint))
 	}
 	for _, flag := range []string{"config", "enable", "registry", "release", "save-config"} {
@@ -35,6 +37,21 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	}
 	if a.demo {
 		a.reader = inferenceDemo{}
+		if simulate {
+			if a.guided() && !yes {
+				f.context = a.context
+				f.action = "simulate"
+				return a.runUI(cmd, screenContext, f)
+			}
+			if !yes || !inferenceContext(a.context) {
+				return a.fail(cmd, core.Block("APPROVAL_REQUIRED", "A simulation requires an explicit fixture and approval.", hint+" Replace --dry-run with --yes to simulate."))
+			}
+			plan, err := rehearsal.Resolve(cmd.Context(), a.inspectLive(cmd))
+			if err != nil {
+				return a.fail(cmd, err)
+			}
+			return a.runInferenceDemo(cmd, plan.Digest, "")
+		}
 		if a.context == "" && a.guided() && f.output == "" {
 			return a.runUI(cmd, screenContext, f)
 		}
@@ -50,7 +67,12 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	fields := reviewFields(r, p, a.demo)
 	text := inspectionText(r, a.verbose)
 	if p != nil {
-		text += "\n\n" + inferenceSummary(r, p) + "\n\n" + previewText(p) + "\n\n" + inventoryText(p, true)
+		text += "\n\n" + proposalSummary(p)
+		if a.verbose {
+			text += "\n\n" + previewText(p) + "\n\n" + inventoryText(p, true)
+		} else {
+			text += "\n\nUse --verbose for the proposed order, inventory and review digest."
+		}
 		if f.output != "" {
 			if err := writeJSON(f.output, fields); err != nil {
 				return a.fail(cmd, core.Block("OUTPUT_FAILED", "Could not save review. "+err.Error(), "Choose a new writable file."))
@@ -125,21 +147,91 @@ func inventoryText(p *core.InferencePreview, details bool) string {
 	if p == nil {
 		return "No proposal for this target."
 	}
-	lines := []string{"Expected resources and source images", "Chart slots, lifecycle ownership and permissions need verification."}
+	if !details {
+		return inventorySummary(p)
+	}
+	lines := []string{"Provisional inventory · charts and permissions unverified"}
 	for _, step := range p.Steps {
 		if step.ChartSlot == "" {
 			continue
 		}
-		lines = append(lines, "", step.Name+" "+step.Version+" · unresolved "+step.ChartSlot)
+		lines = append(lines, "", strings.TrimSpace(step.Name+" "+step.Version)+" · pending "+step.ChartSlot)
 		for _, r := range step.Resources {
 			lines = append(lines, fmt.Sprintf("  %s · %s · owner %s · %s", r.Kind, r.Scope, r.Owner, r.Permissions))
 		}
 		for _, im := range step.Images {
 			lines = append(lines, "  "+im.Name+" · "+im.Phase)
-			if details {
-				lines = append(lines, "    "+im.Source)
+			lines = append(lines, "    "+im.Source)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func proposalSummary(p *core.InferencePreview) string {
+	if p == nil {
+		return "Refresh checks before reviewing this cluster."
+	}
+	lines := []string{"Installation blocked · no changes made"}
+	if p.Gateway.State != "" {
+		lines = append(lines, "Gateway · "+p.Gateway.State, p.Gateway.Action)
+	}
+	if !p.ManagedCertManager && p.CertManager.Action != "" {
+		lines = append(lines, p.CertManager.Action)
+	}
+	lines = append(lines, "Release team · signed charts and qualification pending.", "", "Proposed changes")
+	if p.ManagedCertManager {
+		lines = append(lines, "+ Shared cert-manager and cluster-wide CRDs")
+	}
+	lines = append(lines, "+ KServe and the CPU serving runtime", "Verify a prediction before commit and again after exit.")
+	return strings.Join(lines, "\n")
+}
+
+func inventorySummary(p *core.InferencePreview) string {
+	var cluster, namespace, install, model []string
+	for _, step := range p.Steps {
+		for _, resource := range step.Resources {
+			entry := resource.Kind + " (" + resource.Owner + ")"
+			if resource.Scope == "cluster" {
+				cluster = append(cluster, entry)
+			} else {
+				namespace = append(namespace, entry)
 			}
 		}
+		for _, im := range step.Images {
+			if im.Phase == "model-start" {
+				model = append(model, im.Name)
+			} else {
+				install = append(install, im.Name)
+			}
+		}
+	}
+	lines := []string{"Expected resources · final charts pending", "Cluster-wide"}
+	for _, kind := range cluster {
+		lines = append(lines, "  "+kind)
+	}
+	lines = append(lines, "Namespaced")
+	for _, kind := range namespace {
+		lines = append(lines, "  "+kind)
+	}
+	lines = append(lines, "", "Source images", "  Install       "+strings.Join(install, ", "), "  Model start   "+strings.Join(model, ", "))
+	if p.ManagedCertManager {
+		lines = append(lines, "  cert-manager images pending packaging")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func simulationSummary(plan *rehearsal.Plan) string {
+	lines := []string{"Simulated releases · no cluster access"}
+	for _, s := range plan.Stages {
+		lines = append(lines, "+ "+s.Namespace+"/"+s.Name)
+	}
+	return strings.Join(append(lines, "Verify a synthetic CPU prediction and save local progress."), "\n")
+}
+
+func simulationDigests(plan *rehearsal.Plan) string {
+	lines := []string{"Simulation digest " + plan.Digest}
+	for _, s := range plan.Stages {
+		lines = append(lines, s.Name+" · "+s.Digest)
 	}
 	return strings.Join(lines, "\n")
 }

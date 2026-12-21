@@ -141,6 +141,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Pl
 	if err != nil {
 		return a.fail(cmd, err)
 	}
+	if rehearsal && m.live != nil && (m.live.approved != "" || m.live.showRun) {
+		a.context = m.live.report.Context
+		return a.runInferenceDemo(cmd, m.live.approved, "")
+	}
 	if m.live != nil && m.live.savedReview != "" {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Saved non-executable review  "+displayField(m.live.savedReview)+"\nNo cluster changes were made.")
 		return err
@@ -679,7 +683,7 @@ func (m *ui) finishResult(msg operationDone) {
 
 func (m *ui) supportsDetails() bool {
 	if m.live != nil && m.screen == screenStatus {
-		return m.live.page == "" || m.live.page == "inventory" || m.live.warning != nil
+		return m.live.page == "" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.warning != nil
 	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
@@ -818,7 +822,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.scroll = 0
 		} else if m.live != nil && m.screen == screenStatus {
 			switch m.live.page {
-			case "inventory":
+			case "inventory", "proposal":
 				m.details = !m.details
 				m.scroll = 0
 			case "":
@@ -1324,7 +1328,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 		footer = "↑↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:
-		title = "Choose a deployer"
+		title, header = "Choose a deployer", displayField(m.flow.context)
 	case screenOutput:
 		title = "GitOps output directory"
 		header = m.plan.Payload.Context + " · New local directory · review before writing"
@@ -1336,7 +1340,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 		body, footer = m.feedback, "←/→ Move    Enter Use path    Esc Back"
 	case screenSaveSelection:
-		title, header = "Save selection and exit", "New YAML file · no installation changes"
+		title, header = "Save selection and exit", displayField(m.flow.context)+" · New YAML file · no installation changes"
 		body = strings.TrimSpace(m.feedback + "\n\nBundles  " + strings.Join(m.draft.Bundles, ", "))
 		if consent := m.draft.Provision[mock.AgentSandbox]; consent != "" {
 			body += "\nAgent Sandbox  " + consent
@@ -1439,7 +1443,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			body = "Preparing the local artifact."
 		}
 	case screenResult:
-		title, body = "✓ Mock operation complete", m.result
+		title, header, body = "✓ Mock operation complete", displayField(m.flow.context), m.result
 		if m.runError != nil {
 			title = "Mock operation failed"
 			body = m.runError.Error()

@@ -46,6 +46,7 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 		Example: `  rhai status
   rhai status --context NAME --format json
   rhai --demo
+  rhai --demo install --product rhai-inference
   rhai --demo status --context demo-helm --verbose
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json`,
 		SilenceUsage:  true,
@@ -147,6 +148,7 @@ func (a *app) catalog() *cobra.Command {
 	}
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
 	list.Flags().StringVar(&release, "release", "", "fixture release")
+	list.Example = "  rhai --demo bundles --release 3.7.1 --filter serving"
 	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
 	return list
 }
@@ -228,6 +230,9 @@ func (a *app) inspect(name string) *cobra.Command {
 				}
 				return a.liveStatus(cmd)
 			}
+			if name == "status" && inferenceContext(a.context) && run == "" && installation == "" && (product == "" || product == core.InferenceProduct) {
+				return a.runInferenceDemo(cmd, "", "")
+			}
 			c, err := a.store.Get(a.contextOrDefault())
 			if err != nil {
 				return a.fail(cmd, err)
@@ -246,13 +251,15 @@ func (a *app) inspect(name string) *cobra.Command {
 	}
 	if name == "doctor" {
 		cmd.Short = "Explain a fixture fault and its recovery options"
+		cmd.Example = "  rhai --demo doctor --context demo-olm-rollback"
 	}
 	cmd.Flags().StringVar(&run, "run", "", "inspect this fixture run")
 	cmd.Flags().StringVar(&installation, "installation", "", "inspect this fixture installation")
 	if name == "status" {
 		cmd.Example = `  rhai status
   rhai status --context NAME --format json
-  rhai --demo status --context demo-helm`
+  rhai --demo status --context demo-helm
+  rhai --demo status --context demo-ocp`
 		cmd.Flags().StringVar(&product, "product", "", "filter by demo product ID")
 	}
 	return cmd
@@ -278,6 +285,9 @@ func (a *app) recovery(action string) *cobra.Command {
 			if !a.guided() && (a.context == "" || run == "") {
 				return fmt.Errorf("unattended recovery requires --context and --run")
 			}
+			if action == "resume" && inferenceContext(a.context) && run != "" {
+				return a.runInferenceDemo(cmd, "", run)
+			}
 			if action == "rollback" {
 				f.context, f.run = a.contextOrDefault(), run
 				return a.rollback(cmd, f)
@@ -293,6 +303,12 @@ func (a *app) recovery(action string) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&run, "run", "", "fixture run ID (required unattended)")
+	if action == "resume" {
+		cmd.Example = "  rhai --demo resume --context demo-ocp --run RUN_ID"
+	}
+	if action == "commit" {
+		cmd.Example = "  rhai --demo commit --context demo-olm --run RUN_ID"
+	}
 	if action == "rollback" {
 		cmd.Short = "Roll back a pending run or plan restoration of OLM management"
 		cmd.Example = `  rhai --demo rollback --context demo-olm-rollback --run mig-demo-03 --dry-run

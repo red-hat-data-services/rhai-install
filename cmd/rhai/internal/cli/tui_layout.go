@@ -519,7 +519,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	heading := " " + m.styled(style, title)
 	if titleLine == 0 && m.screen != screenResult && m.screen != screenProgress {
 		label := "  · mock"
-		if m.live != nil {
+		if m.live != nil && !m.live.rehearsal {
 			label = "  · live"
 		}
 		heading += m.styled(secondaryStyle, label)

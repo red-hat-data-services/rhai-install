@@ -93,6 +93,7 @@ func (a *app) configureCommands(root *cobra.Command) {
 		}
 		if cmd.Name() == "support" {
 			for _, child := range cmd.Commands() {
+				child.Short += " (--demo)"
 				a.commandFlags(child)
 			}
 		} else {
@@ -179,10 +180,19 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	case "deployer":
 		return []string{"direct", "argocd"}
 	case "product":
+		if cmd.Name() == "status" {
+			return []string{mock.Product, core.InferenceProduct}
+		}
 		return []string{mock.Product}
 	case "context":
 		cs, _ := a.store.Clusters()
 		var names []string
+		if cmd.Name() == "status" || cmd.Name() == "resume" {
+			names = append(names, "demo-kind", "demo-ocp")
+			if product, _ := cmd.Flags().GetString("product"); product == core.InferenceProduct {
+				return names
+			}
+		}
 		for _, c := range cs {
 			names = append(names, c.Context)
 		}

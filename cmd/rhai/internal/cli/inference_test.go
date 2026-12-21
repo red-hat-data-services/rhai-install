@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/mock"
 )
 
 func TestInferencePreview(t *testing.T) {
@@ -28,7 +29,7 @@ func TestInferencePreview(t *testing.T) {
 				cmd := newCommand(nil, reader, false)
 				var out bytes.Buffer
 				cmd.SetOut(&out)
-				cmd.SetArgs([]string{"install", "--dry-run", "--context", "demo-direct", "--format", format})
+				cmd.SetArgs([]string{"install", "--dry-run", "--context", "demo-direct", "--format", format, "--verbose"})
 				if err := cmd.Execute(); !errors.Is(err, Exit(1)) || len(reader.calls) != 1 || reader.calls[0] != "demo-direct" {
 					t.Fatal(err, reader.calls, out.String())
 				}
@@ -134,6 +135,10 @@ func TestInferenceRehearsal(t *testing.T) {
 			m.Update(cmd().(tea.BatchMsg)[0]())
 			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "What needs attention")
 			chooseStatusAction(t, m, "Review proposed installation")
+			if strings.Contains(m.View().Content, "sha256:") {
+				t.Fatal("review digest should be in Details")
+			}
+			m.key(tea.KeyPressMsg{Code: 'd'})
 			requireContent(t, m.View().Content, core.PreviewInference(m.live.report).ReviewDigest)
 			chooseStatusAction(t, m, "View resource and image inventory")
 			requireContent(t, m.View().Content, "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
@@ -186,5 +191,22 @@ func TestInferenceProviderChoice(t *testing.T) {
 	m.live.rehearsal = true
 	if cmd := m.key(tea.KeyPressMsg{Code: tea.KeyEsc}); cmd == nil {
 		t.Fatal("picker did not exit")
+	}
+}
+
+func TestHelmSimulationCommands(t *testing.T) {
+	store := mock.Store{Path: filepath.Join(t.TempDir(), "fixture")}
+	for name, count := range map[string]int{"demo-kind": 2, "demo-ocp": 5} {
+		args := []string{"install", "--product", core.InferenceProduct, "--context", name}
+		invoke(t, store, 1, args...)
+		a := invoke(t, store, 0, append(args, "--yes")...)
+		if a["result"] != "committed" || len(a["run"].(map[string]any)["releases"].([]any)) != count {
+			t.Fatal(a)
+		}
+		invoke(t, store, 1, append(args, "--yes")...)
+		invoke(t, store, 0, "resume", "--context", name, "--run", a["runId"].(string))
+		if status := invoke(t, store, 0, "status", "--context", name); status["result"] != "verified" {
+			t.Fatal(status)
+		}
 	}
 }

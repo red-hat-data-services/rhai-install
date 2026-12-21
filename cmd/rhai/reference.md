@@ -16,13 +16,13 @@ The picker and status use read-only live discovery by default. The live `install
 | [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm (--demo) |
 | [`rhai doctor`](#rhai-doctor) | Explain a fixture fault and its recovery options (--demo) |
 | [`rhai images`](#rhai-images) | Write an offline inventory of fixture image references (--demo) |
-| [`rhai install`](#rhai-install) | Preview RHAI Inference or install OpenShift AI with --demo |
+| [`rhai install`](#rhai-install) | Preview RHAI Inference or simulate installation with --demo |
 | [`rhai resume`](#rhai-resume) | Continue a run or refresh verification (--demo) |
 | [`rhai rollback`](#rhai-rollback) | Roll back a pending run or plan restoration of OLM management (--demo) |
 | [`rhai status`](#rhai-status) | Check a live OpenShift or Kubernetes target, or inspect demo status |
 | [`rhai support`](#rhai-support) | Preview, collect, and inspect local fixture evidence (--demo) |
-| [`rhai support analyze`](#rhai-support-analyze) | Validate and inspect a local mock support archive |
-| [`rhai support collect`](#rhai-support-collect) | Collect redacted mock run evidence |
+| [`rhai support analyze`](#rhai-support-analyze) | Validate and inspect a local mock support archive (--demo) |
+| [`rhai support collect`](#rhai-support-collect) | Collect redacted mock run evidence (--demo) |
 | [`rhai upgrade`](#rhai-upgrade) | Upgrade a release or change feature bundles (--demo) |
 | [`rhai version`](#rhai-version) | Show build version and platform |
 
@@ -43,12 +43,13 @@ Examples:
   rhai status
   rhai status --context NAME --format json
   rhai --demo
+  rhai --demo install --product rhai-inference
   rhai --demo status --context demo-helm --verbose
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
 
 Getting started
   convert     Rehearse a management-only handoff between OLM and Helm (--demo)
-  install     Preview RHAI Inference or install OpenShift AI with --demo
+  install     Preview RHAI Inference or simulate installation with --demo
   status      Check a live OpenShift or Kubernetes target, or inspect demo status
   upgrade     Upgrade a release or change feature bundles (--demo)
 
@@ -114,6 +115,9 @@ Explore feature bundles by release, name or component (--demo)
 Usage:
   rhai bundles [flags]
 
+Examples:
+  rhai --demo bundles --release 3.7.1 --filter serving
+
 Flags:
       --filter string    match a bundle ID, name, or component (case-insensitive)
       --format string    result format (text or json) (default "text")
@@ -132,6 +136,9 @@ Finalize a verified run and close pre-commit rollback (--demo)
 
 Usage:
   rhai commit [flags]
+
+Examples:
+  rhai --demo commit --context demo-olm --run RUN_ID
 
 Flags:
       --context string   kubeconfig context or demo fixture name
@@ -203,6 +210,9 @@ Explain a fixture fault and its recovery options (--demo)
 Usage:
   rhai doctor [flags]
 
+Examples:
+  rhai --demo doctor --context demo-olm-rollback
+
 Flags:
       --context string        kubeconfig context or demo fixture name
       --format string         result format (text or json) (default "text")
@@ -223,6 +233,9 @@ Write an offline inventory of fixture image references (--demo)
 Usage:
   rhai images [flags]
 
+Examples:
+  rhai --demo images --release 3.7.1 --config cmd/rhai/testdata/serving-only.yaml --registry mirror.demo.invalid --output images.json
+
 Flags:
       --config string     feature selection YAML
       --format string     result format (text or json) (default "text")
@@ -239,16 +252,17 @@ Global Flags:
 ### rhai install
 
 ```text
-Preview RHAI Inference or install OpenShift AI with --demo
+Preview RHAI Inference or simulate installation with --demo
 
 Usage
   rhai install [flags]
 
-Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets. Missing cert-manager is included in the proposal automatically.
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically.
 
 Examples
   rhai install --context NAME --dry-run
   rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
+  rhai --demo install --product rhai-inference --context demo-ocp --yes
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
@@ -287,6 +301,9 @@ Continue a run or refresh verification (--demo)
 
 Usage:
   rhai resume [flags]
+
+Examples:
+  rhai --demo resume --context demo-ocp --run RUN_ID
 
 Flags:
       --context string   kubeconfig context or demo fixture name
@@ -340,6 +357,7 @@ Examples:
   rhai status
   rhai status --context NAME --format json
   rhai --demo status --context demo-helm
+  rhai --demo status --context demo-ocp
 
 Flags:
       --context string        kubeconfig context or demo fixture name
@@ -363,8 +381,8 @@ Usage:
   rhai support [command]
 
 Available Commands:
-  analyze     Validate and inspect a local mock support archive
-  collect     Collect redacted mock run evidence
+  analyze     Validate and inspect a local mock support archive (--demo)
+  collect     Collect redacted mock run evidence (--demo)
 
 Flags:
   -h, --help   help for support
@@ -378,10 +396,13 @@ Use "rhai support [command] --help" for more information about a command.
 ### rhai support analyze
 
 ```text
-Validate and inspect a local mock support archive
+Validate and inspect a local mock support archive (--demo)
 
 Usage:
   rhai support analyze FILE [flags]
+
+Examples:
+  rhai --demo support analyze support.tar.gz
 
 Flags:
       --format string   result format (text or json) (default "text")
@@ -394,10 +415,13 @@ Global Flags:
 ### rhai support collect
 
 ```text
-Collect redacted mock run evidence
+Collect redacted mock run evidence (--demo)
 
 Usage
   rhai support collect [flags]
+
+Examples
+  rhai --demo support collect --context demo-helm --output support.tar.gz
 
 Common options
       --context string   kubeconfig context or demo fixture name

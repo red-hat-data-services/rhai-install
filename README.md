@@ -20,6 +20,8 @@ For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-
 go -C cmd/rhai run . install --context NAME --dry-run
 ```
 
+To try approval and recovery with synthetic charts, [rehearse Helm installation offline](cmd/rhai/README.md#rehearse-helm-installation-offline).
+
 ## Run the CLI and TUI mock
 
 With Go 1.26 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.

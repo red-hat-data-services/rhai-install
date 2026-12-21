@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/rehearsal"
 )
 
 // Live sessions expose only the context picker and a read-only inspection.
@@ -18,6 +19,10 @@ import (
 type liveSession struct {
 	rehearsal     bool
 	savedReview   string
+	approved      string
+	simulation    *rehearsal.Plan
+	recorded      *rehearsal.Run
+	showRun       bool
 	reader        ClusterReader
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -126,6 +131,16 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "print":
 		m.live.printCommand = m.live.warning.current().command
 		return tea.Quit
+	case "show-run":
+		if m.live.recorded != nil {
+			m.live.showRun = true
+			return tea.Quit
+		}
+	case "simulate":
+		if m.live.rehearsal && m.flow.action == "simulate" && m.live.simulation != nil {
+			m.live.approved = m.live.simulation.Digest
+			return tea.Quit
+		}
 	case "save-review":
 		m.pathInput = nil
 		m.set(screenSavePlan)
@@ -152,7 +167,7 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		if m.live.progress != nil {
 			line = m.live.progress.line(m.live.frame)
 		}
-		return m.render("Reading cluster", line, displayField(m.flow.context), "", "Esc Cancel")
+		return m.render("Reading cluster", displayField(m.flow.context), line, "", "Esc Cancel")
 	case screenStatus:
 		r := m.live.report
 		title := "Cluster overview"
@@ -189,7 +204,18 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		case m.live.page == "remedies":
 			title, body = "What needs attention", inferenceRemedies(core.PreviewInference(r))
 		case m.live.page == "proposal":
-			title, body = "Proposed installation", previewText(core.PreviewInference(r))
+			p := core.PreviewInference(r)
+			title, body = "Proposed installation", proposalSummary(p)
+			if m.details {
+				title, body = "Installation details", previewText(p)
+			}
+			if m.live.simulation != nil {
+				title = "Review offline simulation"
+				body = simulationSummary(m.live.simulation)
+				if m.details {
+					body += "\n\n" + simulationDigests(m.live.simulation)
+				}
+			}
 		case m.live.page == "inventory":
 			title, body = "Proposed inventory", inventoryText(core.PreviewInference(r), m.details)
 			note = m.feedback
@@ -206,6 +232,12 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			body = inspectionBody(r, compact)
 			if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil {
 				title, body = "Installation prerequisites", inferenceSummary(r, p)
+				if m.live.simulation != nil {
+					body = strings.Replace(body, "Preview only · installation unavailable.", "Offline simulation · no cluster changes.", 1)
+					if run := m.live.recorded; run != nil {
+						title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
+					}
+				}
 			}
 		}
 		hints := "↑↓ Move    Enter Select"
@@ -247,7 +279,7 @@ func (m *ui) openStatusPage(page string) {
 	}
 	l.history = append(l.history, pos)
 	l.page = page
-	if page == "inventory" {
+	if page == "inventory" || page == "proposal" {
 		m.details = false
 	}
 	if page == "warnings" {
@@ -292,6 +324,8 @@ func (m *ui) statusActions() []menuItem {
 	up := menuItem{"Back to overview", "return"}
 	if n := len(l.history); n > 0 {
 		switch l.history[n-1].page {
+		case "diagnostics":
+			up.label = "Back to diagnostics"
 		case "proposal":
 			up.label = "Back to installation review"
 		case "remedies":
@@ -333,13 +367,27 @@ func (m *ui) statusActions() []menuItem {
 	case "remedies":
 		return []menuItem{{"Review proposed installation", "proposal"}, {"Refresh checks", "retry"}, up}
 	case "proposal":
+		if l.simulation != nil {
+			if l.recorded != nil {
+				return []menuItem{up}
+			}
+			return []menuItem{up, {"Approve simulation on " + r.Context, "simulate"}}
+		}
 		return []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up}
 	case "inventory":
-		return []menuItem{{"Save review and exit", "save-review"}, up}
-	case "diagnostics", "ownership":
+		return []menuItem{up, {"Save review and exit", "save-review"}}
+	case "diagnostics":
+		if core.PreviewInference(r) != nil {
+			return []menuItem{{"Review proposed installation", "proposal"}, up, retry}
+		}
+		return []menuItem{up, retry}
+	case "ownership":
 		return []menuItem{up, retry}
 	}
 	back := menuItem{"Choose another cluster", "back"}
+	if l.recorded != nil {
+		return []menuItem{{"Show run and exit", "show-run"}, back, {"Exit", "exit"}}
+	}
 	exit := menuItem{"Exit", "exit"}
 	details := primaryDetails(r)
 	items := []menuItem{details, {"View cluster details", "cluster"}, retry, back, exit}
@@ -372,6 +420,24 @@ func (p *warningPage) current() clusterWarning { return p.items[p.index] }
 func (m *ui) finishInspection(r core.Inspection) {
 	l := m.live
 	previous := l.report
+	l.simulation = nil
+	l.recorded = nil
+	if l.rehearsal && m.flow.action == "simulate" && !r.Failed {
+		plan, err := rehearsal.Resolve(l.ctx, r)
+		if err != nil {
+			r.Failed = true
+			r.Blockers = append(r.Blockers, core.Block("SIMULATION_INVALID", err.Error(), "Check the embedded fixture charts."))
+		} else {
+			l.simulation = &plan
+			if store, ok := m.store.(inferenceStorage); ok {
+				if path, e := store.RehearsalPath(r.Context); e == nil {
+					if prior, e := rehearsal.Load(path); e == nil && prior.Context == r.Context {
+						l.recorded = &prior
+					}
+				}
+			}
+		}
+	}
 	l.report = r
 	m.set(screenStatus)
 	if !l.refreshing {

@@ -103,7 +103,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	var product string
 	var yes bool
 	cmd := &cobra.Command{
-		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Preview RHAI Inference or install OpenShift AI with --demo"}[operation], Args: cobra.NoArgs,
+		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Preview RHAI Inference or simulate installation with --demo"}[operation], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if operation == "install" && (!a.demo || product == core.InferenceProduct) {
 				return a.previewInstall(cmd, f, product, yes)
@@ -193,12 +193,13 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	if operation == "install" {
 		cmd.Example = `  rhai install --context NAME --dry-run
   rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
+  rhai --demo install --product rhai-inference --context demo-ocp --yes
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
 		flags.StringVar(&product, "product", "", "rhai-inference for preview or openshift-ai for the default demo")
 		flags.Lookup("dry-run").Usage = "inspect live prerequisites and proposed order, or preview a demo install"
 		flags.Lookup("output").Usage = "save a new Inference review with --dry-run or a demo plan"
-		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets. Missing cert-manager is included in the proposal automatically."
+		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically."
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
 		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json

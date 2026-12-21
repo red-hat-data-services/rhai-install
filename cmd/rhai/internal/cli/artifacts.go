@@ -24,7 +24,8 @@ import (
 func (a *app) images() *cobra.Command {
 	var release, source, config, registry, output string
 	cmd := &cobra.Command{
-		Use: "images", Short: "Write an offline inventory of fixture image references", Args: cobra.NoArgs,
+		Example: "  rhai --demo images --release 3.7.1 --config cmd/rhai/testdata/serving-only.yaml --registry mirror.demo.invalid --output images.json",
+		Use:     "images", Short: "Write an offline inventory of fixture image references", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if release == "" || config == "" || registry == "" || output == "" {
 				return fmt.Errorf("images requires --release, --config, --registry, and --output")
@@ -125,7 +126,8 @@ func (a *app) support() *cobra.Command {
 	var run, output string
 	var dry bool
 	collect := &cobra.Command{
-		Use: "collect", Short: "Collect redacted mock run evidence", Args: cobra.NoArgs,
+		Example: "  rhai --demo support collect --context demo-helm --output support.tar.gz",
+		Use:     "collect", Short: "Collect redacted mock run evidence", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !dry && output == "" {
 				return fmt.Errorf("collect requires --dry-run or --output FILE")
@@ -157,7 +159,8 @@ func (a *app) support() *cobra.Command {
 	collect.Flags().StringVar(&output, "output", "", "new archive or dry-run JSON file")
 	collect.Flags().BoolVar(&dry, "dry-run", false, "preview evidence without collecting an archive")
 	analyze := &cobra.Command{
-		Use: "analyze FILE", Short: "Validate and inspect a local mock support archive", Args: cobra.ExactArgs(1),
+		Example: "  rhai --demo support analyze support.tar.gz",
+		Use:     "analyze FILE", Short: "Validate and inspect a local mock support archive", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			evidence, err := readSupport(args[0])
 			if err != nil {

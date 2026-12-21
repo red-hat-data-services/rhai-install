@@ -420,3 +420,15 @@ func (s Store) Recover(context, id, action string) (core.Result, error) {
 	})
 	return core.Result{Cluster: c.snapshot()}, err
 }
+
+// RehearsalPath keeps Helm simulations separate from the legacy fixture map.
+func (s Store) RehearsalPath(name string) (string, error) {
+	if name != "demo-ocp" && name != "demo-kind" {
+		return "", fmt.Errorf("unknown Inference fixture")
+	}
+	path, err := s.statePath()
+	if err != nil {
+		return "", err
+	}
+	return path + "." + name + ".json", nil
+}

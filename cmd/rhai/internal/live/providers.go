@@ -167,7 +167,9 @@ func (s scan) gateways() *core.Problem {
 		return nil
 	}
 	classes := map[string]bool{}
+	classCount := 0
 	if p := s.providerList(gatewayBase+"gatewayclasses", "", func(c providerObject) {
+		classCount++
 		if c.Metadata.DeletionTimestamp == nil && c.Spec.ControllerName != "" && current(c.Status.Conditions, c.Metadata.Generation, "Accepted") {
 			classes[c.Metadata.Name] = true
 		}
@@ -176,7 +178,14 @@ func (s scan) gateways() *core.Problem {
 	}
 	if len(classes) == 0 {
 		check.State = "no accepted GatewayClass"
-		check.Action = "Ask the administrator to configure a GatewayClass and verify its controller."
+		check.Action = "Cluster administrator · check GatewayClass acceptance and controller health."
+		if classCount == 0 {
+			check.State = "no GatewayClass found"
+			check.Action = "Cluster administrator · provide a controller and GatewayClass."
+			if r.Platform == "OpenShift" {
+				check.Action = "Cluster administrator · configure an Ingress Operator GatewayClass."
+			}
+		}
 		return nil
 	}
 	var programmed, candidates int

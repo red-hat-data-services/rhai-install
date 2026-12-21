@@ -82,7 +82,11 @@ func PreviewInference(r Inspection) *InferencePreview {
 		p.ManagedCertManager = true
 		p.Providers = slices.DeleteFunc(p.Providers, func(dep APIRequirement) bool { return dep.Name == "cert-manager" })
 		p.CertManager.Action = "Verify the shared cert-manager chart, CRDs, owners, consumers, permissions and issuer binding. Include the shared provider in the installation approval."
-		p.Steps = append([]PreviewStep{{Name: "cert-manager", ChartSlot: "providers/cert-manager", Requires: []string{"provider preflight"}, Verify: "Check CRDs, controller, CA injector and webhook before serving prerequisites."}}, p.Steps...)
+		p.Steps = append([]PreviewStep{{Name: "cert-manager", ChartSlot: "providers/cert-manager",
+			Resources: []PreviewResource{
+				{Kind: "CustomResourceDefinition", Scope: "cluster", Owner: "cert-manager prerequisites", Permissions: "get, create, patch"},
+				{Kind: "Deployment", Scope: "namespace", Owner: "cert-manager", Permissions: "get, create, patch"},
+			}, Requires: []string{"provider preflight"}, Verify: "Check CRDs, controller, CA injector and webhook before serving prerequisites."}}, p.Steps...)
 	}
 	for _, check := range []ProviderCheck{p.CertManager, p.Gateway} {
 		if check.Action != "" {

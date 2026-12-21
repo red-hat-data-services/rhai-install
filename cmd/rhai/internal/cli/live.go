@@ -257,6 +257,20 @@ func inspectionDetails(r core.Inspection) string {
 		}
 		lines.field("Fresh install", eligibilityLabel(r))
 	}
+	preview := core.PreviewInference(r)
+	if preview != nil {
+		if preview.Gateway.State != "" {
+			lines.field("Gateway", preview.Gateway.State)
+			lines = append(lines, displayField(preview.Gateway.Action))
+		}
+		if preview.ManagedCertManager {
+			lines.field("cert-manager", "Missing · included in the proposed installation")
+		} else if preview.CertManager.State != "" {
+			lines.field("cert-manager", preview.CertManager.State)
+			lines = append(lines, displayField(preview.CertManager.Action))
+		}
+		lines = append(lines, "", "Release verification")
+	}
 	conflict := false
 	for _, b := range r.Blockers {
 		if b.Reason != "EXISTING_INSTALLATION" {
@@ -278,7 +292,9 @@ func inspectionDetails(r core.Inspection) string {
 			continue
 		}
 		lines.field("Reason", b.Reason)
-		if !r.Failed {
+		if preview != nil && b.Reason == "REQUIREMENTS_PENDING" {
+			lines = append(lines, "Signed charts and target qualification are pending.", "You can review the proposal. Refreshing only repeats cluster checks.")
+		} else if !r.Failed {
 			lines = append(lines, displayField(b.Message), displayField(b.NextAction))
 		}
 	}
