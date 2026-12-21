@@ -493,7 +493,7 @@ rhai convert --context demo-olm --release 3.7.0 --dry-run
 rhai rollback --context demo-olm --run mig-demo-01 --dry-run
 ```
 
-The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the unchanged workloads, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
+The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the unchanged workloads, any qualified control-plane certificate changes, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
 
 **Target selection**
 
