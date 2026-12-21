@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
 )
 
@@ -76,7 +78,7 @@ func TestInferencePreview(t *testing.T) {
 func TestInferencePreviewRejectsUnsupportedInputsBeforeDiscovery(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
-		{"--yes"}, {"--output", filepath.Join(dir, "plan.json")},
+		{"--yes"}, {"--output", ""},
 		{"--release", "3.7.0"}, {"--product", "openshift-ai"},
 		{"--enable", "maas"}, {"--deployer", "argocd"},
 		{"--config", "missing.yaml"}, {"--save-config", filepath.Join(dir, "selection.yaml")},
@@ -90,5 +92,62 @@ func TestInferencePreviewRejectsUnsupportedInputsBeforeDiscovery(t *testing.T) {
 		if err := cmd.Execute(); !errors.Is(err, Exit(1)) || len(reader.calls) != 0 || !strings.Contains(out.String(), `"result": "blocked"`) {
 			t.Fatal(args, err, reader.calls, out.String())
 		}
+	}
+}
+
+func TestInferenceRehearsal(t *testing.T) {
+	for _, name := range []string{"demo-kind", "demo-ocp"} {
+		t.Run(name, func(t *testing.T) {
+			reader := &fakeReader{}
+			run := func(args ...string) []byte {
+				t.Helper()
+				cmd := newCommand(nil, reader, false)
+				var out bytes.Buffer
+				cmd.SetOut(&out)
+				cmd.SetArgs(append([]string{"--demo"}, args...))
+				if err := cmd.Execute(); !errors.Is(err, Exit(1)) || len(reader.calls) > 0 {
+					t.Fatal(err, reader.calls, out.String())
+				}
+				return out.Bytes()
+			}
+			dir := t.TempDir()
+			path := filepath.Join(dir, "review.json")
+			args := []string{"install", "--product", "rhai-inference", "--dry-run", "--context", name, "--format", "json", "--output", path}
+			output := run(args...)
+			saved, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(output, saved) || !bytes.Contains(output, []byte(`"mock": true`)) || bytes.Contains(output, []byte("planDigest")) {
+				t.Fatal(err, string(output))
+			}
+			if !bytes.Contains(run(args...), []byte("OUTPUT_FAILED")) {
+				t.Fatal("overwrote review")
+			}
+			if !bytes.Contains(run("apply", path, "--format", "json"), []byte(`"result": "blocked"`)) {
+				t.Fatal("accepted review")
+			}
+			demo := inferenceDemo{}
+			m := &ui{width: 130, height: 60, live: &liveSession{reader: demo, rehearsal: true, ctx: t.Context()}}
+			m.set(screenContext)
+			if len(m.menu()) != 2 || strings.Contains(m.View().Content, "Live ·") {
+				t.Fatal(m.View().Content)
+			}
+			cmd := m.inspectTarget(name)
+			m.Update(cmd().(tea.BatchMsg)[0]())
+			chooseStatusAction(t, m, "View installation prerequisites")
+			requireContent(t, m.View().Content, core.PreviewInference(m.live.report).ReviewDigest)
+			chooseStatusAction(t, m, "Review proposed inventory")
+			requireContent(t, m.View().Content, "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
+			chooseStatusAction(t, m, "Save review as JSON")
+			requireContent(t, m.View().Content, "Save non-executable review")
+			m.pathInput = []rune(path)
+			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			requireContent(t, m.View().Content, "Choose a new file")
+			guided := filepath.Join(dir, "guided.json")
+			m.pathInput = []rune(guided)
+			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			got, err := os.ReadFile(guided)
+			if err != nil || !bytes.Equal(got, output) {
+				t.Fatal(err, string(got))
+			}
+		})
 	}
 }

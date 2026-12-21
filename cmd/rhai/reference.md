@@ -2,7 +2,7 @@
 
 # rhai command reference
 
-The picker and status use read-only live discovery by default. The live `install --dry-run` previews prerequisites and order only. Use `--demo` for simulated execution. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
+The picker and status use read-only live discovery by default. The live `install --dry-run` shows the proposed resources, images and outstanding checks. Add `--output FILE` to save a non-executable review. Use `--demo` for simulated execution. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
 
 ## Commands
 
@@ -244,10 +244,11 @@ Preview RHAI Inference or install OpenShift AI with --demo
 Usage
   rhai install [flags]
 
-Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Release, selection, export and execution options require --demo.
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets.
 
 Examples
   rhai install --context NAME --dry-run
+  rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
@@ -259,7 +260,8 @@ Common options
                              preview a demo install
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        save a demo plan (--demo only)
+      --output string        save a new Inference review with --dry-run or a
+                             demo plan
       --release string       target fixture release
 
 Automation
@@ -268,7 +270,8 @@ Automation
 
 Advanced options
       --deployer string      owner for install or handoff (direct or argocd)
-      --product string       live preview: rhai-inference, demo: openshift-ai
+      --product string       rhai-inference for preview or openshift-ai for the
+                             default demo
       --save-config string   export the reviewed bundle and dependency selection
   -v, --verbose              show plan and status details, including the
                              installation ID

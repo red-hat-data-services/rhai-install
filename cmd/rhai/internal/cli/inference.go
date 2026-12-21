@@ -9,12 +9,12 @@ import (
 )
 
 func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes bool) error {
-	if !f.dryRun || yes || cmd.Flags().Changed("output") {
-		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Live execution and plan export are unavailable.", "Use rhai install --context NAME --dry-run for a read-only preview or --demo for local fixtures."))
+	if !f.dryRun || yes {
+		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Inference execution is unavailable.", "Use rhai install --context NAME --dry-run for a read-only preview or --demo for local fixtures."))
 	}
 	for _, flag := range []string{"config", "enable", "registry", "release", "save-config"} {
 		if cmd.Flags().Changed(flag) {
-			return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "The live preview cannot resolve --"+flag+".", "Use the default CPU selection or --demo for fixture options."))
+			return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "The Inference preview cannot resolve --"+flag+".", "Use the default CPU selection or --demo for fixture options."))
 		}
 	}
 	wrongProduct := cmd.Flags().Changed("product") && product != core.InferenceProduct
@@ -22,17 +22,33 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	if wrongProduct || wrongDeployer {
 		return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "Only RHAI Inference with direct Helm is available for preview.", "Use --product rhai-inference --deployer direct."))
 	}
+	if cmd.Flags().Changed("output") && strings.TrimSpace(f.output) == "" {
+		return a.fail(cmd, core.Block("OUTPUT_INVALID", "Missing review filename.", "Use --output review.json."))
+	}
+	if a.demo {
+		a.reader = inferenceDemo{}
+		if a.context == "" && a.guided() && f.output == "" {
+			return a.runUI(cmd, screenContext, f)
+		}
+		if a.context == "" {
+			return a.fail(cmd, core.Block("CONTEXT_REQUIRED", "Choose an Inference fixture.", "Use --context demo-kind or --context demo-ocp."))
+		}
+	}
 	if a.context == "" {
 		return a.fail(cmd, core.Block("CONTEXT_REQUIRED", "A live install preview needs an explicit context.", "Use --context NAME or select a cluster in the picker."))
 	}
 	r := a.inspectLive(cmd)
 	p := core.PreviewInference(r)
-	fields := map[string]any{"result": "blocked", "eligibility": r.Eligibility(), "inspection": r}
+	fields := reviewFields(r, p, a.demo)
 	text := inspectionText(r, a.verbose)
 	if p != nil {
-		fields["preview"] = p
-		fields["result"] = "incomplete"
-		text += "\n\n" + previewText(p)
+		text += "\n\n" + previewText(p) + "\n\n" + inventoryText(p)
+		if f.output != "" {
+			if err := writeJSON(f.output, fields); err != nil {
+				return a.fail(cmd, core.Block("OUTPUT_FAILED", "Could not save review. "+err.Error(), "Choose a new writable file."))
+			}
+			text += "\n\nSaved non-executable review  " + displayField(f.output)
+		}
 	} else if !r.Failed {
 		text += "\n\n" + prerequisiteDetails(r)
 	}
@@ -44,12 +60,33 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	return Exit(1)
 }
 
+func reviewFields(r core.Inspection, p *core.InferencePreview, demo bool) map[string]any {
+	mode := "live"
+	if demo {
+		mode = "demo"
+	}
+	fields := map[string]any{"schemaVersion": 1, "mock": demo, "mode": mode, "result": "blocked", "eligibility": r.Eligibility(), "inspection": r}
+	if p != nil {
+		fields["preview"] = p
+		fields["result"] = "incomplete"
+	}
+	return fields
+}
+
 func previewText(p *core.InferencePreview) string {
 	lines := statusLines{"RHAI Inference · incomplete preview · no executable plan"}
 	lines.field("Selection", p.Bundle+" · "+p.Platform+" · direct Helm")
+	lines.field("Proposal", p.Product+" "+p.Version+" · "+p.Bundle+" "+p.BundleVersion)
 	lines.field("Endpoint", p.Endpoint)
+	lines.field("Predictor", p.Predictor)
+	lines.field("Source", p.Source)
+	lines.field("Review only", p.ReviewDigest)
 	for _, dep := range p.Providers {
-		lines.field("External", dep.Name)
+		state := "reuse pending verification"
+		if len(dep.Missing) > 0 {
+			state = "missing " + strings.Join(dep.Missing, ", ")
+		}
+		lines.field("External", dep.Name+" · "+state)
 	}
 	for i, step := range p.Steps {
 		lines = append(lines, fmt.Sprintf("%d. %s after %s", i+1, step.Name, strings.Join(step.Requires, ", ")), "   "+step.Verify)
@@ -57,6 +94,26 @@ func previewText(p *core.InferencePreview) string {
 	lines = append(lines, "", "Before planning")
 	for _, check := range p.Pending {
 		lines = append(lines, "  "+check)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func inventoryText(p *core.InferencePreview) string {
+	if p == nil {
+		return "No proposal for this target."
+	}
+	lines := []string{"Expected resources and source images", "Chart slots, lifecycle ownership and permissions need verification."}
+	for _, step := range p.Steps {
+		if step.ChartSlot == "" {
+			continue
+		}
+		lines = append(lines, "", step.Name+" "+step.Version+" · unresolved "+step.ChartSlot)
+		for _, r := range step.Resources {
+			lines = append(lines, fmt.Sprintf("  %s · %s · owner %s · %s", r.Kind, r.Scope, r.Owner, r.Permissions))
+		}
+		for _, im := range step.Images {
+			lines = append(lines, "  "+im.Name+" · "+im.Phase, "    "+im.Source)
+		}
 	}
 	return strings.Join(lines, "\n")
 }

@@ -113,7 +113,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	// always reports the complete build identity.
 	build := m.styled(secondaryStyle, ansi.Truncate("rhai "+buildInfo.Version, 22, "…"))
 	label := "Local demo · No cluster connected"
-	if m.live != nil {
+	if m.live != nil && !m.live.rehearsal {
 		label = "Live · Read-only discovery"
 	}
 	mode := " " + m.styled(secondaryStyle, label)
@@ -185,7 +185,7 @@ func (m *ui) taskBanner(width, height int) []string {
 	right := min(width-2, headerWidth)
 	title := m.styled(headingStyle, productName)
 	mode := "Local demo"
-	if m.live != nil {
+	if m.live != nil && !m.live.rehearsal {
 		mode = "Live · Read-only"
 	}
 	build := "   rhai " + buildInfo.Version

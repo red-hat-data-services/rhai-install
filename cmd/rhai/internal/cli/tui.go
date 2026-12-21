@@ -102,8 +102,9 @@ type renderPathError struct{ err *os.PathError }
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
-	if !a.demo && a.reader != nil {
-		m.live = &liveSession{ctx: cmd.Context(), reader: a.reader}
+	_, rehearsal := a.reader.(inferenceDemo)
+	if (!a.demo || rehearsal) && a.reader != nil {
+		m.live = &liveSession{ctx: cmd.Context(), reader: a.reader, rehearsal: rehearsal}
 		if f.context != "" {
 			m.set(screenReading)
 		} else {
@@ -136,7 +137,7 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Pl
 	_, err := p.Run()
 	// The picker can explicitly switch to fixtures. Label any final output
 	// with the mode that produced it.
-	a.demo = m.live == nil
+	a.demo = m.live == nil || m.live.rehearsal
 	if err != nil {
 		return a.fail(cmd, err)
 	}
@@ -856,6 +857,10 @@ func (m *ui) editingPath() bool {
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 	switch key.String() {
 	case "esc":
+		if m.live != nil {
+			m.set(screenStatus)
+			return nil
+		}
 		if m.screen == screenSaveSelection {
 			m.set(screenBlocked)
 			return nil
@@ -890,6 +895,22 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		if len(m.pathInput) > 0 {
 			if m.screen == screenSavePlan {
+				if m.live != nil {
+					r := m.live.report
+					p := core.PreviewInference(r)
+					if p == nil {
+						m.feedback = "Refresh status before saving."
+						return nil
+					}
+					path := string(m.pathInput)
+					if err := writeJSON(path, reviewFields(r, p, m.live.rehearsal)); err != nil {
+						m.feedback = "Choose a new file. " + displayField(err.Error())
+						return nil
+					}
+					m.set(screenStatus)
+					m.feedback = "Saved review  " + displayField(path)
+					return nil
+				}
 				if err := m.saveReviewedPlan(string(m.pathInput)); err != nil {
 					m.feedback = "Choose a new file. " + displayField(err.Error())
 					return nil

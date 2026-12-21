@@ -10,13 +10,20 @@ const InferenceProduct = "rhai-inference"
 // InferencePreview is deliberately separate from Plan. It describes the
 // proposed CPU graph, never an approval or a verified release inventory.
 type InferencePreview struct {
-	Product   string           `json:"product"`
-	Bundle    string           `json:"featureBundle"`
-	Platform  string           `json:"platform"`
-	Endpoint  string           `json:"endpoint"`
-	Providers []APIRequirement `json:"externalProviders"`
-	Steps     []PreviewStep    `json:"steps"`
-	Pending   []string         `json:"pending"`
+	Source        string           `json:"proposalSource"`
+	Version       string           `json:"productVersion"`
+	BundleVersion string           `json:"featureBundleVersion"`
+	Predictor     string           `json:"predictor"`
+	Deployer      string           `json:"deployer"`
+	ReviewDigest  string           `json:"reviewDigest,omitempty"`
+	Executable    bool             `json:"executable"`
+	Product       string           `json:"product"`
+	Bundle        string           `json:"featureBundle"`
+	Platform      string           `json:"platform"`
+	Endpoint      string           `json:"endpoint"`
+	Providers     []APIRequirement `json:"externalProviders"`
+	Steps         []PreviewStep    `json:"steps"`
+	Pending       []string         `json:"pending"`
 }
 
 type APIRequirement struct {
@@ -27,9 +34,13 @@ type APIRequirement struct {
 }
 
 type PreviewStep struct {
-	Name     string   `json:"name"`
-	Requires []string `json:"requires"`
-	Verify   string   `json:"verify"`
+	Version   string            `json:"version,omitempty"`
+	ChartSlot string            `json:"unresolvedChartSlot,omitempty"`
+	Resources []PreviewResource `json:"expectedResources,omitempty"`
+	Images    []PreviewImage    `json:"sourceImages,omitempty"`
+	Name      string            `json:"name"`
+	Requires  []string          `json:"requires"`
+	Verify    string            `json:"verify"`
 }
 
 // InferenceAPIs describes the default external-provider HTTPRoute path
@@ -47,21 +58,13 @@ func PreviewInference(r Inspection) *InferencePreview {
 	if r.Failed || r.ClusterID == "" || r.Installation != nil || len(r.Records) != 0 || r.Eligibility() == "blocked" {
 		return nil
 	}
-	endpoint := "HTTPRoute"
-	if r.Platform == "OpenShift" {
-		endpoint = "HTTPRoute with TLS"
-	} else if r.Platform != "Kubernetes" {
+	d, err := loadProposal(proposal)
+	if err != nil {
 		return nil
 	}
-	p := &InferencePreview{
-		Product: InferenceProduct, Bundle: "inference-serving", Platform: "linux/amd64", Endpoint: endpoint,
-		Providers: InferenceAPIs(),
-		Steps: []PreviewStep{
-			{Name: "serving prerequisites", Requires: []string{"cert-manager", "gateway-api"}, Verify: "Namespace, serving CRDs, issuer and external Gateway ready"},
-			{Name: "kserve", Requires: []string{"serving prerequisites"}, Verify: "Controller ready, webhook TLS and injected trust verified"},
-			{Name: "serving-runtimes", Requires: []string{"kserve"}, Verify: "Default CPU predictor registered and image digests verified"},
-			{Name: "workload check", Requires: []string{"serving-runtimes"}, Verify: "Regular-user prediction before commit and again after CLI exit"},
-		},
+	p, err := d.resolve(r.Platform)
+	if err != nil {
+		return nil
 	}
 	if r.Platform == "OpenShift" && !strings.HasPrefix(r.OpenShift, "4.22.") {
 		p.Pending = append(p.Pending, "Select an OpenShift 4.22 target for this pilot.")
@@ -87,5 +90,6 @@ func PreviewInference(r Inspection) *InferencePreview {
 	p.Pending = append(p.Pending,
 		"Verify provider ownership, readiness, permissions and endpoint configuration.",
 		"Match the exact target to a signed release with pinned chart and image digests.")
+	p.ReviewDigest = p.fingerprint(r)
 	return p
 }

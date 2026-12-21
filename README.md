@@ -14,7 +14,7 @@ go -C cmd/rhai run . status --context NAME --format json
 
 The picker loads local context names. Select a target to start discovery or choose **Try the demo**. The [live status guide](cmd/rhai/README.md#live-discovery) covers access requirements, blockers and incomplete verification while the [RHAI Inference product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) are being defined.
 
-For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-a-fresh-inference-install). It shows the proposed CPU installation order and outstanding checks. It exits 1 while verification is incomplete and never writes cluster resources.
+For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-a-fresh-inference-install). It shows the proposed CPU installation order, resource and image inventory, and outstanding checks. Run `rhai --demo install --product rhai-inference --dry-run` in a terminal to review and save either synthetic target offline. It exits 1 while verification is incomplete and never writes cluster resources.
 
 ```bash
 go -C cmd/rhai run . install --context NAME --dry-run

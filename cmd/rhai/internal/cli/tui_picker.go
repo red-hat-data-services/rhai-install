@@ -98,7 +98,7 @@ func (m *ui) pickerItems() []menuItem {
 	if m.live.problem != nil && m.matches("Reload kubeconfig") {
 		items = append(items, menuItem{"Reload kubeconfig", "back"})
 	}
-	if m.matches(demoLabel) {
+	if !m.live.rehearsal && m.matches(demoLabel) {
 		items = append(items, menuItem{demoLabel, "demo"})
 	}
 	return items

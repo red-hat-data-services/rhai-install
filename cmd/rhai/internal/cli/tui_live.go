@@ -16,6 +16,7 @@ import (
 // Live sessions expose only the context picker and a read-only inspection.
 // Selecting the demo discards this session before opening the fixture store.
 type liveSession struct {
+	rehearsal     bool
 	reader        ClusterReader
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -97,7 +98,7 @@ func (l *liveSession) target(key string) (pickerTarget, bool) {
 
 func (m *ui) liveMenu() []menuItem {
 	switch m.screen {
-	case screenReading:
+	case screenReading, screenSavePlan:
 		return nil
 	case screenStatus:
 		return m.statusActions()
@@ -123,7 +124,10 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "print":
 		m.live.printCommand = m.live.warning.current().command
 		return tea.Quit
-	case "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
+	case "save-review":
+		m.pathInput = nil
+		m.set(screenSavePlan)
+	case "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
 		m.openStatusPage(key)
 	case "return":
 		m.backToStatus()
@@ -139,6 +143,8 @@ func (m *ui) liveAction(key string) tea.Cmd {
 
 func (m *ui) liveLayout() (tea.View, scrollBounds) {
 	switch m.screen {
+	case screenSavePlan:
+		return m.render("Save non-executable review", displayField(m.live.report.Context)+" · New JSON file", m.feedback, "", "←/→ Move    Enter Save    Esc Back")
 	case screenReading:
 		line := "Loading cluster context…"
 		if m.live.progress != nil {
@@ -178,6 +184,9 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			title, body = "Cluster details", clusterDetails(r)
 		case m.live.page == "prerequisites":
 			title, body = "Installation prerequisites", prerequisiteDetails(r)
+		case m.live.page == "inventory":
+			title, body = "Proposed inventory", inventoryText(core.PreviewInference(r))
+			note = m.feedback
 		case m.live.page == "diagnostics":
 			title, body = "Technical diagnostics", inspectionDetails(r)
 			if r.Failed && len(r.Blockers) > 0 {
@@ -271,6 +280,8 @@ func (m *ui) statusActions() []menuItem {
 	up := menuItem{"Back to overview", "return"}
 	if n := len(l.history); n > 0 {
 		switch l.history[n-1].page {
+		case "prerequisites":
+			up.label = "Back to prerequisites"
 		case "installation":
 			up.label = "Back to installation details"
 		case "cluster":
@@ -294,7 +305,14 @@ func (m *ui) statusActions() []menuItem {
 			items = append(items, menuItem{"View installation prerequisites", "prerequisites"})
 		}
 		return append(items, menuItem{"View technical diagnostics", "diagnostics"}, retry)
-	case "diagnostics", "prerequisites", "ownership":
+	case "prerequisites":
+		if core.PreviewInference(r) != nil {
+			return []menuItem{{"Review proposed inventory", "inventory"}, up, retry}
+		}
+		return []menuItem{up, retry}
+	case "inventory":
+		return []menuItem{{"Save review as JSON", "save-review"}, up, retry}
+	case "diagnostics", "ownership":
 		return []menuItem{up, retry}
 	}
 	back := menuItem{"Choose another cluster", "back"}
@@ -337,7 +355,7 @@ func (m *ui) finishInspection(r core.Inspection) {
 		return
 	}
 	l.refreshing = false
-	if r.Failed || previous.Failed || primaryDetails(previous).key != primaryDetails(r).key || r.ClusterID != previous.ClusterID {
+	if l.page == "inventory" && core.PreviewInference(r) == nil || r.Failed || previous.Failed || primaryDetails(previous).key != primaryDetails(r).key || r.ClusterID != previous.ClusterID {
 		l.warning, m.details, l.page, l.history = nil, false, "", nil
 		return
 	}

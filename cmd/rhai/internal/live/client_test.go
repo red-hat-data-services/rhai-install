@@ -455,7 +455,12 @@ func TestInferenceWorkflow(t *testing.T) {
 				Inspection core.Inspection
 				Preview    *core.InferencePreview
 			}
-			data := run("install", "--dry-run")
+			path := filepath.Join(t.TempDir(), "review.json")
+			data := run("install", "--dry-run", "--output", path)
+			saved, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(data, saved) || !bytes.Contains(data, []byte(`"mode": "live"`)) || bytes.Contains(data, []byte("planDigest")) {
+				t.Fatal(err, string(data))
+			}
 			if err := json.Unmarshal(data, &result); err != nil || result.Preview == nil || result.Inspection.ClusterID != status.ClusterID || result.Inspection.ClusterID == "" {
 				t.Fatal(err, string(data))
 			}

@@ -63,14 +63,27 @@ Discovery requires cluster-wide list access to nodes, ConfigMaps and Helm Secret
 
 Check `eligibility` and `blockers` before proceeding. A successful read alone cannot authorize installation. The [first RHAI Inference targets](https://github.com/red-hat-data-services/rhai-install/issues/42#issuecomment-7838418265) are OpenShift 4.22 and native Kind/Kubernetes. This build cannot confirm product eligibility until [#44](https://github.com/red-hat-data-services/rhai-install/issues/44) supplies pinned platforms, required APIs, permissions, ownership and provider contracts. A missing customer-owned OLM provider must be resolved by an administrator. Discovery never creates a Subscription.
 
-Live execution and plan export remain disabled. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
+Live execution remains disabled. Saved reviews include the cluster identity and discovery results. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
 
 ### Preview a fresh Inference install
 
 From the repository root, run the combined checks against local test fixtures without a cluster.
 
 ```bash
-go -C cmd/rhai test -count=1 -v ./internal/live ./internal/cli -run 'TestPlatforms|TestInference|TestLiveModeIsolation'
+go -C cmd/rhai test -count=1 -v ./internal/core ./internal/live ./internal/cli -run 'TestPlatforms|TestInference|TestLiveModeIsolation'
+```
+
+To try the guided rehearsal with synthetic observations, run the following command in a terminal. Choose **demo-kind** or **demo-ocp**, then **View installation prerequisites**, **Review proposed inventory** and **Save review as JSON**. Use a new filename. The example versions and capacities exercise the picker and have no qualification status.
+
+```bash
+go -C cmd/rhai run . --demo install --product rhai-inference --dry-run
+```
+
+For a scripted rehearsal, run each command separately. Both return **1** with an incomplete review. Use new filenames on each run.
+
+```bash
+rhai --demo install --product rhai-inference --dry-run --context demo-kind --output kind.json
+rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
 For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. The guided equivalent is **View installation prerequisites** in the cluster overview.
@@ -78,12 +91,14 @@ For a read-only run against a real cluster, replace `NAME` with an explicit kube
 ```bash
 rhai status --context NAME --format json
 rhai install --context NAME --dry-run
-rhai install --context NAME --dry-run --format json
+rhai install --context NAME --dry-run --format json --output review.json
 ```
 
 The preview follows the [proposed CPU path](https://github.com/red-hat-data-services/rhai-install/pull/63) for `rhai-inference` and its required `inference-serving` bundle. It assumes direct Helm, an external cert-manager and an external Gateway with HTTPRoute. Discovery reads resource names and scopes from the advertised cert-manager and Gateway API v1 discovery endpoints. An API being served does not establish readiness, permission to use it or ownership. The CLI never provisions a provider or creates a Subscription.
 
-A successful status read exits 0 even when eligibility is incomplete. The install preview **exits 1** until verified release inputs are available. JSON includes the inspection and, when discovery succeeds without a known conflict, the proposed order and missing checks under `preview`. A failed read or existing installation suppresses that proposal. No approval digest is issued. Live `--output`, `--yes`, custom selections and `apply` remain unavailable. Use `--demo` to rehearse saving and applying a fixture plan.
+A successful status read exits 0 even when eligibility is incomplete. The install preview **exits 1** until verified release inputs are available. JSON includes the inspection and, when discovery succeeds without a known conflict, the proposed order and missing checks under `preview`. A failed read or existing installation suppresses that proposal. The [embedded proposal](internal/core/inference-proposal.json) keeps the default CPU graph from #63 at `4861af8`. It omits optional MaaS, managed providers and alternate endpoints. The inventory lists example resource kinds, scopes, expected owners and permissions for review. It includes source image references for installation and model startup. Chart slots remain unresolved until packaging supplies artifacts. Exact target matching, rendered resources, authorization checks and comparison with a qualified Helm deployment remain pending.
+
+With explicit `--dry-run`, `--output FILE` saves the same JSON as `--format json` to a new private file. Compare `preview.reviewDigest` across runs to detect changes to the proposal, cluster identity, platform versions, capacity or observed provider APIs. Context aliases are ignored. The review has `executable: false`, contains no approval digest and cannot be applied. Inspect `result` for `incomplete` versus `blocked`. A blocked attempt creates no review file. Live `--yes`, custom selections and `apply` remain unavailable.
 
 ## Install and verify the CLI
 

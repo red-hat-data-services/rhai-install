@@ -138,6 +138,25 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 }
 
 func (a *app) suggestions(cmd *cobra.Command, key string) []string {
+	if cmd.Name() == "install" {
+		if key == "product" {
+			if a.demo {
+				return []string{mock.Product, core.InferenceProduct}
+			}
+			return []string{core.InferenceProduct}
+		}
+		if product, _ := cmd.Flags().GetString("product"); a.demo && product == core.InferenceProduct {
+			switch key {
+			case "context":
+				return []string{"demo-kind", "demo-ocp"}
+			case "deployer":
+				return []string{"direct"}
+			case "format":
+				return []string{"text", "json"}
+			}
+			return nil
+		}
+	}
 	if !a.demo {
 		if key == "format" {
 			return []string{"text", "json"}

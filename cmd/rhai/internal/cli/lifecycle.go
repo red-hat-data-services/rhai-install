@@ -104,7 +104,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Preview RHAI Inference or install OpenShift AI with --demo"}[operation], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if operation == "install" && !a.demo {
+			if operation == "install" && (!a.demo || product == core.InferenceProduct) {
 				return a.previewInstall(cmd, f, product, yes)
 			}
 			if !cmd.Flags().Changed("product") && operation == "install" {
@@ -191,12 +191,13 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	flags.BoolVar(&yes, "yes", false, "approve the resolved direct plan")
 	if operation == "install" {
 		cmd.Example = `  rhai install --context NAME --dry-run
+  rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json`
-		flags.StringVar(&product, "product", "", "live preview: rhai-inference, demo: openshift-ai")
+		flags.StringVar(&product, "product", "", "rhai-inference for preview or openshift-ai for the default demo")
 		flags.Lookup("dry-run").Usage = "inspect live prerequisites and proposed order, or preview a demo install"
-		flags.Lookup("output").Usage = "save a demo plan (--demo only)"
-		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Release, selection, export and execution options require --demo."
+		flags.Lookup("output").Usage = "save a new Inference review with --dry-run or a demo plan"
+		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets."
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
 		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json
