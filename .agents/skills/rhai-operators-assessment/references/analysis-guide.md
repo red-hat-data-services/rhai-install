@@ -255,78 +255,27 @@ a technical one. The assessment records both the technical finding
 
 ## Required checks
 
-- **Shared service consolidation**: when a component deploys or requires
-  its own database, evaluate whether it could use a **shared database
-  chart** or the **Database Service** instead. The preferred pattern:
-
-  1. **External database** (simplest): point at an existing PostgreSQL
-     instance — a cluster-level database, a managed cloud service, or
-     an org-wide shared instance. The component's chart just takes
-     `externalDatabase.uri` — no database engine deployed, no subchart,
-     no lifecycle to manage.
-
-  2. **Shared singleton PostgreSQL chart**: a well-tested PostgreSQL
-     chart declared as a **singleton dependency** in the feature-bundle
-     metadata. Components that need a database declare
-     `requires: postgresql` — the CLI's dependency resolver deploys
-     the shared chart on first need and reuses it for every subsequent
-     component:
-
-     ```text
-     rhai install mlflow
-       → postgresql (singleton) not present → deploying shared chart
-       → creating database "mlflow", running migrations
-       → creating connection Secret
-       → rendering MLflow chart pointing at the shared instance
-
-     rhai install model-registry
-       → postgresql (singleton) already present → skipping deployment
-       → creating database "model_registry", running migrations
-       → creating connection Secret
-       → rendering Model Registry chart pointing at the shared instance
-     ```
-
-     The user never installs PostgreSQL explicitly — it's an
-     implementation detail of the dependency graph. One instance
-     serves all components; the CLI provisions databases and schemas
-     within it.
-
-     **Conditional**: if the user provides an external database for a
-     component (`externalDatabase.uri`), the shared PostgreSQL is not
-     deployed for that component. The singleton is only deployed when
-     at least one component needs a database without an external
-     override. Feature bundles declare:
-
-     ```yaml
-     requires:
-       postgresql: singleton   # only if no externalDatabase.uri
-     database:
-       name: mlflow
-       migrations: true
-     ```
-
-  3. **Database Service** (advanced): for components that need
-     engine lifecycle management, credential rotation with consumer
-     notification, multi-tenant firewall, or claim-based provisioning,
-     the shared `DatabaseClaim` API is the right abstraction.
-
-  Record the consolidation opportunity with the specific database
-  engine it replaces and which pattern (subchart or DatabaseClaim)
-  fits best.
+- **Shared service consolidation**. Record the engine and current owner
+  from the component evidence. Compare retaining it with an external
+  database, a shared provider within one installation and Database Service
+  where applicable. Identify who provisions each database, rotates
+  credentials, isolates tenants and recovers data. Require evidence for
+  engine compatibility, migration, rollback and removal of one consumer.
+  Keep [cross-product sharing](../../../../docs/pilot-proposal.md#installer-managed-sharing-across-products)
+  separate from reuse within one installation. Treat untested options
+  as hypotheses.
 - **Global cluster configuration**: the platform operator today projects
   shared values (gateway domain, OIDC issuer URL, platform version,
   trusted CA bundle, applications namespace) into every module CR and
   operator Deployment. When the platform operator retires, evaluate
   where these values live:
 
-  - **Static values** (platform type, namespace names, feature flags):
-    a ConfigMap in Git, synced by Argo CD. The CLI writes initial
-    values at install time; changes go through Git.
-  - **Dynamic values** (gateway domain from GatewayConfig status, CA
-    bundles from cert-manager): written by the owning component into
-    a well-known ConfigMap that other components read. The gateway
-    operator writes the domain; cert-manager/trust-manager writes
-    the CA bundle.
+  - **Static values** (platform type, namespace names, feature flags)
+    come from reviewed inputs for direct execution or GitOps.
+  - **Dynamic values** need an owner and a refresh path. For example,
+    identify who publishes the gateway domain and who reloads CA bundles.
+    Distinguish [proposed certificate duties](../../../../docs/adr/0010-standardize-certificate-management.md)
+    from wiring observed at the assessed revision.
   - **Secrets** (OIDC client secrets, database credentials): Secrets
     created by the CLI or external-secret operators, referenced by
     component charts.

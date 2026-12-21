@@ -19,36 +19,39 @@ Each subcomponent is evaluated through four lenses, in order:
    instances? Does anything else read it? Does it provide lifecycle
    value beyond what Argo CD gives?
 
-2. **Is the controller a Deployment wrapper?** — Does it only do
-   `CR spec → render Deployments/Services/ConfigMaps → apply`? If so,
-   Helm + Argo CD produces the same result with zero loss.
+2. **What can Helm render?** Identify static objects and the owner of any
+   later changes, including user-created resources and certificate rotation.
 
-3. **What is the disposal?** — Argo CD (chart + Git), upstream stays,
-   or genuinely complex stays.
+3. **Who takes over each duty?** Distinguish finite installation steps
+   from ongoing reconciliation. Verify that each trigger still has an owner.
 
-4. **Can the database be consolidated?** — Does the component deploy
-   its own PostgreSQL when a shared singleton could serve it?
+4. **Can consumers share a database?** Check engine compatibility, isolation,
+   ownership and recovery for the specific consumers.
 
 ## The gist: can each component become just a Helm chart?
 
-| Component | Helm likelihood | What stays | Why |
+Each row summarizes the linked report's replacement finding and confidence
+for the whole component. Rendering a wrapper with Helm can still leave a
+controller responsible for user workloads.
+
+| Component | Replacement | Confidence | Remaining duty or open question |
 | --- | --- | --- | --- |
-| MLflow | **HIGH** (undetermined) | Nothing proposed | Operator earns nothing bespoke; chart + CLI + reloader proposed but unvalidated |
-| Dashboard | **HIGH** with lifecycle automation | Module visibility and namespace RBAC | The chart packages the operator. Static values lose live module gating. |
-| AI Pipelines | **HIGH** with lifecycle automation | Per-project installs, health checks and certificate rotation | Users can create DSPAs after installation, including through the dashboard. |
-| Model Registry | **HIGH** (undetermined) | Activation containment, TLS reaction | Catalog rendering is chart-able; containment and TLS duties have no established replacement |
-| OGX | **MEDIUM** | Upstream controller (ogx-ai ★29) | Deployment wrapper from a small community; product decision on fork cost |
-| MCP Lifecycle | **MEDIUM** (unconfirmed) | Possibly nothing | May be a template renderer; Argo CD replacement unconfirmed pending deeper analysis |
-| Ray | **LOW** (wrapper: HIGH) | **kuberay** ★2.8k | Wrapper is Helm-able; upstream controller reconciles user RayClusters |
-| Workbenches | **LOW** (wrapper: HIGH) | **notebook-controller** (Kubeflow) | Wrapper is Helm-able; upstream controller reconciles user Notebooks |
-| Trainer | **LOW** (wrapper: HIGH) | **TrainJob controller** ★2.3k | Wrapper is Helm-able; upstream controller does runtime resolution |
-| Spark | **LOW** (wrapper: HIGH) | **spark-operator** ★3.2k | Wrapper is Helm-able; upstream controller does submission lifecycle |
-| Feast | **LOW** (wrapper: HIGH) | **feast-operator** ★7.4k + dc-controller | Wrapper is Helm-able; domain controllers reconcile user CRs |
-| TrustyAI | **LOW** | **TAS** + **EvalHub** | The December 11 review reports TAS patching sibling deployments every 30s. EvalHub integrates with Kueue. |
-| AI Gateway | **LOW** | **MaaS** + **Grid** + **gateway ctrl** | Three sub-controllers do domain work; only batch-gateway is Helm-able |
-| KServe | **VERY LOW** | **Everything** | Upstream controller + odh-model-controller + node agents + wrapper with bespoke hardware presets |
-| Database Service | **VERY LOW** | **Entire operator** | Stateful engine lifecycle, credential rotation, tenant firewall |
-| Monitoring | **VERY LOW** | **Entire operator** | Accelerator collectors tied to live cluster GPU state |
+| [MLflow](operators/mlflow.md) | Undetermined | Medium | Verify Secret rotation and instance scope before replacing the operator. |
+| [Dashboard](operators/dashboard.md) | Chart + lifecycle automation | Medium | Account for module visibility and namespace RBAC consent. |
+| [AI Pipelines](operators/aipipelines.md) | Chart + lifecycle automation | Medium | Handle per-project creation, health checks and certificate rotation. |
+| [Model Registry](operators/model-registry.md) | Undetermined | Medium | Resolve failed activation and TLS profile changes. |
+| [OGX](operators/ogx.md) | Component-specific controller remains | Medium | Account for the upstream controller and the maintenance cost of replacing it. |
+| [MCP Lifecycle](operators/mcp-lifecycle.md) | Undetermined | Medium | Verify what the controller reconciles before assigning a replacement. |
+| [Ray](operators/ray.md) | Component-specific controller remains | Medium | KubeRay reconciles user RayClusters. |
+| [Workbenches](operators/workbenches.md) | Component-specific controller remains | Medium | The notebook controller reconciles user Notebooks. |
+| [Trainer](operators/trainer.md) | Component-specific controller remains | Medium | The TrainJob controller resolves training runtimes. |
+| [Spark](operators/spark-operator.md) | Component-specific controller remains | Medium | The Spark operator manages submission and execution. |
+| [Feast](operators/feast.md) | Component-specific controller remains | Medium | Feast and Data Connect controllers manage user resources. |
+| [TrustyAI](operators/trustyai.md) | Component-specific controller remains | Medium | The December 11 review reports TAS patching sibling deployments. EvalHub integrates with Kueue. |
+| [AI Gateway](operators/aigateway.md) | Component-specific controller remains | Medium | MaaS, Grid and gateway controllers manage tenants and routing. |
+| [KServe](operators/kserve.md) | Component-specific controller remains | Medium | Serving controllers manage user workloads and hardware-specific presets. |
+| [Database Service](operators/databaseservice.md) | Component-specific controller remains | Medium | The operator manages engines, credential rotation and tenant isolation. |
+| [Monitoring](operators/monitoring.md) | Component-specific controller remains | Medium | Collector configuration follows live GPU state. |
 
 The December 16 assessment confirmed **no chart-only replacements**.
 Of the 16 components, **11 retain a component controller**, **2 need a chart plus
@@ -61,8 +64,18 @@ each module wrapper while the domain controllers continue to reconcile user requ
 
 ## De-operatorization examples
 
-These proposals show the target `rhai` CLI and underlying Helm commands.
-The commands illustrate installation only.
+The [installer](../cli/cli-interface.md#rhai-install) selects a product and
+feature bundles. From the repository root, preview adding AI Pipelines to the default
+selection on a fresh [mock fixture](../../cmd/rhai/reference.md#rhai-install).
+
+```sh
+RHAI_MOCK_STATE="$(mktemp -d)/state.json" go -C cmd/rhai run . --demo install --context demo-direct --release 3.7.0 --enable ai-pipelines --dry-run
+```
+
+That preview selects a capability. Creating a pipeline application in a
+user project is a separate action. The four comparisons below show how
+a chart might express selected settings. The Helm paths and values are
+illustrative and require charts outside this repository.
 
 ### MLflow
 
@@ -78,13 +91,7 @@ spec:
   artifactsDestination: s3://mlflow-artifacts
 ```
 
-**After** (CLI):
-
-```sh
-rhai install mlflow --namespace project-x
-```
-
-**After** (Helm):
+**Proposed chart inputs**
 
 ```sh
 helm install mlflow ./charts/mlflow \
@@ -93,10 +100,10 @@ helm install mlflow ./charts/mlflow \
   --set artifactsDestination=s3://mlflow-artifacts
 ```
 
-The CLI resolves the `postgresql` singleton dependency, creates a
-per-instance database (`mlflow_project_x`), runs schema migrations,
-renders the chart, and registers the Argo CD Application. With plain
-Helm, you manage the database and migrations yourself.
+This example assumes an existing database. The deployment plan would
+need to identify who creates each database and runs schema migrations.
+The [observed chart](../inventory/components/mlflowoperator/mlflow-tracking.yaml)
+requires an external database.
 
 Status: proposal only. The MLflow report keeps replacement
 **undetermined** pending the secret-rotation POC (Reloader vs the
@@ -120,13 +127,7 @@ spec:
     domain: apps.example.com
 ```
 
-**After** (CLI):
-
-```sh
-rhai install dashboard --namespace opendatahub
-```
-
-**After** (Helm):
+**Proposed chart inputs**
 
 ```sh
 helm install dashboard ./charts/dashboard \
@@ -135,9 +136,9 @@ helm install dashboard ./charts/dashboard \
   --set oidc.issuerUrl=https://idp.example.com
 ```
 
-The CLI reads the gateway domain and OIDC issuer from the global
-configuration (Git-managed ConfigMap). With plain Helm, you pass them
-as values. The [Dashboard assessment](operators/dashboard.md) leaves
+The integration contract would need to supply the gateway domain and
+OIDC issuer and identify who refreshes them when they change.
+The [Dashboard assessment](operators/dashboard.md) leaves
 two tasks open. Automation must account for module demand in `ENABLED_APPS`
 and obtain consent for namespace RBAC. The backend still reads cluster APIs.
 
@@ -161,13 +162,7 @@ spec:
       deploy: true
 ```
 
-**After** (CLI):
-
-```sh
-rhai install dsp --namespace project-x
-```
-
-**After** (Helm):
+**Proposed chart inputs**
 
 ```sh
 helm install dsp-x ./charts/dsp \
@@ -177,10 +172,9 @@ helm install dsp-x ./charts/dsp \
   --set mlflow.endpoint=https://mlflow.apps.example.com
 ```
 
-The CLI resolves the `postgresql` singleton, creates the database,
-configures the MLflow tracking plugin from global config, and renders
-the chart. With plain Helm, you pass the database URI, storage
-config, and MLflow endpoint as values.
+Moving the example DSPA from MariaDB to PostgreSQL would require a
+qualified data migration and recovery plan. The chart also needs storage
+settings and a verified MLflow endpoint.
 
 The [AI Pipelines proposal](operators/aipipelines.md) would replace
 user-created DSPAs with one Argo CD Application per project. This change
@@ -204,13 +198,7 @@ spec:
     - data-scientists
 ```
 
-**After** (CLI):
-
-```sh
-rhai install model-registry --namespace project-x
-```
-
-**After** (Helm):
+**Proposed chart inputs**
 
 ```sh
 helm install model-registry-x ./charts/model-registry \
@@ -220,10 +208,9 @@ helm install model-registry-x ./charts/model-registry \
   --set tls.certManager.issuerName=platform-ca
 ```
 
-The CLI resolves the `postgresql` singleton, creates the database,
-provisions TLS via cert-manager, and renders the chart. With plain
-Helm, you pass the database URI, admin groups, and TLS issuer as
-values.
+The chart would need a database connection, admin groups and a qualified
+issuer. The [certificate contract](../adr/0010-standardize-certificate-management.md)
+also calls for explicit trust sources and a consumer reload owner.
 
 Status: proposal only. The Model Registry report keeps replacement
 **undetermined**: failed-activation containment (the controller gates
@@ -236,21 +223,12 @@ proposed target, not an established one.
 
 ### What all four have in common
 
-The operator was doing: `CR spec → parameters → render templates →
-apply → check readiness`. The CLI does: `resolve dependencies →
-provision database → run migrations → render chart → register Argo CD
-Application`. Plain Helm does: `values → render → apply`. Argo CD
-handles sync, health checking, and self-healing in both cases.
-
-Beyond standard chart rendering, the CLI adds:
-
-1. **Database provisioning** — creates the database in the shared
-   PostgreSQL and wires the connection
-2. **Schema migrations** — runs them at install time
-3. **Credential rotation** — adds a Reloader annotation to the
-   Deployment
-4. **Global configuration** — reads gateway domain, OIDC issuer, and
-   CA bundles from the shared ConfigMap and renders them into values
+[ADR 0003](../adr/0003-helm-orchestration-and-journal.md) proposes one
+plan for the selected features. Direct execution manages native Helm
+releases. GitOps uses independently reconcilable applications and a
+reviewed runner for finite steps. In either mode, name the owner of
+migrations, tenant creation, health checks and credential refresh.
+A chart rendering successfully proves only that it produced manifests.
 
 ## Subcomponent findings
 
@@ -274,10 +252,9 @@ ecosystem, and their controllers do real work:
 | `Kserve` wrapper | Interface to hardware-aware presets | Node/DRA watches, preset self-heal |
 | `grid.praxis.fast` | "Configure multi-site routing" | Multi-site routing derivation |
 
-### Deployment-wrapper CRDs (9)
+### Deployment-wrapper candidates
 
-Helm and Argo CD could take over the rendering and deployment of these
-resources. The component assessments cover the remaining lifecycle duties.
+Helm could render these resources for direct or GitOps deployment. The component assessments cover the remaining lifecycle duties.
 
 | CRD | What the controller renders | Helm equivalent |
 | --- | --- | --- |
@@ -289,14 +266,13 @@ resources. The component assessments cover the remaining lifecycle duties.
 | `DataConnectService` | REST + Flight Deployments + PostgreSQL | Chart with PostgreSQL |
 | Module wrapper CRDs (6+) | Operand manifests | Helm values |
 
-### CRDs that should not exist (9)
+### Module APIs to review
 
-Pure configuration wrappers — admin-created, nothing reads them, no
-abstraction value. Delete the CRD; use Helm values:
-
-FeastOperator, Dashboard, Workbenches, Trainer, Ray, AIGateway,
-MCPLifecycleOperator, TrustyAI module, MLflowOperator (module CRs
-whose only purpose is carrying installer configuration).
+The earlier proposal identified FeastOperator, Dashboard, Workbenches,
+Trainer, Ray, AIGateway, MCPLifecycleOperator, TrustyAI and MLflowOperator
+as candidates for installer configuration. Before retiring a CRD, identify
+every reader, map its settings, preserve existing resources and qualify
+the handoff and return path.
 
 ## Database consolidation
 
@@ -308,24 +284,24 @@ Where supported, preserve the option of an external service. Before sharing a Po
 instance, validate engine compatibility, tenant isolation, migrations and rollback.
 In particular, moving a MariaDB workload requires a tested migration path.
 
-**The pattern**: feature bundles declare `requires: postgresql:
-singleton` + `database: {name, migrations}`. The CLI's dependency
-resolver deploys the shared chart on first need, provisions each
-component's database within it, runs migrations, creates connection
-Secrets, and renders component charts with `externalDatabase.uri`.
-If the user provides an external database, the singleton is not
-deployed for that component. **The user never installs PostgreSQL
-explicitly — it's a dependency-graph implementation detail.**
+For two features in one installation, compare an existing external
+database, an installer-managed provider and [Database Service](operators/databaseservice.md).
+Name the owner of each schema, credentials, rotation and recovery. Test
+disabling one feature while the other keeps serving. A customer-owned
+database stays under its existing owner. Installer-managed sharing
+[across products](../pilot-proposal.md#installer-managed-sharing-across-products)
+is a separate, deferred experiment.
 
 ## Global cluster configuration
 
-When the platform operator retires, its value-projection duties move
-to a split mechanism:
+Possible owners for values currently projected by the platform operator follow.
+Verify each source and refresh path against the component contract.
 
 | Value type | Example | Mechanism |
 | --- | --- | --- |
-| Static | platform type, namespaces, feature flags | ConfigMap in Git → Argo CD |
-| Dynamic (owned) | gateway domain, CA bundles | Owning component writes well-known ConfigMap |
+| Static | platform type, namespaces, feature flags | Approved release inputs applied directly or through GitOps |
+| Dynamic | gateway domain | Gateway owner publishes the value and consumers refresh it |
+| Application trust | CA bundles | trust-manager distributes bundles and each consumer reloads them under ADR 0010 |
 | Secrets | OIDC clients, DB credentials | CLI-created or external-secrets |
 | CLI-resolved | database URIs, endpoint URLs | Computed at install time → chart values |
 
@@ -363,30 +339,11 @@ first-class platform components, not treated as removable wrappers.
 
 ## The architectural conclusion
 
-The platform should have **~12 CRDs**, not ~30. The CRDs that earn
-their place are the product's user-facing API — they express intent,
-serve end users, and their controllers do real work. The rest are
-indirection layers over what Helm + Argo CD already do.
+Move static rendering into charts where the evidence supports it. Keep
+ongoing work with a named controller or service and test how it responds
+after the installer exits. A wrapper can retire only when the replacement
+preserves its consumers, lifecycle duties and recovery path.
 
-**Fewer, better CRDs beat many thin wrappers.** Each CRD carries
-ongoing maintenance cost (schema evolution, controller code, RBAC,
-docs, tests). The platform's API surface should be curated, not
-maximized.
-
-The target architecture:
-
-- **Chart + Argo CD** for everything static or Deployment-wrapper
-- **CLI lifecycle stages** for migrations, database provisioning, teardown
-- **Upstream controllers** via their own charts (the product)
-- **RHAI-only companions** for platform differentiation
-- **One shared PostgreSQL** resolved by the dependency graph
-
-**No new infrastructure is built.** No generic CR-to-Helm companion.
-If a config is static, it goes in Git (Argo CD). If it's dynamic, the
-upstream controller or the RHAI-only companion already handles it.
-If neither applies, redesign the config to be static.
-
-The shared infrastructure (PostgreSQL, gateway configuration, CA
-bundles) should be **singleton dependencies resolved by the CLI**,
-not per-component deployments. One PostgreSQL instance serves all
-components; the CLI provisions databases and schemas within it.
+Use the [pilot](../pilot-proposal.md#check-dependency-selection-within-one-product)
+to test dependency ownership before proposing database consolidation.
+The assessment leaves the engine, provider and sharing boundary open.

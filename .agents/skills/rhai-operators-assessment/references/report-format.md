@@ -150,8 +150,7 @@ understanding the body.
 
 Use tables to compare concise findings, not to store the investigation.
 
-- **At most four columns; three when sufficient.** (The index's five
-  columns are fixed and unaffected.) One row = one duty/resource/
+- **At most four columns; three when sufficient.** One row = one duty/resource/
   interaction/finding; split mixed rows.
 - Plain headers, meaningful names, short statements. An internal ID may
   accompany a name but must never be the only clue.
@@ -262,56 +261,36 @@ disposal, database consolidation). Links to this skill.
 
 ### 3. The gist: can each component become just a Helm chart?
 
-A digestible summary table — the first thing a reader sees:
+Use one row per component in the summary table.
 
-`Component | Helm likelihood | What stays | Why`
+`Component | Replacement | Confidence | Remaining duty or open question`
 
-- **Helm likelihood**: HIGH (pure Helm + Argo CD), MEDIUM (replaceable
-  with modest divergence cost), LOW (wrapper Helm-able but upstream
-  controller stays), VERY LOW (multiple controllers must stay).
-- **What stays**: the controller or controllers that cannot be replaced
-  (upstream name + community size, or RHAI companion name).
-- **Why**: one sentence explaining the verdict.
+Link the component name to `operators/<slug>.md`. Copy confidence from
+frontmatter and use the [replacement category](#replacement-categories)
+display label for the whole report's `replacement` value.
 
-Follow with a one-paragraph summary: "~N can become pure Helm, ~N lose
-their wrapper but keep the upstream controller, ~N genuinely need
-controllers."
+Summarize the decisive duty or evidence gap. Keep cardinality per
+subcomponent in the report. Count verdicts from those rows and verify
+the totals. Preserve unrelated rows on a selected refresh.
 
-### 4. Subcomponent findings
+### 4. De-operatorization examples
 
-The detailed analysis:
+Compare the current resource with candidate chart inputs. Use a real
+product and feature selection for an installer example. Label hypothetical
+charts and workflow sketches clearly. Keep namespace arguments on Helm
+examples where applicable. Distinguish enabling a feature from creating a
+tenant resource after installation.
 
-- **CRDs that earn their place** (table with CRD, why it earns its
-  place, what the controller does)
-- **Deployment-wrapper CRDs** (table with CRD, what it renders, Helm
-  equivalent)
-- **CRDs that should not exist** (list)
+Explain how direct Helm releases and GitOps applications would handle
+deployment. Identify who would own migrations, credentials, refresh and
+new tenant requests in each case. Record any unverified replacement.
 
-### 5. De-operatorization examples
+### 5. Subcomponent findings
 
-Concrete before/after for each HIGH-likelihood component. For every
-component, show BOTH:
-
-- **After (CLI)**: `rhai install <component> --namespace <ns>`
-- **After (Helm)**: `helm install <name> ./charts/<chart> --namespace <ns> --set ...`
-
-Rules:
-
-- `--namespace` is ALWAYS required — both CLI and Helm; no silent
-  defaults.
-- CLI and Helm are shown side by side for every component, never one
-  or the other.
-- Note what the CLI does beyond Helm (dependency resolution, database
-  provisioning, migrations, global config).
-- Note what the operator did that neither covers (rotation → Reloader,
-  status → Argo CD health, etc.).
-- MLflow is NOT a singleton — it takes `--namespace` like any other
-  multi-instance component.
-
-End with a "what all have in common" section: the operator was doing
-`CR spec → render → apply`; the CLI does `resolve deps → provision →
-render → register`; Helm does `values → render → apply`; Argo CD does
-sync + health + self-heal.
+Group user-facing APIs, chart rendering candidates and module APIs to
+review. Describe what the controller does, how a chart could replace
+rendering and which consumers would still need the API. Derive counts
+from the evidence and identify overlapping groups.
 
 ### 6. Database consolidation
 
@@ -330,18 +309,5 @@ Keep upstream lookup facts in component records.
 
 ### 9. The architectural conclusion
 
-The bottom line: ~12 CRDs earn their place, ~18 are indirection
-layers. Fewer, better CRDs beat many thin wrappers. No new
-infrastructure. Target architecture in bullet form.
-
----
-
-For the detailed per-component rows:
-
-`Component | Findings | Cardinality | Replaceability | Confidence | Remaining machinery / blocker`
-
-- Component cells carry only the component name; the Findings cell links
-  the report (`operators/<slug>.md`). Scope and baseline labels live in the
-  report, not the index cell.
-- One row per assessed component; no fabricated scores for unassessed
-  components; updating one component preserves unrelated rows.
+Summarize the changes supported by the reports. Keep unresolved ownership,
+controller replacement and database consolidation decisions explicit.
