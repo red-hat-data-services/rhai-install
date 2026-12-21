@@ -137,6 +137,12 @@ func (s scan) inspect(req *Requirements) *core.Problem {
 		return p
 	}
 	if req == nil || len(req.Versions) == 0 {
+		if len(r.Blockers) == 0 {
+			s.progress("Checking inference provider APIs")
+			if p := s.inferenceAPIs(groups); p != nil {
+				return p
+			}
+		}
 		r.Blockers = append(r.Blockers, core.Block("REQUIREMENTS_PENDING", "This preview cannot verify all product requirements.", "Use a build with verified prerequisites before installing."))
 		return nil
 	}
@@ -399,4 +405,32 @@ func (s scan) operators(req *Requirements, evidence *installationEvidence) *core
 
 func (s scan) missingProvider(dep Provider) {
 	s.report.Blockers = append(s.report.Blockers, core.Block("PROVIDER_NOT_READY", dep.Package+" is missing or incompatible.", fmt.Sprintf("Ask the administrator to verify package %s, channel %s in %s and APIs %s, then retry.", dep.Package, dep.Channel, dep.Namespace, strings.Join(dep.APIs, ", "))))
+}
+
+// Check resource discovery only. Serving a CRD does not demonstrate a
+// working controller or permission to adopt the provider.
+func (s scan) inferenceAPIs(groups metav1.APIGroupList) *core.Problem {
+	s.report.ServedAPIs = make(map[string][]string)
+	for _, dep := range core.InferenceAPIs() {
+		group, _, _ := strings.Cut(dep.GroupVersion, "/")
+		found := []string{}
+		if hasGroup(groups, group) {
+			var resources metav1.APIResourceList
+			if p := s.get("/apis/"+dep.GroupVersion, jsonType, &resources); p != nil {
+				return p
+			}
+			if resources.GroupVersion != dep.GroupVersion || resources.APIResources == nil {
+				return incomplete(dep.GroupVersion)
+			}
+			for _, name := range dep.Resources {
+				if slices.ContainsFunc(resources.APIResources, func(a metav1.APIResource) bool {
+					return a.Name == name && a.Namespaced == (name != "gatewayclasses" && name != "clusterissuers")
+				}) {
+					found = append(found, name)
+				}
+			}
+		}
+		s.report.ServedAPIs[dep.GroupVersion] = found
+	}
+	return nil
 }

@@ -9,7 +9,7 @@ role: architecture decision record
 
 ## Context
 
-[ADR 0002](0002-poc-monorepo.md) proposes keeping the installer, project-maintained charts and product composition in one repository. The first Model serving install needs all three. A contributor should be able to trace a selected runtime back to its source definition and identify which products need testing when that definition changes.
+[ADR 0002](0002-poc-monorepo.md) proposes keeping the installer, project-maintained charts and product composition in one repository. The [first live RHAI Inference install](../pilot-proposal.md#first-live-poc) needs all three. A contributor should be able to trace a selected runtime back to its source definition and identify which products need testing when that definition changes.
 
 ## Proposed decision
 
@@ -40,7 +40,7 @@ Reference component applications and externally maintained charts at their sourc
 
 ### Trace a Model serving change
 
-The first CPU-only Model serving install would use the following source directories. The pilot still needs to select a runtime and release versions.
+This separate OpenShift AI example illustrates the same layout for a CPU-only Model serving installation.
 
 ```text
 feature-bundles/model-serving/

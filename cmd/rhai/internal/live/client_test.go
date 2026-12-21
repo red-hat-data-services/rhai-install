@@ -1,7 +1,9 @@
-package live
+package live_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/cli"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/live"
 )
 
 const (
@@ -48,7 +54,7 @@ func serve(t *testing.T, endpoints map[string]string) *atomic.Int32 {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		if r.URL.Path == "/api/v1/secrets" || r.URL.Path == "/api/v1/configmaps" {
-			if r.Header.Get("Accept") != metadataOnly {
+			if r.Header.Get("Accept") != "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1" {
 				t.Error("requested object contents")
 			}
 			if r.URL.Path == "/api/v1/secrets" && r.URL.Query().Get("labelSelector") != "owner=helm" {
@@ -108,7 +114,7 @@ func TestPlatforms(t *testing.T) {
 	for _, test := range []struct{ platform, version, id string }{{"OpenShift", "4.22.1", "ocp-test"}, {"Kubernetes", "v1.36.1", "namespace-uid"}} {
 		t.Run(test.platform, func(t *testing.T) {
 			calls := serve(t, responses(test.platform == "OpenShift"))
-			c := Client{}
+			c := live.Client{}
 			targets, p := c.Contexts()
 			if p != nil || len(targets) != 2 || !targets[1].Current || targets[0].Name != "alternate" || calls.Load() != 0 {
 				t.Fatal(targets, p)
@@ -123,7 +129,7 @@ func TestPlatforms(t *testing.T) {
 			if r.Eligibility() != "incomplete" || r.Context != "demo-helm" || r.ClusterID != test.id || r.Platform != test.platform || r.ReadyNodes != 1 || r.CPU != "3500m" || r.Memory != "8Gi" {
 				t.Fatalf("%+v", r)
 			}
-			c.Requirements = &Requirements{Platform: test.platform, Versions: []string{test.version}}
+			c.Requirements = &live.Requirements{Platform: test.platform, Versions: []string{test.version}}
 			if got := c.Inspect(t.Context(), "alternate", nil); got.Eligibility() != "eligible" || got.Context != "alternate" {
 				t.Fatalf("%+v", got)
 			}
@@ -150,7 +156,7 @@ func TestDiscoveryFailures(t *testing.T) {
 			api := responses(tc.path != namespace)
 			api[tc.path] = tc.body
 			serve(t, api)
-			r := (Client{}).Inspect(t.Context(), "", nil)
+			r := (live.Client{}).Inspect(t.Context(), "", nil)
 			data, _ := json.Marshal(r)
 			if !r.Failed || r.Eligibility() != "unknown" || r.Blockers[0].Reason != tc.reason || strings.Contains(string(data), "sensitive") || strings.Contains(string(data), "test-only") {
 				t.Fatal(string(data))
@@ -192,7 +198,7 @@ func TestFreshInstallBlockers(t *testing.T) {
 				api[key] = `{"kind":"PartialObjectMetadataList","items":[{"metadata":{"name":"rhai-run-abc"}}]}`
 			}
 			serve(t, api)
-			r := (Client{}).Inspect(t.Context(), "", nil)
+			r := (live.Client{}).Inspect(t.Context(), "", nil)
 			if r.Eligibility() != "blocked" || len(r.Blockers) != 2 {
 				t.Fatalf("%+v", r)
 			}
@@ -201,8 +207,8 @@ func TestFreshInstallBlockers(t *testing.T) {
 }
 
 func TestCustomerOwnedOperator(t *testing.T) {
-	dep := Provider{Package: "test-operator", Namespace: "test-ns", Channel: "stable", APIs: []string{"test.io/v1/widgets"}}
-	client := Client{Requirements: &Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}, Providers: []Provider{dep}}}
+	dep := live.Provider{Package: "test-operator", Namespace: "test-ns", Channel: "stable", APIs: []string{"test.io/v1/widgets"}}
+	client := live.Client{Requirements: &live.Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}, Providers: []live.Provider{dep}}}
 	for _, state := range []string{"missing", "no-olm", "ready"} {
 		ready := state == "ready"
 		api := responses(true)
@@ -238,7 +244,7 @@ func TestCustomerOwnedOperator(t *testing.T) {
 
 func TestNativeTargetSkipsOpenShiftBindings(t *testing.T) {
 	serve(t, responses(false))
-	c := Client{Requirements: &Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}, Providers: []Provider{{Package: "ocp-only"}}}}
+	c := live.Client{Requirements: &live.Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}, Providers: []live.Provider{{Package: "ocp-only"}}}}
 	got := c.Inspect(t.Context(), "", nil)
 	if got.Eligibility() != "blocked" || len(got.Blockers) != 1 || got.Blockers[0].Reason != "UNSUPPORTED_VERSION" {
 		t.Fatal(got)
@@ -288,7 +294,7 @@ func TestInstallationEvidence(t *testing.T) {
 			api[olm+"clusterserviceversions"] = `{"items":[` + csv + `]}`
 			serve(t, api)
 			var stages []string
-			r := (Client{}).Inspect(t.Context(), "", func(s string) { stages = append(stages, s) })
+			r := (live.Client{}).Inspect(t.Context(), "", func(s string) { stages = append(stages, s) })
 			if r.Eligibility() != "blocked" || r.Installation == nil || r.Installation.Readiness != tc.want || r.PlatformStatus != "Available" || r.PlatformWarning != "ClusterOperatorNotAvailable" {
 				t.Fatalf("incorrect observation %+v %+v", r, r.Installation)
 			}
@@ -347,11 +353,11 @@ func TestOperatorWarningImpact(t *testing.T) {
 			}
 			api[operatorPath] = tc.body
 			serve(t, api)
-			req := &Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}}
+			req := &live.Requirements{Platform: "OpenShift", Versions: []string{"4.22.1"}}
 			if tc.required != "" {
 				req.RequiredOperators = []string{tc.required}
 			}
-			r := (Client{Requirements: req}).Inspect(t.Context(), "", nil)
+			r := (live.Client{Requirements: req}).Inspect(t.Context(), "", nil)
 			if r.Eligibility() != tc.eligibility || !r.HasWarnings() {
 				t.Fatalf("%+v", r)
 			}
@@ -384,8 +390,87 @@ func TestWorkerReadinessAndCapacity(t *testing.T) {
         {"metadata":{"name":"control-plane","labels":{"node-role.kubernetes.io/control-plane":"","kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"3","memory":"8Gi"}}}
     ]}`
 	serve(t, api)
-	r := (Client{}).Inspect(t.Context(), "", nil)
+	r := (live.Client{}).Inspect(t.Context(), "", nil)
 	if r.Failed || r.Workers != 3 || r.ReadyWorkers != 2 || r.TotalNodes != 4 || r.TotalReadyNodes != 3 || r.ReadyNodes != 2 || r.CPU != "5" || r.Memory != "12Gi" {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestInferenceAPIDiscovery(t *testing.T) {
+	const path = "/apis/cert-manager.io/v1"
+	const partial = `{"groupVersion":"cert-manager.io/v1","resources":[{"name":"issuers","namespaced":true},{"name":"clusterissuers","namespaced":true},{"name":"certificates","namespaced":true}]}`
+	for _, tc := range []struct{ name, reply, reason string }{
+		{"wrong scope", partial, ""},
+		{"denied", "denied", "ACCESS_DENIED"},
+		{"disappeared", "missing", "API_UNAVAILABLE"},
+		{"malformed", `{}`, "DISCOVERY_INCOMPLETE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := responses(false)
+			api[groupsPath] = `{"groups":[{"name":"apps"},{"name":"cert-manager.io"},{"name":"gateway.networking.k8s.io"}]}`
+			api[path] = tc.reply
+			api["/apis/gateway.networking.k8s.io/v1"] = `{"groupVersion":"gateway.networking.k8s.io/v1","resources":[{"name":"httproutes","namespaced":true},{"name":"gatewayclasses","namespaced":false},{"name":"gateways","namespaced":true}]}`
+			serve(t, api)
+			r := (live.Client{}).Inspect(t.Context(), "", nil)
+			if tc.reason != "" {
+				if !r.Failed || r.Eligibility() != "unknown" || r.Blockers[0].Reason != tc.reason {
+					t.Fatalf("%+v", r)
+				}
+				return
+			}
+			if r.Eligibility() != "incomplete" || strings.Join(r.ServedAPIs["cert-manager.io/v1"], ",") != "certificates,issuers" || strings.Join(r.ServedAPIs["gateway.networking.k8s.io/v1"], ",") != "gatewayclasses,gateways,httproutes" {
+				t.Fatalf("%+v", r)
+			}
+		})
+	}
+}
+
+// Exercise Cobra, kubeconfig selection, GET-only discovery and the shared
+// preview together. No demo backend or external cluster is available here.
+func TestInferenceWorkflow(t *testing.T) {
+	for _, platform := range []string{"OpenShift", "Kubernetes"} {
+		t.Run(platform, func(t *testing.T) {
+			api := responses(platform == "OpenShift")
+			api[groupsPath] = strings.Replace(api[groupsPath], `"groups":[`, `"groups":[{"name":"cert-manager.io"},{"name":"gateway.networking.k8s.io"},`, 1)
+			api["/apis/cert-manager.io/v1"] = `{"groupVersion":"cert-manager.io/v1","resources":[{"name":"issuers","namespaced":true},{"name":"clusterissuers"},{"name":"certificates","namespaced":true}]}`
+			api["/apis/gateway.networking.k8s.io/v1"] = `{"groupVersion":"gateway.networking.k8s.io/v1","resources":[{"name":"gatewayclasses"},{"name":"gateways","namespaced":true},{"name":"httproutes","namespaced":true}]}`
+			serve(t, api)
+			run := func(args ...string) []byte {
+				t.Helper()
+				cmd := cli.New(nil, false)
+				cmd.SetArgs(append(args, "--context", "alternate", "--format", "json"))
+				var out bytes.Buffer
+				cmd.SetOut(&out)
+				err := cmd.Execute()
+				if args[0] == "status" && err != nil || args[0] == "install" && !errors.Is(err, cli.Exit(1)) {
+					t.Fatal(err, out.String())
+				}
+				return out.Bytes()
+			}
+			var status core.Inspection
+			if err := json.Unmarshal(run("status"), &status); err != nil || status.Platform != platform || status.Context != "alternate" || status.Eligibility() != "incomplete" {
+				t.Fatal(err, status)
+			}
+			var result struct {
+				Inspection core.Inspection
+				Preview    *core.InferencePreview
+			}
+			data := run("install", "--dry-run")
+			if err := json.Unmarshal(data, &result); err != nil || result.Preview == nil || result.Inspection.ClusterID != status.ClusterID || result.Inspection.ClusterID == "" {
+				t.Fatal(err, string(data))
+			}
+			if len(result.Preview.Providers) != 2 || len(result.Preview.Pending) == 0 {
+				t.Fatal(string(data))
+			}
+			for _, dep := range result.Preview.Providers {
+				if len(dep.Missing) > 0 || len(result.Inspection.ServedAPIs[dep.GroupVersion]) != 3 {
+					t.Fatal(dep)
+				}
+			}
+			if !bytes.Equal(data, run("install", "--dry-run")) {
+				t.Fatal("same target and inputs produced a different review")
+			}
+			t.Logf("%s: %s / %s, %d external API groups, %d proposed steps, no approved plan", platform, result.Preview.Product, result.Preview.Bundle, len(result.Preview.Providers), len(result.Preview.Steps))
+		})
 	}
 }

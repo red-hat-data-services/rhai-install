@@ -147,7 +147,7 @@ Treat [hooks](https://helm.sh/docs/topics/charts_hooks/) cautiously. In direct m
 
 ## 4. Release metadata and installer state
 
-Start the [first live POC](pilot-proposal.md#first-live-poc) with one signed payload, one OpenShift AI product, one CPU scope and no additional offers. Keep the [same input contract](architecture/variant-promotion.md) when more products or offers appear.
+Start the [first live POC](pilot-proposal.md#first-live-poc) with one signed payload, one RHAI Inference product, a CPU-only scope and separate qualification decisions for OpenShift 4.22 and Kind. Use the default predictor without additional offers. Keep the [same input contract](architecture/variant-promotion.md) when more products or offers appear.
 
 The first four rows are the release metadata kinds. The remaining rows describe qualification evidence, research inputs and operational state.
 

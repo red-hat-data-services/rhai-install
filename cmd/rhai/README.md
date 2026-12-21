@@ -63,7 +63,27 @@ Discovery requires cluster-wide list access to nodes, ConfigMaps and Helm Secret
 
 Check `eligibility` and `blockers` before proceeding. A successful read alone cannot authorize installation. The [first RHAI Inference targets](https://github.com/red-hat-data-services/rhai-install/issues/42#issuecomment-7838418265) are OpenShift 4.22 and native Kind/Kubernetes. This build cannot confirm product eligibility until [#44](https://github.com/red-hat-data-services/rhai-install/issues/44) supplies pinned platforms, required APIs, permissions, ownership and provider contracts. A missing customer-owned OLM provider must be resolved by an administrator. Discovery never creates a Subscription.
 
-Live lifecycle commands stop before opening a plan or fixture. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
+Live execution and plan export remain disabled. `rhai version`, help and the demo work without a cluster. Redact cluster IDs, endpoints, names and namespaces before sharing output.
+
+### Preview a fresh Inference install
+
+From the repository root, run the combined checks against local test fixtures without a cluster.
+
+```bash
+go -C cmd/rhai test -count=1 -v ./internal/live ./internal/cli -run 'TestPlatforms|TestInference|TestLiveModeIsolation'
+```
+
+For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. The guided equivalent is **View installation prerequisites** in the cluster overview.
+
+```bash
+rhai status --context NAME --format json
+rhai install --context NAME --dry-run
+rhai install --context NAME --dry-run --format json
+```
+
+The preview follows the [proposed CPU path](https://github.com/red-hat-data-services/rhai-install/pull/63) for `rhai-inference` and its required `inference-serving` bundle. It assumes direct Helm, an external cert-manager and an external Gateway with HTTPRoute. Discovery reads resource names and scopes from the advertised cert-manager and Gateway API v1 discovery endpoints. An API being served does not establish readiness, permission to use it or ownership. The CLI never provisions a provider or creates a Subscription.
+
+A successful status read exits 0 even when eligibility is incomplete. The install preview **exits 1** until verified release inputs are available. JSON includes the inspection and, when discovery succeeds without a known conflict, the proposed order and missing checks under `preview`. A failed read or existing installation suppresses that proposal. No approval digest is issued. Live `--output`, `--yes`, custom selections and `apply` remain unavailable. Use `--demo` to rehearse saving and applying a fixture plan.
 
 ## Install and verify the CLI
 

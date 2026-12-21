@@ -11,11 +11,11 @@ role: product composition and release design
 
 ## What the first install needs
 
-For CPU Model serving, the publisher can ship one product, one CPU-only scope and its inventory. The installer needs no catalog of possible installations.
+For the [first install](../pilot-proposal.md#first-live-poc), the publisher ships one RHAI Inference product with a CPU-only scope and target-specific inventories for OpenShift 4.22 and Kind. The installer needs no catalog of possible installations.
 
 | Step | Fixed-pin baseline |
 | --- | --- |
-| Bind | The product selects Model serving, pins KServe and binds a CPU runtime component as the default. |
+| Bind | The product selects Inference serving, pins KServe and binds a CPU runtime component as the default. |
 | Publish | Sign the payload with the product and qualification digests. The scope lists `linux/amd64`, an empty accelerator set, platform bounds, prerequisites, values, permitted operations and recovery. The inventory pins the chart and image bytes. |
 | Plan | Verify the release, check the cluster and record actual inputs, owners and digests for customer review. |
 | Execute | Recheck the plan, pinned bytes and live cluster. Apply the approved plan, verify a prediction and its running image digest, then commit. |

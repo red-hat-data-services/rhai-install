@@ -21,14 +21,18 @@ func (a *app) mode() string {
 	return "live"
 }
 
-func (a *app) liveStatus(cmd *cobra.Command) error {
+func (a *app) inspectLive(cmd *cobra.Command) core.Inspection {
 	var progress discoveryProgress
 	stop := func() {}
 	if stderr, ok := cmd.ErrOrStderr().(*os.File); ok && a.terminal && a.format == "text" && term.IsTerminal(int(stderr.Fd())) && os.Getenv("TERM") != "dumb" {
 		stop = progress.animate(stderr)
 	}
-	r := a.reader.Inspect(cmd.Context(), a.context, progress.update)
-	stop()
+	defer stop()
+	return a.reader.Inspect(cmd.Context(), a.context, progress.update)
+}
+
+func (a *app) liveStatus(cmd *cobra.Command) error {
+	r := a.inspectLive(cmd)
 	var err error
 	if a.format == "json" {
 		enc := json.NewEncoder(cmd.OutOrStdout())

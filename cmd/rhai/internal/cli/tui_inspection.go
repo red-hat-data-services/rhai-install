@@ -117,6 +117,9 @@ func prerequisiteDetails(r core.Inspection) string {
 			lines = append(lines, "  "+displayField(check))
 		}
 	}
+	if p := core.PreviewInference(r); p != nil {
+		lines = append(lines, "", previewText(p))
+	}
 	return strings.Join(lines, "\n")
 }
 

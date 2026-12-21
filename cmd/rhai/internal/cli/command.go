@@ -41,8 +41,8 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 	a := &app{store: store, reader: reader, terminal: terminal}
 	root := &cobra.Command{
 		Use:   "rhai",
-		Short: "Red Hat OpenShift AI · read-only cluster discovery",
-		Long:  "Red Hat OpenShift AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nInstallation and lifecycle commands require --demo and use local fixtures.",
+		Short: "Red Hat AI · read-only cluster discovery",
+		Long:  "Red Hat AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nUse install --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.",
 		Example: `  rhai status
   rhai status --context NAME --format json
   rhai --demo
@@ -60,7 +60,7 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 			}
 			if !a.demo && cmd.HasParent() {
 				switch cmd.Name() {
-				case "status", "help", "version", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+				case "install", "status", "help", "version", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 				default:
 					return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Live "+cmd.Name()+" is unavailable in this build.", "Use rhai status for read-only discovery or --demo for local fixtures."))
 				}

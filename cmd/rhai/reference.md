@@ -2,13 +2,13 @@
 
 # rhai command reference
 
-The picker and status use read-only live discovery by default. Use `--demo` for local fixtures and all lifecycle operations. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
+The picker and status use read-only live discovery by default. The live `install --dry-run` previews prerequisites and order only. Use `--demo` for simulated execution. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| [`rhai`](#rhai) | Red Hat OpenShift AI · read-only cluster discovery |
+| [`rhai`](#rhai) | Red Hat AI · read-only cluster discovery |
 | [`rhai apply`](#rhai-apply) | Apply or render an approved mock plan (--demo) |
 | [`rhai bundles`](#rhai-bundles) | Explore feature bundles by release, name or component (--demo) |
 | [`rhai commit`](#rhai-commit) | Finalize a verified run and close pre-commit rollback (--demo) |
@@ -16,7 +16,7 @@ The picker and status use read-only live discovery by default. Use `--demo` for 
 | [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm (--demo) |
 | [`rhai doctor`](#rhai-doctor) | Explain a fixture fault and its recovery options (--demo) |
 | [`rhai images`](#rhai-images) | Write an offline inventory of fixture image references (--demo) |
-| [`rhai install`](#rhai-install) | Install OpenShift AI on an empty fixture (--demo) |
+| [`rhai install`](#rhai-install) | Preview RHAI Inference or install OpenShift AI with --demo |
 | [`rhai resume`](#rhai-resume) | Continue a run or refresh verification (--demo) |
 | [`rhai rollback`](#rhai-rollback) | Roll back a pending run or plan restoration of OLM management (--demo) |
 | [`rhai status`](#rhai-status) | Check a live OpenShift or Kubernetes target, or inspect demo status |
@@ -31,9 +31,9 @@ The picker and status use read-only live discovery by default. Use `--demo` for 
 ### rhai
 
 ```text
-Red Hat OpenShift AI · read-only cluster discovery
+Red Hat AI · read-only cluster discovery
 Run rhai to choose a kubeconfig context or rhai status to check the current target.
-Installation and lifecycle commands require --demo and use local fixtures.
+Use install --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.
 
 Usage:
   rhai [flags]
@@ -48,7 +48,7 @@ Examples:
 
 Getting started
   convert     Rehearse a management-only handoff between OLM and Helm (--demo)
-  install     Install OpenShift AI on an empty fixture (--demo)
+  install     Preview RHAI Inference or install OpenShift AI with --demo
   status      Check a live OpenShift or Kubernetes target, or inspect demo status
   upgrade     Upgrade a release or change feature bundles (--demo)
 
@@ -239,12 +239,15 @@ Global Flags:
 ### rhai install
 
 ```text
-Install OpenShift AI on an empty fixture (--demo)
+Preview RHAI Inference or install OpenShift AI with --demo
 
 Usage
   rhai install [flags]
 
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Release, selection, export and execution options require --demo.
+
 Examples
+  rhai install --context NAME --dry-run
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
@@ -252,10 +255,11 @@ Common options
       --config string        read selection and dependency intent from YAML
       --context string       kubeconfig context or demo fixture name
       --demo                 use local fixtures without reading kubeconfig
-      --dry-run              preview without changing fixture state
+      --dry-run              inspect live prerequisites and proposed order, or
+                             preview a demo install
       --enable stringArray   add this feature bundle (repeatable)
   -h, --help                 help for install
-      --output string        save a JSON plan for either deployer (implies --dry-run)
+      --output string        save a demo plan (--demo only)
       --release string       target fixture release
 
 Automation
@@ -264,7 +268,7 @@ Automation
 
 Advanced options
       --deployer string      owner for install or handoff (direct or argocd)
-      --product string       product ID (default "openshift-ai")
+      --product string       live preview: rhai-inference, demo: openshift-ai
       --save-config string   export the reviewed bundle and dependency selection
   -v, --verbose              show plan and status details, including the
                              installation ID

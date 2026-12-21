@@ -88,7 +88,7 @@ func (a *app) configureCommands(root *cobra.Command) {
 		}
 	}
 	for _, cmd := range append(root.Commands(), root) {
-		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
+		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "install" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
 			cmd.Short += " (--demo)"
 		}
 		if cmd.Name() == "support" {
@@ -142,7 +142,7 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 		if key == "format" {
 			return []string{"text", "json"}
 		}
-		if key == "context" && (cmd.Name() == "status" || !cmd.HasParent()) {
+		if key == "context" && (cmd.Name() == "status" || cmd.Name() == "install" || !cmd.HasParent()) {
 			targets, _ := a.reader.Contexts()
 			var names []string
 			for _, t := range targets {
@@ -226,6 +226,9 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 func groupedHelp(cmd *cobra.Command, _ []string) {
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s\n\nUsage\n  %s\n", cmd.Short, cmd.UseLine())
+	if cmd.Long != "" && cmd.Long != cmd.Short {
+		_, _ = fmt.Fprintln(out, "\n"+cmd.Long)
+	}
 	if cmd.Example != "" {
 		_, _ = fmt.Fprintf(out, "\nExamples\n%s\n", cmd.Example)
 	}

@@ -14,6 +14,12 @@ go -C cmd/rhai run . status --context NAME --format json
 
 The picker loads local context names. Select a target to start discovery or choose **Try the demo**. The [live status guide](cmd/rhai/README.md#live-discovery) covers access requirements, blockers and incomplete verification while the [RHAI Inference product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) are being defined.
 
+For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-a-fresh-inference-install). It shows the proposed CPU installation order and outstanding checks. It exits 1 while verification is incomplete and never writes cluster resources.
+
+```bash
+go -C cmd/rhai run . install --context NAME --dry-run
+```
+
 ## Run the CLI and TUI mock
 
 With Go 1.26 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.
@@ -46,7 +52,7 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Understand the customer problem | [Initiative brief](docs/initiative-brief.md) | [Shared glossary](docs/glossary.md) |
 | Review the proposed installer experience | [Choose the next action](docs/cli/cli-interface.md#execution-modes) | [Guided screens](docs/cli/cli-tui.md#start-at-home) · [Example workflows](docs/cli/cli-walkthrough.md#quickstart) |
 | Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
-| Start the live CLI POC | [Fresh Model serving install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
+| Start the live CLI POC | [Fresh RHAI Inference install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
 | Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
 | Explore incremental releases | [Build and promotion pipeline](docs/research/build-and-promotion-pipeline.md) | [Worked examples](docs/research/build-and-promotion-examples.md) · [Konflux and GitHub Actions](docs/research/build-and-promotion-pipeline.md#which-implementation-should-we-try) · [Promotion pilot](docs/research/build-and-promotion-pipeline.md#pilot-and-acceptance) |
 | Review the architecture | [Product composition](docs/adr/0009-product-composition-and-release-model.md) · [Installation ownership](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
