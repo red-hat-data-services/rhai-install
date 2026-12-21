@@ -71,7 +71,7 @@ func (m *ui) startTask(context, task string) {
 }
 
 func (m *ui) atHome() bool {
-	return m.screen == screenContext && m.flow.action == "manage"
+	return m.screen == screenContext && (m.flow.action == "manage" || m.live != nil && m.live.rehearsal)
 }
 
 // Reload fixture state on return, keeping the previous cluster in focus.

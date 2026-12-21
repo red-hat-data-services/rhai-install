@@ -244,7 +244,7 @@ Preview RHAI Inference or install OpenShift AI with --demo
 Usage
   rhai install [flags]
 
-Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets.
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets. Missing cert-manager is included in the proposal automatically.
 
 Examples
   rhai install --context NAME --dry-run

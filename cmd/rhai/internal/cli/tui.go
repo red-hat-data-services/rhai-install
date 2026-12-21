@@ -141,6 +141,10 @@ func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Pl
 	if err != nil {
 		return a.fail(cmd, err)
 	}
+	if m.live != nil && m.live.savedReview != "" {
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Saved non-executable review  "+displayField(m.live.savedReview)+"\nNo cluster changes were made.")
+		return err
+	}
 	if m.live != nil && m.live.printCommand != "" {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), m.live.printCommand)
 		return err
@@ -675,7 +679,7 @@ func (m *ui) finishResult(msg operationDone) {
 
 func (m *ui) supportsDetails() bool {
 	if m.live != nil && m.screen == screenStatus {
-		return m.live.page == "" || m.live.warning != nil
+		return m.live.page == "" || m.live.page == "inventory" || m.live.warning != nil
 	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
@@ -813,9 +817,17 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			_, m.live.targetDetails = m.live.target(items[m.cursor].key)
 			m.scroll = 0
 		} else if m.live != nil && m.screen == screenStatus {
-			if m.live.page == "" {
-				m.openStatusPage(primaryDetails(m.live.report).key)
-			} else {
+			switch m.live.page {
+			case "inventory":
+				m.details = !m.details
+				m.scroll = 0
+			case "":
+				if m.live.report.ServedAPIs != nil && core.PreviewInference(m.live.report) != nil {
+					m.openStatusPage("remedies")
+				} else {
+					m.openStatusPage(primaryDetails(m.live.report).key)
+				}
+			default:
 				m.backToStatus()
 			}
 		} else if m.supportsDetails() {
@@ -907,9 +919,8 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 						m.feedback = "Choose a new file. " + displayField(err.Error())
 						return nil
 					}
-					m.set(screenStatus)
-					m.feedback = "Saved review  " + displayField(path)
-					return nil
+					m.live.savedReview = path
+					return tea.Quit
 				}
 				if err := m.saveReviewedPlan(string(m.pathInput)); err != nil {
 					m.feedback = "Choose a new file. " + displayField(err.Error())

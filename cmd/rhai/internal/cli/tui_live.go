@@ -17,6 +17,7 @@ import (
 // Selecting the demo discards this session before opening the fixture store.
 type liveSession struct {
 	rehearsal     bool
+	savedReview   string
 	reader        ClusterReader
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -55,6 +56,7 @@ func (m *ui) livePicker() {
 	targets, problem := l.reader.Contexts()
 	l.targets, l.problem = pickerTargets(targets), problem
 	l.targetDetails = false
+
 	if m.flow.context != "" {
 		m.details = false
 	}
@@ -127,7 +129,7 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "save-review":
 		m.pathInput = nil
 		m.set(screenSavePlan)
-	case "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
+	case "proposal", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
 		m.openStatusPage(key)
 	case "return":
 		m.backToStatus()
@@ -144,7 +146,7 @@ func (m *ui) liveAction(key string) tea.Cmd {
 func (m *ui) liveLayout() (tea.View, scrollBounds) {
 	switch m.screen {
 	case screenSavePlan:
-		return m.render("Save non-executable review", displayField(m.live.report.Context)+" · New JSON file", m.feedback, "", "←/→ Move    Enter Save    Esc Back")
+		return m.render("Save non-executable review", displayField(m.live.report.Context)+" · New JSON file", m.feedback, "", "←/→ Move    Enter Save and exit    Esc Back")
 	case screenReading:
 		line := "Loading cluster context…"
 		if m.live.progress != nil {
@@ -184,8 +186,12 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			title, body = "Cluster details", clusterDetails(r)
 		case m.live.page == "prerequisites":
 			title, body = "Installation prerequisites", prerequisiteDetails(r)
+		case m.live.page == "remedies":
+			title, body = "What needs attention", inferenceRemedies(core.PreviewInference(r))
+		case m.live.page == "proposal":
+			title, body = "Proposed installation", previewText(core.PreviewInference(r))
 		case m.live.page == "inventory":
-			title, body = "Proposed inventory", inventoryText(core.PreviewInference(r))
+			title, body = "Proposed inventory", inventoryText(core.PreviewInference(r), m.details)
 			note = m.feedback
 		case m.live.page == "diagnostics":
 			title, body = "Technical diagnostics", inspectionDetails(r)
@@ -198,6 +204,9 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 				title = "Discovery failed"
 			}
 			body = inspectionBody(r, compact)
+			if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil {
+				title, body = "Installation prerequisites", inferenceSummary(r, p)
+			}
 		}
 		hints := "↑↓ Move    Enter Select"
 		if m.supportsDetails() {
@@ -238,6 +247,9 @@ func (m *ui) openStatusPage(page string) {
 	}
 	l.history = append(l.history, pos)
 	l.page = page
+	if page == "inventory" {
+		m.details = false
+	}
 	if page == "warnings" {
 		l.warning = &warningPage{items: clusterWarnings(l.report)}
 	}
@@ -280,6 +292,14 @@ func (m *ui) statusActions() []menuItem {
 	up := menuItem{"Back to overview", "return"}
 	if n := len(l.history); n > 0 {
 		switch l.history[n-1].page {
+		case "proposal":
+			up.label = "Back to installation review"
+		case "remedies":
+			up.label = "Back to provider checks"
+		case "":
+			if r.ServedAPIs != nil && core.PreviewInference(r) != nil {
+				up.label = "Back to prerequisites"
+			}
 		case "prerequisites":
 			up.label = "Back to prerequisites"
 		case "installation":
@@ -307,11 +327,15 @@ func (m *ui) statusActions() []menuItem {
 		return append(items, menuItem{"View technical diagnostics", "diagnostics"}, retry)
 	case "prerequisites":
 		if core.PreviewInference(r) != nil {
-			return []menuItem{{"Review proposed inventory", "inventory"}, up, retry}
+			return []menuItem{{"Review proposed installation", "proposal"}, {"What needs attention", "remedies"}, {"Refresh checks", "retry"}, up}
 		}
 		return []menuItem{up, retry}
+	case "remedies":
+		return []menuItem{{"Review proposed installation", "proposal"}, {"Refresh checks", "retry"}, up}
+	case "proposal":
+		return []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up}
 	case "inventory":
-		return []menuItem{{"Save review as JSON", "save-review"}, up, retry}
+		return []menuItem{{"Save review and exit", "save-review"}, up}
 	case "diagnostics", "ownership":
 		return []menuItem{up, retry}
 	}
@@ -319,6 +343,9 @@ func (m *ui) statusActions() []menuItem {
 	exit := menuItem{"Exit", "exit"}
 	details := primaryDetails(r)
 	items := []menuItem{details, {"View cluster details", "cluster"}, retry, back, exit}
+	if r.ServedAPIs != nil && core.PreviewInference(r) != nil {
+		items = []menuItem{{"Review proposed installation", "proposal"}, {"What needs attention", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
+	}
 	if r.Failed && len(r.Blockers) > 0 {
 		switch r.Blockers[len(r.Blockers)-1].Reason {
 		case "ACCESS_DENIED":
@@ -355,7 +382,8 @@ func (m *ui) finishInspection(r core.Inspection) {
 		return
 	}
 	l.refreshing = false
-	if l.page == "inventory" && core.PreviewInference(r) == nil || r.Failed || previous.Failed || primaryDetails(previous).key != primaryDetails(r).key || r.ClusterID != previous.ClusterID {
+	reviewPage := l.page == "inventory" || l.page == "proposal" || l.page == "remedies"
+	if reviewPage && core.PreviewInference(r) == nil || r.Failed || previous.Failed || primaryDetails(previous).key != primaryDetails(r).key || r.ClusterID != previous.ClusterID {
 		l.warning, m.details, l.page, l.history = nil, false, "", nil
 		return
 	}

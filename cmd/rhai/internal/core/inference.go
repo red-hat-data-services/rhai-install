@@ -7,23 +7,32 @@ import (
 
 const InferenceProduct = "rhai-inference"
 
+type ProviderCheck struct {
+	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
+	Action  string `json:"nextAction"`
+}
+
 // InferencePreview is deliberately separate from Plan. It describes the
 // proposed CPU graph, never an approval or a verified release inventory.
 type InferencePreview struct {
-	Source        string           `json:"proposalSource"`
-	Version       string           `json:"productVersion"`
-	BundleVersion string           `json:"featureBundleVersion"`
-	Predictor     string           `json:"predictor"`
-	Deployer      string           `json:"deployer"`
-	ReviewDigest  string           `json:"reviewDigest,omitempty"`
-	Executable    bool             `json:"executable"`
-	Product       string           `json:"product"`
-	Bundle        string           `json:"featureBundle"`
-	Platform      string           `json:"platform"`
-	Endpoint      string           `json:"endpoint"`
-	Providers     []APIRequirement `json:"externalProviders"`
-	Steps         []PreviewStep    `json:"steps"`
-	Pending       []string         `json:"pending"`
+	CertManager        ProviderCheck    `json:"certManager"`
+	Gateway            ProviderCheck    `json:"gateway"`
+	ManagedCertManager bool             `json:"proposedManagedCertManager,omitempty"`
+	Source             string           `json:"proposalSource"`
+	Version            string           `json:"productVersion"`
+	BundleVersion      string           `json:"featureBundleVersion"`
+	Predictor          string           `json:"predictor"`
+	Deployer           string           `json:"deployer"`
+	ReviewDigest       string           `json:"reviewDigest,omitempty"`
+	Executable         bool             `json:"executable"`
+	Product            string           `json:"product"`
+	Bundle             string           `json:"featureBundle"`
+	Platform           string           `json:"platform"`
+	Endpoint           string           `json:"endpoint"`
+	Providers          []APIRequirement `json:"externalProviders"`
+	Steps              []PreviewStep    `json:"steps"`
+	Pending            []string         `json:"pending"`
 }
 
 type APIRequirement struct {
@@ -55,6 +64,8 @@ func InferenceAPIs() []APIRequirement {
 // PreviewInference uses only observed facts. Missing APIs are specific to
 // this candidate path, not evidence that another binding is unsupported.
 func PreviewInference(r Inspection) *InferencePreview {
+	found, observed := r.ServedAPIs["cert-manager.io/v1"]
+	managed := observed && len(found) == 0 && r.CertManager.State == "missing"
 	if r.Failed || r.ClusterID == "" || r.Installation != nil || len(r.Records) != 0 || r.Eligibility() == "blocked" {
 		return nil
 	}
@@ -65,6 +76,18 @@ func PreviewInference(r Inspection) *InferencePreview {
 	p, err := d.resolve(r.Platform)
 	if err != nil {
 		return nil
+	}
+	p.CertManager, p.Gateway = r.CertManager, r.Gateway
+	if managed {
+		p.ManagedCertManager = true
+		p.Providers = slices.DeleteFunc(p.Providers, func(dep APIRequirement) bool { return dep.Name == "cert-manager" })
+		p.CertManager.Action = "Verify the shared cert-manager chart, CRDs, owners, consumers, permissions and issuer binding. Include the shared provider in the installation approval."
+		p.Steps = append([]PreviewStep{{Name: "cert-manager", ChartSlot: "providers/cert-manager", Requires: []string{"provider preflight"}, Verify: "Check CRDs, controller, CA injector and webhook before serving prerequisites."}}, p.Steps...)
+	}
+	for _, check := range []ProviderCheck{p.CertManager, p.Gateway} {
+		if check.Action != "" {
+			p.Pending = append(p.Pending, check.Action)
+		}
 	}
 	if r.Platform == "OpenShift" && !strings.HasPrefix(r.OpenShift, "4.22.") {
 		p.Pending = append(p.Pending, "Select an OpenShift 4.22 target for this pilot.")

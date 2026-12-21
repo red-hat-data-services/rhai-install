@@ -341,6 +341,9 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 				return
 			}
 			release := l["name"]
+			if release == "cert-manager" || strings.HasPrefix(release, "cert-manager-") {
+				s.report.CertManager.State = "Helm records found"
+			}
 			key := v.Metadata.Namespace + "/" + release
 			if seen[key] {
 				return
@@ -446,5 +449,10 @@ func (s scan) inferenceAPIs(groups metav1.APIGroupList) *core.Problem {
 		}
 		s.report.ServedAPIs[dep.GroupVersion] = found
 	}
-	return nil
+	s.progress("Checking cert-manager availability")
+	if p := s.certificates(hasGroup(groups, "cert-manager.io")); p != nil {
+		return p
+	}
+	s.progress("Checking Gateway classes and listeners")
+	return s.gateways()
 }

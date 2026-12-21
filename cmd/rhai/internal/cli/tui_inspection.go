@@ -92,6 +92,9 @@ func installationRecords(r core.Inspection, compact bool) string {
 }
 
 func prerequisiteDetails(r core.Inspection) string {
+	if p := core.PreviewInference(r); p != nil {
+		return inferenceSummary(r, p)
+	}
 	var lines statusLines
 	lines.field("Fresh install", eligibilityLabel(r))
 	if hasInstallationRecords(r) {
@@ -117,9 +120,6 @@ func prerequisiteDetails(r core.Inspection) string {
 			lines = append(lines, "  "+displayField(check))
 		}
 	}
-	if p := core.PreviewInference(r); p != nil {
-		lines = append(lines, "", previewText(p))
-	}
 	return strings.Join(lines, "\n")
 }
 
@@ -136,4 +136,53 @@ func clusterDetails(r core.Inspection) string {
 	lines = append(lines, "", "Target details")
 	lines = append(lines, targetDetails(r)...)
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
+	platform := r.Platform + " " + r.Kubernetes
+	if r.Platform == "OpenShift" {
+		platform = r.Platform + " " + r.OpenShift
+	}
+	lines := []string{"✓ Cluster accessible · " + displayField(platform)}
+	if r.ReadyNodes > 0 {
+		lines = append(lines, "✓ Ready Linux amd64 nodes")
+	}
+	lines = append(lines, "✓ No known installation conflicts")
+	for _, dep := range p.Providers {
+		check := p.CertManager
+		label := dep.Name
+		if dep.Name == "gateway-api" {
+			check = p.Gateway
+			label = "Gateway"
+		}
+		state := check.State
+		if state == "" {
+			state = "readiness unverified"
+		}
+		marker := "! "
+		if strings.Contains(state, "candidate") || strings.Contains(state, "unverified") {
+			marker = "? "
+		}
+		lines = append(lines, marker+label+" · "+state)
+	}
+	if p.ManagedCertManager {
+		lines = append(lines, "+ Install missing cert-manager with Inference")
+	}
+	return strings.Join(append(lines, "Preview only · installation unavailable."), "\n")
+}
+
+func inferenceRemedies(p *core.InferencePreview) string {
+	var lines []string
+	if p.ManagedCertManager {
+		lines = append(lines, "cert-manager · proposed shared installation", "Verify the shared chart, permissions, ownership and issuer before installation.")
+	} else {
+		lines = append(lines, "cert-manager "+displayField(p.CertManager.Version), p.CertManager.Action)
+	}
+	lines = append(lines, "", "Gateway", p.Gateway.Action)
+	for _, dep := range p.Providers {
+		if len(dep.Missing) > 0 {
+			lines = append(lines, "", dep.GroupVersion+" missing "+strings.Join(dep.Missing, ", "))
+		}
+	}
+	return strings.Join(append(lines, "", "Release verification", "A signed release for this exact platform with pinned charts and images is still required."), "\n")
 }

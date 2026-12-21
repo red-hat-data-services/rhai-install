@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -197,7 +198,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 		flags.StringVar(&product, "product", "", "rhai-inference for preview or openshift-ai for the default demo")
 		flags.Lookup("dry-run").Usage = "inspect live prerequisites and proposed order, or preview a demo install"
 		flags.Lookup("output").Usage = "save a new Inference review with --dry-run or a demo plan"
-		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets."
+		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference for synthetic targets. Missing cert-manager is included in the proposal automatically."
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
 		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json
@@ -437,6 +438,10 @@ func (a *app) applyCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var plan core.Plan
 			if err := decodeJSON(args[0], &plan); err != nil {
+				var review map[string]json.RawMessage
+				if decodeJSON(args[0], &review) == nil && review["preview"] != nil {
+					return a.fail(cmd, core.Block("REVIEW_ONLY", "This file is a non-executable review.", "Use a reviewed demo plan for simulated apply."))
+				}
 				return a.fail(cmd, err)
 			}
 			if cmd.Flags().Changed("approved-digest") && approved == "" {

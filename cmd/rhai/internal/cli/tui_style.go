@@ -108,7 +108,7 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	if m.live == nil && width < contextColumns {
 		room-- // The highlighted scenario gets its own line.
 	}
-	title := " " + m.styled(headingStyle, productName)
+	title := " " + m.styled(headingStyle, m.productTitle())
 	// Keep long prerelease names out of the artwork. The version command
 	// always reports the complete build identity.
 	build := m.styled(secondaryStyle, ansi.Truncate("rhai "+buildInfo.Version, 22, "…"))
@@ -177,13 +177,25 @@ func (m *ui) divider(width int) string {
 }
 
 // Keep the welcome typography after selection without repeating the artwork.
+func (m *ui) productTitle() string {
+	if m.live != nil {
+		if m.live.rehearsal || m.live.report.ClusterID != "" && !m.live.report.Failed && !hasInstallationRecords(m.live.report) && m.screen != screenContext && m.screen != screenReading {
+			return "RHAI Inference"
+		}
+		if m.live.report.Installation == nil || m.screen == screenContext || m.screen == screenReading {
+			return "Red Hat AI"
+		}
+	}
+	return productName
+}
+
 // Leave short panes room for the target, approval digest and keyboard hints.
 func (m *ui) taskBanner(width, height int) []string {
 	if width < 34 || height < 14 || (height < 16 && m.screen != screenCluster && m.screen != screenRelease) {
 		return nil
 	}
 	right := min(width-2, headerWidth)
-	title := m.styled(headingStyle, productName)
+	title := m.styled(headingStyle, m.productTitle())
 	mode := "Local demo"
 	if m.live != nil && !m.live.rehearsal {
 		mode = "Live · Read-only"

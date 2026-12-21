@@ -9,12 +9,20 @@ import (
 )
 
 func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes bool) error {
+	hint := "Use rhai install --context NAME --dry-run."
+	if a.demo {
+		name := a.context
+		if name != "demo-ocp" && name != "demo-kind" {
+			name = "demo-ocp"
+		}
+		hint = "Use " + demoCommand("install", "--product", core.InferenceProduct, "--context", name, "--dry-run") + "."
+	}
 	if !f.dryRun || yes {
-		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Inference execution is unavailable.", "Use rhai install --context NAME --dry-run for a read-only preview or --demo for local fixtures."))
+		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Inference execution is unavailable.", hint))
 	}
 	for _, flag := range []string{"config", "enable", "registry", "release", "save-config"} {
 		if cmd.Flags().Changed(flag) {
-			return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "The Inference preview cannot resolve --"+flag+".", "Use the default CPU selection or --demo for fixture options."))
+			return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "The Inference preview cannot resolve --"+flag+".", hint))
 		}
 	}
 	wrongProduct := cmd.Flags().Changed("product") && product != core.InferenceProduct
@@ -42,7 +50,7 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	fields := reviewFields(r, p, a.demo)
 	text := inspectionText(r, a.verbose)
 	if p != nil {
-		text += "\n\n" + previewText(p) + "\n\n" + inventoryText(p)
+		text += "\n\n" + inferenceSummary(r, p) + "\n\n" + previewText(p) + "\n\n" + inventoryText(p, true)
 		if f.output != "" {
 			if err := writeJSON(f.output, fields); err != nil {
 				return a.fail(cmd, core.Block("OUTPUT_FAILED", "Could not save review. "+err.Error(), "Choose a new writable file."))
@@ -74,7 +82,16 @@ func reviewFields(r core.Inspection, p *core.InferencePreview, demo bool) map[st
 }
 
 func previewText(p *core.InferencePreview) string {
+	if p == nil {
+		return "Refresh checks to review this target."
+	}
 	lines := statusLines{"RHAI Inference · incomplete preview · no executable plan"}
+	if p.ManagedCertManager {
+		lines.field("Proposed", "Install shared cert-manager and CRDs with RHAI Inference")
+	}
+	if p.Gateway.State != "" {
+		lines.field("Gateway", p.Gateway.State)
+	}
 	lines.field("Selection", p.Bundle+" · "+p.Platform+" · direct Helm")
 	lines.field("Proposal", p.Product+" "+p.Version+" · "+p.Bundle+" "+p.BundleVersion)
 	lines.field("Endpoint", p.Endpoint)
@@ -82,7 +99,13 @@ func previewText(p *core.InferencePreview) string {
 	lines.field("Source", p.Source)
 	lines.field("Review only", p.ReviewDigest)
 	for _, dep := range p.Providers {
-		state := "reuse pending verification"
+		state := p.Gateway.State
+		if dep.Name == "cert-manager" {
+			state = p.CertManager.State
+		}
+		if state == "" {
+			state = "reuse pending verification"
+		}
 		if len(dep.Missing) > 0 {
 			state = "missing " + strings.Join(dep.Missing, ", ")
 		}
@@ -98,7 +121,7 @@ func previewText(p *core.InferencePreview) string {
 	return strings.Join(lines, "\n")
 }
 
-func inventoryText(p *core.InferencePreview) string {
+func inventoryText(p *core.InferencePreview, details bool) string {
 	if p == nil {
 		return "No proposal for this target."
 	}
@@ -112,7 +135,10 @@ func inventoryText(p *core.InferencePreview) string {
 			lines = append(lines, fmt.Sprintf("  %s · %s · owner %s · %s", r.Kind, r.Scope, r.Owner, r.Permissions))
 		}
 		for _, im := range step.Images {
-			lines = append(lines, "  "+im.Name+" · "+im.Phase, "    "+im.Source)
+			lines = append(lines, "  "+im.Name+" · "+im.Phase)
+			if details {
+				lines = append(lines, "    "+im.Source)
+			}
 		}
 	}
 	return strings.Join(lines, "\n")

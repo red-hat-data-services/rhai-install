@@ -59,7 +59,7 @@ func TestInferencePreview(t *testing.T) {
 			if (platform == "OpenShift") != strings.Contains(p.Endpoint, "TLS") {
 				t.Fatal(p.Endpoint)
 			}
-			if !strings.Contains(run("text"), previewText(p)) || !strings.Contains(prerequisiteDetails(r), previewText(p)) {
+			if !strings.Contains(run("text"), previewText(p)) || strings.Contains(prerequisiteDetails(r), p.ReviewDigest) {
 				t.Fatal("CLI and guided prerequisites disagree with JSON")
 			}
 			r.Blockers = append(r.Blockers, core.Block("EXISTING_INSTALLATION", "Already installed.", "Select a different cluster."))
@@ -121,7 +121,7 @@ func TestInferenceRehearsal(t *testing.T) {
 			if !bytes.Contains(run(args...), []byte("OUTPUT_FAILED")) {
 				t.Fatal("overwrote review")
 			}
-			if !bytes.Contains(run("apply", path, "--format", "json"), []byte(`"result": "blocked"`)) {
+			if !bytes.Contains(run("apply", path, "--format", "json"), []byte(`"reason": "REVIEW_ONLY"`)) {
 				t.Fatal("accepted review")
 			}
 			demo := inferenceDemo{}
@@ -132,22 +132,59 @@ func TestInferenceRehearsal(t *testing.T) {
 			}
 			cmd := m.inspectTarget(name)
 			m.Update(cmd().(tea.BatchMsg)[0]())
-			chooseStatusAction(t, m, "View installation prerequisites")
+			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "What needs attention")
+			chooseStatusAction(t, m, "Review proposed installation")
 			requireContent(t, m.View().Content, core.PreviewInference(m.live.report).ReviewDigest)
-			chooseStatusAction(t, m, "Review proposed inventory")
+			chooseStatusAction(t, m, "View resource and image inventory")
 			requireContent(t, m.View().Content, "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
-			chooseStatusAction(t, m, "Save review as JSON")
+			chooseStatusAction(t, m, "Save review and exit")
 			requireContent(t, m.View().Content, "Save non-executable review")
 			m.pathInput = []rune(path)
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 			requireContent(t, m.View().Content, "Choose a new file")
 			guided := filepath.Join(dir, "guided.json")
 			m.pathInput = []rune(guided)
-			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if quit := m.key(tea.KeyPressMsg{Code: tea.KeyEnter}); quit == nil || m.live.savedReview != guided {
+				t.Fatal("save did not finish")
+			}
 			got, err := os.ReadFile(guided)
 			if err != nil || !bytes.Equal(got, output) {
 				t.Fatal(err, string(got))
 			}
 		})
+	}
+}
+
+func TestInferenceProviderChoice(t *testing.T) {
+	demo := inferenceDemo{}
+	r := demo.Inspect(t.Context(), "demo-ocp", nil)
+	reader := &fakeReader{report: r}
+	m := &ui{width: 60, height: 18, noColor: true, flow: flow{context: r.Context}, live: &liveSession{reader: reader, report: r, ctx: t.Context()}}
+	m.set(screenStatus)
+	view := m.View().Content
+	t.Log(view)
+	requireContent(t, view, "RHAI Inference", "Install missing cert-manager", "Preview only", "> Review proposed installation")
+	if strings.Contains(view, "sha256:") || strings.Contains(view, "PR #") {
+		t.Fatal(view)
+	}
+	p := core.PreviewInference(r)
+	if !p.ManagedCertManager || p.Executable || p.Steps[0].Name != "cert-manager" || len(p.Providers) != 1 {
+		t.Fatal(p)
+	}
+	chooseStatusAction(t, m, "Review proposed installation")
+	if m.menu()[0].key != "save-review" {
+		t.Fatal(m.View().Content)
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	reader.report.CertManager = core.ProviderCheck{State: "controllers unverified"}
+	cmd := chooseStatusAction(t, m, "Refresh checks")
+	m.Update(cmd().(tea.BatchMsg)[0]())
+	if len(reader.calls) != 1 || reader.calls[0] != r.Context || core.PreviewInference(m.live.report).ManagedCertManager {
+		t.Fatal("stale managed proposal")
+	}
+	m.set(screenContext)
+	m.live.rehearsal = true
+	if cmd := m.key(tea.KeyPressMsg{Code: tea.KeyEsc}); cmd == nil {
+		t.Fatal("picker did not exit")
 	}
 }
