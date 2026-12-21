@@ -26,7 +26,7 @@ This decision applies to the `rhai` application. It does not require independent
 `rhai` is more than a command parser. Its shared core must:
 
 - Discover and classify live Kubernetes and OpenShift resources.
-- Resolve product releases and supported component-version envelopes.
+- Verify the [signed payload](0006-independent-variant-promotion.md), resolve [product bindings and runtime selections](0009-product-composition-and-release-model.md#runtime-selection) and check the whole installation and requested changes against the signed scope rules.
 - Produce deterministic plans and approval digests.
 - Coordinate mutations with Leases and fencing.
 - Install and upgrade Helm releases.
