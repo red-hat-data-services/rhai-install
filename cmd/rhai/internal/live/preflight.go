@@ -1,6 +1,7 @@
 package live
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -43,6 +44,18 @@ type item struct {
 	}
 }
 
+// An empty PartialObjectMetadataList may encode items as null. Keep
+// that distinct from an omitted field, which cannot establish absence.
+type listItems struct {
+	present bool
+	values  []item
+}
+
+func (items *listItems) UnmarshalJSON(data []byte) error {
+	items.present = true
+	return json.Unmarshal(data, &items.values)
+}
+
 func (s scan) list(path, accept string, visit func(item)) *core.Problem {
 	q := url.Values{"limit": {"200"}}
 	if path == "/api/v1/secrets" {
@@ -52,15 +65,16 @@ func (s scan) list(path, accept string, visit func(item)) *core.Problem {
 		var page struct {
 			Kind     string
 			Metadata struct{ Continue string }
-			Items    []item
+			Items    listItems
 		}
 		if p := s.get(path+"?"+q.Encode(), accept, &page); p != nil {
 			return p
 		}
-		if page.Items == nil || (accept == metadataOnly && page.Kind != "PartialObjectMetadataList") {
+		if !page.Items.present || (accept == metadataOnly && page.Kind != "PartialObjectMetadataList") ||
+			(accept != metadataOnly && page.Items.values == nil) {
 			return incomplete(path)
 		}
-		for _, v := range page.Items {
+		for _, v := range page.Items.values {
 			if v.Metadata.Name == "" {
 				return incomplete(path)
 			}

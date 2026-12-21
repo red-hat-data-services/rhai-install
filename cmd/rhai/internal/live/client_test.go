@@ -141,12 +141,26 @@ func TestPlatforms(t *testing.T) {
 	}
 }
 
+func TestEmptyMetadataList(t *testing.T) {
+	api := responses(true)
+	api["/api/v1/secrets"] = `{"kind":"PartialObjectMetadataList","apiVersion":"meta.k8s.io/v1","metadata":{"resourceVersion":"123"},"items":null}`
+	serve(t, api)
+	r := (live.Client{}).Inspect(t.Context(), "", nil)
+	if r.Failed || r.Eligibility() != "incomplete" || len(r.Blockers) != 1 || r.Blockers[0].Reason != "REQUIREMENTS_PENDING" {
+		t.Fatal(r)
+	}
+}
+
 func TestDiscoveryFailures(t *testing.T) {
 	for _, tc := range []struct{ path, body, reason string }{
 		{clusterVersion, "denied", "ACCESS_DENIED"}, {clusterVersion, "missing", "API_UNAVAILABLE"},
 		{clusterVersion, "{}", "DISCOVERY_INCOMPLETE"}, {groupsPath, "unavailable", "DISCOVERY_INCOMPLETE"},
 		{groupsPath, `{"groups":[{"name":"apps"},{"name":"route.openshift.io"}]}`, "DISCOVERY_INCOMPLETE"},
 		{nodes, "{}", "DISCOVERY_INCOMPLETE"},
+		{nodes, `{"items":null}`, "DISCOVERY_INCOMPLETE"},
+		{"/api/v1/secrets", `{"kind":"PartialObjectMetadataList"}`, "DISCOVERY_INCOMPLETE"},
+		{"/api/v1/secrets", `{"kind":"SecretList","items":null}`, "DISCOVERY_INCOMPLETE"},
+		{"/api/v1/secrets", `{"kind":"PartialObjectMetadataList","items":{}}`, "DISCOVERY_INCOMPLETE"},
 		{nodes, strings.Replace(responses(true)[nodes], "allocatable", "capacity", 1), "DISCOVERY_INCOMPLETE"}, {"/api/v1/secrets", "denied", "ACCESS_DENIED"},
 		{"/api/v1/secrets", `{"kind":"SecretList","items":[]}`, "DISCOVERY_INCOMPLETE"},
 		{olm + "subscriptions", "missing", "API_UNAVAILABLE"},
@@ -192,7 +206,7 @@ func TestFreshInstallBlockers(t *testing.T) {
 			case "journal", "metadata-page":
 				key := "/api/v1/configmaps"
 				if kind == "metadata-page" {
-					api[key] = `{"kind":"PartialObjectMetadataList","metadata":{"continue":"more"},"items":[]}`
+					api[key] = `{"kind":"PartialObjectMetadataList","metadata":{"continue":"more"},"items":null}`
 					key += "/more"
 				}
 				api[key] = `{"kind":"PartialObjectMetadataList","items":[{"metadata":{"name":"rhai-run-abc"}}]}`
