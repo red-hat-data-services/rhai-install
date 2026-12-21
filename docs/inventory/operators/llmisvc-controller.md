@@ -3,6 +3,7 @@ kind: operator
 name: llmisvc-controller
 role: operand
 module: kserve
+component: kserve
 ---
 
 # LLMInferenceService controller

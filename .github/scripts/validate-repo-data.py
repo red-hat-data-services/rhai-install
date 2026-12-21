@@ -113,8 +113,13 @@ def validate_operator_doc(path, operator):
     expected = {"kind": "operator", "name": path.stem, "role": operator["role"]}
     if "module" in operator:
         expected["module"] = operator["module"]
+    if operator["role"] == "operand":
+        expected["component"] = operator["component"]
     require(metadata == expected, doc, f"expected frontmatter {expected}")
     require(f"({path.name})" in body, doc, f"expected a link to {path.name}")
+    if operator["role"] == "operand":
+        component = f"../components/{operator['module']}/{operator['component']}.yaml"
+        require(f"]({component})" in body, doc, f"expected a link to {component}")
 
 
 def validate_skill(path):

@@ -3,6 +3,7 @@ kind: operator
 name: modelexpress-operator
 role: operand
 module: kserve
+component: model-express
 ---
 
 # Model Express operator

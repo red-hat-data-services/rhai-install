@@ -3,6 +3,7 @@ kind: operator
 name: localmodel-controller
 role: operand
 module: kserve
+component: local-model-cache
 ---
 
 # Local model controller

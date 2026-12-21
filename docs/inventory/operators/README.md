@@ -13,7 +13,9 @@ Each module has one integration record and can have several documented operands.
 Use the same name for each YAML and Markdown pair. Module operator names end in
 `-module-operator`. Names identify records and may differ from repository or binary names.
 Markdown frontmatter carries `kind: operator`, the filename stem as `name`, and the YAML
-`role` and `module`. Only the platform omits `module`. Validation checks these fields.
+`role` and `module`. Only the platform omits `module`. Operand documents also copy
+`component` into frontmatter and link to the corresponding component YAML in the body.
+Validation checks these fields and links.
 
 Operand records currently cover selected KServe controllers. Follow `component` to
 `../components/<module>/<component>.yaml` for APIs and enablement. Other modules

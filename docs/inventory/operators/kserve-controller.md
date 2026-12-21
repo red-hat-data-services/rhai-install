@@ -3,6 +3,7 @@ kind: operator
 name: kserve-controller
 role: operand
 module: kserve
+component: kserve
 ---
 
 # KServe controller

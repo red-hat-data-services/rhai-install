@@ -3,6 +3,7 @@ kind: operator
 name: odh-model-controller
 role: operand
 module: kserve
+component: odh-model-controller
 ---
 
 # ODH model controller

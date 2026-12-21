@@ -81,6 +81,9 @@ jobs:
       - name: Validate inventories and skill metadata
         run: pipx run uv run .github/scripts/validate-repo-data.py
 
+      - name: Test inventory validation
+        run: pipx run uv run .github/scripts/test_inventory.py
+
       - name: Lint GitHub Actions workflows
         run: |
           curl --fail --location --silent --show-error \
