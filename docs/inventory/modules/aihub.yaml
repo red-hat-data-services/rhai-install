@@ -1,0 +1,20 @@
+managementAPIs:
+- aihubs.components.platform.opendatahub.io
+dependencies: {}
+consumes:
+- imagestreams.image.openshift.io
+webhooks: []
+images:
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_MODEL_METADATA_COLLECTION_IMAGE
+- RELATED_IMAGE_ODH_MODEL_PERFORMANCE_DATA_IMAGE
+- RELATED_IMAGE_ODH_MODEL_REGISTRY_IMAGE
+- RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+- RELATED_IMAGE_ODH_MODEL_REGISTRY_OPERATOR_IMAGE
+- RELATED_IMAGE_POSTGRESQL_16_IMAGE
+- RELATED_IMAGE_RHAI_AI_HUB_CATALOG_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete

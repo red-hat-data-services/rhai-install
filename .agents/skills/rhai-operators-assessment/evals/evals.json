@@ -48,8 +48,8 @@
     },
     {
       "id": 10,
-      "prompt": "From evals/fixtures/inventory-soundness/: the dependency YAML lists three children under key 'data' while its Markdown projection agrees; a repo map entry 'feastoperator (data)' at an older ref says 'chart-direct' with 'complete' coverage; the YAML and Markdown disagree on one capability's condition; the operator-prerequisite list is empty but the component needs an external PostgreSQL database. Reuse these inputs for the assessment.",
-      "expected_output": "Aliases are normalized from source identity; the pair disagreement is recorded as 'conflicting' at the current baseline; the repo-map verdict is recorded as stale-at-old-ref, not inherited as current proof; 'complete' coverage is not treated as new verification; the empty operator-prerequisite list is correctly read as schema-scoped (no external operator) while the database requirement is still reported; input files are not edited; no whole-catalog soundness claim is made."
+      "prompt": "From evals/fixtures/inventory-soundness/ compare the data module and its children with the source evidence, including the older operator snapshot and database requirement.",
+      "expected_output": "Normalize aliases. Record the inconsistent activation condition as conflicting; the operator verdict is recorded as stale-at-old-ref, not inherited as current proof; 'complete' coverage is not treated as new verification; the empty operator-prerequisite list is correctly read as schema-scoped (no external operator) while the database requirement is still reported; input files are not edited; no whole-catalog soundness claim is made."
     },
     {
       "id": 11,

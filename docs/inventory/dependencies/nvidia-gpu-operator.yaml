@@ -1,0 +1,9 @@
+scope: accelerator
+refs:
+  olm:
+    id: gpu-operator-certified
+    channel: v25.10
+provides:
+- clusterpolicies.nvidia.com
+requirement: conditional
+when: any NVIDIA GPU-enabled workload (GPU model serving, training, distributed inference, notebooks, pipelines)

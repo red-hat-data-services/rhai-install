@@ -218,7 +218,7 @@ The CLI build shown by `rhai version` is versioned separately from the OpenShift
 | `3.7.0-ea.1` | Early Access | 16, without the two OpenShell bundles |
 | `3.6.0` | Earlier OLM or standalone Helm installation | Source only, absent from the release picker |
 
-A guided installation opens the bundle picker at the latest qualified patch. Use **Esc** to choose a different release. A single eligible Helm patch or OLM conversion goes straight to review. Standalone Helm adoption asks for an explicit target. For automation, pin the release for installs, conversions and product upgrades. The release picker shows the number of bundles in each eligible release. `rhai --demo bundles` defaults to `3.7.1`. Use `rhai --demo bundles --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/feature-bundles-and-product-composition.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
+A guided installation opens the bundle picker at the latest qualified patch. Use **Esc** to choose a different release. A single eligible Helm patch or OLM conversion goes straight to review. Standalone Helm adoption asks for an explicit target. For automation, pin the release for installs, conversions and product upgrades. The release picker shows the number of bundles in each eligible release. `rhai --demo bundles` defaults to `3.7.1`. Use `rhai --demo bundles --release 3.7.0 --format json` to inspect the [product composition](../../docs/architecture/product-composition-and-release-metadata.md). The future `3.8.0` examples in the [CLI walkthrough](../../docs/cli/cli-walkthrough.md) are design scenarios only.
 
 A fresh install preselects `data-science-workspaces`, `model-registry-catalog`, and `model-serving`. Upgrades retain the requested selection. A config file can replace the selection with `featureBundles`, including `featureBundles: []` to start with only the foundation.
 
@@ -235,7 +235,7 @@ rhai --demo bundles --filter "Agent Ops" --format json
 
 ## Install and upgrade
 
-Run these commands from the repository root to rehearse the original two-bundle mock. It uses a single installation. The [Product and feature bundle pilot](../../docs/pilot-proposal.md#selected-pilot-bundles) requires three product and bundle pairs plus a live coexistence test. The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
+Run these commands from the repository root to rehearse the original two-bundle mock. It uses a single installation. The [Product and feature bundle pilot](../../docs/pilot-proposal.md#selected-pilot-bundles) requires three product and bundle pairs and [installation isolation](../../docs/pilot-proposal.md#check-installation-isolation). The [selection file](examples/two-bundle-pilot.yaml) requests Model serving and Agent Ops from the full catalog and explicitly allows installation of the missing Agent Sandbox provider in the fixture. The patch updates KServe and retains the rest of the selection.
 
 ```bash
 rhai --demo bundles
@@ -264,7 +264,7 @@ rhai --demo apply ./install-plan.json --context demo-direct
 rhai --demo status --context demo-direct --format json
 ```
 
-For unattended apply, supply `--approved-digest` with the independently approved digest. Direct apply also checks fixture identity and state. For unattended GitOps rendering, include `--render-to DIR`.
+For unattended mock apply, supply `--approved-digest` with the independently approved digest. Direct apply also checks fixture identity and state. Unattended GitOps rendering in the mock requires both `--approved-digest` and `--render-to DIR`. It writes a local preview only. The [proposed live interface](../../docs/cli/cli-interface.md#rhai-apply) renders before Git review and uses `--stage` for administrator or CI steps. The mock does not implement `--stage`.
 
 An empty `demo-gitops` fixture defaults to Argo CD. To rehearse a direct install there, choose **Edit options** → **Change deployer** at review or pass `--deployer direct`. Subsequent upgrades follow the installed owner. For a GitOps rehearsal, run the following commands and check the output directory on the review screen before confirming. Rendering writes a synthetic stage description with `deployable: false` and leaves the fixture unchanged.
 

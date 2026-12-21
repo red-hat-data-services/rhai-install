@@ -192,13 +192,9 @@ the forked controllers. `opendatahub-io/model-serving-api` has no
 repository: the REST API lives in OMC's `server/` (correcting the older
 repo-map note that treated it as a sibling repo).
 
-Inventory soundness: the dependency catalog's kserve entry (16 components,
-30+ image variables, conversion webhooks on
-`llminferenceservice{s,configs}` plus ISVC/IG mutating webhooks) is
-consistent at contract level with the source registration surface; the
-older repo-map `controller-stays` replaceability verdict is **confirmed**
-by current source rather than inherited. Not re-verified per-child here —
-partial coverage noted.
+The [KServe module](../../inventory/modules/kserve.yaml) matches the observed
+webhook registrations. Source review supports retaining the controller.
+Individual child records were only partially checked here.
 
 ### Current deployment and scope
 
@@ -340,3 +336,5 @@ Performed checks (static only): source reads of the module subtree's
 registration/watch/component surface, the controller-registration files of
 all five KServe binaries, OMC's structure/feature gates, and the platform
 handler wiring.
+
+[December 11 installation evidence](../../inventory/operators/kserve-module-operator.md)

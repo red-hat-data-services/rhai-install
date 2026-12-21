@@ -25,8 +25,8 @@ The repository already contains `cmd/rhai/`, `examples/`, `docs/` and CI workflo
 | --- | --- | --- |
 | `cmd/rhai/` | CLI maintainers | Executable, shared installer core, CLI and TUI, demo fixtures, package tests, generated reference and CLI build configuration |
 | `charts/<chart>/` | Installer chart maintainers | Helm sources, values, schemas and rendering tests for charts maintained here |
-| `components/<component>/` | Component owners | Component release definitions, chart references and contracts for dependencies, ownership, health and recovery. Runtimes use the same structure. |
-| `feature-bundles/<bundle>/` | Capability maintainers | Reusable requirements for a capability, including required and optional components, external prerequisites and runtime roles |
+| `components/<component>/` | Component owners | Component release definitions, chart references and contracts for dependencies, ownership, health and recovery. A [runtime](0009-product-composition-and-release-model.md#runtime-selection) uses the same `Component` record and directory layout. |
+| `feature-bundles/<bundle>/` | Capability maintainers | Reusable requirements for a capability, including required and optional components, external prerequisites and an optional runtime role |
 | `products/<product>/releases/<version>/` | Product teams | Bundle selections, component version bindings, runtime defaults and product support policy |
 | `payloads/` (optional) | Release engineering | Hand-authored inputs for assembling runtime offers or qualification rules, if these need to be maintained separately from product releases |
 | `schemas/` | Metadata producers and consumers | Shared schemas for validating the release records across components and products |
@@ -36,7 +36,7 @@ The repository already contains `cmd/rhai/`, `examples/`, `docs/` and CI workflo
 | `docs/` | Design and documentation contributors | Proposals, decisions, research inventories and runbooks |
 | `scripts/` and `.github/` | Repository maintainers | Shared developer tools in `scripts/`, CI workflows and CI-specific helpers in `.github/` |
 
-Reference component applications and externally maintained charts at their sources. Publish executable artifacts, generated distribution snapshots and signed qualification attachments to registries and pin them by digest. Keep credentials, local state, live installation records and run journals out of Git.
+Reference component applications and externally maintained charts at their sources. Publish executable artifacts, signed distribution snapshots and their qualification attachments to registries and pin them by digest. Keep credentials, local state, live installation records and run journals out of Git.
 
 ### Trace a Model serving change
 
@@ -51,11 +51,9 @@ products/openshift-ai/releases/<version>/
 
 1. **Define the capability.** The bundle author declares the KServe requirement and predictor role. Component owners supply the implementation contracts and chart references. The product team selects the bundle, binds KServe and chooses the default CPU runtime.
 2. **Assemble the release.** The publisher resolves those inputs and verifies the chart and image inventory for the target. It can package copies of the same bundle definition with several products. Each product qualifies its own bindings. Contributors edit the shared source once.
-3. **Verify the result.** The installer resolves the published records by digest. The pilot compares the resulting plan with the reference Helm deployment and checks a prediction after installation.
+3. **Verify the result.** The installer resolves the published records by digest. Compare the plan with the direct Helm reference, verify the running image digests and a regular-user prediction before commit, then repeat the prediction after installer access ends.
 
-The [independent runtime delivery proposal](https://github.com/red-hat-data-services/rhai-install/blob/557a23d969387f1163abbd03c48e40d5f2e82bed/docs/research/runtime-release-metadata-proposal.md#what-triggers-a-release) illustrates a later change. A component owner supplies a new runtime version. If the existing product supports it, the publisher can qualify an optional offer and issue a new signed payload. The product source and its defaults stay fixed. Changing a pinned default requires a product release. An interrupted run still needs its approved source and target artifacts, even after an offer is retired.
-
-The same source layout can also supply the parent, variant and promotion records described in [ADR 0006](0006-independent-variant-promotion.md). Neither packaging choice requires a directory per published artifact.
+For a later [runtime change](../architecture/product-composition-and-release-metadata.md#what-triggers-a-release), the component owner supplies a new `Component` release. In the deferred offer design, the publisher could qualify an additional choice for an existing role and include its component definition in the [new signed payload](0006-independent-variant-promotion.md). The product file and its defaults stay fixed. A default change requires a new product release. Keep approved source and target artifacts available for interrupted operations, including recovery from a retired offer.
 
 ### Go module and build boundaries
 

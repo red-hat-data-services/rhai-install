@@ -37,17 +37,15 @@ answer.
    Confirm scratch under ignored `.context/tmp/`.
 2. **Bind the boundary and sources** per the
    [analysis guide](references/analysis-guide.md): constituents from current
-   registrations and active deployment paths (inventory YAML/maps are leads,
+   registrations and active deployment paths ([inventory records](../../../docs/inventory/README.md) are leads,
    not proof), module operator included, umbrella platform operator excluded
    as a subject but read for contracts. Composite = one report with
    per-constituent attribution. **Decompose subcomponents**: identify every
    controller the module installs, the CRs each manages, and whether those
    CRs are singleton or multi-instance — a singleton module CR does not
    make the module simple. Consult the
-   [platform knowledge](references/platform-knowledge.md) for known
-   subcomponent structures, composite traps, upstream/RHAI-only rosters,
-   and inventory-soundness findings from the 2026-12 survey. Reuse and
-   cross-check inventory facts per the guide's soundness rules.
+   [platform knowledge](references/platform-knowledge.md) for examples
+   and integration boundaries. Cross-check inventory facts against the selected sources.
 3. **Derive facts.** Follow registration, gates, watches/caches, RBAC,
    rendering, ownership, runtime readers, consumers, and both ends of every
    inter-component contract (config projection, APIs, data, cleanup
@@ -83,8 +81,7 @@ answer.
    assessment disclaimer, the analysis framework, the gist table (Helm
    likelihood per component), subcomponent findings, de-operatorization
    examples (both `rhai` and `helm`, `--namespace` always required),
-   database consolidation, global configuration, the upstream/RHAI-only
-   roster, and the architectural conclusion. See the
+   database consolidation, global configuration, upstream divergence costs, and the architectural conclusion. See the
    [report format](references/report-format.md) index contract for the
    exact section order.
 9. **Check and report.** Validate frontmatter enums, headings, scenario IDs,

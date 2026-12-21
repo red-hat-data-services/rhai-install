@@ -32,7 +32,7 @@ Check the cluster and API server. If discovery fails, [diagnose the failure](#di
 
 ### Install interactively
 
-On an empty cluster, start `rhai --context demo-direct` and choose **Start installation**. Select OpenShift AI if prompted and choose `3.7.0`. For the serving-only rehearsal, keep **Model serving** and clear the other optional defaults. Check the foundation, dependencies, ownership and digest before confirming. Then [verify a prediction as a regular user](../pilot-proposal.md#3-prove-the-customer-outcomes).
+On an empty cluster, start `rhai --context demo-direct` and choose **Start installation**. Select OpenShift AI if prompted and choose `3.7.0`. For the serving-only rehearsal, keep **Model serving** and clear the other optional defaults. Check the foundation, dependencies, ownership and digest before confirming. Use the [regular-user probe](../pilot-proposal.md#3-prove-the-customer-outcomes) before commit and repeat it after the installer exits.
 
 ### Preview or save a plan
 
@@ -69,7 +69,7 @@ This walkthrough uses model serving as its example workload. Use a pilot CLI bui
 | --- | --- |
 | Fresh install and Helm upgrade | Start with an empty `demo-direct` context. Select OpenShift AI, install the pinned base candidate (`3.7.0`), then upgrade to the pinned target (`3.7.1`). |
 | OLM migration and recovery | Use resettable `demo-olm` and `demo-olm-rollback` contexts with the same `3.7.0` OLM source and a live endpoint. Convert management on that release without changing the workload. Reset the source between commit, resume, and rollback scenarios. |
-| Shared workload | Use a lightweight ONNX model, a known-good prediction, and an independent probe. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
+| Shared workload | Use a lightweight ONNX model, a known-good prediction and an independent probe with a regular-user identity. Set up the probe before installing. Supply the model artifact and required customer-owned inputs. Include Dashboard if the fixture requires it. |
 
 Use the reviewed-plan commands for CI and the selected kubeconfig context for guided runs. The example versions are fixture inputs. The [migration milestone](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane) leaves the 3.7 bridge decision open.
 
@@ -155,12 +155,15 @@ After confirmation
 Approval         interactive
 Dependencies     cert-manager installed and ready · shared gateway reused
 Platform         ready for model serving
-Workload         unverified · deploy a model as a regular user and check a prediction
+Workload         expected prediction returned · running image digests verified
+Installation     committed
 ```
 
 </details>
 
-As a regular user, deploy the fixture model and verify the prediction after elevated installer access ends. Include the model deployment steps in the demo handoff.
+While the installer waits for verification, run the fixture as a regular user. The verifier checks the prediction and running digests before commit. Repeat the prediction after elevated installer access ends. Include both checks in the demo handoff.
+
+On a reset fixture, withhold the prediction result. The direct command must exit `1` when verification times out, show the run ID and leave the installation uncommitted. Restore the probe and follow the reported recovery action. Check that the run requires fresh evidence before it commits.
 
 Use separate reset fixtures for the dependency checks. Repeat the install with a compatible dependency already present, then with an incompatible version. Confirm the first run reuses the dependency and the second stops before any writes. Repeat with a required customer input missing and check the setup instruction.
 
@@ -305,24 +308,83 @@ Next             run without --dry-run to review and confirm this z-stream relea
 
 Apply the z-stream on a reset fixture, verify the remediated digest, exercise the affected workload and integration boundaries, and complete both commit and rollback runs. Prove that retained component Helm revisions, workload templates, digests, and managed fields did not change and that the installer caused no unrelated pod restart. If compatibility resolution adds a CRD, shared service, or dependent component, it must appear under **Transitive** with the constraint that required it; an unexplained extra change fails the rehearsal.
 
-#### Retain a qualified component version
+#### Check a withdrawn release
 
-Prepare a fixture whose complete observed state satisfies release `3.8.0`, except that MLflow was independently upgraded before the product transition. The `3.8.0` release record uses MLflow `2.15.1` by default and also lists exact version `2.15.0` and its digest as qualified.
+Use the [withdrawal example](../architecture/product-composition-and-release-metadata.md#withdrawing-a-product-release) with RHAI Inference `1.2.0` installed. Configure a signed payload that marks it withdrawn with no `fixedVersion`. Run these proposed pilot commands again when the next payload lists a fix.
 
 ```bash
-rhai upgrade --context demo-direct --release 3.8.0 --dry-run
+rhai product list --product rhai-inference
+rhai status --context demo-inference --installation rhai-inference-default
+rhai upgrade --context demo-inference --installation rhai-inference-default \
+  --advisory EXAMPLE-001 --dry-run
+```
+
+| Payload and installation | Expected result |
+| --- | --- |
+| Withdrawal only | Discovery and status show the risk of model store corruption and advisory `EXAMPLE-001`. Status identifies the consulted payload. The preview reports no fix in this payload and makes no writes. |
+| Fix listed but this source or scope is excluded | Report the blocker and remediation. Do not offer the fix or produce an executable plan. |
+| `1.2.1` qualified for this installation | Check the installed product digest against `upgradeFrom` and show the `firstStoreWrite` boundary. Interrupt a rehearsal after that write. Recovery must continue `resumeStoreRepair` and verify the workload. |
+
+The withdrawal itself leaves workloads running. On an empty cluster, requesting `1.2.0` must fail with `RELEASE_WITHDRAWN` before writes. Also test a qualified OLM handoff on a separate fixture whose target is now withdrawn. Block conversion before changing either manager, even at the same version. Repeat discovery and status with a mirror from before the withdrawal. Neither can report it. A saved plan pinned to that older payload still uses the rules it recorded.
+
+**Check an installed feature.** RHAI Inference requires serving, so disabling it must fail. For the permitted case, use a separate `demo-withdrawn` fixture with [OpenShift AI `3.8.2`](../architecture/product-composition-and-release-metadata.md#openshift-ai-with-serving-and-workbenches), both optional features enabled and a new payload withdrawing that version. Keep the mixed GPU scope and existing Helm owner. Start with `featureChanges: [enable, disable]` and a storage setting that the input schema allows customers to change for workbenches.
+
+```bash
+rhai upgrade --context demo-withdrawn --installation rhoai-default \
+  --disable gpu-model-serving --dry-run
+```
+
+The plan should show the withdrawal warning and advisory, with workbenches retained. Run the command again without `--dry-run`, confirm the change and verify workbenches. Reset the fixture to the indicated starting point and create a fresh plan for each check. Every permitted change must show the warning before confirmation.
+
+| Starting point | Request | Expected result |
+| --- | --- | --- |
+| Both features enabled | Change the permitted workbench storage setting with `--config`. | Allow the edit and keep both features. |
+| Both features enabled | Combine the same settings edit with `--disable gpu-model-serving`. | Apply both changes in one reviewed plan and verify workbenches. |
+| Serving disabled | Run `rhai upgrade` with `--enable gpu-model-serving`. | Allow serving again under the same scope rules. |
+| Serving disabled, newer payload with `featureChanges: [disable]` | Repeat the enable request using the newer payload. | Reject before writes. This scope now blocks enabling any optional feature, including serving. |
+| Either feature selection | Review and confirm uninstall. | Preserve retained data under the usual removal rules. |
+
+#### Update a runtime at the same product version
+
+This [deferred offer experiment](../pilot-proposal.md#when-to-extend-the-release-model) uses the [mixed GPU example](../architecture/product-composition-and-release-metadata.md#which-runtimes-can-coexist). Start with OpenShift AI `3.8.2`, serving enabled, NVIDIA `2.5.0` and AMD `2.4.0` on AMD64. Resolve the product from snapshot D. The local demo does not implement this fixture. In the [guided upgrade](cli-tui.md#upgrade-and-olm-handoff), keep the product version and choose `vllm-nvidia@2.7.1` for `gpu-model-serving`.
+
+Save this [runtime selection](cli-interface.md#runtime-selections) as `./nvidia.yaml`. The installed feature selection and AMD registration carry forward.
+
+```yaml
+product: openshift-ai
+runtimeSelections:
+  - feature: gpu-model-serving
+    name: vllm-nvidia
+    version: "2.7.1"
+```
+
+Preview the change without a prompt.
+
+```bash
+rhai upgrade --context serving-amd64 --installation rhoai-default \
+  --release 3.8.2 --config ./nvidia.yaml --dry-run
 ```
 
 ```text
-Target           OpenShift AI · 3.7.2 → 3.8.0
-Direct change    none
+Target           OpenShift AI · 3.8.2 · Apply configuration
+Direct change    vllm-nvidia 2.5.0 → 2.7.1
 Transitive       none
-Retained         MLflow 2.15.0 (qualified) · all other components satisfy 3.8.0
-Product record   verify and commit 3.8.0 after whole-product checks
+Retained         KServe 0.15.0 · vllm-amd 2.4.0
 Blockers         none
+Writes           0
 ```
 
-Apply the plan and run the release's complete verification. Confirm that MLflow remains on the same digest and receives no Helm revision or restart. Commit `3.8.0` only after the entire observed graph, security floors, health checks, and workload checks pass. Repeat with an MLflow version absent from the exact qualified list: planning must report `unsupported`, make no writes, and name a qualified target. A broad semantic-version range alone must not admit the artifact.
+Save the same request as a plan for CI.
+
+```bash
+rhai upgrade --context serving-amd64 --installation rhoai-default \
+  --release 3.8.2 --config ./nvidia.yaml --format json \
+  --output ./nvidia-plan.json
+```
+
+Check that the saved plan and guided preview show the same update and unchanged peers. The command writes a local plan and makes no cluster changes. Review its scope, applicable rules, digests and recovery boundary before [applying it through the recorded deployer](cli-automation-and-recovery.md#saved-plans-and-ci-workflow).
+
+Probe both predictors as a regular user and check the running image digests. Verify that KServe and AMD keep their revisions. On a separate run, pause before commit and recover the original NVIDIA registration. Repeat the preview with a duplicate NVIDIA entry, then with only separate NVIDIA and AMD scopes. Each must block before writes.
 
 <details>
 <summary>Stale plan rehearsal</summary>
@@ -475,7 +537,7 @@ In the rehearsal, verify the three digests in the workloads that use them. Chang
 
 Complete the [OpenShift AI migration and probe setup](../pilot-proposal.md#5-exercise-the-openshift-ai-migration-lane). Record the request rate, timeout, observation window, and p99 limit from the baseline. Start the independent probe with retries disabled and leave it running through commit or rollback. Use the target suggested by `rhai status` and review the handoff and the resources to preserve.
 
-First reach the transition version through OLM. Use the [mock rehearsal](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) to compare an earlier release, a digest mismatch and a qualified source. Only an explicitly qualified pair within one product minor may proceed. In this pilot example compare every observed workload identity and executable digest with the retained plan inventory. Reject any restart, rollout, configuration or API change. The proposed command names and example dates are provisional.
+First reach the transition version through OLM. Use the [mock rehearsal](../../cmd/rhai/README.md#rehearse-olm-handoff-and-recovery) to compare an earlier release, a digest mismatch and a qualified source. Only an explicitly qualified pair within one product minor may proceed. In this pilot example compare every observed workload identity and executable digest with the retained plan inventory. Reject any application workload restart, rollout, configuration or API change, and any control-plane change beyond the qualified certificate and trust changes permitted by [ADR 0010](../adr/0010-standardize-certificate-management.md) and the rolling restarts they require. Management-machinery changes are permitted only through the qualified handoff in [ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md). The proposed command names and example dates are provisional.
 
 ```bash
 rhai convert --context demo-olm --release 3.7.0
@@ -679,7 +741,9 @@ Checkpoint       rolled_back
 
 Repeat the same rollback command. It should report that the run already rolled back and make no further cluster changes.
 
-Reset once more for the concurrency and stale-writer case. Let the first runner acquire the installation and shared-dependency Leases, then hold it at a fixture gate before its next mutation. Start an approved apply from a second runner. It must exit with `OPERATION_IN_PROGRESS`, name each conflicting scope, holder, run ID, and expiry, and perform zero writes. Next, inject renewal loss in the first runner and allow a replacement runner to acquire the expired Leases only after it reconciles live state with the last durable journal step. The old runner's next attempted stage must stop with `LEASE_LOST`; the replacement must continue without repeating completed steps. Preserve the Lease epochs, journal `resourceVersion` conflicts, and workload observations as test evidence.
+Test [Lease loss and takeover](../architecture/installer-architecture.md#lease-loss-and-takeover) in two runs. First, hold a valid Lease and verify that a competing operation reports `OPERATION_IN_PROGRESS` with the scope, holder, run and expiry and makes no workload changes. A runner that detects renewal loss must stop issuing writes and report `LEASE_LOST`.
+
+Then pause a runner **after** its Lease check, delay a Helm write and let the Lease expire. The replacement must wait while the old runner can still write. Let the delayed request complete, stop the old executor and reconcile the actual resource and deployer state. Resume only unfinished steps under the new epochs. Capture the late request, proof of exclusion, journal conflicts and workload observations.
 
 </details>
 
@@ -710,7 +774,7 @@ After review, the approval system supplies the recorded digest as an independent
 rhai apply ./install-plan.json --approved-digest "$APPROVED_PLAN_DIGEST" --format json
 ```
 
-Record the saved plan, independently approved digest, and execution result with the CI artifacts. Verify the deployed selection and workload against the reviewed plan. For Argo CD, select `--deployer argocd` and render the approved plan for review in Git. See the [GitOps rehearsal](#gitops-ownership-test) for commands and the [saved-plan contract](cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval rules.
+Record the saved plan, independently approved digest, and execution result with the CI artifacts. Check that the prediction and digest results for this run preceded commit. For Argo CD, select `--deployer argocd` and render the plan for review in Git. See the [GitOps rehearsal](#gitops-ownership-test) for commands and the [saved-plan contract](cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval rules.
 
 ### Check plan portability between contexts
 
@@ -778,7 +842,7 @@ Review           [ Back ]    Generate GitOps configuration
 
 After confirmation
 Output           ./gitops/
-Next             review Git, initialize the journal, then sync with Argo CD
+Next             review Git, initialize the journal, prepare prerequisites, then sync with Argo CD
 ```
 
 **Disconnected preview**
@@ -794,7 +858,8 @@ Review           [ Back ]    Install on demo-disconnected
 
 After confirmation
 Platform         ready
-Workload         unverified · run the independent inference check
+Workload         expected prediction returned · running image digests verified
+Installation     committed
 ```
 
 **Modeled z-stream evidence**
@@ -822,11 +887,11 @@ arm64       integration pending        pending
 <details>
 <summary>GitOps and disconnected setup for later Phase 1 checks</summary>
 
-Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Reuse the [serving-only selection](#preview-or-save-a-plan) for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the signed payload, product, qualification attachment and target decision for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
+Use separate `demo-gitops` and `demo-disconnected` OpenShift contexts. Make `3.7.1` the default OpenShift AI release for the GitOps rehearsal. Reuse the [serving-only selection](#preview-or-save-a-plan) for the direct and GitOps plans below. Use `./fixtures/release-target.yaml` as the local descriptor that pins the signed payload, product, qualification attachment and scope for the fresh install for mirror preparation and automation. The guided disconnected workflow reads that metadata from the chosen source.
 
 ### GitOps ownership test
 
-On the empty GitOps fixture, keep workload sync paused. Choose a run that includes a privileged stage and a qualified customer-owned authorizer and cleanup backend. Save both plans. Have CI record their independently approved digests as `DIRECT_APPROVED_PLAN_DIGEST` and `GITOPS_APPROVED_PLAN_DIGEST`.
+On the empty GitOps fixture, keep workload sync paused. Choose a plan with `initialize`, `prepare-crds`, `verify` and `commit` steps. Save a direct plan for the ownership check alongside the GitOps plan. Record the direct approval separately as `DIRECT_APPROVED_PLAN_DIGEST`.
 
 ```bash
 set -e
@@ -836,31 +901,40 @@ rhai install --context demo-gitops --release 3.7.1 \
   --config ./serving.yaml --deployer argocd --dry-run --output ./gitops-plan.json
 ```
 
-After approval, render the GitOps plan offline.
+Render locally. Confirm that there is no journal or cluster change.
 
 ```bash
-rhai apply ./gitops-plan.json \
-  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST" --render-to ./gitops/
+rhai apply ./gitops-plan.json --render-to ./gitops/
 ```
 
-**Initialize before sync.** Publish the rendered bundle and review the Git change selecting the run, plan digest and first request. Trigger the [customer's initialization job](cli-automation-and-recovery.md#gitops-run-initialization) with that reviewed revision, the saved plan, its original approval and the `demo-gitops` target. The pilot runbook must supply the job invocation and identify the management namespace and journal ConfigMap. Rendering alone creates no journal.
-
-Read the journal with the runbook's namespace and name. Retry the same initialization job and repeat the read before allowing sync.
+**Initialize before sync.** Review the rendered change in Git. From the approved revision use the rendered plan (here `./gitops/plan.json`) and obtain `GITOPS_APPROVED_PLAN_DIGEST` from the review record. The administrator or CI runner supplies its own credentials. Use the management namespace and journal name from the pilot runbook.
 
 ```bash
+rhai apply ./gitops/plan.json --stage initialize --context demo-gitops \
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST"
 oc --context demo-gitops -n "$MANAGEMENT_NAMESPACE" get configmap "$RUN_JOURNAL" -o yaml
 ```
 
-Expect the same ConfigMap UID, sequence zero, run ID, plan digest, approval binding and first stage digest, with no completed actions. Stop on a mismatch. Allow Argo CD to sync only eligible declarations. Check that sync preserves the journal, Leases and fencing epochs.
+Repeat both commands. Expect the same ConfigMap UID, sequence zero, run ID, plan digest, `external` approval mode and first pending step, with no completed actions. Stop on a mismatch. [Initialization rules](cli-automation-and-recovery.md#gitops-run-initialization)
 
-**Authorize the selected stage.** Once its prerequisites pass, set `STAGE_REQUEST` to the file selected by the reviewed Git revision. Obtain `APPROVED_STAGE_DIGEST` from the independent approval of that request's `stageDigest`. The plan digest cannot authorize a stage.
+**Prepare the APIs.** Run the declared CRD work before releasing sync. Repeat the command and verify that the runner reports the completed step without repeating its writes.
 
 ```bash
-rhai stage authorize "$STAGE_REQUEST" --context demo-gitops \
-  --approved-digest "$APPROVED_STAGE_DIGEST" --format json
+rhai apply ./gitops/plan.json --stage prepare-crds --context demo-gitops \
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST"
 ```
 
-Check the [authorization result](cli-interface.md#rhai-stage-authorize) against the journal. Verify the digest-pinned Job used stage-scoped permissions and the required Leases, recorded its result and exited. Require terminal cleanup with no remaining grants or Jobs. Repeat the command and confirm it returns the recorded result without starting another Job. Advance or commit through a reviewed Git change only after the required results pass.
+Check that the CRDs are established and the APIs available. Let Argo CD sync the reviewed chart declarations. Check the owning applications, revision, digests and health. Verify that sync preserves the journal and Leases.
+
+```bash
+set -e
+rhai apply ./gitops/plan.json --stage verify --context demo-gitops \
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST"
+rhai apply ./gitops/plan.json --stage commit --context demo-gitops \
+  --approved-digest "$GITOPS_APPROVED_PLAN_DIGEST"
+```
+
+Check that fresh regular-user prediction and running digest results for this run preceded commit. The same [plan approval](cli-interface.md#gitops-lifecycle-steps) covers all four steps.
 
 **Check ownership.** Once Argo CD owns the resources, replay the earlier direct plan against the same cluster. Expect `DEPLOYER_CONFLICT`, the owning Application and no workload or ownership writes.
 
@@ -871,11 +945,11 @@ rhai apply ./pre-sync-direct-plan.json --context demo-gitops \
 test "$rc" -eq 1
 ```
 
-On a reset fixture, supersede an unused request in reviewed Git. Submitting the old request must create no grant or Job. Interrupt an eligible stage and test [recovery through a reviewed Git change](cli-automation-and-recovery.md#gitops-stages-and-recovery), including rollback from a checkpoint that permits it.
+On reset fixtures, try to advance with the wrong application revision and try to sync before CRD preparation completes. Require the runner to block advancement and the customer workflow to hold sync. Interrupt an eligible step and test [recovery](cli-automation-and-recovery.md#gitops-stages-and-recovery), including rollback from an eligible checkpoint. A Git resync alone cannot run administrative steps.
 
 ### Disconnected mirror preparation and verification
 
-Generate the mirror inventory from the same saved product and bundle selection used for planning. Seed the private registry with the artifacts required by the resolved component and dependency graph. Include the pinned release metadata and any source and recovery artifacts required by a handoff.
+For a fresh installation, use the local install descriptor and the saved product and bundle selection from planning. Copy the artifacts listed in the resulting inventory to the private registry.
 
 ```bash
 rhai images --release ./fixtures/release-target.yaml \
@@ -883,7 +957,7 @@ rhai images --release ./fixtures/release-target.yaml \
   --output ./mirror-images.json
 ```
 
-Run the guided disconnected install with public egress blocked. Compare the inventory with the runtime image IDs and verify the inference response. Remove one required artifact from a disposable mirror to verify that preflight names the missing digest and blocks writes. Record the artifacts and administrator steps against the current mirroring workflow.
+Run the guided disconnected install with public egress blocked and the pipeline's SBOMs and provenance evidence omitted. Verify the signed payload, compare the inventory with running image digests and check the inference response. On reset copies remove a required artifact, change chart bytes, substitute an unrecognized signature and use a CLI older than `minCliVersion`. Each must stop before mutation and identify the failed check. Record the required artifacts and administrator steps.
 
 For the non-interactive CI variant, use the same prepared source and saved selection. Review the plan before applying it.
 
@@ -904,19 +978,58 @@ rhai apply ./mirror-plan.json \
 
 </details>
 
-#### Prepare a disconnected migration and test rollback coverage
+#### Prepare a disconnected runtime update
 
-To exercise disconnected migration preflight, use a separate `3.7.0` OLM fixture at `demo-olm-disconnected`. Pin `./fixtures/release-target.yaml` to `3.7.0` for this handoff. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
+For the deferred offer experiment, use two reset copies of the [AMD64 serving fixture](#update-a-runtime-at-the-same-product-version). Both request NVIDIA `2.7.1` from snapshot D using the same `./nvidia.yaml`. Keep AMD `2.4.0` and KServe `0.15.0`. Use `serving-amd64` for the default NVIDIA `2.5.0` and `serving-amd64-retired` for retired `2.6.1` installed from C.
+
+On the cluster side, inspect each source before preparing its mirror.
 
 ```bash
-rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml \
+rhai status --context serving-amd64 --installation rhoai-default --format json
+rhai status --context serving-amd64-retired --installation rhoai-default --format json
+```
+
+Use the same signed release for both installations. Check the [allowed sources](../architecture/product-composition-and-release-metadata.md#how-to-match-an-installed-source) against each committed product, platform, deployer, features, chart and image digests, registrations and publisher values. Each local descriptor records its own source. Validate site inputs and check the effective configuration against the installation record at preflight. The fixture supplies these two descriptors. The chart labels below stand for the full digests in the inventory.
+
+| Installed NVIDIA | Local descriptor | NVIDIA target chart | NVIDIA rollback-only chart |
+| --- | --- | --- | --- |
+| `2.5.0` | `./fixtures/from-250.yaml` | `serving-271` | `serving-250` |
+| `2.6.1` retired | `./fixtures/from-261.yaml` | `serving-271` | `serving-261` |
+
+Generate both inventories offline. Verify that each includes only its own NVIDIA predecessor for rollback and both unchanged peers for the source and target.
+
+```bash
+rhai images --release ./fixtures/from-250.yaml --config ./nvidia.yaml \
+  --registry mirror.demo.invalid --output ./images-250.json
+rhai images --release ./fixtures/from-261.yaml --config ./nvidia.yaml \
+  --registry mirror.demo.invalid --output ./images-261.json
+```
+
+Seed a separate mirror for each run. With upstream access blocked, preview the update on the retired source using its matching descriptor.
+
+```bash
+rhai upgrade --context serving-amd64-retired --installation rhoai-default \
+  --release ./fixtures/from-261.yaml --config ./nvidia.yaml \
+  --registry mirror.demo.invalid --pause --output ./update-261.json
+```
+
+On the default source, repeat the preview with `serving-amd64`, `./fixtures/from-250.yaml` and a separate output file. For each matching pair, apply the reviewed plan, roll back at the pause before commit and verify the original prediction and running digest.
+
+On reset copies, reject an ambiguous descriptor during inventory generation and an install-only inventory during upgrade preflight. Swap the two descriptors and require preflight to report a source mismatch before writes. Finally, corrupt the rollback-only chart in a disposable mirror after the pause. Recovery must stop before using it. Restore the exact bytes and retry using the same plan and journal.
+
+#### Prepare a disconnected migration and test rollback coverage
+
+For disconnected migration, use the `3.7.0` OLM fixture at `demo-olm-disconnected` and `./fixtures/conversion-target.yaml` pinned to that handoff. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
+
+```bash
+rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/conversion-target.yaml \
   --config ./serving.yaml --registry mirror.demo.invalid --output ./migration-images.json
 ```
 
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.
 
 ```bash
-rhai convert --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/release-target.yaml --registry mirror.demo.invalid
+rhai convert --dry-run --context demo-olm-disconnected --from-olm ./fixtures/olm-source.yaml --release ./fixtures/conversion-target.yaml --registry mirror.demo.invalid
 ```
 
 ```text

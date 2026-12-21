@@ -1,0 +1,19 @@
+scope: platform
+refs:
+  olm:
+    id: rhcl-operator
+    channel: stable
+provides:
+- authorinos.operator.authorino.kuadrant.io
+- authpolicies.kuadrant.io
+- kuadrants.kuadrant.io
+- telemetrypolicies.extensions.kuadrant.io
+shippedChart:
+  operatorRepo: opendatahub-io/odh-gitops
+  shippedManifests: red-hat-data-services/odh-gitops rhoai-3.6@5ae132c charts/dependencies/rhcl-operator
+  upstreamProject: Red Hat Connectivity Link (Kuadrant) — kuadrant/authorino/limitador/dns operators (bundle
+    1.3.0)
+  operatorCR: Kuadrant/kuadrant (kuadrant.io/v1beta1)
+  note: CCM dependency defaults to Unmanaged (opt-in); ~30 CRDs, four operator Deployments.
+  images: four rhcl-1 operator images
+  analyzedRef: main@b25ec63

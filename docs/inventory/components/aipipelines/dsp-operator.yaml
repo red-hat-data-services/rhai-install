@@ -1,0 +1,6 @@
+purpose: Reconcile DataSciencePipelinesApplication stacks.
+provides:
+- datasciencepipelinesapplications.datasciencepipelinesapplications.opendatahub.io
+coverage:
+  provides: complete
+database: Per-DSPA MariaDB templates.

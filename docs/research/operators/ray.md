@@ -87,3 +87,7 @@ remains; Confidence: medium.
 - kuberay operator internals (upstream, not deep-read here).
 - Module wrapper's namespace projection and RBAC grants.
 Performed checks: wrapper controller registration read from source.
+
+The inventory index originally called the upstream google/kuberay. The later repository lineage identifies kuberay-project/kuberay, while the Go metadata still uses ray-project/kuberay.
+
+[December 11 installation evidence](../../inventory/operators/ray-module-operator.md)

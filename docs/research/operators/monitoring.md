@@ -90,13 +90,7 @@ remains; Confidence: medium.
 | Monitoring stack integration | reconciler | rendering | COO/Perses CRs |
 | Consistency checks | reconciler | reconciliation | collector ↔ stack |
 
-### Dependencies (from the inventory catalog, confirmed at surface level)
-
-- cert-manager: **required** (webhook serving cert + TargetAllocator mTLS)
-- cluster-observability-operator: conditional (MonitoringStack/Thanos)
-- loki: conditional (logs storage)
-- tempo: conditional (traces storage)
-- opentelemetry-product: conditional (collector pipeline)
+See the [module prerequisites](../../inventory/modules/monitoring.yaml) for certificate and observability dependencies.
 
 ### Evidence gaps and next validation
 
@@ -104,3 +98,5 @@ remains; Confidence: medium.
 - COO integration and MonitoringStack creation logic.
 - The consistency-check mechanism.
 Performed checks: controller registration surface read from source.
+
+[December 11 installation evidence](../../inventory/operators/monitoring-module-operator.md)

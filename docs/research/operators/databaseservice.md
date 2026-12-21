@@ -67,7 +67,7 @@ request a database; the operator provisions and manages it.
 **Verdict: component-specific controller remains.** Stateful engine lifecycle, credential rotation, tenant firewall — genuinely complex domain derivation that no chart or generic mechanism can replace. The module wrapper is separately chart-able; the domain controller is not. The database engine
 lifecycle, claim-driven provisioning, credential rotation, and the
 claim-adaptive tenant firewall are all genuinely continuous domain
-duties. This is a platform service by nature — the module inventory's
+duties. This is a platform service by nature — the December 11 review's
 `controller-stays` verdict is confirmed. Confidence medium: registration
 surface established; engine internals (CloudNativePG integration,
 rotation mechanics, firewall rules) not deep-read.
@@ -102,3 +102,7 @@ remains; Confidence: medium.
 - Credential rotation mechanics and secret distribution.
 - Tenant firewall rule generation and adaptation.
 Performed checks: controller registration surface read from source.
+
+The survey characterized the downstream rhai-db-operator fork of opendatahub-io/opendatahub-db-operator as effectively platform-specific with negligible divergence cost.
+
+[December 11 installation evidence](../../inventory/operators/database-service-module-operator.md)

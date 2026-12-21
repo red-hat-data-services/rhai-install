@@ -1,0 +1,34 @@
+role: platform
+repo: opendatahub-io/opendatahub-operator
+shippedVariant: red-hat-data-services/opendatahub-operator (rhoai-3.x build)
+analyzedRef: main@1dd94383b
+services:
+  auth:
+    cr: services.platform.opendatahub.io/v1alpha1 Auth auth
+    handler: internal/controller/services/auth
+    provides: RoleBindings/ClusterRoleBindings for DSCI-specified admin/allowed groups, default user group
+      management, optional MaAS/Kuadrant admin roles.
+  gateway:
+    cr: services.platform.opendatahub.io/v1alpha1 GatewayConfig default-gateway
+    handler: internal/controller/services/gateway
+    provides: 'Shared HTTPS entrypoint: GatewayClass + Gateway (OcpRoute or LoadBalancer ingress), TLS via
+      service CA / cert-manager, kube-auth-proxy (OAuth or OIDC) per target, HTTPRoutes, OCP Routes, readiness
+      conditions per additional ingress. Module CRs receive its status.domain (aihub, dashboard, mlflow, workbenches).'
+  certconfigmapgenerator:
+    cr: none (driven by DSCI)
+    handler: internal/controller/services/certconfigmapgenerator
+    provides: odh-trusted-ca-bundle ConfigMap in target namespaces (custom CA from DSCI spec.trustedCABundle
+      + OpenShift CNO cluster CA injection via config.openshift.io/inject-trusted-cabundle label).
+  setupcontroller:
+    cr: none (driven by DSCI)
+    handler: internal/controller/services/setup
+    provides: cluster precondition/setup checks at DSCI reconcile time.
+libraries:
+- repo: opendatahub-io/odh-platform-utilities
+  provides: shared rendering/deploy primitives (ReconciliationRequest, Helm/Kustomize/Template actions, SSA
+    helpers) used by module operator handlers.
+  analyzedRef: main@69e52f8
+- repo: opendatahub-io/opendatahub-module-operator (Reference/boilerplate module operator)
+  provides: template repo for new module operators (fork of lburgazzoli/opendatahub-module-operator upstream
+    remote in local clone).
+  analyzedRef: main@825f327

@@ -1,0 +1,21 @@
+managementAPIs:
+- feastoperators.components.platform.opendatahub.io
+dependencies: {}
+consumes:
+- mlflows.mlflow.opendatahub.io
+webhooks: []
+images:
+- RELATED_IMAGE_ODH_DATA_CONNECT_HUB_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_DATA_CONNECT_HUB_FLIGHT_IMAGE
+- RELATED_IMAGE_ODH_DATA_CONNECT_HUB_REST_IMAGE
+- RELATED_IMAGE_ODH_FEAST_MODULE_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_FEAST_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_FEATURE_SERVER_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: Feast discovers the MLflow tracking URI (feast@7e62ea83). DataRegistry is a workload without its
+  own Kubernetes API. The earlier dependency snapshot omitted the MLflow read.

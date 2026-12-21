@@ -1,0 +1,7 @@
+scope: module
+refs:
+  olm:
+    id: mariadb-operator
+    channel: alpha
+provides:
+- mariadbs.k8s.mariadb.com

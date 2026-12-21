@@ -1,0 +1,4 @@
+role: operand
+module: kserve
+component: local-model-cache
+purpose: Reconcile local model caches with node agents.

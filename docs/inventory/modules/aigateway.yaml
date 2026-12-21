@@ -1,0 +1,64 @@
+managementAPIs:
+- aigateways.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: conditional
+    when: MaaS/batch gateway PKI on non-OpenShift Kubernetes (XKS), or the chart-declared dependency path of
+      the RHCL/LWS installs
+  cluster-observability-operator:
+    requirement: conditional
+    when: observability stack present (ServiceMonitor/Perses dashboards)
+  gateway-api:
+    requirement: conditional
+    when: Gateway API CRDs on non-OpenShift Kubernetes, installed by the XKS cloud manager
+  lws:
+    requirement: conditional
+    when: MaaS profile activates the LeaderWorkerSet dependency; LWS backs multi-node MaaS workloads
+  opentelemetry-product:
+    requirement: conditional
+    when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+  rhcl:
+    requirement: conditional
+    when: MaaS/batch gateway AuthPolicy enforcement
+consumes:
+- gatewayclasses.gateway.networking.k8s.io
+- gateways.gateway.networking.k8s.io
+webhooks:
+- type: validating
+  intercepts:
+  - aitenants.maas.opendatahub.io
+  - externalmodels.maas.opendatahub.io
+  - maasauthpolicies.maas.opendatahub.io
+  - maasmodelrefs.maas.opendatahub.io
+  - maassubscriptions.maas.opendatahub.io
+  targets:
+  - aitenants.maas.opendatahub.io
+  - externalmodels.maas.opendatahub.io
+  - maasauthpolicies.maas.opendatahub.io
+  - maasmodelrefs.maas.opendatahub.io
+  - maassubscriptions.maas.opendatahub.io
+  description: null
+images:
+- RELATED_IMAGE_ODH_AI_GATEWAY_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_AI_GATEWAY_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_AI_GATEWAY_PAYLOAD_PROCESSING_IMAGE
+- RELATED_IMAGE_ODH_KUBE_AUTH_PROXY_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_ASYNC_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_APISERVER_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_GC_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_PROCESSOR_IMAGE
+- RELATED_IMAGE_ODH_MAAS_API_IMAGE
+- RELATED_IMAGE_ODH_MAAS_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_MAAS_DISCOVERY_IMAGE
+- RELATED_IMAGE_ODH_PRAXIS_AI_GRID_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_PRAXIS_EXTPROC_IMAGE
+- RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+- RELATED_IMAGE_UBI_MINIMAL_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: partial
+  images: complete
+note: The external maas-controller handler uses vendored operand manifests and an unpinned fetch. Its
+  validating effect remains unknown.

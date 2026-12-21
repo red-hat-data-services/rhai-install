@@ -89,3 +89,7 @@ remains; Confidence: medium.
 - Spark submission internals (driver/executor lifecycle, REST submission).
 - Webhook defaulting/validation details.
 Performed checks: controller registration surface read from source.
+
+The community snapshot counted 1.6k forks.
+
+[December 11 installation evidence](../../inventory/operators/spark-module-operator.md)

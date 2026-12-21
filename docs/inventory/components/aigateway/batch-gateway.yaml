@@ -1,0 +1,7 @@
+purpose: Reconcile batch inference gateway requests.
+provides:
+- llmbatchgateways.batch.llm-d.ai
+coverage:
+  provides: complete
+when: spec.batchGateway.managementState=Managed (default Removed).
+database: PostgreSQL for batch state.

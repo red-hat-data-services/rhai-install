@@ -88,3 +88,7 @@ remains; Confidence: medium.
 - OGXServer reconcile internals.
 - Network-resource and exposure management details.
 Performed checks: controller registration surface read from source.
+
+The survey classified the ODH fork (★9) as platform-specific. The later comparison identified the ogx-ai upstream and a modest divergence cost.
+
+[December 11 installation evidence](../../inventory/operators/ogx-module-operator.md)

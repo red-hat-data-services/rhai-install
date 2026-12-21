@@ -1,0 +1,19 @@
+managementAPIs:
+- mlflowoperators.components.platform.opendatahub.io
+dependencies: {}
+consumes:
+- httproutes.gateway.networking.k8s.io
+webhooks: []
+images:
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_MLFLOW_IMAGE
+- RELATED_IMAGE_ODH_MLFLOW_OPERATOR_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete
+note: The API server runs a Warn-only ValidatingAdmissionPolicy on mlflows.opendatahub.io for SQL trace
+  rollups lacking an explicit schedule/timezone. There is no served admission webhook. The selected overlay
+  installs the upstream mlflowconfigs.mlflow.kubeflow.org CRD. The tracking pod watches it for namespace
+  artifact overrides.

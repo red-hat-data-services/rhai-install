@@ -1,0 +1,5 @@
+purpose: Run the EvalHub model-evaluation service.
+provides:
+- evalhubs.trustyai.opendatahub.io
+coverage:
+  provides: complete

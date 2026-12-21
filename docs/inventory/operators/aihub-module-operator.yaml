@@ -1,0 +1,38 @@
+role: module
+module: aihub
+purpose: Install the registry controller and catalog. The child controller reconciles registry instances.
+instances: ModelRegistry, Catalog
+platformInputs:
+  applicationsNamespace: projected via spec
+  monitoringNamespace: unused
+  platformType: unused
+  gatewayDomain: projected via spec
+  trustedCA: mounted
+  auth: read (catalog reads adminGroups)
+  siblings: unused
+duties:
+  continuous: child supervision, catalog rollout, Auth reaction (15s requeues)
+  finite: bundle apply, incompatible-selector upgrades, storage-version migration
+dscField: spec.components.modelregistry (v2) / spec.components.aiHub (v3)
+moduleCR: components.platform.opendatahub.io/v1alpha1 AIHub default-aihub
+handler: internal/controller/modules/aihub
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/model-registry-operator  # the "aihub" module; the platform's in-tree registry component was deleted (commit 0c0c99132)
+shippedManifests: red-hat-data-services/model-registry-operator rhoai-3.6@7c39c4e config
+note: The DSC v2 field is modelregistry; the module CR kind is AIHub. The kserve module operator receives this
+  module's managementState in its own CR (spec.modelRegistry.managementState) and forwards it to odh-model-controller
+  params.env.
+operandImageGroups:
+  registry-stack:
+  - RELATED_IMAGE_ODH_MODEL_REGISTRY_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_MODEL_REGISTRY_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  catalog-stack:
+  - RELATED_IMAGE_ODH_MODEL_METADATA_COLLECTION_IMAGE
+  - RELATED_IMAGE_ODH_MODEL_PERFORMANCE_DATA_IMAGE
+  - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+  - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+  notInjected:
+  - RELATED_IMAGE_RHAI_AI_HUB_CATALOG_IMAGE  # combined RHAI catalog image, resolved inside the module operator
+analyzedRef: main@094a58c
+historicalVerdict: chart-with-rehoming

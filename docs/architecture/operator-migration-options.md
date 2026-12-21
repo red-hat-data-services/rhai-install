@@ -9,7 +9,7 @@ role: historical transition analysis
 
 > **Historical analysis.** [ADR 0001](../adr/0001-migration-options.md) proposed Option C and was withdrawn. [ADR 0004](../adr/0004-product-scoped-installation.md) defines the current target proposal. Any temporary use of Option A requires a separate release decision with an exit plan.
 
-Use this comparison to identify responsibilities that need a new owner when module operators retire. The [operator inventory](module-operator-inventory.md) records current behavior. The [migration design](modular-operator-component-migration.md) explains how to transfer that behavior and verify workloads.
+Use this comparison to identify responsibilities that need a new owner when module operators retire. The [operator inventory](../inventory/operators/README.md) records operator roles and sources. The [platform analysis](../inventory/operators/opendatahub-operator.md) traces installation and handoff. The [migration design](modular-operator-component-migration.md) explains how to transfer that behavior and verify workloads.
 
 ## What removing module operators loses
 
@@ -40,18 +40,18 @@ One set of losses must not be misattributed here. Two product-owned machine read
 
 ## Preserve functionality, not the platform machinery
 
-The target architecture no longer assumes that one RHAI platform must remain after decomposition. RHAI Inference, RHAI Training, RHAI Agentic, and other offerings are independent products that may each contain cluster-scoped and namespace-scoped lifecycle units. Each product retains the capabilities required for its supported outcome:
+Under [ADR 0009](../adr/0009-product-composition-and-release-model.md), each product release defines the available features. Customers can enable or disable optional features for an installation. A single enabled feature can own cluster-scoped resources through its components and serve workloads in several namespaces. Products such as RHAI Inference, RHAI Training and RHAI Agentic need the following capabilities.
 
 - **Signed product release metadata** defining the qualified product composition.
 - **Integration contracts** for infrastructure owned by the cluster administrator or another product.
 - **A product-specific operational contract** for health, failure detection, recovery, diagnosis, and support.
-- **Explicit scope, cardinality, and identity for each managed unit** so shared cluster machinery and multiple namespace instances can coexist safely inside and across products.
+- **Deployment identity and ownership** for each independently operated component and provider. Shared providers have one owner. A workload namespace does not select a separate feature version.
 
 Reuse is permitted, but a product is not required to adopt today's RHAI-owned gateway, authentication, monitoring, certificate, storage, or status machinery. The product preserves the customer-facing function and declares the interface it consumes. The infrastructure provider retains lifecycle ownership.
 
 `DataScienceCluster` and `DSCInitialization` were user-created declarations, but much of their behavior was passthrough to module and service controllers. Installer input — CLI flags, configuration files, and Git declarations — becomes the product intent surface. The new design does not automatically recreate `GatewayConfig` or another platform service CR. For an ingress example, an Inference product exposes supported Service and `HTTPRoute` attachment points; `rhai` discovers compatible Gateway API infrastructure and generates or applies approved bindings, while the cluster administrator retains ownership of the Gateway implementation, listeners, DNS, and policy.
 
-The installer — direct or through an approved GitOps executor — owns finite deployment and upgrade operations. It does not remain as a privileged runtime controller. Every continuous duty removed with a wrapper still needs an accountable destination: an existing product-domain controller, an externally owned capability, a narrowly scoped new controller justified by a concrete duty, or an explicit decision to retire the behavior.
+An administrator or CI runner performs finite lifecycle work. In [GitOps mode](../cli/cli-automation-and-recovery.md#gitops-execution), Argo CD owns the chart resources. The installer exits after its work. Every continuous duty removed with a wrapper still needs an accountable destination: an existing product-domain controller, an externally owned capability, a narrowly scoped new controller justified by a concrete duty, or an explicit decision to retire the behavior.
 
 ## Option A: retain the module operators
 
@@ -99,7 +99,7 @@ The module-operator layer is removed. The installer resolves the selected featur
 - Every module's proven upgrade machinery must be rebuilt as chart hooks, migration Jobs, and installer stages — all sixteen upgrade paths requalified in the same release.
 - The qualification surface is the whole platform at once, so a missed checkpoint risks the whole release.
 
-**Target adherence: Conditional.** Direct installation meets the assembly-controller security goal when every selected lifecycle unit has declared scope and ownership, infrastructure integrations remain externally owned, and all required continuous duties have a safe destination.
+**Conditional fit with the target.** Direct installation meets the assembly-controller security goal when each deployment has a declared scope and owner, infrastructure integrations remain externally owned and all required continuous duties have a safe destination.
 
 ## Option C: direct components with runtime companions
 
@@ -127,6 +127,6 @@ Option C decomposes as B does, then gives displaced integration and status dutie
 
 ## Relationship to existing work
 
-The [module operator inventory](module-operator-inventory.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) governs the proposed product, ownership, and controller boundaries. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
+The [module operator inventory](../inventory/operators/README.md) remains the evidence base for deciding which wrapper duties move, change, or retire. The [installer architecture](installer-architecture.md) defines the shared core, recovery, and execution model. [ADR 0003](../adr/0003-helm-orchestration-and-journal.md) defines compatible chart orchestration and journal machinery; [ADR 0004](../adr/0004-product-scoped-installation.md) defines deployment ownership and controller boundaries. [ADR 0009](../adr/0009-product-composition-and-release-model.md) defines product composition. The options above are candidate implementation or bridge patterns, not three equally acceptable targets.
 
 Migration is planned product by product: discover the current OLM-managed state, map it to one or more target products, preserve declared APIs, data, endpoints, and workloads, and transfer ownership with a verified recovery boundary. Selecting any bridge requires a separate release decision, a qualified manager graph, named exit criteria, and a final removal release; it does not relax the target security requirement.

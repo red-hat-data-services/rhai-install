@@ -1,0 +1,49 @@
+role: module
+module: dashboard
+purpose: Deploy the dashboard and project component availability and namespace access.
+instances: none
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused (hardcoded)
+  platformType: unused (probes)
+  gatewayDomain: projected via spec
+  trustedCA: mounted (operand)
+  auth: the operand reads and patches Auth
+  siblings: DSC/DSCI/AIHub/DSPA/ModelRegistry + ~20 kinds at runtime by the operand
+duties:
+  continuous: ecosystem gatekeeping (module demand, federation, namespaced RBAC), periodic requeues,
+    operand polling watchers + user-token pass-throughs
+  finite: legacy cleanups, redirect/portal migrations
+dscField: spec.components.dashboard
+moduleCR: components.platform.opendatahub.io/v1alpha1 Dashboard default-dashboard
+handler: internal/controller/modules/dashboard
+packaging: helm-chart
+operatorRepo: opendatahub-io/odh-dashboard  # dashboard-operator subtree + operand in one repo
+shippedManifests: red-hat-data-services/odh-dashboard rhoai-3.6@e8a0de53 dashboard-operator/charts/dashboard
+operandImageGroups:
+  dashboard-core:
+  - RELATED_IMAGE_ODH_DASHBOARD_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_DASHBOARD_IMAGE
+  - RELATED_IMAGE_ODH_CORE_BFF_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  - RELATED_IMAGE_ODH_MODEL_REGISTRY_JOB_ASYNC_UPLOAD_IMAGE
+  - RELATED_IMAGE_POSTGRESQL_16_IMAGE
+  module-uis:
+  - RELATED_IMAGE_ODH_MOD_ARCH_GEN_AI_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_AUTOML_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_AUTORAG_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_EVAL_HUB_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_MAAS_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_MLFLOW_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_MODEL_REGISTRY_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_NOTEBOOKS_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_DATA_CONNECT_HUB_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_DATA_REGISTRY_IMAGE
+  - RELATED_IMAGE_ODH_MOD_ARCH_AGENT_OPS_IMAGE
+  - RELATED_IMAGE_ODH_OGX_CORE_IMAGE
+  - RELATED_IMAGE_ODH_AUTOML_IMAGE
+  - RELATED_IMAGE_ODH_AUTORAG_IMAGE
+  notInjected:
+  - nginx-126 image  # resolved by module code for the legacy-redirect Deployment
+analyzedRef: RHAI-60105-kube-linter@508c95392
+historicalVerdict: chart-with-rehoming

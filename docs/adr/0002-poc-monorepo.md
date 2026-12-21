@@ -15,7 +15,7 @@ Develop the installer POC in this repository as a monorepo.
 
 - The POC work on the `rhai` CLI lives here: the command-line interface, the shared installer core it is built on, and the proposed TUI adapter.
 - The Helm chart sources the installer project itself maintains live here. This is where the installer's own charts are developed; it is not a mandate to move every component's application code or every upstream chart into this repository.
-- The actual feature-bundle content lives here: the definitions that compose a product release from feature bundles, component releases, and dependencies, as proposed in [feature bundles and product composition](../architecture/feature-bundles-and-product-composition.md).
+- The [release metadata sources](../architecture/product-composition-and-release-metadata.md#four-metadata-kinds-and-the-runtime-role) live here. Each bundle declares requirements and at most one runtime role. Products bind exact component releases and choose runtime defaults.
 - Product composition and release assembly inputs live here beside the bundle content. The publisher assembles the release artifacts and publishes them to registries by digest. [ADR 0006](0006-independent-variant-promotion.md) describes the proposed publication model.
 - Component application implementations stay in their own repositories. This decision is about co-locating installer-facing work — CLI, project-maintained charts, and bundle content — not about consolidating component source.
 - This is a POC arrangement. It implies nothing about productization: no release model, versioning scheme, distribution channel, or release coupling between CLI, charts, and bundle content is decided here, and none should be inferred from co-location.
@@ -26,9 +26,9 @@ The initiative calls for a shared architecture, charts and a versioned release r
 
 - A CLI with a shared installer core, specified by the [CLI interface](../cli/cli-interface.md) and the [implementation language decision](0007-cli-implementation-language.md).
 - Helm chart sources that install the components, within the chart boundaries proposed by the architecture.
-- Feature-bundle content that selects components and dependencies, per the composition model.
+- Versioned bundle requirements, product bindings and signed payload assembly inputs.
 
-These streams change together. The CLI renders plans against what the charts can install; the bundle content selects the components those charts deploy; the pilot demos exercise all three at once. During a POC, the boundaries between them are still being discovered, and every cross-stream change would otherwise cross a repository boundary too. The architecture proposals that define these contracts already live here, and the pilot's evidence is recorded here.
+These streams change together. The CLI plans against the product bindings, applicable runtime defaults and the charts that deploy those components. The pilot exercises all three streams together. During a POC, the boundaries between them are still being discovered, and every cross-stream change would otherwise cross a repository boundary too. The architecture proposals that define these contracts already live here, and the pilot's evidence is recorded here.
 
 ## Options considered
 
@@ -72,8 +72,8 @@ The POC's value is a working, reviewable whole: a CLI that plans, charts that in
 
 ## Relationship to existing work
 
-This record decides only where the POC lives. It does not change [ADR 0001](0001-migration-options.md), the installer architecture, or the feature-bundle composition model; it relies on them as the drafts under review that the POC implements. The [pilot](../pilot-proposal.md) is unaffected beyond where its deliverables are developed.
+This record decides where the POC lives. [ADR 0009](0009-product-composition-and-release-model.md) proposes the product model. The [pilot](../pilot-proposal.md) describes how to validate it.
 
 ## Deferred design work
 
-[ADR 0003](0003-helm-orchestration-and-journal.md) removes the proposed runtime `FeatureBundle` custom resource. Bundle definitions are composition metadata that select components and dependencies. [ADR 0008](0008-monorepo-layout.md) proposes where that metadata lives. Release policy, versioning, distribution and productization remain separate decisions.
+A `FeatureBundle` is release metadata. [ADR 0003](0003-helm-orchestration-and-journal.md) explains how the installer deploys its components without a bundle custom resource. [ADR 0008](0008-monorepo-layout.md) proposes where these sources live.

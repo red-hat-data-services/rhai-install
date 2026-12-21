@@ -1,0 +1,8 @@
+scope: platform
+refs:
+  olm:
+    id: job-set
+    channel: stable-v1.0
+provides:
+- jobsetoperators.operator.openshift.io
+- jobsets.jobset.x-k8s.io

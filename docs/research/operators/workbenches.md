@@ -39,7 +39,7 @@ webhooks that enforce resource settings.
    notebook controller reconciles it into a running pod with the
    configured image, resources, and environment.
 3. Admission webhooks enforce resource settings per notebook — the
-   module inventory notes "per-Notebook admission webhooks with live user
+   December 11 review notes "per-Notebook admission webhooks with live user
    authority", claimed to mean the webhooks check the user's permissions
    at admission time. The webhook logic was not deep-read (see evidence
    gaps), so this attribution rests on the inventory note.
@@ -153,3 +153,7 @@ chart + values (already Helm-packaged).
 - Notebook controller reconcile internals (image selection, GPU handling).
 - Webhook logic (what authority is checked, what is enforced).
 Performed checks: registration and webhook surface read from source.
+
+The earlier survey described the Kubeflow notebook deployment as a fork or overlay. The workbenches operator itself wraps the controller.
+
+[December 11 installation evidence](../../inventory/operators/workbenches-module-operator.md)

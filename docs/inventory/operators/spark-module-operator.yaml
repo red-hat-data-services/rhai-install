@@ -1,0 +1,29 @@
+role: module
+module: sparkoperator
+purpose: Render and apply the Spark controller manifests.
+instances: SparkApplication (wrapped)
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused
+  platformType: read (documented contract)
+  gatewayDomain: unused
+  trustedCA: unused (service-CA convention)
+  auth: unused
+  siblings: unused
+duties:
+  continuous: drift, 15s readiness polling
+  finite: render/apply, Removed sweep
+dscField: spec.components.sparkoperator
+moduleCR: components.platform.opendatahub.io/v1alpha1 SparkOperator default-sparkoperator
+handler: internal/controller/modules/sparkoperator
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/spark-operator  # fork of kubeflow spark-operator
+shippedManifests: red-hat-data-services/spark-operator rhoai-3.6@bc1d7e5 spark-operator-module/config
+operandImageGroups:
+  spark-operator:
+  - RELATED_IMAGE_ODH_SPARK_OPERATOR_MODULE_IMAGE
+  - RELATED_IMAGE_ODH_SPARK_OPERATOR_IMAGE
+  notInjected:
+  - spark driver-executor base image  # repo build of apache/spark
+analyzedRef: main@1ca80c0
+historicalVerdict: chart-direct

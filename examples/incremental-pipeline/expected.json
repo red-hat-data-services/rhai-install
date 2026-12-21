@@ -1,0 +1,83 @@
+{
+  "build": [],
+  "test": [
+    "component/vllm-amd",
+    "integration/openshift-ai/gpu-model-serving",
+    "integration/rhai-inference/inference-serving",
+    "product/openshift-ai"
+  ],
+  "publish": ["openshift-ai"],
+  "hold": ["rhai-inference"],
+  "next": [
+    {
+      "apiVersion": "ai.redhat.com/v1alpha1",
+      "kind": "Payload",
+      "metadata": {
+        "name": "rhai"
+      },
+      "spec": {
+        "products": [
+          {
+            "name": "openshift-ai",
+            "version": "3.8.2",
+            "ref": "oci://registry.example.com/products/openshift-ai@sha256:<P>",
+            "qualification": {
+              "ref": "oci://registry.example.com/qualifications/openshift-ai@sha256:<Q2>"
+            },
+            "platforms": ["linux/amd64"],
+            "runtimes": [
+              {
+                "name": "vllm-nvidia",
+                "version": "2.7.1",
+                "feature": "gpu-model-serving",
+                "platforms": ["linux/amd64"]
+              },
+              {
+                "name": "vllm-amd",
+                "version": "2.6.1",
+                "feature": "gpu-model-serving",
+                "platforms": ["linux/amd64"]
+              }
+            ]
+          },
+          {
+            "name": "rhai-inference",
+            "version": "1.2.0",
+            "ref": "oci://registry.example.com/products/rhai-inference@sha256:<P-xks>",
+            "qualification": {
+              "ref": "oci://registry.example.com/qualifications/rhai-inference@sha256:<Q-xks>"
+            },
+            "platforms": ["linux/amd64"],
+            "runtimes": []
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "ai.redhat.com/v1alpha1",
+      "kind": "Component",
+      "metadata": {
+        "name": "vllm-nvidia"
+      },
+      "spec": {
+        "version": "2.7.1",
+        "chart": {
+          "ref": "oci://registry.example.com/charts/vllm-nvidia@sha256:<N>"
+        }
+      }
+    },
+    {
+      "apiVersion": "ai.redhat.com/v1alpha1",
+      "kind": "Component",
+      "metadata": {
+        "name": "vllm-amd"
+      },
+      "spec": {
+        "version": "2.6.1",
+        "chart": {
+          "ref": "oci://registry.example.com/charts/vllm-amd@sha256:<H>"
+        }
+      }
+    }
+  ]
+}

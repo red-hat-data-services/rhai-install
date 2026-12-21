@@ -11,8 +11,9 @@ This glossary defines terms used across the draft architecture, decision records
 
 ## Usage conventions
 
-- Name the **product**, **payload**, **qualification attachment** and **decision** when identifying what was reviewed or installed.
+- Name the **product**, **payload**, **qualification attachment** and **qualification scope** when identifying what was reviewed or installed.
 - Use **component release** for an independently published component and **product release** for the qualified, tested, supported customer assembly. Do not use unqualified *release* when that distinction matters.
+- In release metadata a [runtime](#runtime) is a component in a declared role. Use [companion](#companion) for a controller that performs an ongoing product duty.
 - Use **promotion** for publishing a qualified choice in a new signed snapshot. A platform or accelerator variant describes a target scope.
 - Use **product version** for the customer-visible version and a **digest** for immutable artifact identity.
 - Use **manager** for software that controls lifecycle state, **deployer** for the mechanism applying a plan, and **field manager** for Kubernetes Server-Side Apply ownership.
@@ -27,7 +28,7 @@ A supported accelerator set such as NVIDIA only or NVIDIA and AMD together. The 
 
 ### Architecture variant
 
-A CPU platform such as `linux/amd64` or `linux/arm64` listed for a product version in the signed payload.
+A CPU platform such as `linux/amd64` or `linux/arm64` listed for a product version in the signed payload. At least one scope qualifies there. Check the attachment for the exact accelerator set.
 
 ### Assembly identity
 
@@ -39,7 +40,7 @@ An implementation or environmental function supplied by a component, shared serv
 
 ### Channel
 
-A mutable discovery label, such as `stable` or `early-access`, that helps locate candidate product versions. A channel is not immutable release identity and must resolve to a pinned signed payload, product and qualification decision before planning.
+A mutable discovery label, such as `stable` or `early-access`, that helps locate candidate product versions. A channel is not immutable release identity and must resolve to a pinned signed payload, product and applicable scope rules before planning.
 
 ### Checkpoint
 
@@ -59,7 +60,7 @@ A small controller shipped beside a component for one named continuous product-d
 
 ### Compatibility envelope
 
-The complete combinations and transitions permitted for a product and target scope. A qualified optional runtime can extend available choices without changing product bindings. Separate approvals do not imply coexistence.
+The choices and changes permitted for a product in a qualified scope. The publisher must support every combination allowed together in that scope. Eligibility in two single-accelerator scopes cannot establish support for a mixed scope.
 
 ### Compatible
 
@@ -67,7 +68,7 @@ Able to satisfy declared API or dependency constraints. Compatibility alone does
 
 ### Component
 
-An independently owned product building block with a versioned component contract. A component may be a chart-only workload, contain a scoped runtime controller, wrap an existing operator, or provide a shared platform service.
+An independently owned product building block with a versioned component contract. A component may be a chart-only workload, include a narrowly scoped domain controller, wrap an existing operator, or provide a shared platform service.
 
 ### Component contract
 
@@ -75,7 +76,7 @@ Versioned metadata for immutable build inputs, chart bindings, dependencies, cap
 
 ### Component release
 
-An independently versioned implementation with immutable chart bindings. A product can bind it as a component or default runtime. A payload can offer it as an optional runtime within a qualified product scope.
+An independently versioned implementation with immutable chart bindings. A product can bind it as a component or default runtime. The deferred offer design also permits an additional version for an existing runtime role.
 
 ### Configuration
 
@@ -111,7 +112,7 @@ Execution in which the approved `rhai` plan directly calls the Kubernetes API an
 
 ### Deployer identity
 
-The stable execution-owner identity for one independently targetable managed-unit instance or shared provider. Direct mode records a native Helm release name, namespace, revision, and storage identity. GitOps mode records an independently reconcilable application's identity, tracking and prune scope, source revision, and observed sync identity and may have no native Helm release. A source inside a multi-source application is artifact input, not an independently reconcilable deployer identity. A deployer identity is implementation state, not a component release, product release, or product installation identity.
+The stable execution-owner identity for one independently targetable deployment or shared provider. Direct mode records a native Helm release name, namespace, revision, and storage identity. GitOps mode records an independently reconcilable application's identity, tracking and prune scope, source revision, and observed sync identity and may have no native Helm release. A source inside a multi-source application is artifact input, not an independently reconcilable deployer identity. A deployer identity is implementation state, not a component release, product release, or product installation identity.
 
 ### Envelope
 
@@ -119,11 +120,7 @@ The packaging and installation vehicle rather than the reconciling implementatio
 
 ### Feature bundle
 
-A reusable customer-selectable outcome, such as model serving, inference serving, agent sandboxing, distributed training, or AI safety and evaluation. Two or more products may reference the same feature-bundle identity. Each product release independently qualifies the bundle's exact component releases, dependencies, providers, defaults, constraints, instantiation policy, and support level. A bundle has no derived Kubernetes scope and may compose cluster-scoped and namespace-scoped managed units together. Its contract separately declares whether it is selected once or supports multiple named instances. Reuse does not create cross-product lifecycle coupling or a shared runtime control plane. A feature bundle is not a synonym for a chart, module, controller, product installation, or required cluster custom resource. Its versioned definition declares requirements and runtime roles. The product supplies the version bindings.
-
-### Feature-bundle instance
-
-One named occurrence of a feature bundle whose contract permits multiple instances. The product installation record identifies its name and resolved managed units, including their namespaces when applicable, component releases, dependencies, data and endpoint boundaries, and recovery contract. Its lifecycle may be targeted independently only when the product release qualifies the resulting complete graph.
+A reusable customer capability such as model serving. Its versioned `FeatureBundle` declares required and optional components, dependencies and at most one runtime role. Each product binds exact implementations and defaults and qualifies the combination independently. Selecting a feature once can support many workloads.
 
 ### Field manager
 
@@ -135,7 +132,7 @@ A tested recovery action that advances from a failure because returning to the s
 
 ### GitOps mode
 
-Execution in which `rhai` renders immutable, digest-pinned chart declarations and finite lifecycle stages for a customer-owned GitOps controller. The controller owns chart-rendered steady state; stage Jobs perform gated lifecycle actions and write durable results. The CLI or TUI does not need to remain running.
+Execution in which Git review approves the rendered, digest-pinned plan and declarations. Argo CD owns the chart-rendered resources. An administrator or CI runner [initializes the journal and runs finite lifecycle steps](cli/cli-automation-and-recovery.md#gitops-execution) with its own credentials.
 
 ### Helm release
 
@@ -143,7 +140,7 @@ Helm's stored instance of a chart in a cluster, with a release name, namespace, 
 
 ### Hybrid component graph
 
-One qualified product installation in which different components have different declared managers. Earlier 3.7 drafts explored such a transition, but ADR 0004 makes any bridge a separate release decision rather than a current commitment.
+An installation with different declared managers for different components. The earlier 3.7 proposal explored this transition. [ADR 0004](adr/0004-product-scoped-installation.md#treat-migration-as-a-product-transition) requires a separate, time-bounded release decision for such a bridge.
 
 ### Illustrative
 
@@ -151,27 +148,19 @@ Useful for demonstrating or rehearsing proposed behavior but not authoritative. 
 
 ### Installation
 
-One managed product composition with a stable installation ID unique across all products on the cluster. Its installation record identifies the committed product version, snapshot, qualified scope, any named profile, selected feature bundles or named bundle instances, resolved component releases, dependency choices, managers, configuration, deployer, recovery state, and every managed unit's identity, scope, cardinality, and sharing policy.
+One product composition on a cluster with an installation ID unique across all products on that cluster. An installation can include several features, component deployments, runtime registrations and references to external providers.
 
 ### Independent lifecycle operation
 
-An install, upgrade, disablement, recovery, or removal targeted at one feature bundle, named bundle instance, or declared managed-unit closure without mutating unrelated peers. It does not create an independent release or support boundary: the complete committed graph must still satisfy one immutable product release.
-
-### Managed unit
-
-An independently identified lifecycle unit contributed by a component or dependency contract and composed by a product release or feature bundle. A component may contribute more than one managed unit, including units with different scopes.
-
-### Managed-unit scope
-
-The lifecycle boundary declared for one managed unit rather than for a product or feature bundle as a whole. A cluster-scoped unit has cluster-wide identity and an explicit singleton or keyed cardinality. A namespace-scoped unit has an instance name and namespace and may permit multiple coexisting instances. Scope is lifecycle metadata and is not inferred only from the Kubernetes resource kinds in a chart. A dependency's scope does not propagate to its consumers.
+A change such as enabling an optional feature or patching a runtime default that leaves unrelated deployments unchanged. The resulting installation and each change must satisfy the signed scope rules.
 
 ### Installation record
 
-Versioned cluster state containing the last committed product, snapshot, decision and scope, selected feature bundles or named bundle instances, resolved components and dependency choices, managed-unit identities and sharing policy, configuration checksums, managers, ownership metadata, and most recent operation references. It is independent of Helm release metadata.
+Versioned cluster state recording the last committed product, pinned payload digest, qualification attachment, scope and applicable rules, selected features and runtimes, exact artifacts, per-deployment digests of the validated configuration, deployment identities, dependency owners and operation references. The record is independent of Helm release metadata.
 
 ### Lease
 
-A Kubernetes `coordination.k8s.io/v1` Lease granting exclusive mutation rights for an installation or shared-dependency scope. The holder identity, run identifier, and fencing epoch are recorded on the Lease and in the run journal; loss of renewal or an epoch mismatch stops the holder before its next mutation.
+A Kubernetes `coordination.k8s.io/v1` object used to coordinate runners for an installation or shared dependency. The journal tracks the holder, run ID and epoch. Ordinary Helm writes can outlive a Lease check. [Takeover](architecture/installer-architecture.md#lease-loss-and-takeover) requires evidence that a former writer can no longer interfere.
 
 ### Manager
 
@@ -183,7 +172,7 @@ A source-state operator that reconciles one module under the earlier module-onbo
 
 ### Management conversion
 
-Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged.
+Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged. Qualified certificate and trust changes for explicitly identified control planes may occur during conversion under [ADR 0010](adr/0010-standardize-certificate-management.md); running application workloads stay unchanged.
 
 ### OLM
 
@@ -195,15 +184,15 @@ A component whose lifecycle remains under the RHAI Operator, installed and upgra
 
 ### Plan
 
-A versioned, reviewable proposal produced from normalized configuration, a pinned product and payload decision, and observed cluster state. It contains exact actions, artifacts, ownership changes, checks, recovery boundaries, and a canonical digest. A plan is not authorization by itself.
+A versioned, reviewable proposal produced from normalized configuration, pinned release references and scope rules, and observed cluster state. It contains exact actions, artifacts, ownership changes, checks, recovery boundaries, and a canonical digest. A plan is not authorization by itself.
 
 ### Plan digest
 
-The canonical digest of the executable content of a plan. Interactive confirmation, a direct `--yes` invocation, or an independent approval attestation binds authorization to this exact digest. An executable change produces a new digest and requires new authorization.
+The canonical digest of the executable content of a plan. Interactive confirmation, a direct `--yes` invocation, or a digest from a customer approval record such as Git review binds authorization to this exact digest. An executable change produces a new digest and requires new authorization.
 
 ### Payload
 
-An immutable signed snapshot listing one or more product releases by digest, eligible platforms, exact optional runtime offers and qualification references. It contains the component definitions for its offers. See [ADR 0006](adr/0006-independent-variant-promotion.md).
+An immutable signed snapshot with a minimum CLI version, product release references by digest, CPU platforms, qualification references and any [withdrawals](#withdrawal). The deferred offer design adds exact runtime offers and their component definitions. See [ADR 0006](adr/0006-independent-variant-promotion.md).
 
 ### Platform operator
 
@@ -225,13 +214,17 @@ An immutable product composition. The product file contains the product record, 
 
 The customer-visible version, such as `3.8.2`, assigned to one immutable product digest. Qualifying a new optional runtime can change the payload while the product version stays fixed.
 
+### Promotion
+
+Publishing a qualified scope or an eligible update in a new signed `Payload`. This changes availability. A customer-approved operation changes an installation. See [ADR 0006](adr/0006-independent-variant-promotion.md).
+
 ### Qualification attachment
 
-An immutable attachment pinned by a payload entry's `qualification.ref`. Each independently identified decision binds a product and target scope to exact configurations, executable inventories, transitions, retention and recovery paths.
+An immutable attachment bound by a signed payload entry's `qualification.ref`. It supplies scope rules, platform bounds, publisher settings, permitted customer inputs, executable inventories, eligible sources, required changes and recovery. The signed release covers all combinations and moves these rules allow. The local plan records the actual installation.
 
 ### Qualified
 
-Covered by the applicable decision for the complete product graph, deployment and operation, with the required evidence for its declared support level.
+Covered by the signed release rules for the product, scope and operation, with the required evidence for the declared support level.
 
 ### Recovery class
 
@@ -245,7 +238,7 @@ The recovery class governs the operation itself. A [conversion return](#conversi
 
 ### Recovery boundary
 
-The resources, data, endpoints, owners, and managers that one transition must restore or advance together after failure. Independently upgradable named instances require non-overlapping recovery boundaries unless the product release qualifies a coordinated transition.
+The resources, data, endpoints, owners and managers that a transition must restore or advance together after failure. The release's recovery contract specifies what can be recovered independently.
 
 ### Release record
 
@@ -273,15 +266,11 @@ A product or customer-provided capability consumed by multiple components, such 
 
 ### Shared-provider record
 
-Finite installer state for one installer-managed cluster provider that may serve multiple product installations. It is keyed independently of any consumer and records stable identity; immutable component-release identity from which engineering, publishing, signing, and advisory authority are verified; exact executable digests; install-time trust-policy identity and verdict; cluster lifecycle manager and deployer identity; Lease and active run; deletion policy; recorded plus discovered consumers; and each consumer's qualification decision and product digest from which product support eligibility is derived. It is not a runtime control plane or a support authority. Customer-owned providers remain external and are referenced rather than adopted into this record.
+The [installer record](architecture/installer-architecture.md#116-installation-record-and-migration-journal) for one installer-managed cluster provider. It outlives individual consumers and identifies the provider, component release, executable digests, lifecycle manager, deployer, Lease, active run, deletion policy and the consuming installation ID. Only the [deferred provider experiment](pilot-proposal.md#installer-managed-sharing-across-products) allows more than one installation. Each committed installation supplies its own release and qualification digests. Status compares recorded membership with live discovery. Customer-owned providers remain external.
 
 ### Source and target
 
-The source is the last committed product state from which an operation starts. The target is the pinned proposed state. During verification the source remains committed until an explicit commit point makes the target authoritative.
-
-### Stage authorizer
-
-A qualified customer-owned approval service with a durable cleanup backend that turns an inert GitOps stage request into one-use ephemeral RBAC and a Job only after checking cluster identity, the live journal, Lease fencing, eligibility, nonce, and digest-bound approval. Its authorization is outside Git desired state, so reverting or resyncing an old commit cannot recreate effective privilege. The cleanup owner enforces a policy-bounded hard deadline and removes the grant when the Job terminates, hangs, or loses its authorizer worker. A finite administrator or CI invocation may submit to the service but cannot be the sole cleanup actor for a privileged stage. It is not an RHAI runtime controller or retained credential.
+The source is the last committed product state from which an operation starts. The target is the pinned proposed state. During verification the source remains committed until an explicit commit point makes the target authoritative. Eligibility depends on the installed state. The previous snapshot and attachment digests record how the installation reached that state.
 
 ### Support level
 
@@ -289,19 +278,31 @@ The declared product status of an exact component or capability, such as Technol
 
 ### Support boundary
 
-The complete product installation graph against which the installer evaluates qualification and support. A feature bundle or named instance can have an independent lifecycle operation, but it is not independently supported outside a product release that qualifies its exact artifact and coexistence combination.
+The product release and its qualified installation. A runtime default changes only with a new product release.
 
 ### Technology Preview
 
 The earliest phase at which a capability may enter `rhai`. Installer integration requires signed release metadata, explicit ownership, lifecycle, diagnostics, qualification, and a defined entry path from any earlier Developer Preview installation.
 
+### Runtime
+
+A `Component` used in a role declared by a `FeatureBundle`, such as a serving registration or a notebook image. A default is a product binding. An optional offer would reference the same kind of component. See [ADR 0009](adr/0009-product-composition-and-release-model.md#runtime-selection).
+
 ### Runtime offer
 
-An exact optional component release listed for a product version, feature and platform in the signed payload. A customer must select it explicitly. It cannot change the product's pinned defaults.
+A [deferred](pilot-proposal.md#when-to-extend-the-release-model) entry in `Payload.spec.products[].runtimes[]` referencing an exact component release for a product version, feature and qualified scope. Customers explicitly select offers. Within a feature, at most one version of each runtime name can be selected. Different names may coexist within one qualified scope. Publishing an offer leaves the product defaults and installed selections unchanged.
 
-### Variant slot
+### Retirement
 
-A CPU platform and accelerator scope. Use one qualified decision for the complete set of selected registrations.
+Closing a deferred offer to new selections in the payload that records the retirement. That payload can still allow retention or pre-commit recovery of an installed version. An older pinned payload keeps its original rules.
+
+### Withdrawal
+
+A [marker on a product version](architecture/product-composition-and-release-metadata.md#withdrawing-a-product-release) that blocks new installs and transitions into it across all scopes. It requires a reason and advisory. A fix is optional and must qualify for the affected installation before it can be offered. At the installed version, allow any in-place change the scope permits and show the warning in the plan. Uninstall keeps its usual safeguards. Recovery follows the original pinned plan. An earlier payload cannot show a later withdrawal.
+
+### Qualification scope
+
+A CPU platform, exact accelerator set and applicable runtime names for the selected product. CPU-only use requires a listed empty set. A mixed installation needs its own scope. Distribution and deployer versions must fall within the listed bounds.
 
 ### Workload verification
 

@@ -1,0 +1,4 @@
+purpose: Serve the ML Metadata gRPC backend.
+provides: []
+coverage:
+  provides: complete

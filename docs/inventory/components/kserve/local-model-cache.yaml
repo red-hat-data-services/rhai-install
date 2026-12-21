@@ -1,0 +1,13 @@
+purpose: Reconcile local model caches and kernel caches with node agents.
+provides:
+- kernelcachecaptures.serving.kserve.io
+- kernelcachenodegroups.serving.kserve.io
+- kernelcachenodes.serving.kserve.io
+- kernelcaches.serving.kserve.io
+- localmodelcaches.serving.kserve.io
+- localmodelnamespacecaches.serving.kserve.io
+- localmodelnodegroups.serving.kserve.io
+- localmodelnodes.serving.kserve.io
+coverage:
+  provides: complete
+when: spec.modelCache.managementState=Managed.

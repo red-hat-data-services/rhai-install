@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1815" viewBox="0 0 560 1694" role="img" aria-labelledby="title desc">
+  <title id="title">When does promotion happen?</title>
+  <desc id="desc">Trace the affected inputs and reuse valid results. Check component, integration and product evidence in order. Each failed gate blocks dependent work and notifies the owner.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 20px; fill: #20394f; text-anchor: middle; }
+    .heading { font-size: 25px; font-weight: 700; fill: #102e4c; }
+    .label { font-size: 21px; font-weight: 700; }
+    .test { fill: #eef5fc; stroke: #91acc9; }
+    .pass { fill: #dff5ea; stroke: #429472; }
+    .hold { fill: #fff1d8; stroke: #c28a37; }
+    .advance { fill: #075636; font-weight: 700; }
+    .blocked { fill: #794109; font-weight: 700; }
+    .arrow { fill: none; stroke: #496581; stroke-width: 2.5; stroke-linejoin: round; }
+    .decision { fill: #eee9ff; stroke: #7960b3; stroke-width: 2.2; }
+    .question { font-weight: 700; font-size: 21px; fill: #39266b; }
+    .tip { fill: #496581; }
+    .reuse { fill: #f5f7fa; stroke: #a4b4c5; }
+  </style>
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text class="heading" x="280" y="36">When does promotion happen?</text>
+  <g>
+    <rect class="hold" x="12" y="58" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="280" y="90">On failure, notify the owner</text>
+    <text x="280" y="117">Open or update one Jira or GitHub issue.</text>
+  </g>
+  <g>
+    <rect class="test" x="12" y="152" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="184">Resolve the change</text>
+    <text x="280" y="211">Find affected products, peers and targets.</text>
+    <text x="280" y="238">Do any artifacts need building?</text>
+  </g>
+  <path class="arrow" d="M280 261V277"/>
+  <path class="tip" d="M274 276h12l-6 10Z"/>
+  <path class="decision" transform="translate(280 348)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="280" y="355">Build?</text>
+  <path class="arrow" d="M175 348H141v78"/>
+  <path class="arrow" d="M385 348H419v78"/>
+  <path class="tip" d="M135 425h12l-6 10Z"/>
+  <path class="tip" d="M413 425h12l-6 10Z"/>
+  <text class="advance" x="103" y="395">Yes</text>
+  <text class="label" x="456" y="395">No</text>
+  <g>
+    <rect class="test" x="12" y="436" width="258" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="141" y="468">Build once</text>
+    <text x="141" y="495">Attach the SBOM</text>
+    <text x="141" y="522">to each digest.</text>
+  </g>
+  <g>
+    <rect class="reuse" x="290" y="436" width="258" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="419" y="468">Reuse artifacts</text>
+    <text x="419" y="495">Keep the approved</text>
+    <text x="419" y="522">digests.</text>
+  </g>
+  <path class="arrow" d="M141 545v17h278v-17 M280 562v13"/>
+  <path class="tip" d="M274 574h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="585" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="617">Component checks</text>
+    <text x="280" y="644">Verify SBOM, provenance, API and startup.</text>
+    <text x="280" y="671">Reuse valid results at every stage.</text>
+  </g>
+  <path class="arrow" d="M155 694V710"/>
+  <path class="tip" d="M149 709h12l-6 10Z"/>
+  <path class="decision" transform="translate(155 781)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="155" y="788">Pass?</text>
+  <path class="arrow" d="M259 781H341"/>
+  <path class="tip" d="M340 775v12l10-6Z"/>
+  <text class="blocked" x="298" y="767">No</text>
+  <g>
+    <rect class="hold" x="352" y="728.5" width="196" height="105" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="450" y="760.5">Stop here</text>
+    <text x="450" y="787.5">Skip dependent</text>
+    <text x="450" y="814.5">checks.</text>
+  </g>
+  <path class="arrow" d="M155 844V877"/>
+  <path class="tip" d="M149 876h12l-6 10Z"/>
+  <text class="advance" x="196" y="871">Yes</text>
+  <g>
+    <rect class="pass" x="12" y="887" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="advance" x="280" y="919">Eligible for integration</text>
+    <text x="280" y="946">Use the exact component digests.</text>
+  </g>
+  <path class="arrow" d="M280 969V988"/>
+  <path class="tip" d="M274 987h12l-6 10Z"/>
+  <g>
+    <rect class="test" x="12" y="998" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="1030">Integration checks</text>
+    <text x="280" y="1057">Use each FeatureBundle to select peers.</text>
+    <text x="280" y="1084">Test only affected combinations.</text>
+  </g>
+  <path class="arrow" d="M155 1107V1123"/>
+  <path class="tip" d="M149 1122h12l-6 10Z"/>
+  <path class="decision" transform="translate(155 1194)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="155" y="1201">All pass?</text>
+  <path class="arrow" d="M259 1194H341"/>
+  <path class="tip" d="M340 1188v12l10-6Z"/>
+  <text class="blocked" x="298" y="1180">No</text>
+  <g>
+    <rect class="hold" x="352" y="1141.5" width="196" height="105" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="450" y="1173.5">Hold selection</text>
+    <text x="450" y="1200.5">Skip dependent</text>
+    <text x="450" y="1227.5">product tests.</text>
+  </g>
+  <path class="arrow" d="M155 1257V1290"/>
+  <path class="tip" d="M149 1289h12l-6 10Z"/>
+  <text class="advance" x="196" y="1284">Yes</text>
+  <g>
+    <rect class="test" x="12" y="1300" width="536" height="105" rx="10" stroke-width="1.5"/>
+    <text class="label" x="280" y="1332">Product checks</text>
+    <text x="280" y="1359">Verify affected transitions and recovery.</text>
+    <text x="280" y="1386">Check staged artifacts and release policy.</text>
+  </g>
+  <path class="arrow" d="M155 1409V1425"/>
+  <path class="tip" d="M149 1424h12l-6 10Z"/>
+  <path class="decision" transform="translate(155 1496)"
+        d="M-11 -56 Q0 -62 11 -56 L94 -6 Q104 0 94 6 L11 56 Q0 62 -11 56 L-94 6 Q-104 0 -94 -6 Z"/>
+  <text class="question" x="155" y="1503">Pass?</text>
+  <path class="arrow" d="M259 1496H341"/>
+  <path class="tip" d="M340 1490v12l10-6Z"/>
+  <text class="blocked" x="298" y="1482">No</text>
+  <g>
+    <rect class="hold" x="352" y="1443.5" width="196" height="105" rx="10" stroke-width="1.5"/>
+    <text class="blocked" x="450" y="1475.5">Hold release</text>
+    <text x="450" y="1502.5">Keep the prior</text>
+    <text x="450" y="1529.5">snapshot.</text>
+  </g>
+  <path class="arrow" d="M155 1559V1592"/>
+  <path class="tip" d="M149 1591h12l-6 10Z"/>
+  <text class="advance" x="196" y="1586">Yes</text>
+  <g>
+    <rect class="pass" x="12" y="1602" width="536" height="78" rx="10" stroke-width="1.5"/>
+    <text class="advance" x="280" y="1634">Promote this selection</text>
+    <text x="280" y="1661">Publish a new signed Payload snapshot.</text>
+  </g>
+</svg>
