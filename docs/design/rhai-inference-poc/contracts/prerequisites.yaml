@@ -1,0 +1,312 @@
+# Prerequisite contracts for the RHAI Inference POC (#55, task 003).
+#
+# One record per capability the target graph may consume. These are
+# requirement contracts for discovery (#45) and planning (#46), not
+# implementations: detection is read-only, no Subscription is ever created, and
+# presence of a provider is never treated as readiness. The selected graph
+# in target/composition.yaml determines which conditional checks apply.
+format: rhai-inference-poc/prerequisites/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 003 of .context/plans/gh-55
+conventions: >-
+  outcome codes used below - MISSING (applicable API or resource absent), INCOMPATIBLE (present but outside the recorded version/scope
+  contract), FORBIDDEN (API exists but discovery returned 403), UNKNOWN-OWNER
+  (present with unverifiable ownership), or READY-PENDING (present, readiness
+  not yet observed). A missing selected external capability blocks planning.
+  An inactive capability can be absent. Forbidden discovery, incompatible versions and
+  ambiguous ownership block applicable checks. Deadlines are design values.
+
+certificate_provider_rules:
+  selection: >-
+    Apply each active provider contract independently. Reuse by default.
+    Never switch to installation because discovery failed. Do not create
+    an OLM Subscription. Do not read Secret contents during discovery.
+    Check the owner in both modes. Multiple installations can consume a
+    compatible customer-owned provider. Reject a provider managed by another
+    installation even if the version matches or external mode is requested.
+  managed_preflight: >-
+    Before writes verify the qualified chart, images, CRD stage, required
+    permissions and planned identities. Discover existing owners and all
+    consumers. Permit absent APIs and objects only for approved creation.
+    Reject forbidden discovery, unknown owners and conflicting installations.
+    Reuse a matching managed deployment only within its owning installation.
+  readiness: >-
+    Check provider readiness before dependent stages. A timeout blocks
+    advancement and identifies the provider and failed condition. Verify
+    product resources only after their owning stage creates them.
+
+capabilities:
+
+  - id: cert-manager
+    consumer: KServe admission webhook on OpenShift and Kind
+    status: required
+    activation: always
+    api_contract:
+      group: cert-manager.io
+      versions_required: [v1]
+      kinds: [Certificate, Issuer, ClusterIssuer]
+    provider_mode:
+      default: external
+      external: reuse the existing qualified provider under its current owner
+      managed: select the shared cert-manager chart only with certManager.enabled
+    detection:
+      read_operations:
+        - discover APIs and read CRD versions, provider ownership and conflicting releases
+        - inspect controller, webhook and cainjector availability
+        - get the referenced issuer and its Ready condition when supplied externally
+      permission_needed: discovery and read access to these resources, no Secret contents
+      observed: >-
+        Check the provider version, owner, API compatibility and issuer binding.
+        Missing resources are expected only for explicitly planned creation.
+    readiness:
+      phase: external before writes, managed after provider deployment
+      probe: API served, controller and cainjector available, webhook endpoints ready
+      deadline: 180s
+      unknown_semantics: block on stale, missing or negative readiness signals
+    outcomes:
+      missing: supply the external provider or explicitly select qualified provisioning, and resolve any missing issuer binding
+      incompatible: choose a qualified version and issuer or ask the owner to repair the deployment
+      forbidden: report the denied operation and request the missing access
+      unknown_owner: identify the owner and resolve collisions before planning
+    issuer_gate: >-
+      Bind issuerRef by group, kind and name. An existing Issuer must be in
+      the Certificate namespace. A ClusterIssuer is cluster-scoped. Verify
+      Ready=True before writes for an existing issuer, or after the named
+      issuer stage for a planned one (180s deadline). Installing the provider alone supplies
+      no issuer. Block if the binding or responsible owner is missing.
+    after_consumer_deployment: >-
+      Within 180s require the current Certificate Ready=True, injected
+      webhook caBundle and a successful webhook TLS check against that CA
+      and service name. Never require the product Certificate in preflight.
+    credentials: the issuer owner controls signing keys, cert-manager writes the serving Secret
+
+  - id: trust-manager
+    consumer: components declaring application trust stores, none in the current CPU graph
+    status: conditional
+    activation: component declares application CA bundles
+    api_contract:
+      group: trust.cert-manager.io
+      versions_required: [v1alpha1]
+      kinds: [Bundle]
+    provider_mode:
+      default: external
+      external: reuse a qualified trust-manager under its current owner
+      managed: select the shared trust-manager chart only with trustManager.enabled
+    detection:
+      read_operations:
+        - discover Bundle API and inspect CRD, deployment and owner
+        - inspect declared public CA source ConfigMaps and target namespace selectors
+      permission_needed: read access to the named resources and provider metadata
+      observed: verify the qualified API, source authorization, target scope and owner
+    readiness:
+      phase: external before writes, managed after provider deployment
+      probe: Bundle API served and trust-manager available
+      deadline: 180s
+      unknown_semantics: block until provider availability and trust inputs are known
+    outcomes:
+      missing: supply the required provider and sources or select qualified provisioning for the provider
+      incompatible: correct the API version, authorized source or namespace selector
+      forbidden: report the denied read and request the missing access
+      unknown_owner: resolve provider or trust source ownership before proceeding
+    after_consumer_deployment: >-
+      Within 180s verify Bundle synchronization, the authorized public CA
+      set in each selected namespace ConfigMap and consumer reload.
+    credentials: public CA material only, never distribute private keys
+    notes: Skip discovery when no application bundle is declared. Webhook injection alone uses cainjector.
+
+  - id: gateway-api
+    status: conditional
+    consumer: KServe HTTPRoutes for user InferenceServices
+    activation: endpoint.mode == httproute
+    api_contract:
+      group: gateway.networking.k8s.io
+      versions_required: [v1]
+      kinds: [GatewayClass, Gateway, HTTPRoute]
+    provider_mode:
+      default: external
+      implementation: always external, including the CRDs and GatewayClass
+      per_target:
+        openshift-4-22: administrator-supplied Ingress Operator GatewayClass
+        kubernetes-kind: pinned cloud-provider-kind GatewayClass
+      external: use endpoint.gatewayRef when gateway.enabled is false
+      managed: select inference-gateway when gateway.enabled is true
+    detection:
+      read_operations:
+        - discover served versions of GatewayClass, Gateway and HTTPRoute
+        - get the named Gateway in its namespace
+        - get the class named by the existing Gateway or managed chart input
+        - read relevant namespace labels when listener allowedRoutes uses a selector
+      permission_needed: API discovery and get on the named objects, no Secret contents
+      observed: >-
+        Confirm the class controller and current Accepted condition. For an
+        external Gateway verify its owner, class, address, listener hostname,
+        protocol, TLS references and permission for HTTPRoutes from serving
+        namespaces. For managed mode check the planned listener configuration
+        and object identity. Absence of the managed Gateway is expected on
+        fresh install. An existing object requires matching recorded ownership
+        on later runs. Reject collisions and never take over external objects.
+    readiness:
+      phase:
+        external: before writes
+        managed: after the separate Gateway deployment and before kserve
+      probe: >-
+        Require current Accepted=True and Programmed=True, a usable address
+        and a compatible listener with resolved references. After the user
+        creates an InferenceService, check the HTTPRoute parent conditions
+        Accepted=True and ResolvedRefs=True for this Gateway and probe the endpoint.
+      deadline: 240s for Gateway readiness
+      unknown_semantics: missing, stale or negative conditions block advancement
+    outcomes:
+      missing: >-
+        In httproute mode supply the platform implementation and class.
+        For an absent external Gateway create it or correct the reference.
+        A managed Gateway missing after deployment blocks at the readiness deadline.
+      incompatible: correct the class, listener, hostname, TLS or allowedRoutes before retrying
+      forbidden: report the denied operation and request read access, never treat denial as absence
+      unknown_owner: identify the owner or choose a separate Gateway identity
+    credentials: customer owns DNS, TLS Secrets and CA trust in both modes
+    notes: Skip discovery and provisioning for ingress and none. Missing Gateway APIs never block those modes.
+
+  - id: serving-compute
+    status: required
+    consumer: predictor pods (vLLM CPU) and controllers
+    activation: always
+    api_contract:
+      group: ""
+      versions_required: [v1]
+      kinds: [Node, Namespace, Pod, Service, ConfigMap, Secret, ServiceAccount]
+      compatibility_note: stock Kubernetes/OpenShift core APIs; no platform-specific API required
+    provider_mode: external always (cluster compute is customer-owned)
+    detection:
+      read_operations: [nodes list, namespaces get]
+      permission_needed: node list (or a documented fallback the CLI records when node listing is forbidden)
+      observed: >-
+        count of schedulable linux/amd64 nodes with the task-004 CPU/memory
+        capacity values; taints/tolerations relevant to the predictor.
+    readiness:
+      probe: at least one node satisfies the capacity requirement before install writes
+      deadline: preflight-time (not a wait loop)
+      unknown_semantics: forbidden node list is FORBIDDEN for discovery, not silently treated as adequate
+    outcomes:
+      missing: no amd64 node -> MISSING blocks install with the capacity requirement stated
+      incompatible: nodes exist but below capacity -> INCOMPATIBLE with observed allocatable values
+      forbidden: report exact scope
+      unknown_owner: n/a
+    credentials: none
+    notes: ISA baseline (AVX2 for vLLM CPU) recorded as a task-004 design value to verify against the image's documented requirements
+
+  - id: model-storage
+    status: required-candidate
+    consumer: KServe storage-initializer pulling the pinned CPU fixture
+    activation: always (fixture uses a pinned model source; task 004 freezes transport)
+    api_contract:
+      group: ""
+      kinds: [Secret]
+      compatibility_note: >-
+        Candidate transports from inspected sources - hf:// (storage-initializer
+        fetch), s3:// (storage-config Secret referenced by
+        serving.kserve.io/secretName annotation), oci:// modelcar (chart flag).
+        Task 004 selects one and freezes the URI scheme + credentials shape.
+    provider_mode: external (user- or administrator-supplied storage + credentials)
+    detection:
+      read_operations: [secret get (name from the frozen fixture contract)]
+      permission_needed: named Secret get only; never secret list
+      observed: existence of the named Secret in the model namespace (never its values)
+    readiness:
+      probe: first predictor pod reaches Ready within the fixture deadline (pull success is part of the workload probe, not a discovery claim)
+      deadline: task-004 fixture deadline
+      unknown_semantics: image pull backoff is reported verbatim as workload failure, not provider readiness
+    outcomes:
+      missing: MISSING blocks the model deployment stage (not the product install); administrator/user supplies the storage secret by the documented contract
+      incompatible: wrong secret shape -> INCOMPATIBLE with the expected key names
+      forbidden: FORBIDDEN blocks the stage
+      unknown_owner: n/a (namespaced, user-owned)
+    credentials: user-owned Secret values; the installer never reads or logs them
+    notes: public hf:// pulls need egress from the model namespace; disconnected mirroring is out of POC scope
+
+  - id: olm-providers
+    status: not-required
+    consumer: none in the CPU POC target
+    activation: never in this POC
+    api_contract:
+      group: operators.coreos.com / packages.operators.coreos.com
+      kinds: [ClusterServiceVersion, Subscription, InstallPlan, CatalogSource]
+      compatibility_note: inspected only as *existing-installation detection* input (#45), never as an install path
+    provider_mode: n/a
+    detection:
+      read_operations: [csv list in installer-scoped namespaces, subscription list]
+      permission_needed: read-only; forbidden reads are recorded, not bypassed
+      observed: existing RHOAI/ODH installations, their owners and versions
+    readiness:
+      probe: n/a
+      deadline: n/a
+      unknown_semantics: n/a
+    outcomes:
+      missing: >-
+        Absence of OpenShift/OLM APIs on native Kubernetes is NOT a failure and
+        must not mark discovery incomplete - the CPU graph requires none of
+        them. On OpenShift, absence of a *selected* external provider that only
+        ships via OLM surfaces the administrator remediation steps (package,
+        channel, source, namespace, install mode) without any Subscription
+        write by the product.
+      incompatible: n/a
+      forbidden: recorded as a discovery limitation with the exact scope
+      unknown_owner: existing RHOAI installation -> hard block for fresh install (#45 rule)
+    credentials: none
+    notes: The installer creates no Subscription in any mode - carried verbatim from #44/#55
+
+  - id: lws
+    status: excluded
+    consumer: none in the CPU POC (single-replica CPU serving)
+    activation: never in this POC
+    api_contract:
+      group: leaderworkerset.x-k8s.io
+      kinds: [LeaderWorkerSet]
+    provider_mode: n/a (recorded for follow-up distributed-inference work)
+    detection:
+      read_operations: [crd leaderworkersets get]
+      permission_needed: discovery read
+    readiness:
+      probe: n/a
+      deadline: n/a
+      unknown_semantics: n/a
+    outcomes:
+      missing: applicable-optional and never blocking in this POC
+      incompatible: n/a
+      forbidden: n/a
+      unknown_owner: n/a
+    credentials: none
+    notes: shipped as CCM dependency (DEP-LWS); exclusion is a task-004 ratification item
+
+  - id: rhcl-kuadrant
+    status: excluded
+    consumer: none in the CPU POC (MaaS/AuthPolicy enforcement only)
+    activation: never in this POC
+    api_contract:
+      group: kuadrant.io
+      kinds: [Kuadrant]
+    provider_mode: n/a
+    detection:
+      read_operations: [crd kuadrants get]
+      permission_needed: discovery read
+    readiness:
+      probe: n/a
+      deadline: n/a
+      unknown_semantics: n/a
+    outcomes:
+      missing: applicable-optional and never blocking in this POC
+      incompatible: n/a
+      forbidden: n/a
+      unknown_owner: n/a
+    credentials: none
+    notes: shipped as explicit opt-in (DEP-RHCL); exclusion is a task-004 ratification item
+
+handoff_targets:
+  discovery_issue: "#45 (assigned LukaszCmielowski) consumes detection/readiness/outcome records verbatim"
+  planning_issue: "#46 consumes api_contract/provider_mode as graph inputs"
+  acceptance_note: >-
+    These records are ready for named-contact review; acceptance itself happens
+    in task 005. #46 currently has no assignee - an accountable contact must be
+    named before the handoff is considered accepted (recorded as a blocker, not
+    assumed).

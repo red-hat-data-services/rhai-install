@@ -1,0 +1,356 @@
+# Selected CPU product composition for the RHAI Inference POC (#55, task 004).
+#
+# This is the reviewed recommendation handed to task 005 for approval: one
+# Product, its bundle(s) and component bindings.
+# This design summary uses id for metadata.name and version for spec.version.
+# product.features follows Product.spec.features in the release proposal.
+# It is PROPOSED - final ratification happens in task 005 with named contacts.
+# Source pins are verified identities from source-lock.yaml; no future target
+# digest is invented here (see artifact_slots).
+format: rhai-inference-poc/composition/v1
+issue: https://github.com/red-hat-data-services/rhai-install/issues/55
+generated: 2026-12-18
+generated_by: task 004 of .context/plans/gh-55
+
+product:
+  id: rhai-inference
+  display:
+    openshift: RHAI Inference for OpenShift
+    kubernetes: RHAI Inference for Kubernetes
+  version: 0.1.0-poc
+  scope: fresh-install CPU POC; one linux/amd64 OpenShift 4.22 patch and one pinned Kind/Kubernetes configuration, Helm 4; no additional runtime offers, upgrades or other distributions
+  features:
+    - name: inference-serving
+      version: 1.0.0
+      selection: required
+      components:
+        - {name: kserve, version: 0.1.0-poc}
+        - {name: inference-gateway, version: 0.1.0-poc}
+        - {name: cert-manager, version: 0.1.0-poc}
+        - {name: trust-manager, version: 0.1.0-poc}
+      runtime:
+        role: predictor
+        defaults:
+          - {name: serving-runtimes, version: 0.1.0-poc}
+    - name: maas
+      version: 0.1.0-poc
+      selection: optional
+      components:
+        - {name: maas-mock, version: 0.1.0-poc}
+
+feature_bundles:
+  - id: inference-serving
+    version: 1.0.0
+    capability: deploy and invoke a CPU predictive model through the qualified endpoint
+    rationale: >-
+      Following the agreed principle - bundles follow what an administrator
+      selects, upgrades or removes independently. KServe and the standard RHAI
+      serving runtimes travel together in one bundle. No dependency becomes its
+      own bundle. The ingress implementation stays external. Certificate
+      providers can be reused or provisioned as shared dependencies.
+    alternatives_considered:
+      - id: model-serving
+        reason: >-
+          Continuity with issue #44's original wording; rejected as the primary
+          name because the product family is RHAI Inference and the bundle
+          covers the serving outcome on both platforms. Task 005 may rename for
+          continuity if ratifiers prefer; the graph is unaffected.
+      - separate-runtime-bundle: >-
+          Rejected: the serving-runtimes chart has no independent administrator
+          lifecycle in this POC (it is part of the serving outcome), and
+          splitting it would create a bundle nobody selects alone.
+    runtimeRoles:
+      - name: predictor
+        dependsOn: [kserve]
+    components:
+      - name: kserve
+        required: true
+      - name: inference-gateway
+        required: false
+      - name: cert-manager
+        required: false
+      - name: trust-manager
+        required: false
+    dependencies:
+      - capability: cert-manager
+        when: always
+        consumer: kserve
+        providers:
+          external: {default: true, when: certManager.enabled == false}
+          managed: {when: certManager.enabled == true, component: cert-manager}
+      - capability: trust-manager
+        when: component declares application CA bundles
+        consumer: kserve
+        providers:
+          external: {default: true, when: trustManager.enabled == false}
+          managed: {when: trustManager.enabled == true, component: trust-manager}
+      - capability: gateway-api
+        when: endpoint.mode == httproute
+        consumer: kserve
+        external_resources: [implementation, GatewayClass, DNS, TLS credentials]
+        providers:
+          external:
+            default: true
+            when: gateway.enabled == false
+            reference: endpoint.gatewayRef
+          managed:
+            when: gateway.enabled == true
+            component: inference-gateway
+            inputs: [gateway.gatewayClassName, gateway.listeners]
+            reference: Gateway name and namespace from the component render
+        output: endpoint.gatewayRef
+    optional_excluded: [lws, rhcl-kuadrant, olm-providers]
+  - id: maas
+    version: 0.1.0-poc
+    status: mock
+    capability: demonstrate optional-capability selection with an inert mock
+    rationale: >-
+      Occupies the MaaS slot with an explicitly inert mock so the composition
+      model's optional path is exercised for real: #46 planning must handle
+      selection: optional, per-bundle lifecycle independence and the
+      not-selected default; #59 can qualify select/deselect behavior cheaply.
+      This bundle is NOT MaaS-functional - no RHCL, no gateway auth, no
+      tenant APIs, no aigateway module. Real MaaS remains excluded exactly as
+      recorded in target-contract explicit_exclusions; replacing the mock with
+      a real capability is a future bundle proposal.
+    components:
+      - name: maas-mock
+        required: true
+
+components:
+  - id: kserve
+    version: 0.1.0-poc
+    source_pin: red-hat-data-services/kserve@f4d172447ecc578535743eab64bb582ff0fae6de
+    consumed_inputs:
+      - charts/kserve-crd (generated; CRD set for the selected APIs)
+      - charts/kserve-resources (generated; controller manager, webhooks, inferenceservice-config)
+    images:
+      - name: kserve-controller
+        reference: registry.redhat.io/rhoai/odh-kserve-controller-rhel9@sha256:29523ead7eeaee56542fedca01a28804883d41259ece5aff875bc36e4c6fa109
+      - name: kube-rbac-proxy
+        reference: registry.redhat.io/rhoai/odh-kube-rbac-proxy-rhel9@sha256:13d34c022abff12e0026f2714fde190edbea762081b4e3e9d8a8be1a4304d900
+      - name: storage-initializer (late pull at model start)
+        reference: registry.redhat.io/rhoai/odh-kserve-storage-initializer-rhel9@sha256:6439e5472112449c16c75f655df5b053ea8fe5752421623352f12a9eed5cd0ef
+      - name: kserve-agent (late pull)
+        reference: registry.redhat.io/rhoai/odh-kserve-agent-rhel9@sha256:56ccea8548d384f788657d4e97b6ea2ebfab427eace3e96bcca49b97c4ca7b32
+    component_tls:
+      issuance: cert-manager
+      issuer: explicit issuerRef bound by the deployment profile
+      api_ca_injection: cainjector
+      application_bundles: []
+      note: The webhook requires CA injection. The CPU graph declares no application trust store.
+    selected_mode:
+      api: serving.kserve.io/v1beta1 InferenceService
+      deployment_mode: Standard (raw deployment; deprecated alias RawDeployment)
+      evidence: >-
+        reconcilers/factory.go CreateIngressReconciler selects
+        NewRawHTTPRouteReconciler when EnableGatewayAPI, else
+        NewRawIngressReconciler; both skip route creation when
+        DisableIngressCreation (kube_ingress_reconciler.go:110,
+        httproute_reconciler.go:1120). The distro build has no ODH fork in the
+        endpoint path (factory_odh.go defers to upstream). The chart's Knative
+        default (controller.deploymentMode) must be explicitly overridden - it
+        is NOT inherited silently (assembly-map KSM evidence).
+    endpoint_mode:
+      enum: [httproute, ingress, none]
+      default: httproute
+      mapping:
+        httproute: {enableGatewayApi: true, disableIngressCreation: false}
+        ingress: {enableGatewayApi: false, disableIngressCreation: false}
+        none: {disableIngressCreation: true}
+      gateway_parent: >-
+        In httproute mode set kserveIngressGateway to the resolved
+        endpoint.gatewayRef as namespace/name. KServe creates HTTPRoutes
+        only. The kserve chart never renders a Gateway. Omit the reference
+        and dependency in ingress and none modes.
+      deliberate_divergence_from_shipped: >-
+        The shipped assembly FORCES mode none (disableIngressCreation=true)
+        and headless predictor services at runtime
+        (configmap.go:updateInferenceCM, no cluster-type branch), routing
+        through its product-managed istio inference-gateway on xKS and
+        odh-model-controller Routes on OpenShift. This design instead exposes
+        a typed endpoint.mode value (mapped to the two KServe booleans, never
+        inherited), defaults to httproute with customer/platform-owned Gateway
+        implementations, and fixes serviceClusterIPNone=false (Headed
+        service) in ALL modes - a headless service cannot back port-forward
+        or customer routing well. Mode none reproduces the shipped bring-
+        your-own-routing behavior for users who want it. The installed
+        ConfigMap mapping and the Headed service are #59 verification points.
+    excluded_sub_controllers: [llmisvc, localmodel, kernelcache]
+    excluded_companions: [odh-model-controller, WVA, modelexpress, modelcache, observability, console-dashboards]
+  - id: serving-runtimes
+    version: 0.1.0-poc
+    source_pin: red-hat-data-services/kserve@f4d172447ecc578535743eab64bb582ff0fae6de
+    chart:
+      slot: charts/serving-runtimes
+      status: unresolved-slot
+      note: >-
+        Package the full standard RHAI runtime set described in design.md.
+        Use controlled chart values to render the resources qualified for
+        each target. Keep descriptive metadata on the runtime objects.
+    chart_ownership: >-
+      One Helm release or GitOps application owns the rendered resources.
+      The kserve chart owns the controllers. Deploy the runtime chart after the
+      KServe APIs and webhooks are ready.
+    images:
+      - name: vllm-cpu
+        reference: registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:599229f81c2b56aa23c6cff4f5e1e0fbf865f5343fa608ab6ba4ea672041e979
+        phase: model-start
+
+  - id: cert-manager
+    version: 0.1.0-poc
+    chart: {slot: providers/cert-manager, status: unresolved-slot}
+    selection: certManager.enabled == true
+    deployment: {scope: cluster, cardinality: singleton, owner: provider deployment within one installation}
+    provides: [certificate issuance, renewal, cainjector]
+
+  - id: trust-manager
+    version: 0.1.0-poc
+    chart: {slot: providers/trust-manager, status: unresolved-slot}
+    selection: component declares application CA bundles and trustManager.enabled == true
+    deployment: {scope: cluster, cardinality: singleton, owner: provider deployment within one installation}
+    provides: [application CA bundle distribution]
+    requires: cert-manager ready before managed trust-manager installation
+
+  - id: inference-gateway
+    version: 0.1.0-poc
+    chart: {slot: charts/inference-gateway, status: unresolved-slot}
+    images: []
+    owns: [Gateway.spec.gatewayClassName, Gateway.spec.listeners]
+    selection: endpoint.mode == httproute and gateway.enabled == true
+    deployment:
+      direct: separate Helm release
+      gitops: independently reconciled application
+      identity: stable per installation in the product namespace
+      readiness: {contract: contracts/prerequisites.yaml, capability: gateway-api}
+      lifecycle: render on every selected plan, retain through cutover, remove only when unused
+
+  - id: maas-mock
+    version: 0.1.0-poc
+    status: mock
+    chart:
+      slot: charts/maas-mock
+      status: unresolved-slot
+      note: authored by the #56 packaging child; renders ONE inert ConfigMap (capability metadata) - no pods, no RBAC, no CRDs, no gateway objects
+    images: []
+
+
+# Inputs for qualification.ref. The publisher qualifies each target before
+# advertising it. Both target profiles use the same product digest.
+deployment_profiles:
+  profiles:
+    - id: openshift-4-22
+      distribution: one exact OpenShift 4.22 patch (exact patch pinned at packaging; a design fact, not a guess)
+      endpoint_mode_qualified: httproute
+      endpoint: >-
+        Gateway API is GA via the Ingress Operator on OpenShift 4.19+: an
+        administrator-created GatewayClass (controller
+        openshift.io/gateway-controller/v1) makes the Ingress Operator run a
+        lightweight Service Mesh in openshift-ingress. KServe creates per-ISVC
+        HTTPRoutes on the selected external or managed Gateway. The regular
+        user probes the resulting endpoint.
+      adapters:
+        - namespaces with restricted-SCC-compatible security (arbitrary UID, runAsNonRoot, drop ALL)
+        - no service-CA annotations
+        - no OpenShift-only API required by the portable charts; the platform adapter supplies only values
+    - id: kubernetes-kind
+      distribution: one pinned linux/amd64 Kind/Kubernetes configuration (node image and tool versions pinned at packaging)
+      endpoint_mode_qualified: [httproute, none]
+      endpoint: >-
+        httproute mode via pinned cloud-provider-kind (implements Gateway and
+        HTTPRoute with community conformance tests; GatewayClass
+        cloud-provider-kind). Mode none plus loopback port-forward to the
+        Headed predictor Service is the documented lightweight fallback when
+        the provider is not selected. On real xKS the Gateway implementation
+        is a customer choice (Istio via Sail is a qualified customer option -
+        never product-installed; the shipped product-managed Sail pattern is
+        the recorded rejected alternative).
+      adapters: none (portable profile renders no OpenShift objects, RBAC or watch requirements)
+  shared_invariants:
+    - use the same cert-manager issuance and cainjector contract on both targets
+    - native controller startup, watches, health and inference never require OpenShift APIs or stubs
+    - follow target-contract.yaml install_ordering, including Gateway readiness before kserve in httproute mode
+    - verify the regular-user prediction and running digest before committing a CLI installation
+    - as a regular user deploy the same model again and repeat the prediction after elevated access ends
+
+duty_reconciliation:
+  removed_with_assembly: [CHART-ASSEMBLY-OPERATOR, CHART-PLATFORM-WRAPPER, CHART-ENGINE-CRD-CCM-DEPLOY, CCM-PROVIDER-RECONCILERS, CCM-ENGINE-API, KSM-MODULE-CR]
+  mapped_to_charts_or_stages: [CHART-PROVIDER-SELECT, CHART-HOOK-CRS, CHART-HOOK-UNINSTALL, CHART-PULL-SECRET, CHART-RENDER-WAIT-CYCLE, CCM-RENDER-APPLY, CCM-TWOPHASE-REMOVAL, KSM-COMPONENT-REGISTRY, KSM-POST-RENDER-DEFAULTING, KSM-IMAGE-MAPS, KSM-XKS-OVERLAY-EXCLUSIONS]
+  external_or_conditional: [CHART-HOOK-GATEWAY, CHART-CERTMANAGER-SUBCHART, CCM-PKI-BOOTSTRAP, CCM-SERVICEMONITOR-SKIP, CCM-CHART-POLICY-STATE, CCM-DEPENDENCY-HEALTH, DEP-GATEWAY-API]
+  excluded_with_followup: [CHART-XKS-GATEWAY-SUBCHART, CHART-MAAS-AIGRID, CHART-HOOK-UPGRADE-CLEANUP, CCM-GC, CCM-SAIL-WEBHOOK-WORKAROUND, CCM-ISTIO-FINALIZER-ORDER, DEP-SAIL, DEP-LWS, DEP-RHCL, KSM-HARDWARE-PRESETS, KSM-DIFFERENTIAL-VERSIONING, KSM-COMPONENT-GATES, KSM-OMC-METADATA-EXCLUSION]
+  every_duty_accounted: true
+  notes: >-
+    CCM-PKI-BOOTSTRAP becomes an explicit issuer binding and product-owned
+    Certificate requests. The selected cert-manager issues and renews them.
+    CCM-SERVICEMONITOR-SKIP becomes the
+    reuse-external-APIs-by-reference conformance rule in prerequisites.yaml;
+    CCM-CHART-POLICY-STATE becomes product dependency metadata. The optional
+    Gateway chart owns only the dedicated instance. CCM-DEPENDENCY-HEALTH becomes the
+    readiness records consumed by installer stages; CCM-RENDER-APPLY becomes
+    real Helm releases with recorded ownership; CCM-TWOPHASE-REMOVAL becomes
+    explicit uninstall ordering; CHART-RENDER-WAIT-CYCLE is removed by the
+    staged ordering; KSM-XKS-OVERLAY-EXCLUSIONS is the portability checklist
+    for the maintained charts.
+
+artifact_slots:
+  slots:
+    - slot: charts/kserve (maintained chart or documented vendored import)
+      producer: "#56 packaging child"
+      requirements: generated-chart import contract from kserve@f4d1724 (regeneration provenance preserved); strict values schema; digest-pinned images; explicit Standard mode default
+    - slot: providers/cert-manager
+      producer: "#56 packaging child"
+      requirements: qualified chart, controller, webhook, cainjector, image digests, explicit CRD stage and readiness contract
+    - slot: stages/serving-issuer
+      producer: "#56 packaging child"
+      requirements: >-
+        Include only for a qualified plan creating the issuer. Bind the exact
+        issuer reference, owner, signing backend, credential references,
+        readiness and retention policy. Never adopt an existing issuer.
+    - slot: providers/trust-manager
+      producer: "#56 packaging child"
+      requirements: only for an advertised managed bundle provider, with chart, image digests, CRDs and authorized trust sources
+    - slot: charts/inference-gateway
+      producer: "#56 packaging child"
+      requirements: >-
+        Render one namespaced Gateway with explicit listeners and allowedRoutes.
+        Reference the external class and customer TLS Secrets. Include no
+        CRDs, controller, GatewayClass, Secret or HTTPRoute.
+    - slot: charts/serving-runtimes
+      producer: "#56 packaging child"
+      requirements: >-
+        Package every standard RHAI serving runtime, including definitions
+        distributed through OpenShift Templates. Render portable KServe
+        resources only. Reconcile the full inventory against the source pin,
+        preserve labels and annotations and bind all image references by
+        digest. Verify the selected CPU render separately.
+    - slot: charts/maas-mock (authored mock chart)
+      producer: "#56 packaging child"
+      requirements: >-
+        renders one inert ConfigMap (capability metadata); maturity mock;
+        excluded from any support claim; never installs pods, RBAC, CRDs or
+        gateway objects
+    - slot: serving CRD lifecycle artifact
+      producer: "#56 packaging child"
+      requirements: explicit stage, established-check before dependent charts, retention policy from ownership.yaml
+    - slot: payload, product, bundle, component and qualification schemas
+      producer: "#57 metadata child"
+      requirements: schema-spec from task 005 target contract; released-mode validation rejects unresolved slots
+    - slot: qualification harness (fixture capture, probes, permission tests)
+      producer: "#59 qualification child (per gh-44 plan)"
+      requirements: oracle capture procedure above; effective-authority positive/negative tests from security-and-recovery.md
+    - slot: candidate artifact publication (chart tarballs, product file, qualification attachment, signed payload)
+      producer: "#58 release-engineering child (per gh-44 plan)"
+      requirements: >-
+        Seal prepared bytes by digest. Bind the minimum CLI version, product
+        and qualification references in the signed snapshot. Include target
+        rules, values, permitted inputs, recovery and executable inventories
+        only for qualified selections.
+  note: >-
+    no digest in this file refers to a not-yet-built target artifact; every
+    pinned identity above is a verified source input.
+
+open_blockers:
+  - exact OpenShift 4.22 patch and Kind node image versions (packaging-time facts; cannot be honestly fixed in design)
+  - oracle golden value (captured on the target environment at qualification)
+  - opt-125m content digests (recorded at harness prep)
+  - "#46 owner unassigned (carried from task 003)"
