@@ -60,8 +60,8 @@ answer.
 5. **Evaluate each CRD's value** per the guide: does it express user
    intent (a genuine abstraction) or just wrap configuration? Who creates
    instances (end users vs admins)? Does anything else read the CRD?
-   A CRD that fails the value test should be replaced by Helm + Argo CD,
-   regardless of controller complexity.
+   Evaluate chart rendering separately from who owns ongoing work.
+   Verify every consumer and trigger before proposing retirement.
 6. **Determine the disposal mechanism** per the guide: the upstream
    relationship is a **weight, not a gate** — evaluate all controllers
    through the CRD value test and Deployment-wrapper test normally, but
@@ -77,13 +77,11 @@ answer.
    tables (at most four columns) whose details live in labeled notes.
    Full evidence coverage is unchanged by the presentation.
 8. **Update the index** as a projection of the report's frontmatter and
-   summary — never a separate assessment. The index carries: the
-   assessment disclaimer, the analysis framework, the gist table (Helm
-   likelihood per component), subcomponent findings, de-operatorization
-   examples (both `rhai` and `helm`, `--namespace` always required),
-   database consolidation, global configuration, upstream divergence costs, and the architectural conclusion. See the
-   [report format](references/report-format.md) index contract for the
-   exact section order.
+   summary. Link each component to its report and copy its replacement
+   verdict and confidence using the [index contract](references/report-format.md#index-contract).
+   Separate product selection from tenant actions. Check any proposed
+   `rhai` examples against the [CLI interface](../../../docs/cli/cli-interface.md#rhai-install)
+   and runnable examples against the [mock reference](../../../cmd/rhai/reference.md).
 9. **Check and report.** Validate frontmatter enums, headings, scenario IDs,
    index parity, and Markdown; cite immutable source paths for material
    claims; bound negatives to searched scope. State which checks ran and which

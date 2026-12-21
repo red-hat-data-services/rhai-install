@@ -36,11 +36,13 @@ On an empty cluster, start `rhai --context demo-direct` and choose **Start insta
 
 ### Preview or save a plan
 
-For the same serving-only selection in a script, create `./serving.yaml` with these contents.
+For the serving-only install, create `./serving.yaml`. The example release declares `cert-manager` as a shared dependency with a qualified Helm install path. The reset fixture lacks that provider and already has a compatible gateway. This file allows the missing provider install when policy and permissions permit it. The choice applies only to this proposed fixture.
 
 ```yaml
 product: openshift-ai
 featureBundles: [model-serving]
+dependencyProvisioning:
+  cert-manager: allow-install
 ```
 
 ```bash
@@ -127,7 +129,7 @@ Use the same inference check for fresh install, upgrade, migration, and rollback
 
 ### Fresh direct install
 
-On an existing cluster without OpenShift AI, `rhai status` suggests `rhai install`. Select the demo-direct cluster and keep only Model serving selected. This example uses cert-manager as the missing dependency and reuses a shared gateway. Confirm the dependency and version against the pilot fixture.
+On an existing cluster without OpenShift AI, `rhai status` suggests `rhai install`. Select the demo-direct cluster and keep only Model serving selected. This example uses cert-manager as the missing dependency and reuses a shared gateway. Check the provider ID and version against the pilot fixture. In the guided flow, select **Add to plan** for the qualified Helm provider. Review the complete plan before approving installation. For a customer-owned OLM provider, follow the [administrator handoff](cli-tui.md#resolve-a-missing-provider) instead.
 
 To rehearse the picker and preview without installing, run `rhai install --dry-run`. For the guided installation, run:
 
@@ -759,6 +761,8 @@ rhai install --context demo-direct --product openshift-ai \
 
 A successful preview exits `0`. Missing required non-interactive inputs exit `2`, and a blocked preflight exits `1`. The preview makes no cluster changes and does not save an executable plan.
 
+On reset copies, remove the provisioning entry and expect `DEPENDENCY_PROVISIONING_REQUIRED` when the shared provider is absent and installation is permitted. Then supply a compatible external provider and verify reuse under its existing owner. Neither preview may create resources. Restore the original file and fixture before continuing.
+
 For separate review and application, generate a plan with explicit inputs and stop the job if planning fails:
 
 ```bash
@@ -1019,11 +1023,18 @@ On reset copies, reject an ambiguous descriptor during inventory generation and 
 
 #### Prepare a disconnected migration and test rollback coverage
 
-For disconnected migration, use the `3.7.0` OLM fixture at `demo-olm-disconnected` and `./fixtures/conversion-target.yaml` pinned to that handoff. Obtain the source inventory for its exact patch. Generate the combined inventory offline, then stage every artifact in the private mirror.
+For disconnected migration, use the `3.7.0` OLM fixture at `demo-olm-disconnected` and `./fixtures/conversion-target.yaml` pinned to that handoff. Obtain the source inventory for its exact patch. For this serving-only source, save the retained selection as `./conversion.yaml`. Omit the fresh install's provider request. The qualified handoff determines which existing issuers and trust paths must remain available.
+
+```yaml
+product: openshift-ai
+featureBundles: [model-serving]
+```
+
+Generate the combined inventory offline, then stage every artifact in the private mirror.
 
 ```bash
 rhai images --from-olm ./fixtures/olm-source.yaml --release ./fixtures/conversion-target.yaml \
-  --config ./serving.yaml --registry mirror.demo.invalid --output ./migration-images.json
+  --config ./conversion.yaml --registry mirror.demo.invalid --output ./migration-images.json
 ```
 
 In a disposable mirror, remove the pinned source operator image. With public egress blocked, preview the migration. The example abbreviates the digest for readability.

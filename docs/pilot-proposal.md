@@ -25,6 +25,10 @@ Start with [#42](https://github.com/red-hat-data-services/rhai-install/issues/42
 2. [Compare the CLI plan](https://github.com/red-hat-data-services/rhai-install/issues/46) with the reference deployment, including prerequisites, lifecycle owners and images pulled when the model starts. Use the default CPU runtime. Explicit [runtime offers](architecture/installer-architecture.md#21-incremental-releases) and installer-managed sharing across installations are deferred.
 3. On a reset cluster, install through the live CLI. Before commit, use a separate regular-user identity to deploy the same model and send the same request. Check the prediction and running image digests against the reference. After the CLI exits and elevated access ends, repeat the prediction as a regular user. Record readiness and both probe results separately.
 
+Record the certificate path in the reference deployment and compare it with the CLI plan. For a fresh configuration following [ADR 0010](adr/0010-standardize-certificate-management.md#proposed-decision), identify who operates cert-manager, which issuers renew certificates, where cainjector populates API trust and which applications consume trust-manager bundles. For each provider, record whether the installer provisions it or reuses it under its existing owner. Name the owner of consumer reload and verify renewal and trust refresh after the CLI exits.
+
+The [KServe snapshot](inventory/operators/kserve-module-operator.md) documents OpenShift service-CA wiring. If the POC uses that path, report the limitation and leave ADR 0010 qualification open. Record [production support](adr/0010-standardize-certificate-management.md#require-qualified-production-support) separately from the POC result.
+
 This proves one fresh install. The full pilot below also covers other products, upgrades, migration and GitOps. Track [additional Phase 1 qualification](#separate-phase-1-qualification) separately.
 
 ## Scope and terminology
@@ -144,6 +148,7 @@ Use reset copies for pre-commit rollback, successful conversion, a separately ap
 - Keep rollback available until the installation-level commit decision. Retain pinned source artifacts, compatible APIs and configuration through the full return window, including any disconnected mirror.
 - Show both return limits before approval. Verify that reads, no-ops and accepted workload writes preserve eligibility. Exercise expiry and a state-changing Helm operation separately. Require a warning before that operation and reject a previously saved return plan after either limit.
 - Exercise return as a new run. Fence Helm before enabling OLM, verify single-writer reconciliation and read back writes made since conversion. Repeat the interruption tests in both directions, including GitOps resync and runner replacement.
+- For a [qualified control-plane certificate change](adr/0010-standardize-certificate-management.md#adopt-gradually), repeat the return after ordinary certificate renewal while the window is open. Verify working source issuance and trust without replaying expired material. Check that application trust inputs and accepted writes survive. Reject a mixed-role controller restart or a change to a shared bundle that would alter a running application's trust before mutation.
 - Meet the original maximum pause interval and exclude stale or simultaneous writers in every [interrupted handoff test](#recover-an-interrupted-handoff).
 - Record source and target owners, restoration artifacts, plan digest, Leases, fencing epochs, journal checkpoints and the eligible next action.
 
@@ -225,7 +230,7 @@ The pilot requires evidence for all seven milestones. Keep deferred experiments 
 3. No RHAI meta-operator or retained installer-wide credential is required.
 4. Direct and GitOps modes reach the same normalized qualified graph, executable digests, customer behavior, recovery outcome, and product support state while retaining their declared deployer-specific identities.
 5. Each incremental release changes only the required deployments. The [dependency](#check-dependency-selection-within-one-product) and [isolation](#check-installation-isolation) checks pass in both modes. Unknown ownership and incompatible reuse cause zero workload writes.
-6. The Model serving migration passes both commit and pre-commit rollback runs with continuous independent workload evidence. The rollback run proves restored source reconciliation.
+6. The [Model serving migration](#5-exercise-the-openshift-ai-migration-lane) demonstrates commit, pre-commit rollback and a separately approved post-commit return with continuous independent workload evidence. Prove source reconciliation after both reverse handoffs and include the renewal case for qualified certificate changes.
 7. An administrator outside the pilot team can repeat the published commands against the referenced build and obtain the same result.
 
 ## Separate Phase 1 qualification

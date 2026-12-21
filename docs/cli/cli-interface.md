@@ -52,7 +52,7 @@ Use the [command reference](#command-reference) for syntax, [shared rules](#shar
 | `rhai upgrade --release 3.7.1` | [Upgrade an installation](#rhai-upgrade) | Reviews a managed patch upgrade and commits after verification. |
 | `rhai convert --context demo-olm --release 3.7.0` | [Convert management](#rhai-convert) | Reviews the qualified OLM source and retained workloads. |
 | `rhai rollback --context demo-olm --run mig-demo-01 --output restore.json` | [Roll back to OLM](#rhai-resume-rhai-commit-and-rhai-rollback) | Saves a new plan for approval while the committed conversion is eligible. |
-| `rhai remove --installation rhoai-default` | [Remove managed state](#rhai-remove) | Plans removal of an installation or unused provider and identifies retained data and shared resources. |
+| `rhai remove --context demo-direct --installation rhoai-default --dry-run` | [Remove managed state](#rhai-remove) | Preview installation removal and identify retained data and shared resources. |
 | `rhai resume --context demo-olm --run mig-demo-01` | [Resume](#rhai-resume-rhai-commit-and-rhai-rollback) | Continues from the recorded checkpoint or refreshes verification evidence. |
 | `rhai commit --context demo-direct --run upg-demo-01` | [Commit](#rhai-resume-rhai-commit-and-rhai-rollback) | Rechecks the verified target and commits the run. |
 | `rhai rollback --context demo-olm --run mig-demo-01` | [Roll back](#rhai-resume-rhai-commit-and-rhai-rollback) | Restores and verifies the source while the rollback window is open. |
@@ -481,7 +481,7 @@ The mock uses `convert` to rehearse [ADR 0005](../adr/0005-same-minor-olm-helm-c
 **Usage**
 
 ```text
-rhai convert [--context NAME] [--installation ID] [--release REF] [--from-olm FILE]
+rhai convert [--context NAME] [--installation ID] [--profile ID] [--release REF] [--from-olm FILE]
   [--deployer direct|argocd] [--config FILE] [--registry HOST]
   [--pause] [--yes | --dry-run [--output FILE] | --output FILE]
 ```
@@ -493,11 +493,11 @@ rhai convert --context demo-olm --release 3.7.0 --dry-run
 rhai rollback --context demo-olm --run mig-demo-01 --dry-run
 ```
 
-The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the unchanged workloads, any qualified control-plane certificate changes, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
+The second command requires a committed conversion with an open return window. It plans a reverse handoff to the pinned source. Before approval show the protected application workloads, any qualified control-plane certificate and trust changes and required restarts, source and target managers, recovery class and return conditions. Return closes at the earlier of the source support deadline and the next Helm operation that changes managed state. Warn in that operation’s plan. Reads, previews and no-ops preserve eligibility.
 
 **Target selection**
 
-- Reject a withdrawn conversion target before ownership changes, even at the same version. Require an explicitly qualified pair in one product major and minor. Bind the exact OLM source and observed configuration to the target product and its explicit handoff rule. Preserve all installed component identities and executable digests. Reject changes to workload selection, effective configuration, topology, APIs, storage or endpoints.
+- Reject a withdrawn conversion target before ownership changes, even at the same version. Require an explicitly qualified pair in one product major and minor. Bind the exact OLM source and observed configuration to the target product and its explicit handoff rule. Preserve all installed component identities and executable digests. Preserve workload selection, topology, APIs, storage and endpoints. Running application workloads keep their effective configuration and trust inputs. For both handoffs, apply the [conversion limits](cli-automation-and-recovery.md#migration-checkpoints) to any proposed control-plane restart.
 - When several installations match, choose one in the picker or supply its ID.
 - Map source settings and resources to the target release's bundles, supported configuration, and dependency provider choices. Resolve a named profile only when the target offers profiles. Honor an explicit compatible selection or infer a unique compatible profile or compatible designated default. Prompt interactively or require `--profile` in automation when the choice remains ambiguous. Show preserved state and block unresolved or conflicting mappings before ownership changes. [DSC and DSCI field mapping](https://github.com/red-hat-data-services/rhai-install/issues/19)
 - Infer Argo CD when every targetable deployment has a verified independently reconcilable owning application. For an unambiguously direct source, use direct deployment by default. If ownership is unknown or conflicting, stop and report how to resolve it.
@@ -617,6 +617,14 @@ rhai remove --context NAME --provider ID
 ```
 
 Product removal requires `--installation`. Provider removal requires zero recorded and discovered consumers and cannot be combined with installation selectors. Preview classifies each resource and field as delete, retain, orphan to the customer, or transfer owner; shows data, endpoints, finalizers, shared consumers, Helm release or independently reconcilable GitOps application changes, recovery class, and commit boundary; and prints the exact status or recovery command. GitOps output requires a reviewed application handoff, tracking scope, and prune policy before the consumer declaration can disappear.
+
+For a direct removal, follow the [approval rules](cli-automation-and-recovery.md#choose-how-to-run-an-operation). For independent review, save the plan before applying it. An in-use provider must block even with `--yes`.
+
+```bash
+rhai remove --context demo-direct --installation rhoai-default --output removal.json
+# After independent review, obtain the approved digest from the approval system.
+rhai apply removal.json --context demo-direct --approved-digest "$APPROVED_PLAN_DIGEST"
+```
 
 Only product uninstall replaces the installation record with a tombstone. Removing an unused provider retires only its provider record. See [disablement and removal](../architecture/installer-architecture.md#153-disablement-and-removal).
 
@@ -860,7 +868,7 @@ Help groups commands by task. Lifecycle help separates common options, automatio
 | Reporting | `--verbose`, `-v` | Expand preview, interactive apply review, and status details, including bundle selection reasons, dependency providers, component changes, resource differences, and lock scopes. |
 | Global | `--timeout DURATION` | Override a cluster operation’s deadline using a Go duration such as `5m`. |
 | Global | `--help` | Show command-specific usage, flags, examples, and when writes begin. Works offline. |
-| Selection | `--profile ID` | Select a named composition for a release that offers profiles. During upgrade, retain the recorded profile or use a release-qualified transition. |
+| Selection | `--profile ID` | Select a named composition for a release that offers profiles. For conversion, resolve ambiguous mappings explicitly before handoff. During upgrade, retain the recorded profile or use a release-qualified transition. |
 | Release selection | `--release REF` | Select a product version from the configured catalog, or supply an explicit local path to a release bundle or descriptor. For an offline managed update, [`rhai images`](#rhai-images) requires a descriptor pinning the exact transition. A guided connected install starts with its default release. |
 | Release selection | `--channel CHANNEL` | For upgrade discovery, limit targets to a release-defined channel such as `stable` or `early-access`. An `early-access` release is still installer-managed and may include Technology Preview components; Developer Preview software is excluded. Non-interactive execution still resolves one immutable product version and release record. |
 | Release selection | `--advisory ID` | For upgrade discovery, require a qualified z-stream release that remediates the advisory for the current installation. `--channel` can restrict that discovery. |

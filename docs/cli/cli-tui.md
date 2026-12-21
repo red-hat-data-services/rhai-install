@@ -9,7 +9,7 @@ role: proposed user-visible interface contract
 
 Run `rhai` in a terminal to choose a cluster or `rhai --context NAME` to open its actions directly. Its workflows cover installation, upgrades and OLM handoffs, recovery, status, diagnosis, mirror preparation, and support-bundle collection. The TUI is a Bubble Tea v2 adapter over the same [shared installer core](../architecture/installer-architecture.md) used by the [Cobra CLI](cli-interface.md). It does not shell out to `rhai` or parse CLI output.
 
-Start with the [current cluster-first flow](#start-at-home) or [try the local mock](../../cmd/rhai/README.md). The screenshots illustrate selected decisions. See the [glossary](../glossary.md) for terminology.
+Start with the [current cluster-first flow](#start-at-home) or [try the local mock](../../cmd/rhai/README.md). The screenshots illustrate decisions from an earlier prototype. The cluster picker still shows a product-first breadcrumb, and the bundle and review screens show `0.1.0-demo.1`. Follow the cluster-first steps below and use the [generated bundle list](../../cmd/rhai/reference.md#feature-bundles-by-release) for current fixtures. See the [glossary](../glossary.md) for terminology.
 
 <details>
 <summary>Earlier prototype animation with a different starting screen</summary>

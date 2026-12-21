@@ -172,7 +172,7 @@ A source-state operator that reconciles one module under the earlier module-onbo
 
 ### Management conversion
 
-Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Installed workload identities, executable digests, effective configuration, data, APIs and endpoints stay unchanged. Qualified certificate and trust changes for explicitly identified control planes may occur during conversion under [ADR 0010](adr/0010-standardize-certificate-management.md); running application workloads stay unchanged.
+Transfer of management from OLM to installer-managed Helm within one product minor using an explicitly qualified pair. Retained components keep their identities, executable digests, data, APIs and endpoints. Running application workloads keep their effective configuration and trust inputs without a rollout. [ADR 0010](adr/0010-standardize-certificate-management.md#adopt-gradually) limits certificate and trust changes and required restarts to explicitly qualified, separate control planes.
 
 ### OLM
 
@@ -208,11 +208,11 @@ An optional named composition used only when one immutable product release offer
 
 ### Product release
 
-An immutable product composition. The product file contains the product record, its versioned bundle definitions and bound component releases including runtime defaults. A signed payload supplies availability and additional qualified runtime choices.
+An immutable product composition. The product file contains the product record, its versioned bundle definitions and bound component releases including runtime defaults. A signed payload supplies availability. Additional runtime choices belong to the [deferred offer experiment](#runtime-offer).
 
 ### Product version
 
-The customer-visible version, such as `3.8.2`, assigned to one immutable product digest. Qualifying a new optional runtime can change the payload while the product version stays fixed.
+The customer-visible version, such as `3.8.2`, assigned to one immutable product digest. Changing a runtime default requires a new product version. In the deferred experiment, qualifying an optional offer changes the payload while the product version stays fixed.
 
 ### Promotion
 
