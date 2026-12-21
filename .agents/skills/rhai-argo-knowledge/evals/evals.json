@@ -9,7 +9,7 @@
     {
       "id": 2,
       "prompt": "Can sync waves alone commit an OLM migration?",
-      "expected_output": "Separates ordering from stage approval and workload verification. Checks source fencing, journal protection and rollback before advancing."
+      "expected_output": "Require Git review of the pinned plan, journal initialization by an administrator or CI runner, source fencing, verified sync and workload evidence before commit. Distinguish finite steps using the runner's credentials from Argo CD chart reconciliation. Check rollback and protection of the journal."
     }
   ]
 }

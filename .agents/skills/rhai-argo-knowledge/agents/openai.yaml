@@ -1,3 +1,3 @@
 interface:
   display_name: "RHAI OpenShift GitOps Design"
-  short_description: "Design Argo CD ownership and approval for installer stages"
+  short_description: "Design Argo CD ownership and customer-run lifecycle steps"

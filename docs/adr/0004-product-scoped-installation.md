@@ -1,40 +1,32 @@
 ---
-title: "ADR 0004: Compose products from independently scoped lifecycle units"
+title: "ADR 0004: Define scope and ownership for product installations"
 status: proposed
 date: 2026-12-15
 role: architecture decision record
 ---
 
-# ADR 0004: Compose products from independently scoped lifecycle units
+# ADR 0004: Define scope and ownership for product installations
 
-This record proposes the target installer architecture and product model. It replaces the assumption that the current RHAI platform, its shared services, or a uniform `FeatureBundle` runtime API must survive the transition. The required outcome is preserved product functionality with a smaller security surface, not preservation of today's assembly machinery.
+## Context
 
-Like every decision record in this repository, this is a draft under broader review. The terms **must**, **should**, and **may** below describe the proposal reviewers are being asked to ratify.
+A product can use a cluster-wide API, run workloads in several namespaces and depend on infrastructure that the customer operates. Administrators need to know which resources an installation owns and what a change can affect. This record defines those boundaries for an installation. [ADR 0009](0009-product-composition-and-release-model.md) defines product composition and versioning. [ADR 0006](0006-independent-variant-promotion.md) defines how qualified choices reach customers.
 
 ## Proposed decision
 
-### Make products the release and support boundary
+### Identify each product installation
 
-`rhai` installs and manages independently releasable products, such as RHAI Inference, RHAI Training, and RHAI Agentic. A product release declares its components, dependencies, supported integrations, health model, recovery contract, and the lifecycle scope of every managed unit in its composition.
+`rhai` manages each product installation by an ID unique across all products on the cluster. The installation record binds that ID to the canonical cluster identity, product release, selected features, runtime registrations, deployments and provider references. A product release declares the supported integrations, health checks and recovery contract.
 
-A **component release** is an independently versioned and published component artifact with its own engineering lifecycle. Publication does not make it supported as part of an RHAI product. A **product release** is the customer-visible, qualified, tested, and supported assembly. Its bindings and the applicable qualification decision identify supported combinations and their integration, migration and recovery evidence.
-
-A product version fixes its composition, component bindings and runtime defaults. Changing those pins requires a new product release. A versioned `FeatureBundle` declares requirements and runtime roles. Each `Product` binds them to exact `Component` releases. A runtime is a component used in a runtime role.
-
-[ADR 0006](0006-independent-variant-promotion.md) allows a signed `Payload` to qualify an additional optional runtime for an existing product, feature and platform. The publisher binds exact chart and image digests, permitted combinations and transitions to that product. A customer can select an offer explicitly only when the complete resulting installation qualifies. An offer cannot change required components, APIs, controller versions or provider ownership.
-
-Products may reuse components, schemas, and installer services, but they do not depend on a permanently running, product-wide RHAI platform control plane. There is no requirement for one cluster-wide RHAI status resource or one common set of RHAI-owned shared services.
-
-Feature bundles remain reusable release-metadata and selection concepts. Two or more products may reference the same feature-bundle identity when they offer the same customer outcome, while each product release independently qualifies its components, providers, defaults, constraints, and support level. A feature bundle has no derived Kubernetes scope: it may resolve to cluster-scoped and namespace-scoped units together. Its contract separately declares whether it is selected once for a product composition or supports multiple named instances. Reuse does not create a shared runtime control plane. Feature bundles are not required to become cluster custom resources, and they are not the lifecycle identity of an installed product.
+Each feature appears at most once in an installation's selection. Several products can reuse a `FeatureBundle` definition. Each product qualifies its own bindings and defaults. A bundle is release metadata. It requires neither a Kubernetes custom resource nor a shared control plane. Each product can expose its own status without a cluster-wide RHAI status resource.
 
 ### Remove privileged RHAI assembly controllers from the target
 
 The target architecture must not require the RHAI Operator, module operators, or another privileged meta-operator to install, upgrade, or supervise products.
 
-- Elevated installation and migration privileges come from the invoking administrator, CI identity, or approved GitOps stage and end with the operation.
+- An administrator or CI runner supplies elevated installation and migration permissions during a change. The customer manages that access in [both execution modes](0003-helm-orchestration-and-journal.md#proposed-decision).
 - A long-running controller is permitted only when it reconciles the product's own domain behavior and can operate with narrowly scoped RBAC.
 - No RHAI controller may install or upgrade another controller or product.
-- A runtime companion is not a default replacement for module operators. Any proposed companion must be justified by a specific continuous product duty, use the smallest practical scope, and pass the same security review as product code.
+- An optional companion controller needs a specific continuous product duty, narrowly scoped permissions and the same security review as other product code.
 
 This decision removes RHAI's dependency on its OLM installation chain. It does not remove cluster OLM or change unrelated operators.
 
@@ -46,40 +38,25 @@ The cluster administrator owns cluster infrastructure. `rhai` discovers availabl
 
 For example, RHAI Inference may expose Services and supported `HTTPRoute` attachment points. `rhai` can detect compatible Gateway API resources and prepare the bindings. The customer chooses and owns the Gateway implementation, Gateway, listeners, DNS, and ingress policy. The product does not install or continuously manage that ingress machinery.
 
-This document calls that pattern a **customer-owned integration**. It replaces the ambiguous phrase *passive actor*: the product owns a clear integration contract, and the CLI actively assists, but infrastructure lifecycle remains outside the product.
+### Assign deployment ownership
 
-### Declare scope and instance identity per managed unit
+A feature can use cluster-scoped and namespaced resources together. For example, one Model serving selection can include a cluster-wide serving registration and support model workloads in several namespaces. Creating another workload or namespace does not create another feature selection or choose a separate component version.
 
-Products and feature bundles are not classified as cluster-scoped or namespace-scoped. One product or feature-bundle outcome may resolve to both cluster-scoped shared machinery and multiple namespace-scoped component instances.
+- Give each independently targetable deployment a stable identity under [ADR 0003](0003-helm-orchestration-and-journal.md). Direct mode uses a native Helm release. GitOps uses an independently reconcilable application. The [deployment profile](../architecture/installer-architecture.md#612-define-deployment-ownership) identifies its scope, rendering inputs, owned objects and fields, shared references and lifecycle actions.
+- Within an installation, give a shared provider one owner and deployer independent of its first consuming feature. Discover all consumers before changing it. Keep the provider while any feature needs it. Block incompatible live requirements, uncertain ownership and installer-managed sharing across installations. [Cross-product patches](../architecture/variant-promotion.md#shared-provider-patches) remain deferred.
+- Keep customer-owned providers under their existing owners. Check live capabilities against the external requirements in the signed qualification attachment. Manage only product-side bindings.
 
-Component and dependency contracts declare the managed lifecycle units they contribute, including each unit's scope, cardinality, lifecycle owner, sharing policy, and instance identity rules. The product release qualifies how feature bundles compose those units:
+### Limit changes to affected deployments
 
-- A **cluster-scoped unit** has cluster-wide identity and an explicit singleton or keyed cardinality. It may be shared by several feature bundles or products only when ownership and compatibility are unambiguous.
-- A **namespace-scoped unit** has an instance name and namespace and may support multiple coexisting instances.
+Resolve the complete installation against the signed rules for its scope before changing it. Show the selected deployments, affected dependencies and unchanged peers. Apply only required changes through their recorded owners. Verify affected workloads before commit and retain the recorded source through the recovery window.
 
-Scope is lifecycle metadata, not a mechanical summary of all Kubernetes resource kinds in a chart. A component may itself contribute more than one unit—for example, cluster-wide APIs or a controller plus namespaced configuration or workloads. The contract must name those units and their ownership instead of assigning one scope to the whole product, feature bundle, or component.
-
-A cluster-scoped dependency does not make its consuming feature bundle cluster-scoped. Multiple named bundle instances or namespace-scoped unit instances may reuse one compatible cluster-scoped provider under one lifecycle owner. Before mutation, the resolver calculates all consumers, selects install, adopt, reuse, or customer-owned provider behavior, and blocks unknown ownership or incompatible versions, CRDs, webhooks, fields, or configuration. Disablement or removal preserves a shared provider while any qualified or unmanaged consumer still requires it.
-
-Multiple versions of namespace-scoped units may coexist only when their resources, endpoints, storage, webhooks, and field ownership do not conflict and every shared cluster-scoped unit supports the combination. The resolver blocks combinations that cannot provide that isolation.
-
-The schema is expressive enough to describe mixed-scope graphs; it does not make arbitrary combinations supported. Each immutable product release qualifies the exact bundle selections, bundle-instantiation policies, unit combinations, provider modes, and coexistence constraints it supports.
-
-An installation ID is unique across all products on one canonical cluster. The installation record binds that ID to its cluster and product and identifies its cluster-scoped and namespace-scoped managed units. A component release owns one primary chart artifact by default, not one global installed release. Each independently targetable managed-unit instance has a stable deployer identity: a native Helm release in direct mode or an independently reconcilable GitOps application identity. Its digest-bound deployment profile declares the qualified chart output, controlled rendering inputs, resource and field ownership, shared-resource exclusions, and hook or finite-stage boundary. Shared cluster units and providers have independent lifecycle owners rather than belonging to the first consumer instance. A named bundle instance has one stable public selector tuple: installation ID, bundle ID, and instance name. Namespace and managed-unit identities are resolved details, not substitutes for that selector. Status, diagnosis, upgrade, and removal accept the tuple, reject an omitted or ambiguous instance before mutation, and target only its declared dependency closure.
-
-### Allow independently targeted lifecycle operations within the product boundary
-
-A feature bundle or named bundle instance may be installed, upgraded, disabled, recovered, or removed without changing unrelated units when its declared dependency and recovery boundaries permit that isolation. This is an independent lifecycle operation, not an independent release or support authority.
-
-Product bindings and the selected qualification decision constrain the exact versions, coexistence and supported transitions for each instance. A plan targets the requested instance and its derived change closure. Commit requires one decision covering the complete resulting graph. Record every instance's exact component and artifact identity.
-
-For example, a product may qualify two named experiment-tracking instances on different component releases. Upgrading one requires a qualified mixed-version graph and independent data, endpoint, ownership and recovery boundaries. The untouched instance must receive no chart revision, workload restart, data migration or field-ownership change. The optional runtime mechanism cannot introduce a new tracking controller into an existing product version.
+In the deferred offer example, an administrator could [update the AMD runtime](../architecture/product-composition-and-release-metadata.md#from-customer-selection-to-a-verified-plan) while keeping NVIDIA, KServe and workbenches unchanged. The two registrations have different runtime names within the same feature. The plan checks coexistence and recovery for the whole installation.
 
 ### Treat migration as a product transition
 
-Migration asks how an existing RHOAI installation moves to the selected new products; it does not ask how to reproduce today's platform topology with Helm. The migration inventory still matters because APIs, data, endpoints, finalizers, and ownership must survive or have an explicit retirement path.
+Inventory the source workloads, APIs, data, endpoints, finalizers and owners. Preserve each responsibility through a qualified handoff or record an explicit retirement decision. [ADR 0005](0005-same-minor-olm-helm-conversion.md) restricts same-minor OLM conversion to management changes. Product and runtime updates are separate operations.
 
-This is a major architectural transition. A product release plan may introduce an intermediate bridge only through a separate, explicit, time-bounded decision with qualified source and target manager graphs and named exit criteria. Such a bridge does not change the target architecture or satisfy the long-term module-operator removal requirement.
+A temporary bridge between managers requires a separate, time-bounded release decision with qualified source and target ownership and explicit exit criteria. It cannot satisfy the target requirement to remove privileged assembly controllers.
 
 ## Decision drivers
 
@@ -88,7 +65,7 @@ This is a major architectural transition. A product release plan may introduce a
 - The existing platform bundles products and infrastructure whose lifecycles do not need one owner.
 - Preserving capability and customer outcomes is more important than preserving RHAI-owned shared-service implementations.
 - Products need tailored status and operational models rather than one generic cluster-wide projection.
-- Namespace-scoped feature and component instances need independent identity, versioning, upgrade, and removal inside a product composition.
+- Customers need to update one qualified deployment without restarting unrelated workloads.
 - Validation must test the highest-risk architectural assumptions instead of reproducing the current component graph.
 
 ## Consequences
@@ -98,7 +75,7 @@ This is a major architectural transition. A product release plan may introduce a
 - Removes the RHAI meta-operator and module-operator layers from the target security model.
 - Separates cluster-infrastructure ownership from product lifecycle ownership.
 - Allows each product to define an appropriate API, status, support, and release boundary.
-- Makes multi-instance and mixed-version use cases explicit rather than accidental Helm behavior.
+- Identifies the owner and recovery responsibility of each deployment, including providers that outlive a consumer.
 - Lets OpenShift and conformant Kubernetes share product contracts while using different customer-owned providers.
 - Reduces pressure to create a generic `FeatureBundle` custom resource or companion controller before a product proves that it needs one.
 
@@ -134,21 +111,22 @@ Rejected because external ownership does not remove product responsibility for d
 The proposal is ready for adoption only when validation shows:
 
 1. No RHAI Operator, module operator, or replacement meta-operator is required after installation.
-2. Runtime RBAC is attributable to one product duty and does not contain installer-wide privilege.
+2. Each long-running controller has RBAC limited to its product duty and holds no installer-wide privilege.
 3. At least one outcome-oriented feature bundle installs and passes a real customer workload rather than only reporting controller readiness.
-4. A customer-owned infrastructure integration works through a CLI-generated or CLI-applied product-side binding without transferring provider lifecycle ownership; a real workload request succeeds through it, and provider rotation or restart recovers according to the integration contract while `rhai` is absent.
+4. A customer-owned provider stays under its existing owner. A real request succeeds through a binding generated or applied by `rhai`. The workload recovers after provider rotation or restart while `rhai` is absent.
 5. Cluster-scoped resource conflicts and incompatible shared dependencies block before mutation.
-6. One feature bundle resolves to both a shared cluster-scoped unit and multiple namespace-scoped instances without assigning one scope to the bundle, and status and support output identify every unit without a required cluster-wide `FeatureBundle` custom resource.
-7. Two named bundle instances or namespace-scoped unit instances reuse one compatible cluster-scoped provider, while an incompatible requirement blocks before mutation and removing one consumer retains the provider for the other.
-8. One of two isolated named instances upgrades and rolls back without mutating the other, and the complete committed graph remains inside one product release's compatibility envelope.
-9. At least one current-installation migration path preserves its declared workloads, data, endpoints, and recovery boundary, with an independent customer-workload probe running continuously from before the first cluster mutation or source Git change through target preparation, handoff, commit and cleanup, and through a separate pre-commit rollback run; runner loss after fencing cannot exceed the declared quiescence bound or create dual writers.
-10. A cluster provider is reused across two products, then remains coherently owned and recorded when the product that first provisioned it is removed. A later provider upgrade succeeds only when both installed consumer product releases qualify the same target component-release identity and complete qualified executable digest set; an incompatible target blocks before mutation. Later removal from the surviving product either completes through a qualified handoff or blocks safely.
+6. One selected feature serves workloads in several namespaces. Status and diagnosis identify the deployments and owners without requiring a cluster-wide `FeatureBundle` resource.
+7. Two features reuse one compatible provider. An incompatible live provider blocks changes before writes. Disabling either feature preserves the provider and the surviving workload.
+8. A product patch and its pre-commit rollback preserve unrelated registrations, controller revisions and workloads. Verify the running digests and customer probes for each outcome.
+9. A migration from an existing installation preserves workloads, data, endpoints and the recovery boundary. Run an independent workload probe from before the first cluster mutation or Git change through preparation, handoff, commit and cleanup. Repeat it through a separate pre-commit rollback. Runner loss after fencing must stay within the declared pause limit and never create dual writers.
+10. A second installation cannot claim a managed provider owned by the first. Two installations can reference the same compatible customer-owned provider without taking ownership.
 
 ## Deferred decisions
 
+- Whether to allow installer-managed sharing across products after the [joint patch rehearsal](../pilot-proposal.md#check-a-shared-provider-security-fix).
 - Final product names, entitlements, and component membership.
-- The exact release-metadata schema for bundle instantiation and managed-unit scope, cardinality, sharing policy, and instance identity.
+- Which product, if any, needs independently versioned named feature instances beyond the scope of [ADR 0009](0009-product-composition-and-release-model.md#alternatives-and-consequences).
 - Which infrastructure integrations `rhai` may apply versus only render.
-- Whether a specific product requires a scoped runtime controller for duties its existing domain controllers cannot own.
-- The exact bundles, environments, and source versions selected by the pilot.
+- Whether a specific product needs a companion for a continuous duty its existing controllers cannot perform.
+- Which additional bundles, environments and source versions to qualify beyond the [pilot](../pilot-proposal.md).
 - Whether any product release uses a migration bridge and, if so, its duration and exit product release.
