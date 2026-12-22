@@ -173,7 +173,15 @@ func TestInferenceRehearsal(t *testing.T) {
 			chooseStatusAction(t, m, "View resource and image inventory")
 			requireContent(t, m.View().Content, "kserve", "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
 			chooseStatusAction(t, m, "Save review and exit")
-			requireContent(t, m.View().Content, "Save non-executable review")
+			requireContent(t, m.View().Content, "Save installation review", "./rhai-review-", ".json", "Ctrl+U", "cannot be applied")
+			m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+			if m.menu()[m.cursor].key != "save-review" || m.live.page != "inventory" {
+				t.Fatal(m.View().Content)
+			}
+			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m.key(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			requireContent(t, m.View().Content, "Enter a new filename")
 			m.pathInput = []rune(path)
 			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 			requireContent(t, m.View().Content, "Choose a new file")
@@ -187,6 +195,24 @@ func TestInferenceRehearsal(t *testing.T) {
 				t.Fatal(err, string(got))
 			}
 		})
+	}
+}
+
+func TestSuggestedReviewPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	r := (inferenceDemo{}).Inspect(t.Context(), "demo-ocp", nil)
+	m := &ui{live: &liveSession{report: r, rehearsal: true}}
+	m.liveAction("save-review")
+	if quit := m.key(tea.KeyPressMsg{Code: tea.KeyEnter}); quit == nil {
+		t.Fatal(m.feedback)
+	}
+	path := m.live.savedReview
+	if filepath.Dir(path) != "." || !strings.HasPrefix(path, "./rhai-review-") || filepath.Ext(path) != ".json" {
+		t.Fatal(path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(data, []byte(`"executable": false`)) {
+		t.Fatal(err, string(data))
 	}
 }
 

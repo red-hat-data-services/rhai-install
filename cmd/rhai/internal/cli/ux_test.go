@@ -151,7 +151,7 @@ func TestPanelMatrix(t *testing.T) {
 			m.backToStatus()
 		}
 	}
-	m.set(screenSavePlan)
+	m.liveAction("save-review")
 	check("save review", m)
 	m.finishInspection(occupiedCluster())
 	for _, page := range []string{"installation", "resources", "ownership", "prerequisites", "warnings"} {

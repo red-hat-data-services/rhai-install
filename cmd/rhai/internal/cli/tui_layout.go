@@ -550,7 +550,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 		heading += m.styled(secondaryStyle, "  ·  "+count)
 	}
 	lines = append(lines, heading)
-	if m.live != nil && m.screen == screenStatus {
+	if m.live != nil && (m.screen == screenStatus || m.screen == screenSavePlan) {
 		r := m.live.report
 		target := targetLabel(r)
 		if target != "" {

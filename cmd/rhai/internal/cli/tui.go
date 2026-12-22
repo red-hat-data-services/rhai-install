@@ -871,10 +871,24 @@ func (m *ui) editingPath() bool {
 }
 
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
+	if m.live != nil && m.screen == screenSavePlan {
+		m.feedback = ""
+		switch key.String() {
+		case "ctrl+u":
+			m.pathInput, m.pathTail = nil, 0
+			return nil
+		case "enter":
+			if strings.TrimSpace(string(m.pathInput)) == "" {
+				m.feedback = "Enter a new filename, for example review.json."
+				return nil
+			}
+		}
+	}
 	switch key.String() {
 	case "esc":
 		if m.live != nil {
 			m.set(screenStatus)
+			m.cursor = max(0, slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == "save-review" }))
 			return nil
 		}
 		if m.screen == screenSaveSelection {
@@ -921,6 +935,9 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 					path := string(m.pathInput)
 					if err := writeJSON(path, reviewFields(r, p, m.live.rehearsal)); err != nil {
 						m.feedback = "Choose a new file. " + displayField(err.Error())
+						if errors.Is(err, os.ErrExist) {
+							m.feedback = "File already exists. Choose a new file."
+						}
 						return nil
 					}
 					m.live.savedReview = path

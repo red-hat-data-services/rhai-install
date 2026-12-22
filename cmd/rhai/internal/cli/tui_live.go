@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -142,7 +143,7 @@ func (m *ui) liveAction(key string) tea.Cmd {
 			return tea.Quit
 		}
 	case "save-review":
-		m.pathInput = nil
+		m.pathInput = []rune(time.Now().UTC().Format("./rhai-review-20060102-150405Z.json"))
 		m.set(screenSavePlan)
 	case "proposal", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
 		m.openStatusPage(key)
@@ -161,7 +162,15 @@ func (m *ui) liveAction(key string) tea.Cmd {
 func (m *ui) liveLayout() (tea.View, scrollBounds) {
 	switch m.screen {
 	case screenSavePlan:
-		return m.render("Save non-executable review", displayField(m.live.report.Context)+" · New JSON file", m.feedback, "", "←/→ Move    Enter Save and exit    Esc Back")
+		body := "This JSON includes cluster details and proposed changes.\nIt cannot be applied. No cluster changes will be made."
+		if m.feedback != "" {
+			body += "\n\n" + m.feedback
+		}
+		note := " New JSON file · relative to the current directory"
+		if filepath.IsAbs(string(m.pathInput)) {
+			note = " New JSON file · absolute path"
+		}
+		return m.render("Save installation review", "", body, note, "←/→ Move    Ctrl+U Clear    Enter Save and exit    Esc Back")
 	case screenReading:
 		line := "Loading cluster context…"
 		if m.live.progress != nil {

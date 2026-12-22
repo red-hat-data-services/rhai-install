@@ -73,7 +73,7 @@ From the repository root, run the combined checks against local test fixtures wi
 go -C cmd/rhai test -count=1 -v ./internal/core ./internal/live ./internal/cli -run 'TestPlatforms|TestInference|TestLiveModeIsolation'
 ```
 
-To try the guided rehearsal with synthetic observations, run the following command in a terminal. Choose **demo-kind** or **demo-ocp**, then **Review proposed installation** and **Save review and exit**. Use a new filename. The example versions and capacities exercise the picker and have no qualification status.
+To try the guided rehearsal with synthetic observations, run the following command in a terminal. Choose **demo-kind** or **demo-ocp**, then **Review proposed installation** and **Save review and exit**. Press **Enter** to save the suggested timestamped JSON file in the current directory, or **Ctrl+U** to clear the field and enter another path. Existing files are never overwritten. The example versions and capacities exercise the picker and have no qualification status.
 
 ```bash
 go -C cmd/rhai run . --demo install --product rhai-inference --dry-run
