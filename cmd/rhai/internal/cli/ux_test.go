@@ -67,6 +67,12 @@ func TestPanelMatrix(t *testing.T) {
 							t.Fatal(text)
 						}
 					}
+					if name == "proposal" && !color {
+						requireContent(t, text, "Feature bundles", "GatewayClass.", "> Back to installation readiness")
+					}
+					if name == "fresh target" && !color {
+						requireContent(t, text, "signed release pending", "no accepted GatewayClass", "cert-manager · shared installation", "> Resolve prerequisites")
+					}
 					if !color && size.Width == 60 {
 						t.Log(text)
 					}
@@ -129,7 +135,7 @@ func TestPanelMatrix(t *testing.T) {
 	m.live.progress.update("Checking cert-manager availability")
 	check("reading", m)
 	r := d.Inspect(t.Context(), "demo-ocp", nil)
-	r.Gateway = core.ProviderCheck{State: "no accepted GatewayClass", Action: "Ask the administrator to configure a GatewayClass."}
+	r.Gateway = core.ProviderCheck{State: "no accepted GatewayClass", Action: "Cluster administrator · configure an Ingress Operator GatewayClass."}
 	m.live.rehearsal = false
 	m.finishInspection(r)
 	check("fresh target", m)

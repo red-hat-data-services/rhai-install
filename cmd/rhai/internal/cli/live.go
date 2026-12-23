@@ -39,13 +39,21 @@ func (a *app) liveStatus(cmd *cobra.Command) error {
 		enc.SetIndent("", "  ")
 		err = enc.Encode(struct {
 			core.Inspection
-			Mode        string `json:"mode"`
-			Mock        bool   `json:"mock"`
-			Schema      int    `json:"schemaVersion"`
-			Eligibility string `json:"eligibility"`
-		}{r, a.mode(), false, 1, r.Eligibility()})
+			Mode        string                   `json:"mode"`
+			Mock        bool                     `json:"mock"`
+			Schema      int                      `json:"schemaVersion"`
+			Eligibility string                   `json:"eligibility"`
+			Readiness   *core.InferenceReadiness `json:"readiness,omitempty"`
+		}{r, a.mode(), false, 1, r.Eligibility(), core.PreviewInference(r).Readiness()})
 	} else {
 		text := inspectionText(r, a.verbose)
+		if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil && !a.verbose {
+			text += "\n\nInstallation readiness · " + core.InferenceBundleLabel + " (required)\n" + readinessSummary(p)
+			text += "\nNext          " + displayField(p.Readiness().NextAction)
+			if displayField(r.Context) == r.Context && r.Context != "" {
+				text += "\nReview        rhai install --context " + shellArgument(r.Context) + " --dry-run"
+			}
+		}
 		if !a.verbose && r.Context != "" {
 			text += "\n\nDetails       rhai status --verbose"
 			if a.context != "" {

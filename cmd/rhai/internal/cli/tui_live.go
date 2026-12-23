@@ -211,7 +211,7 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		case m.live.page == "prerequisites":
 			title, body = "Installation prerequisites", prerequisiteDetails(r)
 		case m.live.page == "remedies":
-			title, body = "What needs attention", inferenceRemedies(core.PreviewInference(r))
+			title, body = "Resolve prerequisites", inferenceRemedies(core.PreviewInference(r))
 		case m.live.page == "proposal":
 			p := core.PreviewInference(r)
 			title, body = "Proposed installation", proposalSummary(p)
@@ -240,9 +240,12 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			}
 			body = inspectionBody(r, compact)
 			if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil {
-				title, body = "Installation prerequisites", inferenceSummary(r, p)
+				title, body = "Installation readiness", inferenceSummary(r, p)
+				if m.height >= 20 {
+					note = m.feedback
+				}
 				if m.live.simulation != nil {
-					body = strings.Replace(body, "Preview only · installation unavailable.", "Offline simulation · no cluster changes.", 1)
+					body = strings.Replace(body, "Preview only · signed release pending", "Offline simulation · no cluster changes.", 1)
 					if run := m.live.recorded; run != nil {
 						title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
 					}
@@ -341,7 +344,7 @@ func (m *ui) statusActions() []menuItem {
 			up.label = "Back to provider checks"
 		case "":
 			if r.ServedAPIs != nil && core.PreviewInference(r) != nil {
-				up.label = "Back to prerequisites"
+				up.label = "Back to installation readiness"
 			}
 		case "prerequisites":
 			up.label = "Back to prerequisites"
@@ -370,11 +373,11 @@ func (m *ui) statusActions() []menuItem {
 		return append(items, menuItem{"View technical diagnostics", "diagnostics"}, retry)
 	case "prerequisites":
 		if core.PreviewInference(r) != nil {
-			return []menuItem{{"Review proposed installation", "proposal"}, {"What needs attention", "remedies"}, {"Refresh checks", "retry"}, up}
+			return []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"Refresh checks", "retry"}, up}
 		}
 		return []menuItem{up, retry}
 	case "remedies":
-		return []menuItem{{"Review proposed installation", "proposal"}, {"Refresh checks", "retry"}, up}
+		return []menuItem{{"Refresh checks", "retry"}, up}
 	case "proposal":
 		if l.simulation != nil {
 			if l.recorded != nil {
@@ -382,7 +385,7 @@ func (m *ui) statusActions() []menuItem {
 			}
 			return []menuItem{up, {"Approve simulation on " + r.Context, "simulate"}}
 		}
-		return []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up}
+		return []menuItem{up, {"View resource and image inventory", "inventory"}, {"Save review and exit", "save-review"}}
 	case "inventory":
 		return []menuItem{up, {"Save review and exit", "save-review"}}
 	case "diagnostics":
@@ -400,8 +403,11 @@ func (m *ui) statusActions() []menuItem {
 	exit := menuItem{"Exit", "exit"}
 	details := primaryDetails(r)
 	items := []menuItem{details, {"View cluster details", "cluster"}, retry, back, exit}
-	if r.ServedAPIs != nil && core.PreviewInference(r) != nil {
-		items = []menuItem{{"Review proposed installation", "proposal"}, {"What needs attention", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
+	if p := core.PreviewInference(r); r.ServedAPIs != nil && p != nil {
+		items = []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
+		if l.simulation == nil && p.Readiness().State == "blocked" {
+			items[0], items[1] = items[1], items[0]
+		}
 	}
 	if r.Failed && len(r.Blockers) > 0 {
 		switch r.Blockers[len(r.Blockers)-1].Reason {
@@ -475,6 +481,14 @@ func (m *ui) finishInspection(r core.Inspection) {
 			return
 		}
 		p.items, p.index = items, i
+	}
+	if l.page == "remedies" {
+		m.backToStatus()
+		m.cursor = 0
+		if p := core.PreviewInference(r); p != nil && p.Readiness().State == "blocked" {
+			m.feedback = "Checks refreshed · prerequisites still need attention"
+		}
+		return
 	}
 	if i := slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == "retry" }); i >= 0 {
 		m.cursor = i

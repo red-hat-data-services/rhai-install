@@ -28,8 +28,9 @@ const (
 
 func responses(openshift bool) map[string]string {
 	api := map[string]string{
-		"/apis/apps/v1/deployments":                         `{"items":[]}`,
-		"/apis/gateway.networking.k8s.io/v1/gatewayclasses": `{"items":[]}`,
+		"/apis/apiextensions.k8s.io/v1/customresourcedefinitions": `{"kind":"PartialObjectMetadataList","items":[]}`,
+		"/apis/apps/v1/deployments":                               `{"items":[]}`,
+		"/apis/gateway.networking.k8s.io/v1/gatewayclasses":       `{"items":[]}`,
 		"/version":           `{"gitVersion":"v1.36.1"}`,
 		groupsPath:           `{"groups":[{"name":"apps"}]}`,
 		nodes:                `{"items":[{"metadata":{"name":"n","labels":{"kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"3500m","memory":"8Gi"}}}]}`,

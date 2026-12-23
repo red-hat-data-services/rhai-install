@@ -33,7 +33,7 @@ The picker and status use read-only live discovery by default. The live `install
 ```text
 Red Hat AI · read-only cluster discovery
 Run rhai to choose a kubeconfig context or rhai status to check the current target.
-Use install --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.
+Use rhai install --context NAME --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.
 
 Usage:
   rhai [flags]
@@ -42,6 +42,7 @@ Usage:
 Examples:
   rhai status
   rhai status --context NAME --format json
+  rhai install --context NAME --dry-run
   rhai --demo
   rhai --demo install --product rhai-inference
   rhai --demo status --context demo-helm --verbose

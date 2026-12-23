@@ -42,9 +42,10 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 	root := &cobra.Command{
 		Use:   "rhai",
 		Short: "Red Hat AI · read-only cluster discovery",
-		Long:  "Red Hat AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nUse install --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.",
+		Long:  "Red Hat AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nUse rhai install --context NAME --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.",
 		Example: `  rhai status
   rhai status --context NAME --format json
+  rhai install --context NAME --dry-run
   rhai --demo
   rhai --demo install --product rhai-inference
   rhai --demo status --context demo-helm --verbose
@@ -233,8 +234,8 @@ func (a *app) inspect(name string) *cobra.Command {
 				}
 				return a.liveStatus(cmd)
 			}
-			if name == "status" && inferenceContext(a.context) && run == "" && installation == "" && (product == "" || product == core.InferenceProduct) {
-				return a.runInferenceDemo(cmd, "", "")
+			if name == "status" && inferenceContext(a.context) && installation == "" && (product == "" || product == core.InferenceProduct) {
+				return a.runInferenceDemo(cmd, "", run)
 			}
 			c, err := a.store.Get(a.contextOrDefault())
 			if err != nil {

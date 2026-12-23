@@ -31,6 +31,7 @@ func TestInferenceProviderDiscovery(t *testing.T) {
 		{"healthy", "reuse candidate", "endpoint candidate"},
 		{"stale class", "reuse candidate", "no accepted GatewayClass"},
 		{"stale gateway", "reuse candidate", "no programmed Gateway"},
+		{"class only", "reuse candidate", "accepted class only"},
 		{"no address", "reuse candidate", "listener not ready"},
 		{"no TLS", "reuse candidate", "listener not ready"},
 		{"unresolved", "reuse candidate", "listener not ready"},
@@ -54,6 +55,8 @@ func TestInferenceProviderDiscovery(t *testing.T) {
 			switch tc.name {
 			case "stale class":
 				api[base+"/gatewayclasses"] = strings.ReplaceAll(api[base+"/gatewayclasses"], `"generation":2`, `"generation":3`)
+			case "class only":
+				api[base+"/gateways"] = `{"items":[]}`
 			case "stale gateway":
 				api[base+"/gateways"] = strings.ReplaceAll(gateway, `"generation":2`, `"generation":3`)
 			case "no address":
@@ -84,5 +87,22 @@ func TestInferenceProviderDiscovery(t *testing.T) {
 				t.Fatal(r)
 			}
 		})
+	}
+}
+
+func TestResidualCertManagerCRDs(t *testing.T) {
+	for _, body := range []string{"denied", `{"kind":"PartialObjectMetadataList","items":[{"metadata":{"name":"issuers.cert-manager.io"}}]}`} {
+		api := responses(true)
+		api["/apis/apiextensions.k8s.io/v1/customresourcedefinitions"] = body
+		serve(t, api)
+		r := (live.Client{}).Inspect(t.Context(), "", nil)
+		p := core.PreviewInference(r)
+		if body == "denied" {
+			if !r.Failed || p != nil {
+				t.Fatal(r)
+			}
+		} else if p == nil || p.ManagedCertManager || p.CertManager.State != "orphaned CRDs" {
+			t.Fatal(r)
+		}
 	}
 }

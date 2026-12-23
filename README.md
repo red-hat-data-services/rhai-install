@@ -20,7 +20,7 @@ For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-
 go -C cmd/rhai run . install --context NAME --dry-run
 ```
 
-To try approval and recovery with synthetic charts, [rehearse Helm installation offline](cmd/rhai/README.md#rehearse-helm-installation-offline).
+To inspect the CPU charts without cluster access, [build the offline review packages](cmd/rhai/packaging/README.md). To try approval and recovery with synthetic charts, [rehearse Helm installation offline](cmd/rhai/README.md#rehearse-helm-installation-offline).
 
 ## Run the CLI and TUI mock
 

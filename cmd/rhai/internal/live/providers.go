@@ -123,6 +123,14 @@ func (s scan) certificates(groupPresent bool) *core.Problem {
 	case !groupPresent && check.State == "Helm records found":
 		check.Action = "Ask the owner to reconcile existing cert-manager Helm records before provisioning."
 	case !groupPresent && count == 0:
+		if problem := s.list("/apis/apiextensions.k8s.io/v1/customresourcedefinitions", metadataOnly, func(v item) {
+			if strings.HasSuffix(v.Metadata.Name, ".cert-manager.io") {
+				check.State = "orphaned CRDs"
+				check.Action = "Ask the provider owner to reconcile cert-manager CRDs before provisioning."
+			}
+		}); problem != nil || check.State != "" {
+			return problem
+		}
 		check.State = "missing"
 		check.Action = "Review the proposed shared cert-manager installation and verify the issuer binding."
 	case len(r.ServedAPIs["cert-manager.io/v1"]) != 3:
@@ -188,8 +196,9 @@ func (s scan) gateways() *core.Problem {
 		}
 		return nil
 	}
-	var programmed, candidates int
+	var total, programmed, candidates int
 	if p := s.providerList(gatewayBase+"gateways", "", func(g providerObject) {
+		total++
 		if g.Metadata.DeletionTimestamp != nil || !classes[g.Spec.GatewayClassName] || !current(g.Status.Conditions, g.Metadata.Generation, "Accepted", "Programmed") {
 			return
 		}
@@ -201,6 +210,12 @@ func (s scan) gateways() *core.Problem {
 		return p
 	}
 	switch {
+	case total == 0 && len(classes) == 1:
+		check.State = "accepted class only"
+		check.Action = "Verify the external controller, DNS, listener credentials and route access before approving a namespaced Gateway."
+		for class := range classes {
+			check.ClassName = class
+		}
 	case programmed == 0:
 		check.State = "no programmed Gateway"
 		check.Action = "Provide an accepted, programmed Gateway using an accepted GatewayClass."

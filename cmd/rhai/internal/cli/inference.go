@@ -98,6 +98,7 @@ func reviewFields(r core.Inspection, p *core.InferencePreview, demo bool) map[st
 	fields := map[string]any{"schemaVersion": 1, "mock": demo, "mode": mode, "result": "blocked", "eligibility": r.Eligibility(), "inspection": r}
 	if p != nil {
 		fields["preview"] = p
+		fields["readiness"] = p.Readiness()
 		fields["result"] = "incomplete"
 	}
 	return fields
@@ -152,10 +153,14 @@ func inventoryText(p *core.InferencePreview, details bool) string {
 	}
 	lines := []string{"Provisional inventory · charts and permissions unverified"}
 	for _, step := range p.Steps {
-		if step.ChartSlot == "" {
+		if step.ChartSlot == "" && len(step.Resources) == 0 {
 			continue
 		}
-		lines = append(lines, "", strings.TrimSpace(step.Name+" "+step.Version)+" · pending "+step.ChartSlot)
+		label := strings.TrimSpace(step.Name + " " + step.Version)
+		if step.ChartSlot != "" {
+			label += " · pending " + step.ChartSlot
+		}
+		lines = append(lines, "", label)
 		for _, r := range step.Resources {
 			lines = append(lines, fmt.Sprintf("  %s · %s · owner %s · %s", r.Kind, r.Scope, r.Owner, r.Permissions))
 		}
@@ -183,29 +188,39 @@ func proposalSummary(p *core.InferencePreview) string {
 	if p == nil {
 		return "Refresh checks before reviewing this cluster."
 	}
-	lines := []string{"Install RHAI Inference · preview only"}
+	lines := []string{"Install RHAI Inference · preview only · release pending"}
 	lines = append(lines, inferenceSelection(p)...)
-	lines = append(lines, "Before installation")
-	if p.Gateway.State != "" {
-		lines = append(lines, "Gateway · "+p.Gateway.State, p.Gateway.Action)
+	if p.Gateway.State == "accepted class only" {
+		if !p.ManagedCertManager {
+			lines = append(lines, "Shared prerequisites")
+		}
+		lines = append(lines, "+ Configure a namespaced Gateway")
 	}
-	if !p.ManagedCertManager && p.CertManager.Action != "" {
-		lines = append(lines, p.CertManager.Action)
+	for _, c := range p.Readiness().Checks {
+		if c.State == "missing" || c.State == "blocked" {
+			lines = append(lines, "! "+c.Name+" · "+c.Detail, displayField(c.Action))
+		}
 	}
-	lines = append(lines, "Release team · signed charts and qualification pending.")
 	return strings.Join(lines, "\n")
 }
 
 func inventorySummary(p *core.InferencePreview) string {
 	var cluster, namespace, install, model []string
 	for _, step := range p.Steps {
+		var global, local []string
 		for _, resource := range step.Resources {
-			entry := resource.Kind + " (" + resource.Owner + ")"
+			entry := resource.Kind
 			if resource.Scope == "cluster" {
-				cluster = append(cluster, entry)
+				global = append(global, entry)
 			} else {
-				namespace = append(namespace, entry)
+				local = append(local, entry)
 			}
+		}
+		if len(global) > 0 {
+			cluster = append(cluster, step.Name+" · "+strings.Join(global, ", "))
+		}
+		if len(local) > 0 {
+			namespace = append(namespace, step.Name+" · "+strings.Join(local, ", "))
 		}
 		for _, im := range step.Images {
 			if im.Phase == "model-start" {

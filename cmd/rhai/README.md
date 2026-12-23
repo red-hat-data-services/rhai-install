@@ -26,7 +26,7 @@ Press **d** on the overview to open the first details screen for the selected cl
 
 - **View installation details** shows the product, operator version, manager, verified operator namespace and control-plane phases. Choose **View managed resources** to see the resource names grouped by type.
 - **View cluster details** shows the API endpoint, cluster identity and node capacity. Choose **View technical diagnostics** for reason codes and supporting evidence, or run `rhai status --verbose`.
-- **Installation prerequisites** opens directly on a fresh target. For an existing installation, open **View installation prerequisites** from **View cluster details**. It explains fresh-install eligibility, passed checks and preview limitations.
+- **Installation readiness** opens directly on a fresh target. A confirmed missing prerequisite puts **Resolve prerequisites** first. Use **Refresh checks** there to return to the updated assessment. For an existing installation, open **View installation prerequisites** from **View cluster details**. It explains fresh-install eligibility, passed checks and preview limitations.
 
 An existing installation can be **Ready** while a second installation is **Blocked**. JSON reports these separately in `installation.readiness` and `eligibility`.
 
@@ -86,7 +86,7 @@ rhai --demo install --product rhai-inference --dry-run --context demo-kind --out
 rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
-For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. Fresh targets open directly on **Installation prerequisites**.
+For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. Fresh targets open directly on **Installation readiness**.
 
 ```bash
 rhai status --context NAME --format json
@@ -96,17 +96,21 @@ rhai install --context NAME --dry-run --format json --output review.json
 
 The preview follows the [proposed CPU path](https://github.com/red-hat-data-services/rhai-install/pull/63) for `rhai-inference` and its required `inference-serving` bundle. It proposes direct Helm, checks for reusable providers and uses HTTPRoute for serving. Discovery reads resource names and scopes from the advertised cert-manager and Gateway API v1 discovery endpoints. An API being served does not establish readiness, permission to use it or ownership. The CLI never provisions a provider or creates a Subscription.
 
-Choose **What needs attention** for provider-specific actions. Discovery lists labeled Deployments across namespaces for the cert-manager controller, webhook and CA injector. A matching set requires current availability in one namespace. Discovery then checks ready EndpointSlices for the standard `cert-manager-webhook` Service. Custom names or labels can leave detection incomplete. Verify the version, ownership and issuer before reuse.
+Choose **Resolve prerequisites** for provider-specific actions. Discovery lists labeled Deployments across namespaces for the cert-manager controller, webhook and CA injector. A matching set requires current availability in one namespace. Discovery then checks ready EndpointSlices for the standard `cert-manager-webhook` Service. Custom names or labels can leave detection incomplete. Verify the version, ownership and issuer before reuse.
 
 For Gateway API v1, the CLI lists GatewayClasses and checks accepted classes against Gateways across namespaces. A candidate needs current Accepted and Programmed conditions, an address and a ready HTTPRoute listener with resolved references. OpenShift requires HTTPS and a certificate reference. The administrator must still verify the selected owner, hostname, DNS, route access and actual TLS connectivity. Discovery makes no request to the endpoint.
 
-If the cert-manager API group, matching deployments and known cert-manager Helm records are absent, the review automatically proposes the shared cert-manager chart and CRDs before KServe. Try this on `demo-ocp`. On `demo-kind`, inspect the existing provider candidate. Refreshing discovery rebuilds the proposal. Partial installations or denied reads never trigger this suggestion. A proposal grants no permission to install. Verified artifacts, ownership checks, an issuer binding and explicit approval covering the shared provider are still required.
+If the cert-manager API group, matching deployments, known cert-manager Helm records and residual cert-manager CRDs are absent, the review automatically proposes the shared cert-manager chart and CRDs before KServe. Try this on `demo-ocp`. On `demo-kind`, inspect the existing provider candidate. Refreshing discovery rebuilds the proposal. Partial installations or denied reads never trigger this suggestion. A proposal grants no permission to install. Verified artifacts, ownership checks, an issuer binding and explicit approval covering the shared provider are still required.
 
 From **Technical diagnostics** on a fresh target, choose **Review proposed installation**. Under **Feature bundles**, Inference Serving is required and includes the CPU model runtime. The preview selects this single bundle automatically. Run `rhai --demo bundles --product rhai-inference` to inspect it offline. Add `--format json` for component IDs. Shared prerequisites appear separately. Press **d** to inspect the underlying components, including KServe, installation order and source. Choose **View resource and image inventory** for a summary by scope and image use. Press **d** there for ownership, permissions and image digests. **Enter** returns to the proposal by default. Use `--verbose` for detailed text output. Saving the review ends the session without changing the cluster.
+
+When a proposal is available, status and dry-run JSON include `readiness.state`, `readiness.checks` and `readiness.nextAction`. A confirmed missing or blocked external prerequisite makes the proposed path `blocked` while general cluster eligibility and release verification can remain `incomplete`. This still permits a non-executable review. The initial checks distinguish missing dependencies, proposed provisioning and unverified reuse. With one accepted GatewayClass and no Gateways, the review proposes a namespaced Gateway. Existing or ambiguous Gateways require verification. Class, controller, DNS and endpoint credentials stay external. No GatewayClass is created.
 
 A successful status read exits 0 even when eligibility is incomplete. The install preview **exits 1** until verified release inputs are available. JSON includes the inspection and, when discovery succeeds without a known conflict, the proposed order and missing checks under `preview`. A failed read or existing installation suppresses that proposal. The [embedded proposal](internal/core/inference-proposal.json) keeps the default CPU graph from #63 at `4861af8`. It omits optional MaaS and alternate endpoints. The inventory lists example resource kinds, scopes, expected owners and permissions for review. It includes source image references for installation and model startup. Chart slots remain unresolved until packaging supplies artifacts. Exact target matching, rendered resources, authorization checks and comparison with a qualified Helm deployment remain pending.
 
 With explicit `--dry-run`, `--output FILE` saves the same JSON as `--format json` to a new private file. Compare `preview.reviewDigest` across runs to detect changes to the proposal, cluster identity, platform versions, capacity or observed provider APIs. Context aliases are ignored. The review has `executable: false`, contains no approval digest and cannot be applied. Inspect `result` for `incomplete` versus `blocked`. A blocked attempt creates no review file. Live `--yes`, custom bundle selections and `apply` remain unavailable.
+
+For source-based Helm packages, repeatable renders and separate permission checks, see [Offline RHAI Inference packages](packaging/README.md).
 
 ## Rehearse Helm installation offline
 
@@ -121,7 +125,7 @@ rhai --demo resume --context demo-ocp --run RUN_ID
 
 The OpenShift fixture assumes an accepted GatewayClass and rehearses cert-manager, an issuer, an HTTPS Gateway, KServe and the CPU runtime. The Kind fixture reuses existing providers and rehearses only KServe and the runtime. The Helm SDK uses example charts, in-memory releases and a fake Kubernetes client. Only local checkpoints persist. No cluster resources or CRDs are installed.
 
-After an interruption, use the resume command shown by status. After commit, run resume once more in a separate invocation to repeat the synthetic prediction and reach `verified`. Readiness, image checks and prediction results use fixtures. Live installation still requires verified release inputs and a live executor. Adding `--dry-run` produces an incomplete review only.
+Inspect an individual run with `rhai --demo status --context demo-ocp --run RUN_ID`. After an interruption, use the resume command shown by status. A committed simulation reports `verification: postCommitPending` until the second prediction. After commit, run resume once more in a separate invocation to repeat the synthetic prediction and reach `verified`. Readiness, image checks and prediction results use fixtures. Live installation still requires verified release inputs and a live executor. Adding `--dry-run` produces an incomplete review only.
 
 ## Install and verify the CLI
 

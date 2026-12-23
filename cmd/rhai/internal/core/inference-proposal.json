@@ -63,6 +63,54 @@
           "scope": "cluster",
           "owner": "kserve",
           "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterRole",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterRoleBinding",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterStorageContainer",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ConfigMap",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Role",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "RoleBinding",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Service",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ServiceAccount",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
         }
       ],
       "images": [

@@ -23,9 +23,10 @@ func InferenceCatalog() (string, Bundle, error) {
 }
 
 type ProviderCheck struct {
-	State   string `json:"state"`
-	Version string `json:"version,omitempty"`
-	Action  string `json:"nextAction"`
+	ClassName string `json:"className,omitempty"`
+	State     string `json:"state"`
+	Version   string `json:"version,omitempty"`
+	Action    string `json:"nextAction"`
 }
 
 // InferencePreview is deliberately separate from Plan. It describes the
@@ -67,6 +68,17 @@ type PreviewStep struct {
 	Verify    string            `json:"verify"`
 }
 
+func providerResources() []PreviewResource {
+	resources := []PreviewResource{{Kind: "CustomResourceDefinition", Scope: "cluster", Owner: "cert-manager prerequisites", Permissions: "get, create, patch"}}
+	for _, kind := range []string{"ClusterRole", "ClusterRoleBinding", "ValidatingWebhookConfiguration", "MutatingWebhookConfiguration"} {
+		resources = append(resources, PreviewResource{Kind: kind, Scope: "cluster", Owner: "cert-manager", Permissions: "get, create, patch"})
+	}
+	for _, kind := range []string{"Deployment", "Service", "ServiceAccount", "Role", "RoleBinding"} {
+		resources = append(resources, PreviewResource{Kind: kind, Scope: "namespace", Owner: "cert-manager", Permissions: "get, create, patch"})
+	}
+	return resources
+}
+
 // InferenceAPIs describes the default external-provider HTTPRoute path
 // proposed in #63. It does not require OLM or an application trust bundle.
 func InferenceAPIs() []APIRequirement {
@@ -98,10 +110,24 @@ func PreviewInference(r Inspection) *InferencePreview {
 		p.Providers = slices.DeleteFunc(p.Providers, func(dep APIRequirement) bool { return dep.Name == "cert-manager" })
 		p.CertManager.Action = "Verify the shared cert-manager chart, CRDs, owners, consumers, permissions and issuer binding. Include the shared provider in the installation approval."
 		p.Steps = append([]PreviewStep{{Name: "cert-manager", ChartSlot: "providers/cert-manager",
-			Resources: []PreviewResource{
-				{Kind: "CustomResourceDefinition", Scope: "cluster", Owner: "cert-manager prerequisites", Permissions: "get, create, patch"},
-				{Kind: "Deployment", Scope: "namespace", Owner: "cert-manager", Permissions: "get, create, patch"},
-			}, Requires: []string{"provider preflight"}, Verify: "Check CRDs, controller, CA injector and webhook before serving prerequisites."}}, p.Steps...)
+			Resources: providerResources(), Requires: []string{"provider preflight"}, Verify: "Check CRDs, controller, CA injector and webhook before serving prerequisites."}}, p.Steps...)
+	}
+	for i := range p.Steps {
+		step := &p.Steps[i]
+		if step.Name != "serving prerequisites" {
+			continue
+		}
+		var kinds []string
+		if managed {
+			kinds = append(kinds, "Issuer", "Certificate")
+		}
+		if p.Gateway.State == "accepted class only" {
+			kinds = append(kinds, "Gateway")
+			step.Verify = "Check namespace, CRDs, issuer, GatewayClass, DNS, listener credentials and route access before creating the namespaced Gateway."
+		}
+		for _, kind := range kinds {
+			step.Resources = append(step.Resources, PreviewResource{Kind: kind, Scope: "namespace", Owner: step.Name, Permissions: "get, create, patch"})
+		}
 	}
 	for _, check := range []ProviderCheck{p.CertManager, p.Gateway} {
 		if check.Action != "" {

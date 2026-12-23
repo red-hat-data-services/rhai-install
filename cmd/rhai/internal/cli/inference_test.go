@@ -154,7 +154,7 @@ func TestInferenceRehearsal(t *testing.T) {
 			}
 			cmd := m.inspectTarget(name)
 			m.Update(cmd().(tea.BatchMsg)[0]())
-			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "What needs attention")
+			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "Resolve prerequisites")
 			chooseStatusAction(t, m, "Review proposed installation")
 			summary := m.View().Content
 			plain := string(run("install", "--product", core.InferenceProduct, "--dry-run", "--context", name))
@@ -216,6 +216,43 @@ func TestSuggestedReviewPath(t *testing.T) {
 	}
 }
 
+func TestBlockedInferenceReadiness(t *testing.T) {
+	r := (inferenceDemo{}).Inspect(t.Context(), "demo-ocp", nil)
+	r.Gateway = core.ProviderCheck{State: "no GatewayClass found", Action: "Ask the administrator to provide a GatewayClass."}
+	reader := &fakeReader{report: r}
+	for _, args := range [][]string{{"status"}, {"install", "--dry-run"}} {
+		for _, format := range []string{"json", "text"} {
+			var out bytes.Buffer
+			cmd := newCommand(nil, reader, false)
+			cmd.SetOut(&out)
+			cmd.SetArgs(append(args, "--context", r.Context, "--format", format))
+			err := cmd.Execute()
+			if args[0] == "status" && err != nil || args[0] == "install" && !errors.Is(err, Exit(1)) {
+				t.Fatal(err)
+			}
+			if format == "text" {
+				requireContent(t, out.String(), "no GatewayClass found", r.Gateway.Action, "cert-manager")
+				continue
+			}
+			var result struct{ Readiness core.InferenceReadiness }
+			if json.Unmarshal(out.Bytes(), &result) != nil || result.Readiness.State != "blocked" || result.Readiness.NextAction != r.Gateway.Action {
+				t.Fatal(out.String())
+			}
+		}
+	}
+	m := &ui{width: 60, height: 18, noColor: true, live: &liveSession{reader: reader, report: r, ctx: t.Context()}}
+	m.set(screenStatus)
+	requireContent(t, m.View().Content, "signed release pending", "no GatewayClass found", "> Resolve prerequisites")
+	chooseStatusAction(t, m, "Resolve prerequisites")
+	requireContent(t, m.View().Content, r.Gateway.Action)
+	reader.report.Gateway = core.ProviderCheck{State: "endpoint candidate"}
+	cmd := chooseStatusAction(t, m, "Refresh checks")
+	m.Update(cmd().(tea.BatchMsg)[0]())
+	if m.live.page != "" || m.menu()[m.cursor].key != "proposal" {
+		t.Fatal(m.View().Content)
+	}
+}
+
 func TestInferenceProviderChoice(t *testing.T) {
 	demo := inferenceDemo{}
 	r := demo.Inspect(t.Context(), "demo-ocp", nil)
@@ -224,7 +261,7 @@ func TestInferenceProviderChoice(t *testing.T) {
 	m.set(screenStatus)
 	view := m.View().Content
 	t.Log(view)
-	requireContent(t, view, "RHAI Inference", "Install missing cert-manager", "Preview only", "> Review proposed installation")
+	requireContent(t, view, "RHAI Inference", "cert-manager · shared installation", "Preview only", "> Review proposed installation")
 	if strings.Contains(view, "sha256:") || strings.Contains(view, "PR #") {
 		t.Fatal(view)
 	}
@@ -233,7 +270,7 @@ func TestInferenceProviderChoice(t *testing.T) {
 		t.Fatal(p)
 	}
 	chooseStatusAction(t, m, "Review proposed installation")
-	if m.menu()[0].key != "save-review" {
+	if m.menu()[0].key != "return" {
 		t.Fatal(m.View().Content)
 	}
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -260,6 +297,14 @@ func TestHelmSimulationCommands(t *testing.T) {
 			t.Fatal(a)
 		}
 		invoke(t, store, 1, append(args, "--yes")...)
+		status := invoke(t, store, 0, "status", "--context", name, "--run", a["runId"].(string))
+		if status["verification"] != "postCommitPending" {
+			t.Fatal(status)
+		}
+		missing := invoke(t, store, 1, "status", "--context", name, "--run", "wrong")
+		if missing["reason"] != "RUN_NOT_FOUND" {
+			t.Fatal(missing)
+		}
 		invoke(t, store, 0, "resume", "--context", name, "--run", a["runId"].(string))
 		if status := invoke(t, store, 0, "status", "--context", name); status["result"] != "verified" {
 			t.Fatal(status)

@@ -143,46 +143,41 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 	if r.Platform == "OpenShift" {
 		platform = r.Platform + " " + r.OpenShift
 	}
-	lines := []string{"✓ Cluster accessible · " + displayField(platform)}
+	lines := []string{"✓ " + displayField(platform)}
 	if r.ReadyNodes > 0 {
-		lines = append(lines, "✓ Ready Linux amd64 nodes")
+		lines[0] += fmt.Sprintf(" · %d ready Linux amd64 nodes", r.ReadyNodes)
 	}
-	lines = append(lines, "✓ No known installation conflicts")
-	for _, dep := range p.Providers {
-		check := p.CertManager
-		label := dep.Name
-		if dep.Name == "gateway-api" {
-			check = p.Gateway
-			label = "Gateway"
+	lines = append(lines, "✓ No known installation conflicts", "Feature bundle · "+core.InferenceBundleLabel+" (required)")
+	return strings.Join(lines, "\n") + "\n" + readinessSummary(p)
+}
+
+func readinessSummary(p *core.InferencePreview) string {
+	lines := []string{"Preview only · signed release pending"}
+	for _, check := range p.Readiness().Checks {
+		switch check.State {
+		case "missing", "blocked":
+			lines = append(lines, "! "+check.Name+" · "+check.Detail)
+		case "proposed":
+			lines = append(lines, "+ "+check.Name+" · "+check.Detail)
+		case "unverified":
+			if check.Name != "Release" && check.Name != "Permissions" {
+				lines = append(lines, "? "+check.Name+" · "+check.Detail)
+			}
 		}
-		state := check.State
-		if state == "" {
-			state = "readiness unverified"
-		}
-		marker := "! "
-		if strings.Contains(state, "candidate") || strings.Contains(state, "unverified") {
-			marker = "? "
-		}
-		lines = append(lines, marker+label+" · "+state)
 	}
-	if p.ManagedCertManager {
-		lines = append(lines, "+ Install missing cert-manager with Inference")
-	}
-	return strings.Join(append(lines, "Preview only · installation unavailable."), "\n")
+	return strings.Join(lines, "\n")
 }
 
 func inferenceRemedies(p *core.InferencePreview) string {
 	var lines []string
-	if p.ManagedCertManager {
-		lines = append(lines, "cert-manager · proposed shared installation", "Verify the shared chart, permissions, ownership and issuer before installation.")
-	} else {
-		lines = append(lines, "cert-manager "+displayField(p.CertManager.Version), p.CertManager.Action)
-	}
-	lines = append(lines, "", "Gateway", p.Gateway.Action)
-	for _, dep := range p.Providers {
-		if len(dep.Missing) > 0 {
-			lines = append(lines, "", dep.GroupVersion+" missing "+strings.Join(dep.Missing, ", "))
+	for _, check := range p.Readiness().Checks {
+		if check.State == "passed" {
+			continue
+		}
+		lines = append(lines, check.Name+" · "+check.State+" · "+check.Detail)
+		if check.Action != "" {
+			lines = append(lines, displayField(check.Action))
 		}
 	}
-	return strings.Join(append(lines, "", "Release verification", "A signed release for this exact platform with pinned charts and images is still required."), "\n")
+	return strings.Join(lines, "\n")
 }

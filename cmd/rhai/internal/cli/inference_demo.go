@@ -87,6 +87,9 @@ func (a *app) runInferenceDemo(cmd *cobra.Command, approval, resume string) erro
 		if err == nil && run.Context != a.context {
 			return a.fail(cmd, core.Block("CONTEXT_MISMATCH", "The recorded fixture differs from the requested target.", "Use a fresh RHAI_MOCK_STATE path."))
 		}
+		if resume != "" && (errors.Is(err, os.ErrNotExist) || err == nil && run.ID != resume) {
+			return a.fail(cmd, core.Block("RUN_NOT_FOUND", "No matching simulation on "+a.context+".", demoCommand("status", "--context", a.context)))
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			return a.output(cmd, "No simulation recorded on "+a.context, map[string]any{"context": a.context, "result": "empty"})
 		}
@@ -116,7 +119,10 @@ func (a *app) runInferenceDemo(cmd *cobra.Command, approval, resume string) erro
 		next := demoCommand("resume", "--context", run.Context, "--run", run.ID)
 		fields["nextAction"] = next
 		if run.Phase == "committed" {
-			lines = append(lines, "Repeat the synthetic prediction in a separate invocation.")
+			lines = append(lines, "Installation committed. Run the following command to verify a second prediction after exit.")
+			fields["verification"] = "postCommitPending"
+		} else {
+			lines = append(lines, "Simulation interrupted. Resume from the last checkpoint.")
 		}
 		lines = append(lines, next)
 	}
