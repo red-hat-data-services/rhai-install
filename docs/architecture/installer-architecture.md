@@ -721,7 +721,7 @@ An OpenShift AI release is assembled rather than rebuilt monolithically. This pr
 
 Security fixes retain their advisory identifiers. Verify artifacts, affected paths and recovery before publication. A [targeted fix](product-composition-and-release-metadata.md#what-must-a-maintenance-release-preserve) can reach covered sources while other affected installations await remediation. General availability requires a path for every supported source. For a version that must no longer be installed, publish a [withdrawal](product-composition-and-release-metadata.md#withdrawing-a-product-release). An early-access channel cannot admit Developer Preview software.
 
-For the [first live POC](../pilot-proposal.md#first-live-poc), publish one pinned CPU snapshot with the default Model serving runtime. Rehearse maintenance and late platform qualification before stabilizing the schemas. [Offers and cross-product patches](../pilot-proposal.md#when-to-extend-the-release-model) require separate evidence.
+For the [first live POC](../pilot-proposal.md#first-live-poc), publish one pinned RHAI Inference CPU snapshot with its default predictor and separate OpenShift 4.22 and Kind qualification decisions. Rehearse maintenance and late platform qualification before stabilizing the schemas. [Offers and cross-product patches](../pilot-proposal.md#when-to-extend-the-release-model) require separate evidence.
 
 ## 22. Health, diagnosis, and support
 

@@ -1,6 +1,10 @@
 package cli
 
-import "github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+import (
+	"context"
+
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+)
 
 // Release lookups are shared by completion, selection and plan review.
 // These methods read local release inputs without contacting a cluster.
@@ -15,8 +19,14 @@ type planVerifier interface {
 	Verify(plan core.Plan, approval string) error
 }
 
-// Backend supplies a single source of discovery, release and lifecycle data
-// for a command and any guided session it starts.
+// ClusterReader has no dependency on fixture state or installation privileges.
+type ClusterReader interface {
+	Contexts() ([]core.Target, *core.Problem)
+	Inspect(context.Context, string, func(string)) core.Inspection
+}
+
+// Backend supplies the complete offline workflow. Discovery does not need to
+// implement lifecycle methods until a live executor is available.
 type Backend interface {
 	releaseSource
 	planVerifier

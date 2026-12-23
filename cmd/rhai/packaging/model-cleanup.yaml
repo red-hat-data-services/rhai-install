@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opt-125m-cleanup
+  namespace: rhai-models
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    resourceNames: [opt-125m-image-volume-scc]
+    verbs: [delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opt-125m-cleanup
+  namespace: rhai-models
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opt-125m-cleanup
+subjects:
+  - kind: ServiceAccount
+    name: kserve-controller-manager
+    namespace: rhai-inference

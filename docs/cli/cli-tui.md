@@ -50,7 +50,7 @@ Run `rhai install` or `rhai upgrade` to start directly in the corresponding work
 
 <img src="images/tui-context.png" alt="OpenShift AI cluster picker. The cursor highlights demo-direct and its API server. A second row lists demo-gitops." width="990">
 
-Check the API address before accepting the highlighted context. The current kubeconfig context is initially selected when available. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in every review and confirmation view.
+Each row represents a kubeconfig context. Contexts for the same cluster appear together so you can compare namespaces and configured users. **Current** marks the active kubeconfig context and **>** marks the highlighted row. The cursor starts on the current context when available. Check the API address or press **d** for the full context details before pressing **Enter** to inspect the cluster. Browsing the list and viewing context details use local kubeconfig only. With no current context, choose a row explicitly. With no configured contexts, the picker explains how to configure kubeconfig. A context supplied with `--context NAME` skips this screen and still appears in every review and confirmation view.
 
 ## Choose feature bundles
 

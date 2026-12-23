@@ -63,9 +63,15 @@ jobs:
           done
           tar -xzf "rhai_${RHAI_VERSION}_linux_amd64.tar.gz" rhai
           ./rhai version --format json | jq -e --arg commit "$commit" \
-            '.mock and .version == env.RHAI_VERSION and .commit == $commit and .platform == "linux/amd64"'
+            '.mock == false and .version == env.RHAI_VERSION and .commit == $commit and .platform == "linux/amd64"'
+          export KUBECONFIG="$RUNNER_TEMP/no-kubeconfig"
+          rc=0
+          ./rhai status --format json > status.json || rc=$?
+          test "$rc" -eq 1
+          jq -e '.mode == "live" and .eligibility == "unknown" and
+            .blockers[0].reason == "NO_CONTEXTS"' status.json
           ./rhai --demo status --context demo-helm --format json | jq -e '
-            .mock and .context == "demo-helm" and
+            .mock and .mode == "demo" and .context == "demo-helm" and
             (.nextCommands | length > 0) and
             all(.nextCommands[]; .command | startswith("rhai --demo "))'
 
@@ -102,5 +108,5 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "rhai $version · local mock" --generate-notes \
+            --verify-tag --title "rhai $version · read-only discovery and demo" --generate-notes \
             "${flags[@]}" rhai_*.tar.gz checksums.txt

@@ -19,11 +19,16 @@ type nextCommand struct {
 // Keep copied commands on fixtures even when live discovery becomes the default.
 func demoCommand(args ...string) string {
 	for i, arg := range args {
-		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
-			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
-		}
+		args[i] = shellArgument(arg)
 	}
 	return "rhai --demo " + strings.Join(args, " ")
+}
+
+func shellArgument(arg string) string {
+	if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-") != "" {
+		return "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
+	}
+	return arg
 }
 
 // Action IDs describe intent. Include the actual command path for each
@@ -83,8 +88,12 @@ func (a *app) configureCommands(root *cobra.Command) {
 		}
 	}
 	for _, cmd := range append(root.Commands(), root) {
+		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "bundles" && cmd.Name() != "install" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
+			cmd.Short += " (--demo)"
+		}
 		if cmd.Name() == "support" {
 			for _, child := range cmd.Commands() {
+				child.Short += " (--demo)"
 				a.commandFlags(child)
 			}
 		} else {
@@ -100,10 +109,14 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 		return
 	case "bundles", "version", "images", "analyze":
 	case "collect":
-		flags.StringVar(&a.context, "context", "", "fixture context")
+		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
 	default:
-		flags.StringVar(&a.context, "context", "", "fixture context")
-		flags.BoolVarP(&a.verbose, "verbose", "v", false, "show plan and status details, including the installation ID")
+		flags.StringVar(&a.context, "context", "", "kubeconfig context or demo fixture name")
+		verboseHelp := "show plan and status details, including the installation ID"
+		if !cmd.HasParent() || cmd.Name() == "status" {
+			verboseHelp = "show target identity, checks and status evidence"
+		}
+		flags.BoolVarP(&a.verbose, "verbose", "v", false, verboseHelp)
 	}
 	if cmd.HasParent() {
 		flags.StringVar(&a.format, "format", "text", "result format (text or json)")
@@ -126,7 +139,45 @@ func (a *app) commandFlags(cmd *cobra.Command) {
 }
 
 func (a *app) suggestions(cmd *cobra.Command, key string) []string {
+	if cmd.Name() == "install" {
+		if key == "product" {
+			if a.demo {
+				return []string{mock.Product, core.InferenceProduct}
+			}
+			return []string{core.InferenceProduct}
+		}
+		if product, _ := cmd.Flags().GetString("product"); key == "enable" && (!a.demo || product == core.InferenceProduct) {
+			return []string{core.InferenceBundleID}
+		}
+		if product, _ := cmd.Flags().GetString("product"); a.demo && product == core.InferenceProduct {
+			switch key {
+			case "context":
+				return []string{"demo-kind", "demo-ocp"}
+			case "deployer":
+				return []string{"direct"}
+			case "format":
+				return []string{"text", "json"}
+			}
+			return nil
+		}
+	}
 	if !a.demo {
+		if cmd.Name() == "bundles" && key == "product" {
+			return []string{core.InferenceProduct}
+		}
+		if key == "format" {
+			return []string{"text", "json"}
+		}
+		if key == "context" && (cmd.Name() == "status" || cmd.Name() == "install" || !cmd.HasParent()) {
+			targets, _ := a.reader.Contexts()
+			var names []string
+			for _, t := range targets {
+				if displayField(t.Name) == t.Name {
+					names = append(names, t.Name)
+				}
+			}
+			return names
+		}
 		return nil
 	}
 	switch key {
@@ -135,10 +186,19 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 	case "deployer":
 		return []string{"direct", "argocd"}
 	case "product":
+		if cmd.Name() == "status" || cmd.Name() == "bundles" {
+			return []string{mock.Product, core.InferenceProduct}
+		}
 		return []string{mock.Product}
 	case "context":
 		cs, _ := a.store.Clusters()
 		var names []string
+		if cmd.Name() == "status" || cmd.Name() == "resume" {
+			names = append(names, "demo-kind", "demo-ocp")
+			if product, _ := cmd.Flags().GetString("product"); product == core.InferenceProduct {
+				return names
+			}
+		}
 		for _, c := range cs {
 			names = append(names, c.Context)
 		}
@@ -161,6 +221,13 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 		return ids
 	}
 	if key == "release" && (a.context == "" || cmd.Name() == "install") {
+		if product, _ := cmd.Flags().GetString("product"); cmd.Name() == "bundles" && product == core.InferenceProduct {
+			version, _, err := core.InferenceCatalog()
+			if err != nil {
+				return nil
+			}
+			return []string{version}
+		}
 		return a.store.Releases()
 	}
 	c, err := a.store.Get(a.contextOrDefault())
@@ -201,6 +268,9 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 func groupedHelp(cmd *cobra.Command, _ []string) {
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s\n\nUsage\n  %s\n", cmd.Short, cmd.UseLine())
+	if cmd.Long != "" && cmd.Long != cmd.Short {
+		_, _ = fmt.Fprintln(out, "\n"+cmd.Long)
+	}
 	if cmd.Example != "" {
 		_, _ = fmt.Fprintf(out, "\nExamples\n%s\n", cmd.Example)
 	}

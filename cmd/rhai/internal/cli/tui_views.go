@@ -226,10 +226,10 @@ func recoverySummary(c core.Cluster, action string) string {
 	source, target := mock.ProductVersions(p)
 	lines := []string{c.Context, "Run " + run.ID + " · " + run.Checkpoint}
 	if run.Completed(action) {
-		return strings.Join(append(lines, "Already completed. No changes."), "\n")
+		return strings.Join(append(lines, "✓ Already completed. No changes."), "\n")
 	}
 	if run.Fault == "TARGET_APPLY_FAILED" {
-		lines = append(lines, "Target apply failed.")
+		lines = append(lines, "✗ Target apply failed.")
 	}
 	switch action {
 	case "rollback":
@@ -350,9 +350,9 @@ func runChecklist(plan core.Plan, checkpoint string) string {
 	verified := checkpoint == "verified" || checkpoint == "committed"
 	lines := []string{p.Context + " · " + releaseLine(p), ""}
 	step := func(label string, done bool) {
-		mark := "[ ]"
+		mark := "○"
 		if done {
-			mark = "[x]"
+			mark = "✓"
 		}
 		lines = append(lines, mark+" "+label)
 	}

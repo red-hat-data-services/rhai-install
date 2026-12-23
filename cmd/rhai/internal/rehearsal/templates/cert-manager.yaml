@@ -1,0 +1,19 @@
+{{- range $component := list "controller" "webhook" "cainjector" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cert-manager-{{ $component }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: cert-manager-{{ $component }}}
+  template:
+    metadata:
+      labels: {app: cert-manager-{{ $component }}}
+    spec:
+      containers:
+        - name: {{ $component }}
+          image: fixture.invalid/cert-manager-{{ $component }}:offline
+{{- end }}

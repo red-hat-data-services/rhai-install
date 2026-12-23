@@ -12,6 +12,9 @@ func (m *ui) pathIndex() int {
 }
 
 func (m *ui) insertPath(text string) {
+	if m.live != nil && text != "" {
+		m.feedback = ""
+	}
 	m.pathInput = slices.Insert(m.pathInput, m.pathIndex(), []rune(text)...)
 }
 

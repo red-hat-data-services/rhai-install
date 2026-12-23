@@ -47,7 +47,7 @@ var welcomeHat = sync.OnceValue(func() image.Image {
 })
 
 func (m *ui) welcome() bool {
-	return m.atHome() && !m.welcomeDismissed && !m.help
+	return m.atHome() && !m.welcomeDismissed && !m.help && (m.live == nil || !m.live.targetDetails)
 }
 
 // Each row uses Unicode block elements available in JetBrains Mono.
@@ -91,16 +91,32 @@ func (m *ui) pickerBanner(width, height int) (lines []string, images []tea.Image
 	if !m.welcome() || height < 10 {
 		return nil, nil
 	}
-	rows := min(len(m.contexts), max(10, height-11)) // Eight banner lines plus three fixed rows.
+	count := len(m.contexts)
+	if m.live != nil {
+		// Reserve the column header, demo and its separator. The compact
+		// table also puts the focused user on a separate line.
+		count = max(6, len(m.live.targets)+3)
+		if m.pickerColumns().user == 0 {
+			count++
+		}
+	}
+	rows := min(count, max(10, height-11)) // Eight banner lines plus three fixed rows.
 	room := height - rows - 3
-	if width < contextColumns {
+	if m.live != nil && height <= 16 {
+		room = min(room, 2)
+	}
+	if m.live == nil && width < contextColumns {
 		room-- // The highlighted scenario gets its own line.
 	}
-	title := " " + m.styled(headingStyle, productName)
+	title := " " + m.styled(headingStyle, m.productTitle())
 	// Keep long prerelease names out of the artwork. The version command
 	// always reports the complete build identity.
 	build := m.styled(secondaryStyle, ansi.Truncate("rhai "+buildInfo.Version, 22, "…"))
-	mode := " " + m.styled(secondaryStyle, "Local demo · No cluster connected")
+	label := "Local demo · No cluster connected"
+	if m.live != nil && !m.live.rehearsal {
+		label = "Live · Read-only discovery"
+	}
+	mode := " " + m.styled(secondaryStyle, label)
 	color := m.color && !m.noColor
 	var mark []string
 	switch {
@@ -161,20 +177,49 @@ func (m *ui) divider(width int) string {
 }
 
 // Keep the welcome typography after selection without repeating the artwork.
+func (m *ui) productTitle() string {
+	if m.live != nil {
+		if m.live.rehearsal || m.live.report.ClusterID != "" && !m.live.report.Failed && !hasInstallationRecords(m.live.report) && m.screen != screenContext && m.screen != screenReading {
+			return "RHAI Inference"
+		}
+		if m.live.report.Installation == nil || m.screen == screenContext || m.screen == screenReading {
+			return "Red Hat AI"
+		}
+	}
+	return productName
+}
+
 // Leave short panes room for the target, approval digest and keyboard hints.
 func (m *ui) taskBanner(width, height int) []string {
 	if width < 34 || height < 14 || (height < 16 && m.screen != screenCluster && m.screen != screenRelease) {
 		return nil
 	}
 	right := min(width-2, headerWidth)
-	title := m.styled(headingStyle, productName)
+	title := m.styled(headingStyle, m.productTitle())
 	mode := "Local demo"
+	if m.live != nil && !m.live.rehearsal {
+		mode = "Live · Read-only"
+		if m.testTarget() {
+			mode = "Live · Test install"
+		}
+		switch m.live.page {
+		case "install-confirm":
+			mode = "Live · Confirm"
+		case "install-run":
+			mode = "Live · Installing"
+		case "install-complete", "install-incomplete":
+			mode = "Live · Result"
+		}
+	}
 	build := "   rhai " + buildInfo.Version
 	if ansi.StringWidth(title+build+mode)+3 <= right {
 		title += m.styled(secondaryStyle, build)
 	}
 	gap := max(1, right-ansi.StringWidth(title+mode))
 	lines := []string{" " + title + strings.Repeat(" ", gap) + m.styled(secondaryStyle, mode), m.divider(width)}
+	if m.live != nil && m.screen == screenStatus && height < 18 {
+		return lines[:1]
+	}
 	if height >= 18 {
 		lines = append([]string{""}, lines...)
 	}
@@ -200,8 +245,30 @@ func (m *ui) bodyStyle(body string) string {
 	lines := strings.Split(body, "\n")
 	for i, line := range lines {
 		switch {
+		case m.live != nil && line == "Fresh install Blocked":
+			lines[i] = m.styled(errorStyle, line)
+		case m.live != nil && strings.HasPrefix(line, "Warning "):
+			lines[i] = m.styled(warningStyle, line)
+		case m.live != nil && (line == "Impact" || line == "Recommended action" || line == "Existing installation" || line == "Cluster" || line == "Cluster warnings" || line == "Control plane health" || line == "Preview limitation" || line == "Passed checks"):
+			lines[i] = m.styled(headingStyle, line)
+		case m.live != nil && (m.live.page == "resources" || m.live.page == "ownership") && !strings.HasPrefix(line, " "):
+			lines[i] = m.styled(headingStyle, line)
+		case strings.HasPrefix(line, "Readiness    "), m.live != nil && (strings.HasPrefix(line, "Installation  ") || strings.HasPrefix(line, "Status        ") || strings.HasPrefix(line, "Fresh install ") || line == "Ownership verification required" || m.live.page == "installation" && strings.Contains(line, " · ")):
+			style := warningStyle
+			if strings.HasSuffix(line, " Ready") {
+				style = successStyle
+			}
+			lines[i] = m.styled(style, line)
 		case strings.HasPrefix(line, "> "):
 			lines[i] = m.styled(focusStyle, line)
+		case strings.HasPrefix(line, "! "):
+			lines[i] = m.styled(warningStyle, line)
+		case strings.HasPrefix(line, "○ "):
+			lines[i] = m.styled(headingStyle, line)
+		case strings.HasPrefix(line, "✓ "):
+			lines[i] = m.styled(successStyle, "✓") + strings.TrimPrefix(line, "✓")
+		case strings.HasPrefix(line, "✗ "):
+			lines[i] = m.styled(errorStyle, line)
 		case strings.HasPrefix(line, "+ "):
 			lines[i] = m.styled(successStyle, "+") + line[1:]
 		case strings.HasPrefix(line, "− "):
@@ -213,6 +280,7 @@ func (m *ui) bodyStyle(body string) string {
 		case strings.HasPrefix(line, "  Fault "):
 			lines[i] = m.styled(errorStyle, line)
 		case line == "Changes" || line == "Shared providers" || line == "Feature bundles" ||
+			line == "Shared prerequisites" || line == "Before installation" ||
 			line == "Target details" || line == "Next step" || line == "Last committed installation" ||
 			line == "Active run" || line == "Last run" || line == "Verification" ||
 			strings.HasPrefix(line, "Observed bundle conditions · "):
@@ -223,13 +291,42 @@ func (m *ui) bodyStyle(body string) string {
 }
 
 func (m *ui) hints(width int, footer string) string {
+	if m.live != nil && m.live.page == "feature-bundles" && !m.help && width < 52 {
+		return " Space Toggle  Enter  Esc Back"
+	}
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil && !m.help && width < ansi.StringWidth(footer)+1 {
+		hint := "d Details"
+		if m.details {
+			hint = "d Warning"
+		}
+		if len(m.live.warning.items) > 1 {
+			hint = "←→ Warnings  " + hint
+		}
+		if strings.Contains(footer, "PgUp/PgDn") {
+			hint = "PgUp/PgDn  " + hint
+		} else {
+			hint = "↑↓  Enter  " + hint
+		}
+		return " " + hint + "  Esc Back"
+	}
 	if width < ansi.StringWidth(footer)+1 {
 		footer = strings.ReplaceAll(footer, "    ", "  ")
+		if m.live != nil && m.screen == screenContext && !m.filtering && !m.help {
+			footer = strings.TrimSuffix(footer, "  ? Help")
+			if ansi.StringWidth(footer)+1 <= width {
+				return " " + footer
+			}
+			footer = strings.ReplaceAll(footer, "↑↓ Move  / Filter  ", "/ Find  ")
+			if ansi.StringWidth(footer)+1 > width {
+				footer = strings.ReplaceAll(footer, "/ Find  ", "/  ")
+			}
+			return " " + footer
+		}
 		if ansi.StringWidth(footer)+1 > width {
 			footer = "↑↓ Move  Enter Select  Esc Back  ?"
 			if m.screen == screenContext {
 				footer = "/ Find  Enter Select  " + m.pickerEscape() + "  ?"
-				if m.atHome() {
+				if m.live == nil && m.atHome() {
 					footer = "/ Find  Enter  f Files  " + m.pickerEscape() + "  ?"
 					if width >= 54 {
 						footer = "↑↓ Move  / Find  Enter Select  f Files  " + m.pickerEscape() + "  ?"

@@ -20,6 +20,7 @@ type screen int
 
 const (
 	screenContext screen = iota
+	screenReading
 	screenCluster
 	screenRelease
 	screenUnavailable
@@ -47,6 +48,7 @@ type menuItem struct {
 }
 
 type ui struct {
+	live             *liveSession
 	welcomeDismissed bool
 	store            Backend
 	screen           screen
@@ -100,25 +102,56 @@ type renderPathError struct{ err *os.PathError }
 func (a *app) runUI(cmd *cobra.Command, initial screen, f flow, saved ...core.Plan) error {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	m := &ui{store: a.store, screen: initial, flow: f, details: a.verbose, noColor: noColor}
-	switch initial {
-	case screenContext:
+	_, rehearsal := a.reader.(inferenceDemo)
+	if (!a.demo || rehearsal) && a.reader != nil {
+		m.live = &liveSession{ctx: cmd.Context(), reader: a.reader, rehearsal: rehearsal}
 		if f.context != "" {
-			m.loadContext()
+			m.set(screenReading)
 		} else {
 			m.set(screenContext)
 		}
-	case screenReview:
-		m.set(screenReview)
-		m.plan = saved[0]
-	case screenRecovery:
-		m.loadContext()
+		defer func() {
+			if m.live != nil && m.live.cancel != nil {
+				m.live.cancel()
+			}
+		}()
+	} else {
+		switch initial {
+		case screenContext:
+			if f.context != "" {
+				m.loadContext()
+			} else {
+				m.set(screenContext)
+			}
+		case screenReview:
+			m.set(screenReview)
+			m.plan = saved[0]
+		case screenRecovery:
+			m.loadContext()
+		}
 	}
 	if m.screen == screenPreviewDone {
 		return a.finish(cmd, m.flow, m.plan, false, "")
 	}
 	p := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
-	if _, err := p.Run(); err != nil {
+	_, err := p.Run()
+	// The picker can explicitly switch to fixtures. Label any final output
+	// with the mode that produced it.
+	a.demo = m.live == nil || m.live.rehearsal
+	if err != nil {
 		return a.fail(cmd, err)
+	}
+	if rehearsal && m.live != nil && (m.live.approved != "" || m.live.showRun) {
+		a.context = m.live.report.Context
+		return a.runInferenceDemo(cmd, m.live.approved, "")
+	}
+	if m.live != nil && m.live.savedReview != "" {
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Saved non-executable review  "+displayField(m.live.savedReview)+"\nNo cluster changes were made.")
+		return err
+	}
+	if m.live != nil && m.live.printCommand != "" {
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), m.live.printCommand)
+		return err
 	}
 	if m.screen == screenPreviewDone {
 		if err := a.finish(cmd, m.flow, m.plan, false, ""); err != nil {
@@ -152,6 +185,9 @@ func (m *ui) exitStatus() error {
 }
 
 func (m *ui) Init() tea.Cmd {
+	if m.live != nil && m.screen == screenReading {
+		return m.inspectTarget(m.flow.context)
+	}
 	if !m.welcome() || m.noColor {
 		return nil
 	}
@@ -176,6 +212,10 @@ func (m *ui) set(s screen) {
 	}
 	m.filter, m.filtering, m.help = "", false, false
 	if s == screenContext {
+		if m.live != nil {
+			m.livePicker()
+			return
+		}
 		var err error
 		m.contexts, err = m.store.Clusters()
 		if err != nil {
@@ -426,6 +466,9 @@ func (m *ui) prepare() {
 }
 
 func (m *ui) menu() []menuItem {
+	if m.live != nil {
+		return m.liveMenu()
+	}
 	switch m.screen {
 	case screenCluster:
 		return m.clusterMenu()
@@ -558,6 +601,18 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	switch msg := msg.(type) {
+	case installDone:
+		m.finishInstall(msg)
+	case liveFrame:
+		if m.live != nil && (m.screen == screenReading || m.live.installing()) && int(msg) == m.live.generation {
+			m.live.frame++
+			return m, nextLiveFrame(int(msg))
+		}
+	case inspected:
+		if m.live != nil && m.screen == screenReading && msg.generation == m.live.generation {
+			m.live.install = msg.install
+			m.finishInspection(msg.report)
+		}
 	case tea.PasteMsg:
 		if m.editingPath() {
 			path := strings.TrimRight(msg.Content, "\r\n")
@@ -630,10 +685,19 @@ func (m *ui) finishResult(msg operationDone) {
 }
 
 func (m *ui) supportsDetails() bool {
+	if m.live != nil && m.screen == screenStatus {
+		return m.live.page == "" || m.live.page == "install-confirm" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.page == "remedies" || m.live.warning != nil
+	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
 
 func (m *ui) detailHint() string {
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil {
+		if m.details {
+			return "d Warning"
+		}
+		return "d Technical details"
+	}
 	if m.details {
 		return "d Summary"
 	}
@@ -645,6 +709,23 @@ func (m *ui) clampCursor(count int) {
 }
 
 func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
+	if m.live != nil && m.screen == screenStatus {
+		l := m.live
+		if l.installing() {
+			if l.page == "install-check" && (msg.String() == "esc" || msg.String() == "ctrl+c") {
+				l.cancel()
+				l.generation++
+				m.backToStatus()
+			} else if msg.String() == "ctrl+c" {
+				l.cancel()
+				l.progress.update("Stopping installation")
+			}
+			return nil
+		}
+		if !m.help && msg.String() == "esc" && (l.page == "install-complete" || l.page == "install-incomplete") {
+			return tea.Quit
+		}
+	}
 	if m.screen == screenProgress {
 		if msg.String() == "ctrl+c" && m.completed != nil {
 			return tea.Quit
@@ -673,15 +754,48 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 		return nil
 	}
+	if m.live != nil && m.screen == screenStatus && m.live.warning != nil {
+		page := m.live.warning
+		switch msg.String() {
+		case "left", "right":
+			step := 1
+			if msg.String() == "left" {
+				step = -1
+			}
+			page.index = (page.index + step + len(page.items)) % len(page.items)
+			m.scroll, m.cursor, m.feedback = 0, 0, ""
+			return nil
+		case "d", "esc":
+			if msg.String() == "esc" && !m.details {
+				m.backToStatus()
+			} else {
+				m.details, m.scroll, m.feedback = !m.details, 0, ""
+			}
+			return nil
+		}
+	}
+	if m.live != nil && m.screen == screenContext && m.live.targetDetails {
+		switch msg.String() {
+		case "esc", "d":
+			m.live.targetDetails, m.scroll = false, 0
+			return nil
+		case "pgup", "pgdown", "enter":
+			// Keep the original selection fixed while reading its details.
+		default:
+			return nil
+		}
+	}
 	if m.screen == screenContext || m.screen == screenBundles {
 		if msg.String() == "/" {
+			if m.live != nil && m.filter == "" {
+				m.live.filterOrigin = m.cursor
+			}
 			m.scroll = 0
 			m.filtering = true
 			return nil
 		}
 		if msg.String() == "esc" && m.filter != "" {
-			m.filter = ""
-			m.cursor = 0
+			m.clearFilter()
 			return nil
 		}
 	}
@@ -698,12 +812,24 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			return m.activate("pause")
 		}
 	case "f":
-		if m.atHome() {
+		if m.live == nil && m.atHome() {
 			m.startTask("", "files")
 		}
 	case "esc":
 		if m.atHome() {
 			return tea.Quit
+		}
+		if m.live != nil && m.screen == screenStatus && m.live.page != "" {
+			if m.details && (m.live.page == "remedies" || m.live.page == "install-confirm") {
+				m.details, m.scroll = false, 0
+				return nil
+			}
+			m.backToStatus()
+			return nil
+		}
+		if m.live != nil {
+			m.set(screenContext)
+			return nil
 		}
 		m.back()
 	case "up", "k", "shift+tab":
@@ -715,7 +841,24 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.cursor++
 		}
 	case "d":
-		if m.supportsDetails() {
+		if m.live != nil && m.screen == screenContext && m.cursor < len(items) {
+			_, m.live.targetDetails = m.live.target(items[m.cursor].key)
+			m.scroll = 0
+		} else if m.live != nil && m.screen == screenStatus {
+			switch m.live.page {
+			case "install-confirm":
+				return m.liveAction("install-inventory")
+			case "inventory", "proposal", "remedies":
+				m.details = !m.details
+				m.scroll = 0
+			case "":
+				if m.live.report.ServedAPIs != nil && core.PreviewInference(m.live.report) != nil {
+					m.openStatusPage("remedies")
+				} else {
+					m.openStatusPage(primaryDetails(m.live.report).key)
+				}
+			}
+		} else if m.supportsDetails() {
 			m.details = !m.details
 			m.scroll = 0
 		}
@@ -727,6 +870,12 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		m.scroll = max(0, min(bounds.end, min(m.scroll, bounds.end)+delta))
 	case "space":
+		if m.live != nil && m.screen == screenStatus && m.live.page == "feature-bundles" {
+			if m.cursor < len(items) && items[m.cursor].key == "toggle-serving" {
+				return m.liveAction("toggle-serving")
+			}
+			return nil
+		}
 		if m.screen == screenBundles {
 			key := items[m.cursor].key
 			if !m.selected[key] && m.cluster.ProviderBlocker != nil && len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {
@@ -752,8 +901,26 @@ func (m *ui) editingPath() bool {
 }
 
 func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
+	if m.live != nil && m.screen == screenSavePlan {
+		m.feedback = ""
+		switch key.String() {
+		case "ctrl+u":
+			m.pathInput, m.pathTail = nil, 0
+			return nil
+		case "enter":
+			if strings.TrimSpace(string(m.pathInput)) == "" {
+				m.feedback = "Enter a new filename, for example review.json."
+				return nil
+			}
+		}
+	}
 	switch key.String() {
 	case "esc":
+		if m.live != nil {
+			m.set(screenStatus)
+			m.cursor = max(0, slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == "save-review" }))
+			return nil
+		}
 		if m.screen == screenSaveSelection {
 			m.set(screenBlocked)
 			return nil
@@ -788,6 +955,24 @@ func (m *ui) editOutput(key tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		if len(m.pathInput) > 0 {
 			if m.screen == screenSavePlan {
+				if m.live != nil {
+					r := m.live.report
+					p := core.PreviewInference(r)
+					if p == nil {
+						m.feedback = "Refresh status before saving."
+						return nil
+					}
+					path := string(m.pathInput)
+					if err := writeJSON(path, reviewFields(r, p, m.live.rehearsal)); err != nil {
+						m.feedback = "Choose a new file. " + displayField(err.Error())
+						if errors.Is(err, os.ErrExist) {
+							m.feedback = "File already exists. Choose a new file."
+						}
+						return nil
+					}
+					m.live.savedReview = path
+					return tea.Quit
+				}
 				if err := m.saveReviewedPlan(string(m.pathInput)); err != nil {
 					m.feedback = "Choose a new file. " + displayField(err.Error())
 					return nil
@@ -879,6 +1064,9 @@ func (m *ui) back() {
 }
 
 func (m *ui) activate(key string) tea.Cmd {
+	if m.live != nil {
+		return m.liveAction(key)
+	}
 	switch m.screen {
 	case screenCluster:
 		m.clusterAction(key)
@@ -1112,6 +1300,9 @@ func (m *ui) View() tea.View {
 }
 
 func (m *ui) layout() (tea.View, scrollBounds) {
+	if m.live != nil {
+		return m.liveLayout()
+	}
 	var title, header, body, note, footer string
 	footer = "↑↓ Move    Enter Select    Esc Back"
 	switch m.screen {
@@ -1184,7 +1375,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 		footer = "↑↓ Move    Enter Select    " + m.detailHint() + "    Esc Back"
 	case screenDeployer:
-		title = "Choose a deployer"
+		title, header = "Choose a deployer", displayField(m.flow.context)
 	case screenOutput:
 		title = "GitOps output directory"
 		header = m.plan.Payload.Context + " · New local directory · review before writing"
@@ -1196,7 +1387,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		}
 		body, footer = m.feedback, "←/→ Move    Enter Use path    Esc Back"
 	case screenSaveSelection:
-		title, header = "Save selection and exit", "New YAML file · no installation changes"
+		title, header = "Save selection and exit", displayField(m.flow.context)+" · New YAML file · no installation changes"
 		body = strings.TrimSpace(m.feedback + "\n\nBundles  " + strings.Join(m.draft.Bundles, ", "))
 		if consent := m.draft.Provision[mock.AgentSandbox]; consent != "" {
 			body += "\nAgent Sandbox  " + consent
@@ -1282,9 +1473,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if m.completed != nil {
 			var events []string
 			for i, event := range m.completed.steps {
-				mark := "[ ] "
+				mark := "○ "
 				if i < m.progressIndex {
-					mark = "[x] "
+					mark = "✓ "
 				}
 				if i == m.progressIndex {
 					mark = ">   "
@@ -1299,9 +1490,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 			body = "Preparing the local artifact."
 		}
 	case screenResult:
-		title, body = "✓ Mock operation complete", m.result
+		title, header, body = "✓ Mock operation complete", displayField(m.flow.context), m.result
 		if m.runError != nil {
-			title = "Mock operation failed"
+			title = "✗ Mock operation failed"
 			body = m.runError.Error()
 		}
 	}

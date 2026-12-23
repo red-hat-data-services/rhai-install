@@ -124,7 +124,7 @@ Use the same trusted publisher for every run. Verify the workflow identity and r
 
 ## Pilot and acceptance
 
-**First live install.** Follow the [#42 pilot](https://github.com/red-hat-data-services/rhai-install/blob/a124cd971d1085888984972585b7f715738f23d5/docs/pilot-proposal.md#first-live-poc) on one clean, connected Linux AMD64 OpenShift cluster. Pin one signed Payload with one OpenShift AI product, Model serving and its dependencies, the default CPU runtime and one CPU-only scope. Include no optional offers. Publish the [direct Helm reference](https://github.com/red-hat-data-services/rhai-install/issues/44) with its workload checks and exact digests. Compare [the CLI plan](https://github.com/red-hat-data-services/rhai-install/issues/46), reset the cluster, install via CLI and verify a regular user's prediction after CLI exit.
+**First live install.** Follow the [RHAI Inference pilot](../pilot-proposal.md#first-live-poc) on both a pinned OpenShift 4.22 patch and a native Kind cluster. Sign one Payload for Inference serving with the default CPU runtime and a distinct qualification decision for each target. Include no optional offers. Publish the [direct Helm reference](https://github.com/red-hat-data-services/rhai-install/issues/44) with its workload checks and exact digests. Compare [the CLI plan](https://github.com/red-hat-data-services/rhai-install/issues/46), reset the cluster, install via CLI and verify a regular user's prediction after CLI exit.
 
 **Separate pipeline rehearsals.** Keep later platform qualification and channel automation outside the first install. [Runtime offers](../pilot-proposal.md#when-to-extend-the-release-model) are a separate experiment outside Phase 1 acceptance.
 

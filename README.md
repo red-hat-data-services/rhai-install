@@ -1,6 +1,26 @@
 # Red Hat AI Install
 
-`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. **The runnable mock uses local fixtures.** It does not connect to a cluster. The live installer, pilot and architecture decisions are proposals under review.
+`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. By default, the CLI and TUI inspect a real OpenShift or Kubernetes cluster with read-only requests. For a disposable OpenShift 4.22 cluster, the [private CPU experiment](cmd/rhai/packaging/reference.md) supports a live install with explicit digest approval. Upgrades and recovery remain offline simulations.
+
+## Check a cluster
+
+From this checkout, open the context picker or inspect your current kubeconfig context.
+
+```bash
+go -C cmd/rhai run .
+go -C cmd/rhai run . status
+go -C cmd/rhai run . status --context NAME --format json
+```
+
+The picker loads local context names. Select a target to start discovery or choose **Try the demo**. The [live status guide](cmd/rhai/README.md#live-discovery) covers access requirements, blockers and incomplete verification while the [RHAI Inference product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) are being defined.
+
+For a fresh target, try the [RHAI Inference preview](cmd/rhai/README.md#preview-a-fresh-inference-install). It shows the proposed CPU installation order, resource and image inventory, and outstanding checks. Run `rhai --demo install --product rhai-inference --dry-run` in a terminal to review and save either synthetic target offline. It exits 1 while verification is incomplete and never writes cluster resources.
+
+```bash
+go -C cmd/rhai run . install --context NAME --dry-run
+```
+
+To inspect the CPU charts without cluster access, [build the offline review packages](cmd/rhai/packaging/README.md). To try approval and recovery with synthetic charts, [rehearse Helm installation offline](cmd/rhai/README.md#rehearse-helm-installation-offline).
 
 ## Run the CLI and TUI mock
 
@@ -34,7 +54,7 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 | Understand the customer problem | [Initiative brief](docs/initiative-brief.md) | [Shared glossary](docs/glossary.md) |
 | Review the proposed installer experience | [Choose the next action](docs/cli/cli-interface.md#execution-modes) | [Guided screens](docs/cli/cli-tui.md#start-at-home) · [Example workflows](docs/cli/cli-walkthrough.md#quickstart) |
 | Automate a change or recover a run | [Plans and approval](docs/cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation) | [GitOps](docs/cli/cli-automation-and-recovery.md#gitops-execution) · [Recovery](docs/cli/cli-automation-and-recovery.md#compatibility-and-recovery-contracts) |
-| Start the live CLI POC | [Fresh Model serving install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
+| Start the live CLI POC | [Fresh RHAI Inference install](docs/pilot-proposal.md#first-live-poc) | [Product inputs](https://github.com/red-hat-data-services/rhai-install/issues/44) · [Installation plan](https://github.com/red-hat-data-services/rhai-install/issues/46) |
 | Plan a live pilot | [Three customer outcomes](docs/pilot-proposal.md#selected-pilot-bundles) | [Milestones](docs/pilot-proposal.md#pilot-milestones) · [Acceptance evidence](docs/pilot-proposal.md#evidence-and-acceptance) |
 | Explore incremental releases | [Build and promotion pipeline](docs/research/build-and-promotion-pipeline.md) | [Worked examples](docs/research/build-and-promotion-examples.md) · [Konflux and GitHub Actions](docs/research/build-and-promotion-pipeline.md#which-implementation-should-we-try) · [Promotion pilot](docs/research/build-and-promotion-pipeline.md#pilot-and-acceptance) |
 | Review the architecture | [Product composition](docs/adr/0009-product-composition-and-release-model.md) · [Installation ownership](docs/adr/0004-product-scoped-installation.md) · [Chart orchestration and journal](docs/adr/0003-helm-orchestration-and-journal.md) | [Integrated design](docs/architecture/installer-architecture.md) · [All ADRs and their status](docs/adr/README.md) |
@@ -47,7 +67,7 @@ For a guided rehearsal, run `go -C cmd/rhai run . --demo` in a terminal. Choose 
 
 ## Document roles
 
-The mock guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
+The CLI guide and generated reference describe what runs today. The interface and automation contracts describe proposed behavior. Walkthroughs illustrate it. Only live evidence counts toward pilot acceptance. Flag conflicting requirements for review.
 
 The current proposal uses independently managed products. [ADR 0005](docs/adr/0005-same-minor-olm-helm-conversion.md) separates an upgrade through OLM, management conversion within one product minor and a later Helm upgrade. Try the [local conversion and return rehearsal](cmd/rhai/README.md#rehearse-olm-handoff-and-recovery). The [operator migration options](docs/architecture/operator-migration-options.md) and [earlier 3.7 hybrid proposal](docs/architecture/rhoai-3.7-hybrid-management-decision.md) preserve transition analysis. Any temporary bridge needs a separate release decision.
 

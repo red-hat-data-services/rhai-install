@@ -16,6 +16,11 @@ import (
 
 func invoke(t *testing.T, store Backend, wantExit int, args ...string) map[string]any {
 	t.Helper()
+	return invokeJSON(t, store, wantExit, append([]string{"--demo"}, args...)...)
+}
+
+func invokeJSON(t *testing.T, store Backend, wantExit int, args ...string) map[string]any {
+	t.Helper()
 	var out, progress bytes.Buffer
 	cmd := New(store, false)
 	cmd.SetOut(&out)
@@ -37,9 +42,9 @@ func TestDemoMode(t *testing.T) {
 	t.Setenv("KUBECONFIG", filepath.Join(dir, "missing-kubeconfig"))
 	store := mock.Store{Path: filepath.Join(dir, "state.json")}
 	args := []string{"install", "--context", "demo-direct", "--release", mock.LatestPatch, "--dry-run"}
-	implicit := invoke(t, store, 0, args...)
-	explicit := invoke(t, store, 0, append([]string{"--demo"}, args...)...)
-	if explicit["mock"] != true || explicit["target"] != "demo-direct" || explicit["planDigest"] == nil || explicit["planDigest"] != implicit["planDigest"] {
+	before := invoke(t, store, 0, args...)
+	explicit := invokeJSON(t, store, 0, append(args, "--demo")...)
+	if explicit["mock"] != true || explicit["target"] != "demo-direct" || explicit["planDigest"] == nil || explicit["planDigest"] != before["planDigest"] {
 		t.Fatalf("demo mode changed the preview: %v", explicit)
 	}
 	unknown := invoke(t, store, 1, "status", "--demo", "--context", "not-a-fixture")
@@ -79,7 +84,7 @@ func TestDemoOptOutStopsBeforePlanning(t *testing.T) {
 	invoke(t, store, 0, "--demo", "install", "--context", "demo-direct", "--release", mock.GA, "--output", path)
 	cmd := New(store, false)
 	cmd.SetArgs([]string{"install", "--demo=false", "--context", "demo-direct", "--release", mock.GA, "--output", path})
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "Use --demo") {
+	if err := cmd.Execute(); !errors.Is(err, Exit(1)) {
 		t.Fatalf("expected demo opt-out to stop before accessing fixtures: %v", err)
 	}
 	if !verifiedPlan(store, path) {
@@ -399,7 +404,7 @@ func TestFeatureBundleDiscovery(t *testing.T) {
 		cmd := New(store, false)
 		var out bytes.Buffer
 		cmd.SetOut(&out)
-		cmd.SetArgs(args)
+		cmd.SetArgs(append([]string{"--demo"}, args...))
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,12 @@
+apiVersion: serving.kserve.io/v1alpha1
+kind: ClusterServingRuntime
+metadata:
+  name: csr-kserve-vllm-cpu-x86
+spec:
+  supportedModelFormats: [{name: vLLM, autoSelect: false}]
+  containers:
+    - name: kserve-container
+      image: {{ required "CPU predictor" (index .Values.images "vllm-cpu") }}
+      resources:
+        requests: {cpu: "2", memory: 4Gi}
+        limits: {cpu: "2", memory: 7Gi}

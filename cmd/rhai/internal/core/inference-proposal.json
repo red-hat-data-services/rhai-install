@@ -1,0 +1,182 @@
+{
+  "source": "PR #63 at 4861af8",
+  "product": {
+    "name": "rhai-inference",
+    "version": "0.1.0-poc",
+    "bundle": "inference-serving",
+    "selection": "default",
+    "predictor": "serving-runtimes"
+  },
+  "featureBundle": {
+    "name": "inference-serving",
+    "version": "1.0.0",
+    "required": [
+      "kserve"
+    ],
+    "role": "predictor"
+  },
+  "components": [
+    {
+      "name": "kserve",
+      "version": "0.1.0-poc",
+      "requires": [
+        "serving prerequisites"
+      ],
+      "verify": "Verify issuer, Certificate, injected CA, webhook TLS and controller readiness.",
+      "charts": [
+        {
+          "slot": "charts/kserve"
+        }
+      ],
+      "resources": [
+        {
+          "kind": "CustomResourceDefinition",
+          "scope": "cluster",
+          "owner": "serving prerequisites",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Namespace",
+          "scope": "cluster",
+          "owner": "serving prerequisites",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Certificate",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Deployment",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ValidatingWebhookConfiguration",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "MutatingWebhookConfiguration",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterRole",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterRoleBinding",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ClusterStorageContainer",
+          "scope": "cluster",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ConfigMap",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Role",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "RoleBinding",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "Service",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        },
+        {
+          "kind": "ServiceAccount",
+          "scope": "namespace",
+          "owner": "kserve",
+          "permissions": "get, create, patch"
+        }
+      ],
+      "images": [
+        {
+          "name": "kserve-controller",
+          "phase": "install",
+          "source": "registry.redhat.io/rhoai/odh-kserve-controller-rhel9@sha256:29523ead7eeaee56542fedca01a28804883d41259ece5aff875bc36e4c6fa109"
+        },
+        {
+          "name": "kube-rbac-proxy",
+          "phase": "install",
+          "source": "registry.redhat.io/rhoai/odh-kube-rbac-proxy-rhel9@sha256:13d34c022abff12e0026f2714fde190edbea762081b4e3e9d8a8be1a4304d900"
+        },
+        {
+          "name": "storage-initializer",
+          "phase": "model-start",
+          "source": "registry.redhat.io/rhoai/odh-kserve-storage-initializer-rhel9@sha256:6439e5472112449c16c75f655df5b053ea8fe5752421623352f12a9eed5cd0ef"
+        },
+        {
+          "name": "kserve-agent",
+          "phase": "model-start",
+          "source": "registry.redhat.io/rhoai/odh-kserve-agent-rhel9@sha256:56ccea8548d384f788657d4e97b6ea2ebfab427eace3e96bcca49b97c4ca7b32"
+        }
+      ]
+    },
+    {
+      "name": "serving-runtimes",
+      "version": "0.1.0-poc",
+      "requires": [
+        "kserve"
+      ],
+      "verify": "Verify csr-kserve-vllm-cpu-x86 and its image digest.",
+      "charts": [
+        {
+          "slot": "charts/serving-runtimes"
+        }
+      ],
+      "resources": [
+        {
+          "kind": "ClusterServingRuntime",
+          "scope": "cluster",
+          "owner": "serving-runtimes",
+          "permissions": "get, create, patch"
+        }
+      ],
+      "images": [
+        {
+          "name": "vllm-cpu",
+          "phase": "model-start",
+          "source": "registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:599229f81c2b56aa23c6cff4f5e1e0fbf865f5343fa608ab6ba4ea672041e979"
+        }
+      ]
+    }
+  ],
+  "payload": {
+    "platform": "linux/amd64",
+    "targets": [
+      {
+        "platform": "OpenShift",
+        "endpoint": "HTTPRoute with TLS"
+      },
+      {
+        "platform": "Kubernetes",
+        "endpoint": "HTTPRoute"
+      }
+    ]
+  }
+}

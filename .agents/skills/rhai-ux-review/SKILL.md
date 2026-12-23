@@ -59,18 +59,18 @@ esac
 cd "$source_dir" || exit 1
 ```
 
-Verify the selected source uses only local fixtures before running it. Check release and fixture names in that revision. Keep outputs in the temporary directory and start each independent scenario with a fresh state path. Do not use a real cluster or the user's existing mock state.
+Verify the selected revision supports offline fixtures and use `--demo` explicitly when available. For older fixture-only revisions without the flag, omit it only after confirming that they cannot access a cluster. Check release and fixture names in that revision. Keep outputs in the temporary directory and start each independent scenario with a fresh state path. Do not use a real cluster or the user's existing mock state.
 
 ```sh
 export RHAI_MOCK_STATE="$review_dir/status.json"
 go -C cmd/rhai build -o "$review_dir/rhai" . || exit 1
 "$review_dir/rhai" --help
-"$review_dir/rhai" status --context demo-helm --format json
+"$review_dir/rhai" --demo status --context demo-helm --format json
 export RHAI_MOCK_STATE="$review_dir/preview.json"
-"$review_dir/rhai" install --context demo-direct --release 3.7.0 --dry-run --format json
+"$review_dir/rhai" --demo install --context demo-direct --release 3.7.0 --dry-run --format json
 export RHAI_MOCK_STATE="$review_dir/conflict.json"
 conflict_exit=0
-"$review_dir/rhai" install --context demo-helm --release 3.7.1 --dry-run --format json \
+"$review_dir/rhai" --demo install --context demo-helm --release 3.7.1 --dry-run --format json \
   >"$review_dir/out.json" 2>"$review_dir/err.txt" || conflict_exit=$?
 ```
 
