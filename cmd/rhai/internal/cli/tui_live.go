@@ -252,7 +252,7 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 					note = m.feedback
 				}
 				if m.live.simulation != nil {
-					body = strings.Replace(body, "Preview only · signed release pending", "Offline simulation · no cluster changes.", 1)
+					body = strings.Replace(body, "Preview only · this build cannot install", "Offline simulation · no cluster changes.", 1)
 					if run := m.live.recorded; run != nil {
 						title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
 					}
@@ -389,8 +389,8 @@ func (m *ui) statusActions() []menuItem {
 		items := []menuItem{{"Refresh checks", "retry"}, up}
 		if label, _ := gatewayGuide(r); label != "" {
 			items = slices.Insert(items, 0, menuItem{label, "gateway-guide"})
-		} else {
-			items[0], items[1] = items[1], items[0]
+		} else if p := core.PreviewInference(r); p != nil && p.Readiness().State != "blocked" {
+			return []menuItem{{"Review proposed installation", "proposal"}, up, {"Exit", "exit"}}
 		}
 		return items
 	case "proposal":
@@ -399,6 +399,9 @@ func (m *ui) statusActions() []menuItem {
 				return []menuItem{up}
 			}
 			return []menuItem{up, {"Approve simulation on " + r.Context, "simulate"}}
+		}
+		if p := core.PreviewInference(r); p != nil && p.Readiness().State != "blocked" {
+			return []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up, {"Exit without saving", "exit"}}
 		}
 		return []menuItem{up, {"View resource and image inventory", "inventory"}, {"Save review and exit", "save-review"}}
 	case "inventory":
@@ -422,6 +425,8 @@ func (m *ui) statusActions() []menuItem {
 		items = []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
 		if l.simulation == nil && p.Readiness().State == "blocked" {
 			items[0], items[1] = items[1], items[0]
+		} else if !l.rehearsal {
+			items[1].label = "View prerequisites"
 		}
 	}
 	if r.Failed && len(r.Blockers) > 0 {

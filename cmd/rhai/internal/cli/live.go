@@ -158,6 +158,13 @@ func installationSummary(r core.Inspection, compact bool) statusLines {
 		return statusLines{"No installation detected"}
 	}
 	if !identifiedInstallation(r) {
+		if r.ReferenceModel != "" {
+			var lines statusLines
+			lines.field("Test model", "rhai-models/opt-125m · "+r.ReferenceModel)
+			lines.field("Prediction", "Not checked by this CLI")
+			lines.field("Fresh install", "Blocked · existing Helm records")
+			return lines
+		}
 		return statusLines{"Ownership verification required"}
 	}
 	status := installationStatus(inst)

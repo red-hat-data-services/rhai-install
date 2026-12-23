@@ -28,9 +28,9 @@ func checkLabel(state string) (string, string) {
 func prerequisiteText(c core.ReadinessCheck) (string, string) {
 	switch c.Name {
 	case "Release":
-		return "Release verification", "The release team must verify this platform."
+		return "Release verification", "This build has no verified release for this target."
 	case "Permissions":
-		return "Installation permissions", "Access checks need the final list of resources."
+		return "Installation permissions", "Access checks require a verified installation plan."
 	case "Gateway":
 		switch c.Detail {
 		case "no GatewayClass found":
@@ -53,7 +53,7 @@ func prerequisiteText(c core.ReadinessCheck) (string, string) {
 	case "cert-manager":
 		switch c.State {
 		case "proposed":
-			return c.Name, "Shared installation requires your approval."
+			return c.Name, "The proposal includes a shared installation."
 		case "blocked":
 			return c.Name, "Ask the provider owner to resolve the conflict."
 		default:
@@ -79,7 +79,7 @@ func prerequisites(p *core.InferencePreview, width int, compact, details bool) s
 	if !details {
 		switch len(urgent) {
 		case 0:
-			lines = append(lines, "No administrator action required yet")
+			lines = append(lines, "Live installation is unavailable in this build.")
 		case 1:
 			lines = append(lines, "1 prerequisite needs administrator action")
 		default:

@@ -189,6 +189,9 @@ func proposalSummary(p *core.InferencePreview) string {
 		return "Refresh checks before reviewing this cluster."
 	}
 	lines := []string{"Install RHAI Inference · preview only · release pending"}
+	if p.Readiness().State != "blocked" {
+		lines = []string{"Install RHAI Inference · preview only", "This build can save a review but cannot install."}
+	}
 	lines = append(lines, inferenceSelection(p)...)
 	if p.Gateway.State == "accepted class only" {
 		if !p.ManagedCertManager {

@@ -426,3 +426,10 @@ func chooseStatusAction(t *testing.T, m *ui, label string) tea.Cmd {
 	t.Fatalf("missing action %q in %s", label, m.View().Content)
 	return nil
 }
+
+func TestReferenceModelSummary(t *testing.T) {
+	r := core.Inspection{ReferenceModel: "Ready", Blockers: []*core.Problem{core.Block("EXISTING_INSTALLATION", "Helm", "Check owner")}}
+	for _, compact := range []bool{true, false} {
+		requireContent(t, inspectionBody(r, compact), "rhai-models/opt-125m · Ready", "Not checked by this CLI", "Blocked · existing Helm records")
+	}
+}

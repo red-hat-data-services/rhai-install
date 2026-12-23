@@ -328,6 +328,7 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 	}
 	s.report.Installation = evidence.summary()
 	s.progress("Checking Helm and installer records")
+	reference := false
 	seen := map[string]bool{}
 	for _, path := range []string{"/api/v1/secrets", "/api/v1/configmaps"} {
 		p := s.list(path, metadataOnly, func(v item) {
@@ -345,6 +346,9 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 				s.report.CertManager.State = "Helm records found"
 			}
 			key := v.Metadata.Namespace + "/" + release
+			if key == "rhai-inference/kserve" && l["status"] == "deployed" {
+				reference = true
+			}
 			if seen[key] {
 				return
 			}
@@ -358,6 +362,9 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 		if p != nil {
 			return p
 		}
+	}
+	if reference && hasGroup(groups, "serving.kserve.io") {
+		s.referenceModel()
 	}
 	if before == len(s.report.Blockers) {
 		s.report.Checks = append(s.report.Checks, "No known installation or ownership conflicts")
@@ -455,4 +462,34 @@ func (s scan) inferenceAPIs(groups metav1.APIGroupList) *core.Problem {
 	}
 	s.progress("Checking Gateway classes and listeners")
 	return s.gateways()
+}
+
+// An optional workload observation never clears a Helm collision or establishes ownership.
+func (s scan) referenceModel() {
+	var model struct {
+		Metadata struct {
+			Annotations map[string]string
+		}
+		Status struct {
+			Conditions []struct{ Type, Status string }
+		}
+	}
+	const path = "/apis/serving.kserve.io/v1beta1/namespaces/rhai-models/inferenceservices/opt-125m"
+	if s.get(path, jsonType, &model) != nil || model.Metadata.Annotations["rhai.redhat.com/reference"] != "openshift-cpu" {
+		return
+	}
+	s.report.ReferenceModel = "Unknown"
+	// KServe Standard copies observedGeneration from the predictor Deployment.
+	// It cannot be compared with the InferenceService generation.
+	for _, c := range model.Status.Conditions {
+		if c.Type == "Ready" {
+			switch c.Status {
+			case "True":
+				s.report.ReferenceModel = "Ready"
+			case "False":
+				s.report.ReferenceModel = "Not ready"
+			}
+			return
+		}
+	}
 }

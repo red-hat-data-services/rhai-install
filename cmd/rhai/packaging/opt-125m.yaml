@@ -1,0 +1,38 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: opt-125m
+  namespace: rhai-models
+  annotations:
+    rhai.redhat.com/reference: openshift-cpu
+    rhai.redhat.com/experiment: private-gateway
+    serving.kserve.io/deploymentMode: Standard
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 512Mi
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: csr-kserve-vllm-cpu-x86
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+      storageUri: hf://facebook/opt-125m:27dcfa74d334bc871f3234de431e71c6eeba5dd6
+      env:
+        - name: VLLM_CPU_KVCACHE_SPACE
+          value: "1"
+        - name: VLLM_CPU_OMP_THREADS_BIND
+          value: auto
+      resources:
+        requests:
+          cpu: "2"
+          memory: 4Gi
+        limits:
+          cpu: "2"
+          memory: 7Gi

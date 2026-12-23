@@ -290,9 +290,15 @@ func TestInferenceProviderChoice(t *testing.T) {
 		t.Fatal(p)
 	}
 	chooseStatusAction(t, m, "Review proposed installation")
-	if m.menu()[0].key != "return" {
+	if m.menu()[0].key != "save-review" {
 		t.Fatal(m.View().Content)
 	}
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	chooseStatusAction(t, m, "View prerequisites")
+	requireContent(t, m.View().Content, "Live installation is unavailable", "> Review proposed installation")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireContent(t, m.View().Content, "cannot install", "> Save review and exit")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	reader.report.CertManager = core.ProviderCheck{State: "controllers unverified"}
 	cmd := chooseStatusAction(t, m, "Refresh checks")

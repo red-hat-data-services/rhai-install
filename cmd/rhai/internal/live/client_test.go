@@ -496,3 +496,19 @@ func TestInferenceWorkflow(t *testing.T) {
 		})
 	}
 }
+
+func TestReferenceObservationRetainsCollision(t *testing.T) {
+	for _, marker := range []string{"openshift-cpu", "other"} {
+		t.Run(marker, func(t *testing.T) {
+			api := responses(true)
+			api[groupsPath] = strings.Replace(api[groupsPath], "apps", `apps"},{"name":"serving.kserve.io`, 1)
+			api["/api/v1/secrets"] = `{"kind":"PartialObjectMetadataList","items":[{"metadata":{"name":"release","namespace":"rhai-inference","labels":{"owner":"helm","name":"kserve","status":"deployed"}}}]}`
+			api["/apis/serving.kserve.io/v1beta1/namespaces/rhai-models/inferenceservices/opt-125m"] = `{"metadata":{"generation":2,"annotations":{"rhai.redhat.com/reference":"` + marker + `"}},"status":{"observedGeneration":3,"conditions":[{"type":"Ready","status":"True"}]}}`
+			serve(t, api)
+			r := (live.Client{}).Inspect(t.Context(), "", nil)
+			if r.Failed || r.Eligibility() != "blocked" || (r.ReferenceModel == "Ready") != (marker == "openshift-cpu") {
+				t.Fatal(r)
+			}
+		})
+	}
+}

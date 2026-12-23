@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+import yaml
+
 
 def check(directory, binary, target, context):
     env = dict(os.environ, KUBECONFIG=str(directory / "absent"),
@@ -45,6 +47,22 @@ def main():
         for path in (a, b):
             subprocess.run([sys.executable, Path(__file__).with_name("render.py"),
                             args.sources, path], check=True)
+            subprocess.run([sys.executable, "-B", Path(__file__).with_name("reference.py"),
+                            args.sources, path / "reference"], check=True)
+        reference = a / "reference"
+        gateway = json.loads((reference / "inference-gateway.yaml").read_text())
+        listener, = gateway["spec"]["listeners"]
+        models = {"kubernetes.io/metadata.name": "rhai-models"}
+        if (gateway["metadata"]["annotations"]["networking.istio.io/service-type"] != "ClusterIP"
+                or listener["protocol"] != "HTTPS"
+                or listener["allowedRoutes"]["namespaces"] != {
+                    "from": "Selector", "selector": {"matchLabels": models}}):
+            raise ValueError("reference gateway is not private")
+        hooks = yaml.safe_load_all((reference / "serving-webhooks.yaml").read_text())
+        pod_hooks = [h for obj in hooks for h in obj["webhooks"]
+                     if any("pods" in rule["resources"] for rule in h["rules"])]
+        if not pod_hooks or any(h["namespaceSelector"]["matchLabels"] != models for h in pod_hooks):
+            raise ValueError("unexpected pod admission scope")
         files = {p.relative_to(a) for p in a.rglob("*") if p.is_file()}
         if files != {p.relative_to(b) for p in b.rglob("*") if p.is_file()} or any(
                 (a / name).read_bytes() != (b / name).read_bytes() for name in files):

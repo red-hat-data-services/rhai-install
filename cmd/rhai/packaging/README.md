@@ -42,3 +42,7 @@ Denied or inconclusive checks exit 1. Missing APIs can remain unverified until t
 ## Remaining qualification
 
 The package inputs are examples, independent of the user's current cluster. Namespace creation, external provider bindings, exact listener and route access, support for the target versions, image provenance, webhook readiness, workload evidence, signing and recovery require separate validation. Never use these review packages as approved releases.
+
+## Private OpenShift experiment
+
+For a real test deployment, use the [separate reference procedure](reference.md). It generates different charts and requires explicit administrator actions. The offline review inventory cannot authorize those actions.

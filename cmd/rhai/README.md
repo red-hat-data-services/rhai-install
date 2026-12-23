@@ -86,6 +86,10 @@ rhai --demo install --product rhai-inference --dry-run --context demo-kind --out
 rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
+**Live installation is unavailable in this build.** On a fresh cluster without an actionable blocker, choose **Review proposed installation** then **Save review and exit**, or exit without saving. Refreshing cannot supply a verified release.
+
+For a working cluster experiment, see the [private OpenShift reference procedure](packaging/reference.md). The administrator installs it separately. When discovery finds a deployed KServe Helm record in `rhai-inference`, it can read the marked `rhai-models/opt-125m` InferenceService. The overview and `rhai status` show its Ready condition (`referenceModel` in JSON). A missing or unreadable model omits that observation. Ownership remains unverified and fresh installation stays blocked.
+
 For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. Fresh targets open directly on **Installation readiness**.
 
 ```bash

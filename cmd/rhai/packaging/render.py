@@ -159,10 +159,12 @@ def assemble(work, target, images):
     return stages
 
 
-def package(directory, name, namespace, docs, version):
+def package(directory, name, namespace, docs, version, *, reference=False):
     # These are fixed review inputs. Preserve literal KServe Go templates.
     meta = {"apiVersion": "v2", "version": "0.1.0-poc", "name": name,
             "description": "Offline review only, unqualified CPU proposal"}
+    if reference:
+        meta["description"] = "OpenShift CPU reference experiment, unqualified"
     schema = {"type": "object", "properties": {}, "additionalProperties": False}
     files = {"Chart.yaml": json.dumps(meta), "values.yaml": "{}",
              "values.schema.json": json.dumps(schema)}

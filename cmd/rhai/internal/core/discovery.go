@@ -45,8 +45,9 @@ type OperatorWarning struct {
 
 // Inspection is a read-only observation. It cannot authorize a plan.
 type Inspection struct {
-	CertManager ProviderCheck `json:"certManager,omitzero"`
-	Gateway     ProviderCheck `json:"gateway,omitzero"`
+	ReferenceModel string        `json:"referenceModel,omitempty"` // Observed Ready condition only.
+	CertManager    ProviderCheck `json:"certManager,omitzero"`
+	Gateway        ProviderCheck `json:"gateway,omitzero"`
 	// A missing key means unobserved. An empty slice means no matching resources.
 	ServedAPIs map[string][]string `json:"servedAPIs,omitempty"`
 	// Keep local kubeconfig references out of the status JSON.
