@@ -148,7 +148,12 @@ func TestPanelMatrix(t *testing.T) {
 		if page == "inventory" && m.menu()[0].label != "Back to installation review" {
 			t.Fatal("inventory must return to the proposal by default")
 		}
-		if page == "proposal" || page == "inventory" {
+		if page == "remedies" {
+			m.openStatusPage("gateway-guide")
+			check("gateway acceptance", m)
+			m.backToStatus()
+		}
+		if page == "proposal" || page == "inventory" || page == "remedies" {
 			m.details = true
 			check(page+" details", m)
 		}

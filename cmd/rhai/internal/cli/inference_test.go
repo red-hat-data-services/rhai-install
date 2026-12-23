@@ -218,6 +218,7 @@ func TestSuggestedReviewPath(t *testing.T) {
 
 func TestBlockedInferenceReadiness(t *testing.T) {
 	r := (inferenceDemo{}).Inspect(t.Context(), "demo-ocp", nil)
+	r.IdentitySource = "ClusterVersion"
 	r.Gateway = core.ProviderCheck{State: "no GatewayClass found", Action: "Ask the administrator to provide a GatewayClass."}
 	reader := &fakeReader{report: r}
 	for _, args := range [][]string{{"status"}, {"install", "--dry-run"}} {
@@ -231,7 +232,10 @@ func TestBlockedInferenceReadiness(t *testing.T) {
 				t.Fatal(err)
 			}
 			if format == "text" {
-				requireContent(t, out.String(), "no GatewayClass found", r.Gateway.Action, "cert-manager")
+				requireContent(t, out.String(), "GatewayClass", r.Gateway.Action, "cert-manager")
+				if args[0] == "status" {
+					requireContent(t, out.String(), "! GatewayClass", "Missing", "○ Installation permissions", "preview only")
+				}
 				continue
 			}
 			var result struct{ Readiness core.InferenceReadiness }
@@ -244,7 +248,23 @@ func TestBlockedInferenceReadiness(t *testing.T) {
 	m.set(screenStatus)
 	requireContent(t, m.View().Content, "signed release pending", "no GatewayClass found", "> Resolve prerequisites")
 	chooseStatusAction(t, m, "Resolve prerequisites")
-	requireContent(t, m.View().Content, r.Gateway.Action)
+	summary := m.View().Content
+	requireContent(t, summary, "1 prerequisite needs administrator action", "! GatewayClass", "Missing", "+ cert-manager", "Proposed", "○ Release verification", "○ Installation permissions", "> View GatewayClass setup instructions")
+	if strings.Contains(summary, "CRDs") || strings.Contains(summary, "PgUp") {
+		t.Fatal(summary)
+	}
+	m.key(tea.KeyPressMsg{Code: 'd'})
+	requireContent(t, m.View().Content, "Prerequisite details", r.Gateway.Action, "CRDs")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.View().Content != summary {
+		t.Fatal(m.View().Content)
+	}
+	chooseStatusAction(t, m, "View GatewayClass setup instructions")
+	requireContent(t, m.View().Content, "openshift.io/gateway-controller/v1", "oc get gatewayclass", "ACCEPTED")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.View().Content != summary {
+		t.Fatal(m.View().Content)
+	}
 	reader.report.Gateway = core.ProviderCheck{State: "endpoint candidate"}
 	cmd := chooseStatusAction(t, m, "Refresh checks")
 	m.Update(cmd().(tea.BatchMsg)[0]())

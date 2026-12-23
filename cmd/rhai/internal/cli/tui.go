@@ -683,7 +683,7 @@ func (m *ui) finishResult(msg operationDone) {
 
 func (m *ui) supportsDetails() bool {
 	if m.live != nil && m.screen == screenStatus {
-		return m.live.page == "" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.warning != nil
+		return m.live.page == "" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.page == "remedies" || m.live.warning != nil
 	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
@@ -800,6 +800,10 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			return tea.Quit
 		}
 		if m.live != nil && m.screen == screenStatus && m.live.page != "" {
+			if m.live.page == "remedies" && m.details {
+				m.details, m.scroll = false, 0
+				return nil
+			}
 			m.backToStatus()
 			return nil
 		}
@@ -822,7 +826,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.scroll = 0
 		} else if m.live != nil && m.screen == screenStatus {
 			switch m.live.page {
-			case "inventory", "proposal":
+			case "inventory", "proposal", "remedies":
 				m.details = !m.details
 				m.scroll = 0
 			case "":
@@ -831,8 +835,6 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 				} else {
 					m.openStatusPage(primaryDetails(m.live.report).key)
 				}
-			default:
-				m.backToStatus()
 			}
 		} else if m.supportsDetails() {
 			m.details = !m.details
@@ -1443,9 +1445,9 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 		if m.completed != nil {
 			var events []string
 			for i, event := range m.completed.steps {
-				mark := "[ ] "
+				mark := "○ "
 				if i < m.progressIndex {
-					mark = "[x] "
+					mark = "✓ "
 				}
 				if i == m.progressIndex {
 					mark = ">   "
@@ -1462,7 +1464,7 @@ func (m *ui) layout() (tea.View, scrollBounds) {
 	case screenResult:
 		title, header, body = "✓ Mock operation complete", displayField(m.flow.context), m.result
 		if m.runError != nil {
-			title = "Mock operation failed"
+			title = "✗ Mock operation failed"
 			body = m.runError.Error()
 		}
 	}

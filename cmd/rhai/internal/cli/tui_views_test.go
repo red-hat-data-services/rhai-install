@@ -248,12 +248,12 @@ func TestHandoffReviewKeepsTargetAndApprovalVisible(t *testing.T) {
 	if m.screen != screenProgress {
 		t.Fatalf("expected progress screen, got %v", m.screen)
 	}
-	requireContent(t, m.View().Content, "[ ] Handoff OLM", "[ ] Verify workload", "[ ] Commit installation")
+	requireContent(t, m.View().Content, "○ Handoff OLM", "○ Verify workload", "○ Commit installation")
 	m.Update(progress())
 	for m.completed != nil {
 		m.Update(advanceStep{})
 	}
-	requireContent(t, m.View().Content, "[x] Handoff OLM", "[x] Verify workload", "[ ] Commit installation",
+	requireContent(t, m.View().Content, "✓ Handoff OLM", "✓ Verify workload", "○ Commit installation",
 		"Rollback available until commit", "Roll back installation")
 	m.activate("rollback")
 	m.Update(m.activate("recover")())
@@ -545,7 +545,7 @@ func TestReplayShowsRecordedStepAndSkipsToResult(t *testing.T) {
 	m.Update(m.activate("approve")())
 	requireContent(t, m.View().Content, "Step 1 of", ">   Apply reviewed actions")
 	m.Update(advanceStep{})
-	requireContent(t, m.View().Content, "Step 2 of", "[x] Apply reviewed actions")
+	requireContent(t, m.View().Content, "Step 2 of", "✓ Apply reviewed actions")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireContent(t, m.View().Content, "✓ Mock operation complete", "committed")
 }

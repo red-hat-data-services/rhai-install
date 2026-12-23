@@ -250,6 +250,14 @@ func (m *ui) bodyStyle(body string) string {
 			lines[i] = m.styled(style, line)
 		case strings.HasPrefix(line, "> "):
 			lines[i] = m.styled(focusStyle, line)
+		case strings.HasPrefix(line, "! "):
+			lines[i] = m.styled(warningStyle, line)
+		case strings.HasPrefix(line, "○ "):
+			lines[i] = m.styled(headingStyle, line)
+		case strings.HasPrefix(line, "✓ "):
+			lines[i] = m.styled(successStyle, "✓") + strings.TrimPrefix(line, "✓")
+		case strings.HasPrefix(line, "✗ "):
+			lines[i] = m.styled(errorStyle, line)
 		case strings.HasPrefix(line, "+ "):
 			lines[i] = m.styled(successStyle, "+") + line[1:]
 		case strings.HasPrefix(line, "− "):

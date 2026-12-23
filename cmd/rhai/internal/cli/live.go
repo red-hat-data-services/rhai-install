@@ -48,10 +48,15 @@ func (a *app) liveStatus(cmd *cobra.Command) error {
 	} else {
 		text := inspectionText(r, a.verbose)
 		if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil && !a.verbose {
-			text += "\n\nInstallation readiness · " + core.InferenceBundleLabel + " (required)\n" + readinessSummary(p)
+			text += "\n\nInstallation readiness · " + core.InferenceBundleLabel + " (required) · preview only\n" + prerequisites(p, 60, false, false)
 			text += "\nNext          " + displayField(p.Readiness().NextAction)
 			if displayField(r.Context) == r.Context && r.Context != "" {
 				text += "\nReview        rhai install --context " + shellArgument(r.Context) + " --dry-run"
+			}
+		}
+		if a.verbose && core.PreviewInference(r) != nil {
+			if _, guide := gatewayGuide(r); guide != "" {
+				text += "\n\nGatewayClass guidance\n" + guide
 			}
 		}
 		if !a.verbose && r.Context != "" {

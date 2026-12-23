@@ -145,7 +145,10 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 	}
 	lines := []string{"✓ " + displayField(platform)}
 	if r.ReadyNodes > 0 {
-		lines[0] += fmt.Sprintf(" · %d ready Linux amd64 nodes", r.ReadyNodes)
+		lines[0] += fmt.Sprintf(" · %d ready Linux amd64 node", r.ReadyNodes)
+		if r.ReadyNodes != 1 {
+			lines[0] += "s"
+		}
 	}
 	lines = append(lines, "✓ No known installation conflicts", "Feature bundle · "+core.InferenceBundleLabel+" (required)")
 	return strings.Join(lines, "\n") + "\n" + readinessSummary(p)
@@ -154,29 +157,14 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 func readinessSummary(p *core.InferencePreview) string {
 	lines := []string{"Preview only · signed release pending"}
 	for _, check := range p.Readiness().Checks {
+		icon, _ := checkLabel(check.State)
 		switch check.State {
-		case "missing", "blocked":
-			lines = append(lines, "! "+check.Name+" · "+check.Detail)
-		case "proposed":
-			lines = append(lines, "+ "+check.Name+" · "+check.Detail)
+		case "missing", "blocked", "proposed":
+			lines = append(lines, icon+" "+check.Name+" · "+check.Detail)
 		case "unverified":
 			if check.Name != "Release" && check.Name != "Permissions" {
-				lines = append(lines, "? "+check.Name+" · "+check.Detail)
+				lines = append(lines, icon+" "+check.Name+" · "+check.Detail)
 			}
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-func inferenceRemedies(p *core.InferencePreview) string {
-	var lines []string
-	for _, check := range p.Readiness().Checks {
-		if check.State == "passed" {
-			continue
-		}
-		lines = append(lines, check.Name+" · "+check.State+" · "+check.Detail)
-		if check.Action != "" {
-			lines = append(lines, displayField(check.Action))
 		}
 	}
 	return strings.Join(lines, "\n")

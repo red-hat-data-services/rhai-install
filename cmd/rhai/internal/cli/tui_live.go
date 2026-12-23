@@ -145,7 +145,7 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "save-review":
 		m.pathInput = []rune(time.Now().UTC().Format("./rhai-review-20060102-150405Z.json"))
 		m.set(screenSavePlan)
-	case "proposal", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
+	case "gateway-guide", "proposal", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
 		m.openStatusPage(key)
 	case "return":
 		m.backToStatus()
@@ -211,7 +211,14 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		case m.live.page == "prerequisites":
 			title, body = "Installation prerequisites", prerequisiteDetails(r)
 		case m.live.page == "remedies":
-			title, body = "Resolve prerequisites", inferenceRemedies(core.PreviewInference(r))
+			title = "Installation prerequisites"
+			if m.details {
+				title = "Prerequisite details"
+			}
+			body = prerequisites(core.PreviewInference(r), m.width, compact, m.details)
+		case m.live.page == "gateway-guide":
+			title = "GatewayClass guidance"
+			_, body = gatewayGuide(r)
 		case m.live.page == "proposal":
 			p := core.PreviewInference(r)
 			title, body = "Proposed installation", proposalSummary(p)
@@ -291,7 +298,7 @@ func (m *ui) openStatusPage(page string) {
 	}
 	l.history = append(l.history, pos)
 	l.page = page
-	if page == "inventory" || page == "proposal" {
+	if page == "inventory" || page == "proposal" || page == "remedies" || page == "gateway-guide" {
 		m.details = false
 	}
 	if page == "warnings" {
@@ -341,7 +348,7 @@ func (m *ui) statusActions() []menuItem {
 		case "proposal":
 			up.label = "Back to installation review"
 		case "remedies":
-			up.label = "Back to provider checks"
+			up.label = "Back to prerequisites"
 		case "":
 			if r.ServedAPIs != nil && core.PreviewInference(r) != nil {
 				up.label = "Back to installation readiness"
@@ -376,8 +383,16 @@ func (m *ui) statusActions() []menuItem {
 			return []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"Refresh checks", "retry"}, up}
 		}
 		return []menuItem{up, retry}
+	case "gateway-guide":
+		return []menuItem{up}
 	case "remedies":
-		return []menuItem{{"Refresh checks", "retry"}, up}
+		items := []menuItem{{"Refresh checks", "retry"}, up}
+		if label, _ := gatewayGuide(r); label != "" {
+			items = slices.Insert(items, 0, menuItem{label, "gateway-guide"})
+		} else {
+			items[0], items[1] = items[1], items[0]
+		}
+		return items
 	case "proposal":
 		if l.simulation != nil {
 			if l.recorded != nil {
