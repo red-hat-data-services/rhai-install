@@ -7,6 +7,7 @@ import (
 
 const InferenceProduct = "rhai-inference"
 
+const InferenceBundleID = "inference-serving"
 const InferenceBundleLabel = "Inference Serving"
 
 // InferenceCatalog reads the same CPU proposal as the installation review.
@@ -17,9 +18,32 @@ func InferenceCatalog() (string, Bundle, error) {
 		return "", Bundle{}, err
 	}
 	return d.Product.Version, Bundle{
-		ID: d.FeatureBundle.Name, Label: InferenceBundleLabel, Selection: "required",
+		ID: d.FeatureBundle.Name, Label: InferenceBundleLabel, Selection: d.Product.Selection,
 		Components: append(d.FeatureBundle.Required, d.Product.Predictor),
 	}, nil
+}
+
+// A nil choice uses the product default. An explicit empty choice must
+// never restore the default or produce a provider-only install.
+func ValidateInferenceSelection(choice []string) error {
+	version, bundle, err := InferenceCatalog()
+	if err != nil {
+		return Block("INVALID_PRODUCT", "Cannot read the Inference catalog.", "Check the product inputs.")
+	}
+	for _, id := range choice {
+		if id != bundle.ID {
+			return Block("FEATURE_BUNDLE_UNAVAILABLE", "Only Inference Serving is available in this prototype.", "Use --enable "+bundle.ID+".")
+		}
+	}
+	req := Request{Operation: "install", Release: version, Bundles: choice}
+	ids, err := req.RequestedBundles(nil, []Bundle{bundle})
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(ids, []string{bundle.ID}) {
+		return Block("FEATURE_BUNDLE_EMPTY", "Select at least one feature bundle.", "Select Inference Serving to continue.")
+	}
+	return nil
 }
 
 type ProviderCheck struct {

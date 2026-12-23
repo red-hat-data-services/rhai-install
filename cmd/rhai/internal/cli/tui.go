@@ -848,6 +848,15 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		m.scroll = max(0, min(bounds.end, min(m.scroll, bounds.end)+delta))
 	case "space":
+		if m.live != nil && m.screen == screenStatus && m.live.page == "feature-bundles" {
+			if m.live.servingSelected() {
+				m.live.bundleChoice = []string{}
+			} else {
+				m.live.bundleChoice = []string{core.InferenceBundleID}
+			}
+			m.cursor, m.scroll = 0, 0
+			return nil
+		}
 		if m.screen == screenBundles {
 			key := items[m.cursor].key
 			if !m.selected[key] && m.cluster.ProviderBlocker != nil && len(mock.OpenShellBundles(m.bundles, []string{key})) > 0 {

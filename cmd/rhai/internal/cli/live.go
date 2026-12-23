@@ -48,7 +48,7 @@ func (a *app) liveStatus(cmd *cobra.Command) error {
 	} else {
 		text := inspectionText(r, a.verbose)
 		if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil && !a.verbose {
-			text += "\n\nInstallation readiness · " + core.InferenceBundleLabel + " (required) · preview only\n" + prerequisites(p, 60, false, false)
+			text += "\n\nInstallation readiness · " + core.InferenceBundleLabel + " (default) · preview only\n" + prerequisites(p, 60, false, false)
 			text += "\nNext          " + displayField(p.Readiness().NextAction)
 			if displayField(r.Context) == r.Context && r.Context != "" {
 				text += "\nReview        rhai install --context " + shellArgument(r.Context) + " --dry-run"

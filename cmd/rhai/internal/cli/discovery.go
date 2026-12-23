@@ -88,7 +88,7 @@ func (a *app) configureCommands(root *cobra.Command) {
 		}
 	}
 	for _, cmd := range append(root.Commands(), root) {
-		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "install" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
+		if cmd.HasParent() && cmd.Name() != "version" && cmd.Name() != "bundles" && cmd.Name() != "install" && cmd.Name() != "status" && cmd.Name() != "completion" && cmd.Name() != "help" {
 			cmd.Short += " (--demo)"
 		}
 		if cmd.Name() == "support" {
@@ -146,6 +146,9 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 			}
 			return []string{core.InferenceProduct}
 		}
+		if product, _ := cmd.Flags().GetString("product"); key == "enable" && (!a.demo || product == core.InferenceProduct) {
+			return []string{core.InferenceBundleID}
+		}
 		if product, _ := cmd.Flags().GetString("product"); a.demo && product == core.InferenceProduct {
 			switch key {
 			case "context":
@@ -159,6 +162,9 @@ func (a *app) suggestions(cmd *cobra.Command, key string) []string {
 		}
 	}
 	if !a.demo {
+		if cmd.Name() == "bundles" && key == "product" {
+			return []string{core.InferenceProduct}
+		}
 		if key == "format" {
 			return []string{"text", "json"}
 		}

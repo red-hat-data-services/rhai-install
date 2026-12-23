@@ -60,9 +60,14 @@ func (a *app) inferenceBundles(cmd *cobra.Command, release, filter string) error
 	matches := []core.Bundle{}
 	if matchesBundle(bundle, filter) {
 		matches = append(matches, bundle)
-		lines = append(lines, inferenceBundleSummary()...)
-		lines = append(lines, "  Bundle ID · "+bundle.ID)
-	} else {
+		lines = append(lines, bundle.Label+" · selected by default", "  Includes the CPU model runtime", "  Bundle ID · "+bundle.ID)
+	}
+	maas := core.Bundle{ID: "maas", Label: "Models as a Service", Selection: "unavailable", Components: []string{}}
+	if matchesBundle(maas, filter) {
+		matches = append(matches, maas)
+		lines = append(lines, maas.Label+" · coming soon", "  Bundle ID · "+maas.ID)
+	}
+	if len(matches) == 0 {
 		lines = append(lines, "No matching bundles. Try a different name or component.")
 	}
 	return a.output(cmd, strings.Join(lines, "\n"), map[string]any{

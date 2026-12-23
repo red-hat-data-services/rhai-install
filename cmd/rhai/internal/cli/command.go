@@ -62,7 +62,7 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 			}
 			if !a.demo && cmd.HasParent() {
 				switch cmd.Name() {
-				case "install", "status", "help", "version", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+				case "install", "status", "bundles", "help", "version", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 				default:
 					return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Live "+cmd.Name()+" is unavailable in this build.", "Use rhai status for read-only discovery or --demo for local fixtures."))
 				}
@@ -109,6 +109,15 @@ func (a *app) catalog() *cobra.Command {
 	list := &cobra.Command{
 		Use: "bundles", Short: "Explore feature bundles by release, name or component", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !cmd.Flags().Changed("product") {
+				product = core.InferenceProduct
+				if a.demo {
+					product = mock.Product
+				}
+			}
+			if !a.demo && product != core.InferenceProduct {
+				return a.fail(cmd, core.Block("PRODUCT_UNAVAILABLE", "Only the Inference catalog is available.", "Use rhai bundles or choose --demo for fixtures."))
+			}
 			if product == core.InferenceProduct {
 				return a.inferenceBundles(cmd, release, filter)
 			}
@@ -152,8 +161,8 @@ func (a *app) catalog() *cobra.Command {
 	}
 	list.Flags().StringVar(&filter, "filter", "", "match a bundle ID, name, or component (case-insensitive)")
 	list.Flags().StringVar(&release, "release", "", "fixture release")
-	list.Example = "  rhai --demo bundles --release 3.7.1 --filter serving\n  rhai --demo bundles --product rhai-inference"
-	list.Flags().StringVar(&product, "product", mock.Product, "product ID")
+	list.Example = "  rhai bundles\n  rhai --demo bundles --release 3.7.1 --filter serving\n  rhai --demo bundles --product rhai-inference"
+	list.Flags().StringVar(&product, "product", "", "product ID (rhai-inference, or openshift-ai in --demo)")
 	return list
 }
 
@@ -197,6 +206,8 @@ func (a *app) output(cmd *cobra.Command, text string, fields map[string]any) err
 	if cmd.Name() != "version" {
 		if a.demo {
 			text = "RHAI mock · local fixtures\n" + text
+		} else if cmd.Name() == "bundles" {
+			text = "Local catalog · Read-only\n" + text
 		} else if fields["referenceWrite"] == true {
 			text = "Live · OpenShift reference installation\n" + text
 		} else {

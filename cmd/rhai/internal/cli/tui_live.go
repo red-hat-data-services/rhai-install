@@ -20,6 +20,7 @@ import (
 // Selecting the demo discards this session before opening the fixture store.
 type liveSession struct {
 	rehearsal     bool
+	bundleChoice  []string
 	savedReview   string
 	approved      string
 	simulation    *rehearsal.Plan
@@ -41,6 +42,10 @@ type liveSession struct {
 	page          string
 	history       []statusLocation
 	printCommand  string
+}
+
+func (l *liveSession) servingSelected() bool {
+	return l.bundleChoice == nil || slices.Contains(l.bundleChoice, core.InferenceBundleID)
 }
 
 type liveFrame int
@@ -69,6 +74,7 @@ func (m *ui) livePicker() {
 	}
 	l.warning, l.refreshing = nil, false
 	l.page, l.history = "", nil
+	l.bundleChoice = nil
 	for i, t := range l.targets {
 		if t.Name == m.flow.context {
 			m.cursor = i
@@ -151,7 +157,13 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "save-review":
 		m.pathInput = []rune(time.Now().UTC().Format("./rhai-review-20060102-150405Z.json"))
 		m.set(screenSavePlan)
-	case "gateway-guide", "proposal", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
+	case "select-serving":
+		m.live.bundleChoice = []string{core.InferenceBundleID}
+	case "proposal":
+		if core.ValidateInferenceSelection(m.live.bundleChoice) == nil {
+			m.openStatusPage(key)
+		}
+	case "gateway-guide", "feature-bundles", "remedies", "inventory", "warnings", "installation", "resources", "ownership", "cluster", "prerequisites", "diagnostics":
 		m.openStatusPage(key)
 	case "return":
 		m.backToStatus()
@@ -225,6 +237,14 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		case m.live.page == "gateway-guide":
 			title = "GatewayClass guidance"
 			_, body = gatewayGuide(r)
+		case m.live.page == "feature-bundles":
+			title = "Select feature bundles"
+			mark, count := "[x]", "1 bundle selected"
+			if !m.live.servingSelected() {
+				mark, count = "[ ]", "Select at least one bundle to continue."
+			}
+			body = mark + " " + core.InferenceBundleLabel + "\n    Deploy and serve models on CPU.\n\n    Models as a Service · Coming soon\n\n" + count
+			return m.render(title, "", body, "", "Space Toggle    ↑↓ Move    Enter Select    Esc Back")
 		case m.live.page == "proposal":
 			p := core.PreviewInference(r)
 			title, body = "Proposed installation", proposalSummary(p)
@@ -304,7 +324,7 @@ func (m *ui) openStatusPage(page string) {
 	}
 	l.history = append(l.history, pos)
 	l.page = page
-	if page == "inventory" || page == "proposal" || page == "remedies" || page == "gateway-guide" {
+	if page == "feature-bundles" || page == "inventory" || page == "proposal" || page == "remedies" || page == "gateway-guide" {
 		m.details = false
 	}
 	if page == "warnings" {
@@ -351,6 +371,8 @@ func (m *ui) statusActions() []menuItem {
 		switch l.history[n-1].page {
 		case "diagnostics":
 			up.label = "Back to diagnostics"
+		case "feature-bundles":
+			up.label = "Back to feature bundles"
 		case "proposal":
 			up.label = "Back to installation review"
 		case "remedies":
@@ -386,7 +408,7 @@ func (m *ui) statusActions() []menuItem {
 		return append(items, menuItem{"View technical diagnostics", "diagnostics"}, retry)
 	case "prerequisites":
 		if core.PreviewInference(r) != nil {
-			return []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"Refresh checks", "retry"}, up}
+			return []menuItem{{"Select feature bundles", "feature-bundles"}, {"Resolve prerequisites", "remedies"}, {"Refresh checks", "retry"}, up}
 		}
 		return []menuItem{up, retry}
 	case "gateway-guide":
@@ -396,9 +418,14 @@ func (m *ui) statusActions() []menuItem {
 		if label, _ := gatewayGuide(r); label != "" {
 			items = slices.Insert(items, 0, menuItem{label, "gateway-guide"})
 		} else if p := core.PreviewInference(r); p != nil && p.Readiness().State != "blocked" {
-			return []menuItem{{"Review proposed installation", "proposal"}, up, {"Exit", "exit"}}
+			return []menuItem{{"Select feature bundles", "feature-bundles"}, up, {"Exit", "exit"}}
 		}
 		return items
+	case "feature-bundles":
+		if !l.servingSelected() {
+			return []menuItem{{"Select Inference Serving", "select-serving"}, up}
+		}
+		return []menuItem{{"Review proposed installation", "proposal"}, up}
 	case "proposal":
 		if l.simulation != nil {
 			if l.recorded != nil {
@@ -418,7 +445,7 @@ func (m *ui) statusActions() []menuItem {
 		return []menuItem{up, {"Save review and exit", "save-review"}}
 	case "diagnostics":
 		if core.PreviewInference(r) != nil {
-			return []menuItem{{"Review proposed installation", "proposal"}, up, retry}
+			return []menuItem{{"Select feature bundles", "feature-bundles"}, up, retry}
 		}
 		return []menuItem{up, retry}
 	case "ownership":
@@ -432,7 +459,7 @@ func (m *ui) statusActions() []menuItem {
 	details := primaryDetails(r)
 	items := []menuItem{details, {"View cluster details", "cluster"}, retry, back, exit}
 	if p := core.PreviewInference(r); r.ServedAPIs != nil && p != nil {
-		items = []menuItem{{"Review proposed installation", "proposal"}, {"Resolve prerequisites", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
+		items = []menuItem{{"Select feature bundles", "feature-bundles"}, {"Resolve prerequisites", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
 		if l.simulation == nil && p.Readiness().State == "blocked" {
 			items[0], items[1] = items[1], items[0]
 		} else if !l.rehearsal {
@@ -483,6 +510,9 @@ func (m *ui) finishInspection(r core.Inspection) {
 			}
 		}
 	}
+	if previous.ClusterID != r.ClusterID || previous.Context != r.Context {
+		l.bundleChoice = nil
+	}
 	l.report = r
 	m.set(screenStatus)
 	if !l.refreshing {
@@ -493,7 +523,7 @@ func (m *ui) finishInspection(r core.Inspection) {
 		return
 	}
 	l.refreshing = false
-	reviewPage := l.page == "inventory" || l.page == "proposal" || l.page == "remedies"
+	reviewPage := l.page == "feature-bundles" || l.page == "inventory" || l.page == "proposal" || l.page == "remedies"
 	if reviewPage && core.PreviewInference(r) == nil || r.Failed || previous.Failed || primaryDetails(previous).key != primaryDetails(r).key || r.ClusterID != previous.ClusterID {
 		l.warning, m.details, l.page, l.history = nil, false, "", nil
 		return
@@ -529,5 +559,5 @@ func referenceReviewCommand(r core.Inspection) string {
 	if reference.Eligible(r) != nil || displayField(r.Context) != r.Context {
 		return ""
 	}
-	return "rhai install --context=" + shellArgument(r.Context) + " --reference DIR --dry-run"
+	return "rhai install --context=" + shellArgument(r.Context) + " --reference DIR --enable " + core.InferenceBundleID + " --dry-run"
 }

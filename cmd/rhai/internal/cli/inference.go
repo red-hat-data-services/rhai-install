@@ -22,7 +22,7 @@ func (a *app) previewInstall(cmd *cobra.Command, f flow, product string, yes boo
 	if !simulate && (!f.dryRun || yes) {
 		return a.fail(cmd, core.Block("LIVE_UNAVAILABLE", "Inference execution is unavailable.", hint))
 	}
-	for _, flag := range []string{"config", "enable", "registry", "release", "save-config"} {
+	for _, flag := range []string{"config", "registry", "release", "save-config"} {
 		if cmd.Flags().Changed(flag) {
 			return a.fail(cmd, core.Block("PREVIEW_INPUT_UNSUPPORTED", "The Inference preview cannot resolve --"+flag+".", hint))
 		}
@@ -173,7 +173,7 @@ func inventoryText(p *core.InferencePreview, details bool) string {
 }
 
 func inferenceBundleSummary() []string {
-	return []string{"Feature bundles", "+ " + core.InferenceBundleLabel + " · required", "  Includes the CPU model runtime"}
+	return []string{"Feature bundles", "+ " + core.InferenceBundleLabel + " · selected", "  Includes the CPU model runtime"}
 }
 
 func inferenceSelection(p *core.InferencePreview) []string {

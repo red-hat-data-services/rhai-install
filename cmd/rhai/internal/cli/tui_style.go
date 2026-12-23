@@ -280,6 +280,9 @@ func (m *ui) bodyStyle(body string) string {
 }
 
 func (m *ui) hints(width int, footer string) string {
+	if m.live != nil && m.live.page == "feature-bundles" && !m.help && width < 52 {
+		return " Space Toggle  Enter  Esc Back"
+	}
 	if m.live != nil && m.screen == screenStatus && m.live.warning != nil && !m.help && width < ansi.StringWidth(footer)+1 {
 		hint := "d Details"
 		if m.details {

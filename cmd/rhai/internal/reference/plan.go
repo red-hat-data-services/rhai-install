@@ -27,6 +27,7 @@ const modelHost = "opt-125m-rhai-models"
 const address = "https://" + modelHost + ".rhai-models.svc.cluster.local"
 
 type Plan struct {
+	Bundle     string   `json:"featureBundle"`
 	Context    string   `json:"context"`
 	Server     string   `json:"apiServer"`
 	Cluster    string   `json:"clusterId"`
@@ -92,7 +93,7 @@ func prepare(ctx context.Context, r core.Inspection, dir string) (*execution, er
 	if err != nil {
 		return nil, fmt.Errorf("cannot configure API client")
 	}
-	x := &execution{files: files, raw: raw, config: cfg, client: client, plan: Plan{Context: r.Context, Cluster: r.ClusterID, Server: r.APIServer, User: r.LocalTarget.User, Platform: r.OpenShift + " / " + r.Kubernetes}}
+	x := &execution{files: files, raw: raw, config: cfg, client: client, plan: Plan{Bundle: core.InferenceBundleID, Context: r.Context, Cluster: r.ClusterID, Server: r.APIServer, User: r.LocalTarget.User, Platform: r.OpenShift + " / " + r.Kubernetes}}
 	if err = x.build(ctx); err != nil {
 		return nil, fmt.Errorf("cannot render the pinned reference inventory")
 	}

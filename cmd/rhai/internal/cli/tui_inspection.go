@@ -150,7 +150,7 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 			lines[0] += "s"
 		}
 	}
-	lines = append(lines, "✓ No known installation conflicts", "Feature bundle · "+core.InferenceBundleLabel+" (required)")
+	lines = append(lines, "✓ No known installation conflicts", "Feature bundle · "+core.InferenceBundleLabel+" (default)")
 	return strings.Join(lines, "\n") + "\n" + readinessSummary(p)
 }
 

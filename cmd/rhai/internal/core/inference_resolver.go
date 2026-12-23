@@ -19,7 +19,7 @@ var proposal []byte
 
 type inferenceProposal struct {
 	Source        string
-	Product       struct{ Name, Version, Bundle, Predictor string }
+	Product       struct{ Name, Version, Bundle, Selection, Predictor string }
 	FeatureBundle struct {
 		Name, Version, Role string
 		Required            []string
@@ -62,7 +62,7 @@ func loadProposal(data []byte) (inferenceProposal, error) {
 		return d, fmt.Errorf("expected one proposal")
 	}
 	b, p := d.FeatureBundle, d.Product
-	if d.Source == "" || p.Name != InferenceProduct || p.Version == "" || p.Bundle != "inference-serving" || p.Bundle != b.Name || b.Version == "" || b.Role != "predictor" || p.Predictor != "serving-runtimes" || !slices.Equal(b.Required, []string{"kserve"}) || d.Payload.Platform != "linux/amd64" {
+	if d.Source == "" || p.Name != InferenceProduct || p.Version == "" || p.Selection != "default" || p.Bundle != InferenceBundleID || p.Bundle != b.Name || b.Version == "" || b.Role != "predictor" || p.Predictor != "serving-runtimes" || !slices.Equal(b.Required, []string{"kserve"}) || d.Payload.Platform != "linux/amd64" {
 		return d, fmt.Errorf("invalid CPU product binding")
 	}
 	return d, nil

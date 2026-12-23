@@ -15,7 +15,7 @@ func (a *app) referenceInstall(cmd *cobra.Command, dir, approval string, dry boo
 	invalid := a.demo || strings.TrimSpace(dir) == "" || a.context == "" || dry == (approval != "") || (cmd.Flags().Changed("approve-reference") && approval == "")
 	cmd.Flags().Visit(func(f *pflag.Flag) {
 		switch f.Name {
-		case "reference", "approve-reference", "context", "format", "verbose":
+		case "reference", "approve-reference", "enable", "context", "format", "verbose":
 		case "dry-run":
 			invalid = invalid || !dry
 		case "product":
@@ -57,7 +57,7 @@ No automatic rollback. Partial resources remain on failure.
 		}
 		text += "\nApproval      " + plan.Digest
 		if displayField(a.context) == a.context && displayField(dir) == dir {
-			text += "\nTo install    rhai install --context=" + shellArgument(a.context) + " --reference=" + shellArgument(dir) + " --approve-reference " + plan.Digest
+			text += "\nTo install    rhai install --context=" + shellArgument(a.context) + " --reference=" + shellArgument(dir) + " --enable " + core.InferenceBundleID + " --approve-reference " + plan.Digest
 		}
 	} else if err != nil {
 		fields["result"], fields["stage"], fields["reason"] = "interrupted", currentStage, "REFERENCE_INCOMPLETE"

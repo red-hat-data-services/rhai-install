@@ -4,6 +4,7 @@
     "name": "rhai-inference",
     "version": "0.1.0-poc",
     "bundle": "inference-serving",
+    "selection": "default",
     "predictor": "serving-runtimes"
   },
   "featureBundle": {

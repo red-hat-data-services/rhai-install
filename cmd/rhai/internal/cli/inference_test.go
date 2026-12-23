@@ -81,7 +81,7 @@ func TestInferencePreviewRejectsUnsupportedInputsBeforeDiscovery(t *testing.T) {
 	for _, args := range [][]string{
 		{"--yes"}, {"--output", ""},
 		{"--release", "3.7.0"}, {"--product", "openshift-ai"},
-		{"--enable", "maas"}, {"--deployer", "argocd"},
+		{"--enable", "maas"}, {"--enable", "inference-serving", "--enable", "maas"}, {"--deployer", "argocd"},
 		{"--config", "missing.yaml"}, {"--save-config", filepath.Join(dir, "selection.yaml")},
 		{"--registry", "mirror.invalid"},
 	} {
@@ -107,7 +107,7 @@ func TestInferenceFeatureBundles(t *testing.T) {
 			t.Fatal(result)
 		}
 		b := items[0].(map[string]any)
-		if b["id"] != p.Bundle || b["selection"] != "required" || b["label"] != "Inference Serving" {
+		if b["id"] != p.Bundle || b["selection"] != "default" || b["label"] != "Inference Serving" {
 			t.Fatal(b)
 		}
 	}
@@ -155,13 +155,14 @@ func TestInferenceRehearsal(t *testing.T) {
 			cmd := m.inspectTarget(name)
 			m.Update(cmd().(tea.BatchMsg)[0]())
 			requireContent(t, m.View().Content, "RHAI Inference", "Preview only", "Resolve prerequisites")
+			chooseStatusAction(t, m, "Select feature bundles")
 			chooseStatusAction(t, m, "Review proposed installation")
 			summary := m.View().Content
 			plain := string(run("install", "--product", core.InferenceProduct, "--dry-run", "--context", name))
 			if !strings.Contains(plain, proposalSummary(core.PreviewInference(m.live.report))) || strings.Contains(strings.ToLower(plain), "kserve") {
 				t.Fatal(plain)
 			}
-			requireContent(t, summary, "Install RHAI Inference", "Feature bundles", "Inference Serving · required", "Includes the CPU model runtime")
+			requireContent(t, summary, "Install RHAI Inference", "Feature bundles", "Inference Serving · selected", "Includes the CPU model runtime")
 			if strings.Contains(summary, "sha256:") || strings.Contains(strings.ToLower(summary), "kserve") {
 				t.Fatal("component names and review digest belong in Details", summary)
 			}
@@ -268,7 +269,7 @@ func TestBlockedInferenceReadiness(t *testing.T) {
 	reader.report.Gateway = core.ProviderCheck{State: "endpoint candidate"}
 	cmd := chooseStatusAction(t, m, "Refresh checks")
 	m.Update(cmd().(tea.BatchMsg)[0]())
-	if m.live.page != "" || m.menu()[m.cursor].key != "proposal" {
+	if m.live.page != "" || m.menu()[m.cursor].key != "feature-bundles" {
 		t.Fatal(m.View().Content)
 	}
 }
@@ -281,7 +282,7 @@ func TestInferenceProviderChoice(t *testing.T) {
 	m.set(screenStatus)
 	view := m.View().Content
 	t.Log(view)
-	requireContent(t, view, "RHAI Inference", "cert-manager · shared installation", "Preview only", "> Review proposed installation")
+	requireContent(t, view, "RHAI Inference", "cert-manager · shared installation", "Preview only", "> Select feature bundles")
 	if strings.Contains(view, "sha256:") || strings.Contains(view, "PR #") {
 		t.Fatal(view)
 	}
@@ -289,15 +290,19 @@ func TestInferenceProviderChoice(t *testing.T) {
 	if !p.ManagedCertManager || p.Executable || p.Steps[0].Name != "cert-manager" || len(p.Providers) != 1 {
 		t.Fatal(p)
 	}
+	chooseStatusAction(t, m, "Select feature bundles")
 	chooseStatusAction(t, m, "Review proposed installation")
 	if m.menu()[0].key != "save-review" {
 		t.Fatal(m.View().Content)
 	}
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	chooseStatusAction(t, m, "View prerequisites")
-	requireContent(t, m.View().Content, "This review cannot install", "> Review proposed installation")
+	requireContent(t, m.View().Content, "This review cannot install", "> Select feature bundles")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	chooseStatusAction(t, m, "Review proposed installation")
 	requireContent(t, m.View().Content, "cannot install", "> Save review and exit")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	reader.report.CertManager = core.ProviderCheck{State: "controllers unverified"}
@@ -355,5 +360,61 @@ func TestReferenceFlagsFailClosed(t *testing.T) {
 		if err := cmd.Execute(); !errors.Is(err, Exit(1)) || len(reader.calls) != 0 || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "REFERENCE_INPUT_INVALID") {
 			t.Fatal(args, err, out.String())
 		}
+	}
+}
+
+func TestInferenceBundlePicker(t *testing.T) {
+	demo := inferenceDemo{}
+	r := demo.Inspect(t.Context(), "demo-ocp", nil)
+	m := &ui{width: 60, height: 18, noColor: true, live: &liveSession{report: r, reader: demo, rehearsal: true, ctx: t.Context()}}
+	m.set(screenStatus)
+	chooseStatusAction(t, m, "Select feature bundles")
+	requireContent(t, m.View().Content, "[x] Inference Serving", "Models as a Service · Coming soon", "1 bundle selected", "Space Toggle")
+	t.Log(m.View().Content)
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	requireContent(t, m.View().Content, "[ ] Inference Serving", "Select at least one bundle", "> Select Inference Serving")
+	if strings.Contains(m.View().Content, "Review proposed installation") {
+		t.Fatal("empty review offered")
+	}
+	m.liveAction("proposal")
+	if m.live.page != "feature-bundles" {
+		t.Fatal("empty selection accepted")
+	}
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	chooseStatusAction(t, m, "Review proposed installation")
+	requireContent(t, m.View().Content, "Inference Serving · selected", "Back to feature bundles")
+	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
+	m.finishInspection(demo.Inspect(t.Context(), "demo-kind", nil))
+	if m.live.bundleChoice != nil {
+		t.Fatal("carried selection across targets")
+	}
+}
+
+func TestInferenceBundleCLI(t *testing.T) {
+	r := (inferenceDemo{}).Inspect(t.Context(), "demo-ocp", nil)
+	reader := &fakeReader{report: r}
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := newCommand(nil, reader, false)
+		cmd.SetArgs(append(args, "--format", "json"))
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		if err := cmd.Execute(); (args[0] == "install" && !errors.Is(err, Exit(1))) || (args[0] == "bundles" && err != nil) || !json.Valid(out.Bytes()) {
+			t.Fatal(err, out.String())
+		}
+		return out.String()
+	}
+	requireContent(t, run("bundles"), "inference-serving", "default", "maas", "unavailable")
+	for _, id := range []string{"", "maas", "unknown"} {
+		requireContent(t, run("install", "--context", "test", "--enable", id), "FEATURE_BUNDLE_UNAVAILABLE")
+	}
+	if len(reader.calls) > 0 {
+		t.Fatal(reader.calls)
+	}
+	implicit := run("install", "--context", "test", "--dry-run")
+	explicit := run("install", "--context", "test", "--enable", "inference-serving")
+	if implicit != explicit || !strings.Contains(explicit, "inference-serving") || len(reader.calls) != 2 {
+		t.Fatal(explicit)
 	}
 }

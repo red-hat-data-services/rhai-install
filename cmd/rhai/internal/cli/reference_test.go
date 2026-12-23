@@ -85,7 +85,7 @@ func TestReferenceApprovalBoundary(t *testing.T) {
 	if writes.Load() != 0 {
 		t.Fatal("unapproved requests")
 	}
-	run("interrupted", "--approve-reference", digest)
+	run("interrupted", "--enable", core.InferenceBundleID, "--approve-reference", digest)
 	if writes.Load() != 4 {
 		t.Fatal("expected three dry runs and one create", writes.Load())
 	}
@@ -103,9 +103,10 @@ func TestGuidedReferenceCommand(t *testing.T) {
 	r.PlatformStatus = "Available"
 	m := &ui{width: 80, height: 24, noColor: true, flow: flow{context: r.Context}, live: &liveSession{report: r, ctx: t.Context()}}
 	m.set(screenStatus)
+	chooseStatusAction(t, m, "Select feature bundles")
 	chooseStatusAction(t, m, "Review proposed installation")
 	chooseStatusAction(t, m, "Print test install review command and exit")
-	if m.live.printCommand != "rhai install --context='test target' --reference DIR --dry-run" {
+	if m.live.printCommand != "rhai install --context='test target' --reference DIR --enable inference-serving --dry-run" {
 		t.Fatal(m.live.printCommand)
 	}
 }

@@ -65,7 +65,7 @@ func reference() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(&out, "\n### RHAI Inference %s (preview)\n\n%s (%s) is the %s feature bundle. It includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.\n", version, bundle.Label, bundle.ID, bundle.Selection)
+	fmt.Fprintf(&out, "\n### RHAI Inference %s (preview)\n\n%s (%s) is the %s feature bundle. Use `--enable inference-serving` to select it explicitly. Select at least one bundle. Models as a Service is unavailable in this prototype. Inference Serving includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.\n", version, bundle.Label, bundle.ID, bundle.Selection)
 	for _, release := range mock.Releases() {
 		bundles, err := mock.Catalog(release)
 		if err != nil {

@@ -27,7 +27,7 @@ cluster get crds | grep -E 'cert-manager.io|serving.kserve.io' || true
 Use Kubernetes 1.35 with verified API server TLS. Keep the same context, package directory and CLI build between review and execution. The CLI verifies the [pinned input digests](../internal/reference/pins.txt), renders five Helm releases and checks the target for conflicting resources. This experiment requires a fresh target and a single accepted GatewayClass. The CLI does not adopt a manual deployment.
 
 ```bash
-cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --dry-run --verbose
+cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --enable inference-serving --dry-run --verbose
 ```
 
 Review the cluster ID, user, resource list, shared changes and model license. The command above uses GET requests only. A successful review exits 0 and prints an approval digest. JSON includes `reference.approvalDigest`. A regular product preview, saved review or `--yes` cannot authorize this operation. A dry run does not prove write permissions, admission or available capacity.
@@ -35,7 +35,7 @@ Review the cluster ID, user, resource list, shared changes and model license. Th
 To install, use the printed command after review, or replace the placeholder below with the complete digest including `sha256:`.
 
 ```bash
-cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --approve-reference 'REPLACE_WITH_REVIEWED_DIGEST'
+cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --enable inference-serving --approve-reference 'REPLACE_WITH_REVIEWED_DIGEST'
 cmd/rhai/bin/rhai status --context "$ctx"
 ```
 

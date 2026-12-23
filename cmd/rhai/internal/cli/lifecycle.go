@@ -105,11 +105,20 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: operation, Short: map[string]string{"upgrade": "Upgrade a release or change feature bundles", "install": "Preview Inference, install a private OpenShift reference or simulate with --demo"}[operation], Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if operation == "install" && (!a.demo || product == core.InferenceProduct) {
+				if err := core.ValidateInferenceSelection(f.request.Enable); err != nil {
+					return a.fail(cmd, err)
+				}
+			}
 			if operation == "install" && (cmd.Flags().Changed("reference") || cmd.Flags().Changed("approve-reference")) {
 				return a.referenceInstall(cmd, referenceDir, approval, f.dryRun)
 			}
 			if operation == "install" && (!a.demo || product == core.InferenceProduct) {
-				return a.previewInstall(cmd, f, product, yes)
+				preview := f
+				if !a.demo && cmd.Flags().Changed("enable") && !cmd.Flags().Changed("dry-run") && !cmd.Flags().Changed("output") {
+					preview.dryRun = true
+				}
+				return a.previewInstall(cmd, preview, product, yes)
 			}
 			if !cmd.Flags().Changed("product") && operation == "install" {
 				product = mock.Product
@@ -197,6 +206,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 		flags.StringVar(&referenceDir, "reference", "", "directory of pinned unsigned OpenShift test inputs")
 		flags.StringVar(&approval, "approve-reference", "", "install the reference on a clean test cluster using the reviewed digest")
 		cmd.Example = `  rhai install --context NAME --dry-run
+  rhai install --context NAME --enable inference-serving --dry-run
   rhai install --context NAME --reference DIR --dry-run
   rhai install --context NAME --reference DIR --approve-reference sha256:DIGEST
   rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
@@ -206,7 +216,7 @@ func (a *app) lifecycle(operation string) *cobra.Command {
 		flags.StringVar(&product, "product", "", "rhai-inference for preview or openshift-ai for the default demo")
 		flags.Lookup("dry-run").Usage = "inspect live prerequisites and proposed order, or preview a demo install"
 		flags.Lookup("output").Usage = "save a new Inference review with --dry-run or a demo plan"
-		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically. On a disposable OpenShift 4.22 cluster, use --reference DIR --dry-run to review the private experiment. Replace --dry-run with --approve-reference DIGEST to create shared resources and a CPU model. No automatic rollback."
+		cmd.Long = "Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Inference Serving is selected by default. Use --enable inference-serving to choose it explicitly. With a live context, --enable alone previews the selection. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically. On a disposable OpenShift 4.22 cluster, use --reference DIR --dry-run to review the private experiment. Replace --dry-run with --approve-reference DIGEST to create shared resources and a CPU model. No automatic rollback."
 		flags.StringVar(&f.saveConfig, "save-config", "", "export the reviewed bundle and dependency selection")
 	} else {
 		cmd.Example = `  rhai --demo upgrade --context demo-helm --release 3.7.1 --dry-run --format json

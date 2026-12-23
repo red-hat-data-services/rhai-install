@@ -139,7 +139,7 @@ func TestPanelMatrix(t *testing.T) {
 	m.live.rehearsal = false
 	m.finishInspection(r)
 	check("fresh target", m)
-	for _, page := range []string{"remedies", "proposal", "inventory", "diagnostics", "cluster"} {
+	for _, page := range []string{"remedies", "feature-bundles", "proposal", "inventory", "diagnostics", "cluster"} {
 		if page == "inventory" {
 			m.openStatusPage("proposal")
 		}
@@ -177,7 +177,7 @@ func TestPanelMatrix(t *testing.T) {
 	m.finishInspection(d.Inspect(t.Context(), "demo-ocp", nil))
 	m.openStatusPage("proposal")
 	check("simulation approval", m)
-	requireContent(t, m.View().Content, "Feature bundles", "Inference Serving · required")
+	requireContent(t, m.View().Content, "Feature bundles", "Inference Serving · selected")
 	if strings.Contains(strings.ToLower(m.View().Content), "kserve") {
 		t.Fatal(m.View().Content)
 	}

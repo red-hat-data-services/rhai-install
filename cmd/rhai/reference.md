@@ -10,7 +10,7 @@ The picker and status use read-only live discovery by default. The live `install
 | --- | --- |
 | [`rhai`](#rhai) | Red Hat AI · read-only cluster discovery |
 | [`rhai apply`](#rhai-apply) | Apply or render an approved mock plan (--demo) |
-| [`rhai bundles`](#rhai-bundles) | Explore feature bundles by release, name or component (--demo) |
+| [`rhai bundles`](#rhai-bundles) | Explore feature bundles by release, name or component |
 | [`rhai commit`](#rhai-commit) | Finalize a verified run and close pre-commit rollback (--demo) |
 | [`rhai completion`](#rhai-completion) | Generate a shell completion script |
 | [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm (--demo) |
@@ -56,7 +56,7 @@ Getting started
 
 Review and automation
   apply       Apply or render an approved mock plan (--demo)
-  bundles     Explore feature bundles by release, name or component (--demo)
+  bundles     Explore feature bundles by release, name or component
 
 Recovery
   commit      Finalize a verified run and close pre-commit rollback (--demo)
@@ -111,12 +111,13 @@ Advanced options
 ### rhai bundles
 
 ```text
-Explore feature bundles by release, name or component (--demo)
+Explore feature bundles by release, name or component
 
 Usage:
   rhai bundles [flags]
 
 Examples:
+  rhai bundles
   rhai --demo bundles --release 3.7.1 --filter serving
   rhai --demo bundles --product rhai-inference
 
@@ -124,7 +125,7 @@ Flags:
       --filter string    match a bundle ID, name, or component (case-insensitive)
       --format string    result format (text or json) (default "text")
   -h, --help             help for bundles
-      --product string   product ID (default "openshift-ai")
+      --product string   product ID (rhai-inference, or openshift-ai in --demo)
       --release string   fixture release
 
 Global Flags:
@@ -259,10 +260,11 @@ Preview Inference, install a private OpenShift reference or simulate with --demo
 Usage
   rhai install [flags]
 
-Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically. On a disposable OpenShift 4.22 cluster, use --reference DIR --dry-run to review the private experiment. Replace --dry-run with --approve-reference DIGEST to create shared resources and a CPU model. No automatic rollback.
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Inference Serving is selected by default. Use --enable inference-serving to choose it explicitly. With a live context, --enable alone previews the selection. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically. On a disposable OpenShift 4.22 cluster, use --reference DIR --dry-run to review the private experiment. Replace --dry-run with --approve-reference DIGEST to create shared resources and a CPU model. No automatic rollback.
 
 Examples
   rhai install --context NAME --dry-run
+  rhai install --context NAME --enable inference-serving --dry-run
   rhai install --context NAME --reference DIR --dry-run
   rhai install --context NAME --reference DIR --approve-reference sha256:DIGEST
   rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
@@ -503,7 +505,7 @@ The selections and support levels below describe mock data only.
 
 ### RHAI Inference 0.1.0-poc (preview)
 
-Inference Serving (inference-serving) is the required feature bundle. It includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.
+Inference Serving (inference-serving) is the default feature bundle. Use `--enable inference-serving` to select it explicitly. Select at least one bundle. Models as a Service is unavailable in this prototype. Inference Serving includes the CPU model runtime. Shared prerequisites such as cert-manager are listed separately in the installation review.
 
 ### 3.7.1
 
