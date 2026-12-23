@@ -199,6 +199,14 @@ func (m *ui) taskBanner(width, height int) []string {
 	mode := "Local demo"
 	if m.live != nil && !m.live.rehearsal {
 		mode = "Live · Read-only"
+		switch m.live.page {
+		case "install-confirm":
+			mode = "Live · Confirm"
+		case "install-run":
+			mode = "Live · Installing"
+		case "install-complete", "install-incomplete":
+			mode = "Live · Result"
+		}
 	}
 	build := "   rhai " + buildInfo.Version
 	if ansi.StringWidth(title+build+mode)+3 <= right {

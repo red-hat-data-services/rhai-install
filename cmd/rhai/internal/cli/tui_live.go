@@ -16,9 +16,10 @@ import (
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/rehearsal"
 )
 
-// Live sessions expose only the context picker and a read-only inspection.
+// Live discovery stays read-only until an explicit reference confirmation.
 // Selecting the demo discards this session before opening the fixture store.
 type liveSession struct {
+	install       guidedInstall
 	rehearsal     bool
 	bundleChoice  []string
 	savedReview   string
@@ -75,6 +76,7 @@ func (m *ui) livePicker() {
 	l.warning, l.refreshing = nil, false
 	l.page, l.history = "", nil
 	l.bundleChoice = nil
+	l.install = guidedInstall{}
 	for i, t := range l.targets {
 		if t.Name == m.flow.context {
 			m.cursor = i
@@ -149,6 +151,10 @@ func (m *ui) liveAction(key string) tea.Cmd {
 			m.live.approved = m.live.simulation.Digest
 			return tea.Quit
 		}
+	case "prepare-install":
+		return m.startInstall(false)
+	case "approve-install":
+		return m.startInstall(true)
 	case "reference-review":
 		if command := referenceReviewCommand(m.live.report); command != "" && !m.live.rehearsal {
 			m.live.printCommand = command
@@ -218,6 +224,18 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			if m.feedback != "" {
 				note = " " + m.feedback
 			}
+		case strings.HasPrefix(m.live.page, "install-"):
+			title, body = m.installPanel()
+			if m.live.installing() {
+				hint := "Esc Cancel checks"
+				if m.live.page == "install-run" {
+					hint = "Ctrl+C Stop installation"
+				}
+				return m.render(title, "", body, "", hint)
+			}
+			if m.live.page == "install-complete" || m.live.page == "install-incomplete" {
+				return m.render(title, "", body, "", "Enter Exit")
+			}
 		case m.live.page == "installation":
 			title, body = "Installation details", installationDetails(r.Installation, compact)
 		case m.live.page == "resources":
@@ -248,6 +266,12 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 		case m.live.page == "proposal":
 			p := core.PreviewInference(r)
 			title, body = "Proposed installation", proposalSummary(p)
+			if m.canInstall() {
+				title = "Review installation"
+				body = "Unsigned test install · confirmation required\n\n+ Inference Serving and CPU runtime\n+ Shared cert-manager and CRDs\n+ Private HTTPS Gateway and OPT-125m"
+			} else if !m.live.rehearsal && r.HasWarnings() {
+				body = "Installation blocked · check cluster warnings.\n" + body
+			}
 			if m.details {
 				title, body = "Installation details", previewText(p)
 			}
@@ -274,6 +298,12 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			body = inspectionBody(r, compact)
 			if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil {
 				title, body = "Installation readiness", inferenceSummary(r, p)
+				if m.canInstall() {
+					body = strings.Replace(body, "Preview only · save a review or exit", "Private test installation available", 1)
+				}
+				if !m.live.rehearsal && r.HasWarnings() {
+					body += "\n! " + clusterWarnings(r)[0].title
+				}
 				if m.height >= 20 {
 					note = m.feedback
 				}
@@ -335,6 +365,9 @@ func (m *ui) openStatusPage(page string) {
 
 func (m *ui) backToStatus() {
 	l := m.live
+	if strings.HasPrefix(l.page, "install-") {
+		l.install.plan = reference.Plan{}
+	}
 	m.details, l.warning, m.feedback = false, nil, ""
 	n := len(l.history) - 1
 	pos := l.history[n]
@@ -390,6 +423,14 @@ func (m *ui) statusActions() []menuItem {
 		}
 	}
 	switch l.page {
+	case "install-check", "install-run":
+		return nil
+	case "install-confirm":
+		return []menuItem{{"Cancel", "return"}, {"Confirm and install", "approve-install"}}
+	case "install-error":
+		return []menuItem{up, {"Exit", "exit"}}
+	case "install-complete", "install-incomplete":
+		return []menuItem{{"Exit", "exit"}}
 	case "warnings":
 		items := []menuItem{up}
 		if l.warning.current().command != "" {
@@ -435,6 +476,12 @@ func (m *ui) statusActions() []menuItem {
 		}
 		if p := core.PreviewInference(r); p != nil && p.Readiness().State != "blocked" {
 			items := []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up, {"Exit without saving", "exit"}}
+			if !l.rehearsal && r.HasWarnings() {
+				return slices.Insert(items, 0, menuItem{"View cluster warnings", "warnings"})
+			}
+			if m.canInstall() {
+				return []menuItem{{"Install selected bundles", "prepare-install"}, {"View resource and image inventory", "inventory"}, {"Change feature bundles", "return"}, {"Save preview and exit", "save-review"}, {"Cancel", "exit"}}
+			}
 			if !l.rehearsal && referenceReviewCommand(r) != "" {
 				items = slices.Insert(items, 1, menuItem{"Print test install review command and exit", "reference-review"})
 			}

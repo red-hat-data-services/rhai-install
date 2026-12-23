@@ -568,7 +568,7 @@ func (m *ui) panel(width, height int, title, header, body, note, footer string) 
 	}
 	if m.filtering {
 		footer = "Enter Apply filter    Esc Clear"
-	} else if m.screen != screenProgress && !m.editingPath() {
+	} else if m.screen != screenProgress && !m.editingPath() && (m.live == nil || !m.live.installing()) {
 		footer += "    ? Help"
 	}
 	if !targetDetails && m.filter != "" && len(items) == 0 {

@@ -32,7 +32,7 @@ The picker and status use read-only live discovery by default. The live `install
 
 ```text
 Red Hat AI · read-only cluster discovery
-Run rhai to choose a kubeconfig context or rhai status to check the current target.
+Run rhai to inspect a cluster and review a private test installation. Only Confirm and install starts changes. Run rhai status for read-only discovery.
 Use rhai install --context NAME --dry-run for the RHAI Inference preview. For a disposable OpenShift cluster, review the private experiment with rhai install --context NAME --reference DIR --dry-run. Use --demo for local fixtures.
 
 Usage:

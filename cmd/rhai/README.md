@@ -86,9 +86,13 @@ rhai --demo install --product rhai-inference --dry-run --context demo-kind --out
 rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
-**The product preview cannot install a release.** On a fresh cluster without an actionable blocker, choose **Select feature bundles**, **Review proposed installation**, then **Save review and exit**, or exit without saving. Refreshing cannot supply a verified release.
+**Guided test installation** is available on a clean, eligible OpenShift 4.22 test cluster with the [pinned reference inputs](packaging/reference.md). Launch `rhai`, choose the target, then **Select feature bundles** → **Review proposed installation** → **Install selected bundles**. This last step checks the target and renders the inventory without making changes.
 
-For a working cluster experiment, see the [private OpenShift reference procedure](packaging/reference.md). An administrator can run `rhai install --context NAME --reference DIR --dry-run` with the pinned test directory. Replace `--dry-run` with `--approve-reference DIGEST` to install this unsigned experiment. On a matching fresh target, the TUI offers **Print test install review command and exit**. Replace `DIR` with the generated reference directory. The TUI stays read-only. When discovery finds a deployed KServe Helm record in `rhai-inference`, it can read the marked `rhai-models/opt-125m` InferenceService. The overview and `rhai status` show its Ready condition (`referenceModel` in JSON). A missing or unreadable model omits that observation. Ownership remains unverified and fresh installation stays blocked.
+On **Confirm installation**, check the API server, cluster ID and shared resources. Press **d** to inspect the resource list and approval digest. **Cancel** is selected by default. Select **Confirm and install** to authorize the unsigned test deployment. The TUI rechecks the target and plan, shows each stage and waits for model readiness. A failed or interrupted run can leave partial resources. No automatic rollback or prediction request is performed.
+
+The product preview and saved JSON reviews remain non-executable. A cluster warning can block the test installation. Check the warning and refresh after resolving it.
+
+When discovery finds a deployed KServe Helm record in `rhai-inference`, it can read the marked `rhai-models/opt-125m` InferenceService. The overview and `rhai status` show its Ready condition (`referenceModel` in JSON). A missing or unreadable model omits that observation. Ownership remains unverified and fresh installation stays blocked.
 
 For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. Fresh targets open directly on **Installation readiness**.
 

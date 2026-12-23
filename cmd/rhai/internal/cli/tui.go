@@ -601,8 +601,10 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	switch msg := msg.(type) {
+	case installDone:
+		m.finishInstall(msg)
 	case liveFrame:
-		if m.live != nil && m.screen == screenReading && int(msg) == m.live.generation {
+		if m.live != nil && (m.screen == screenReading || m.live.installing()) && int(msg) == m.live.generation {
 			m.live.frame++
 			return m, nextLiveFrame(int(msg))
 		}
@@ -683,7 +685,7 @@ func (m *ui) finishResult(msg operationDone) {
 
 func (m *ui) supportsDetails() bool {
 	if m.live != nil && m.screen == screenStatus {
-		return m.live.page == "" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.page == "remedies" || m.live.warning != nil
+		return m.live.page == "" || m.live.page == "install-confirm" || m.live.page == "proposal" || m.live.page == "inventory" || m.live.page == "remedies" || m.live.warning != nil
 	}
 	return m.screen == screenReview || m.screen == screenStatus || m.screen == screenRecovery || m.screen == screenBlocked
 }
@@ -706,6 +708,23 @@ func (m *ui) clampCursor(count int) {
 }
 
 func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
+	if m.live != nil && m.screen == screenStatus {
+		l := m.live
+		if l.installing() {
+			if l.page == "install-check" && (msg.String() == "esc" || msg.String() == "ctrl+c") {
+				l.cancel()
+				l.generation++
+				m.backToStatus()
+			} else if msg.String() == "ctrl+c" {
+				l.cancel()
+				l.progress.update("Stopping installation")
+			}
+			return nil
+		}
+		if !m.help && msg.String() == "esc" && (l.page == "install-complete" || l.page == "install-incomplete") {
+			return tea.Quit
+		}
+	}
 	if m.screen == screenProgress {
 		if msg.String() == "ctrl+c" && m.completed != nil {
 			return tea.Quit
@@ -826,7 +845,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.scroll = 0
 		} else if m.live != nil && m.screen == screenStatus {
 			switch m.live.page {
-			case "inventory", "proposal", "remedies":
+			case "inventory", "proposal", "remedies", "install-confirm":
 				m.details = !m.details
 				m.scroll = 0
 			case "":

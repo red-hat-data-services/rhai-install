@@ -6,7 +6,7 @@ Use a clean, disposable OpenShift 4.22 test cluster with amd64 workers. This adm
 
 [Download the pinned inputs](README.md#get-the-inputs-once) first. Keep the same shell and work directory. Confirm that the Ingress Operator has accepted the externally managed `openshift-default` GatewayClass. Check for existing providers, serving APIs, releases and namespaces. Stop on conflicts. The cluster needs registry access and outbound access to Hugging Face. Review the OPT-125m license before downloading the weights.
 
-Run the preparation block from the repository root in Bash. Then choose either the CLI or manual path. Set `ctx` to the exact test context. Inspect the generated manifests and the RBAC in the packaging directory before proceeding.
+Run the preparation block from the repository root in Bash. Then choose the guided, command-line or manual installation path. Set `ctx` to the exact test context. Inspect the generated manifests and the RBAC in the packaging directory before proceeding.
 
 ```bash
 set -eu
@@ -21,6 +21,16 @@ cluster get namespaces
 helm list --kube-context "$ctx" -A
 cluster get crds | grep -E 'cert-manager.io|serving.kserve.io' || true
 ```
+
+## Install in the TUI
+
+Place the generated directory beside the executable under the name `reference`, or set `RHAI_REFERENCE_DIR` to its absolute path. For this checkout, run the following after preparing the inputs above.
+
+```bash
+RHAI_REFERENCE_DIR="$out" cmd/rhai/bin/rhai --context "$ctx"
+```
+
+Choose **Select feature bundles**, **Review proposed installation**, then **Install selected bundles**. Check the target and use **d** to inspect the inventory. **Cancel** discards the approval digest. **Confirm and install** starts the same live executor as the command line. Keep the terminal open through model readiness. On success, skip to [testing the endpoint](#test-the-private-endpoint). If the installation stops, inspect the failed stage before attempting recovery.
 
 ## Install with the CLI
 
