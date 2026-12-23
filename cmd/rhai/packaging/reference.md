@@ -30,7 +30,7 @@ Place the generated directory beside the executable under the name `reference`, 
 RHAI_REFERENCE_DIR="$out" cmd/rhai/bin/rhai --context "$ctx"
 ```
 
-Choose **Select feature bundles**, **Review proposed installation**, then **Install selected bundles**. Check the target and use **d** to inspect the inventory. **Cancel** discards the approval digest. **Confirm and install** starts the same live executor as the command line. Keep the terminal open through model readiness. On success, skip to [testing the endpoint](#test-the-private-endpoint). If the installation stops, inspect the failed stage before attempting recovery.
+Choose **Review and install** on the readiness screen. Use **Change feature bundles** to edit the selection first if needed. Check the target and use **d** to inspect the inventory. **Back** on the confirmation screen discards the approval digest. **Confirm and install** starts the same live executor as the command line. Keep the terminal open through model readiness. On success, skip to [testing the endpoint](#test-the-private-endpoint). If the installation stops, inspect the failed stage before attempting recovery.
 
 ## Install with the CLI
 

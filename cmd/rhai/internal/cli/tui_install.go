@@ -13,10 +13,11 @@ import (
 )
 
 type guidedInstall struct {
-	dir     string
-	plan    reference.Plan
-	message string
-	run     func(context.Context, core.Inspection, string, string, func(string)) (reference.Plan, error)
+	dir          string
+	packageError string
+	plan         reference.Plan
+	message      string
+	run          func(context.Context, core.Inspection, string, string, func(string)) (reference.Plan, error)
 }
 
 type installDone struct {
@@ -40,9 +41,66 @@ func referenceDirectory() string {
 	return ""
 }
 
+func (m *ui) guidedMode() bool {
+	return m.live != nil && !m.live.rehearsal && !m.flow.dryRun && m.flow.action == "manage"
+}
+
+func (m *ui) testTarget() bool {
+	return m.guidedMode() && reference.Eligible(m.live.report) == nil
+}
+
 func (m *ui) canInstall() bool {
+	return m.testTarget() && m.live.servingSelected() && m.live.install.dir != ""
+}
+
+func checkPackages() guidedInstall {
+	dir := referenceDirectory()
+	if dir == "" {
+		return guidedInstall{packageError: "Missing test packages"}
+	}
+	if err := reference.CheckInputs(dir); err != nil {
+		return guidedInstall{packageError: err.Error()}
+	}
+	return guidedInstall{dir: dir}
+}
+
+func (m *ui) readinessBody(p *core.InferencePreview) string {
 	l := m.live
-	return l != nil && !l.rehearsal && !m.flow.dryRun && m.flow.action == "manage" && l.servingSelected() && reference.Eligible(l.report) == nil
+	status := ""
+	switch {
+	case l.simulation != nil:
+		status = "Offline simulation · no cluster changes."
+	case m.testTarget():
+		status = "Ready for unsigned test install"
+		if l.install.packageError != "" {
+			status = "! Test packages · " + l.install.packageError
+		} else if !l.servingSelected() {
+			status = "Select a bundle to continue"
+		}
+		if m.width < 55 || m.height <= 18 {
+			bundle := "No feature bundles selected"
+			if l.servingSelected() {
+				bundle = core.InferenceBundleLabel + " · CPU runtime"
+			}
+			return status + "\n" + bundle + "\n+ Shared cert-manager and CRDs\n+ Private HTTPS Gateway\n✓ OpenShift " + displayField(l.report.OpenShift)
+		}
+	case m.guidedMode() && !l.report.HasWarnings() && p.Readiness().State != "blocked":
+		if err := reference.Eligible(l.report); err != nil {
+			status = "Preview only · " + err.Error()
+		}
+	}
+	return inferenceSummary(l.report, p, l.servingSelected(), status)
+}
+
+func (m *ui) testPrerequisites() string {
+	if problem := m.live.install.packageError; problem != "" {
+		return "! Test packages · " + problem + "\nPrepare the pinned files beside rhai in reference/ using cmd/rhai/packaging/reference.md. Then refresh checks."
+	}
+	body := "✓ Eligible OpenShift test cluster\n✓ External openshift-default GatewayClass\n✓ Pinned test packages verified\n+ Shared cert-manager and CRDs\n+ Private HTTPS Gateway\n\nReview checks the target and resource ownership.\nOnly Confirm and install changes the cluster."
+	if m.details {
+		body += "\n\nUnsigned test installation · no automatic rollback\nPackages  " + displayField(m.live.install.dir)
+	}
+	return body
 }
 
 func (l *liveSession) installing() bool { return l.page == "install-run" || l.page == "install-check" }
@@ -54,24 +112,18 @@ func (m *ui) startInstall(apply bool) tea.Cmd {
 	}
 	approval := ""
 	if apply {
-		if l.page != "install-confirm" || l.install.plan.Digest == "" || l.install.plan.Context != l.report.Context || l.install.plan.Cluster != l.report.ClusterID || l.install.plan.Bundle != core.InferenceBundleID {
+		if m.details || l.page != "install-confirm" || l.install.plan.Digest == "" || l.install.plan.Context != l.report.Context || l.install.plan.Cluster != l.report.ClusterID || l.install.plan.Bundle != core.InferenceBundleID {
 			return nil
 		}
 		approval = l.install.plan.Digest
 		l.install.plan = reference.Plan{}
 		l.page = "install-run"
 	} else {
-		if l.page != "proposal" {
+		if l.page != "" && l.page != "feature-bundles" && l.page != "remedies" {
 			return nil
 		}
-		l.install.dir = referenceDirectory()
 		l.install.plan = reference.Plan{}
 		m.openStatusPage("install-check")
-		if l.install.dir == "" {
-			l.page = "install-error"
-			l.install.message = "Missing test packages. Prepare the reference directory beside rhai using cmd/rhai/packaging/reference.md."
-			return nil
-		}
 	}
 	m.details, m.cursor, m.scroll, m.feedback = false, 0, 0, ""
 	l.generation++
@@ -141,9 +193,13 @@ func (m *ui) installPanel() (string, string) {
 	case "install-confirm":
 		p := l.install.plan
 		if m.details {
-			return "Installation inventory", "Context    " + displayField(p.Context) + "\nUser       " + displayField(p.User) + "\nApproval digest\n" + p.Digest + "\n\n" + strings.Join(p.Resources, "\n")
+			return "Installation inventory", "API server  " + displayField(p.Server) + "\nCluster ID  " + displayField(p.Cluster) + "\nContext     " + displayField(p.Context) + "\nUser        " + displayField(p.User) + "\nApproval digest\n" + p.Digest + "\n\n" + strings.Join(p.Resources, "\n")
 		}
-		return "Confirm installation", fmt.Sprintf("Unsigned test install · no automatic rollback\n%s\nCluster ID    %s\nInference Serving · %d resources\n+ Shared cert-manager, CRDs, RBAC and webhooks\n+ Private TLS Gateway, KServe and vLLM CPU\n+ Download OPT-125m from Hugging Face", displayField(p.Server), displayField(p.Cluster), len(p.Resources))
+		body := fmt.Sprintf("Unsigned test installation\nNo automatic rollback\nInference Serving · %d resources\n+ Shared cert-manager and CRDs\n+ RBAC and webhooks\n+ Private HTTPS Gateway\n+ KServe and vLLM CPU\n+ Download OPT-125m (Hugging Face)", len(p.Resources))
+		if m.width >= 55 && m.height >= 18 {
+			body = fmt.Sprintf("Unsigned test install · no automatic rollback\nInference Serving · %d resources\n+ Shared cert-manager, CRDs, RBAC and webhooks\n+ Private HTTPS Gateway, KServe and vLLM CPU\n+ Download OPT-125m from Hugging Face\n%s\nCluster ID    %s", len(p.Resources), displayField(p.Server), displayField(p.Cluster))
+		}
+		return "Confirm installation", body
 	case "install-error":
 		return "Installation blocked", l.install.message + "\nNo changes made."
 	case "install-incomplete":

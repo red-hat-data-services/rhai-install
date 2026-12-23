@@ -610,6 +610,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case inspected:
 		if m.live != nil && m.screen == screenReading && msg.generation == m.live.generation {
+			m.live.install = msg.install
 			m.finishInspection(msg.report)
 		}
 	case tea.PasteMsg:
@@ -819,7 +820,7 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			return tea.Quit
 		}
 		if m.live != nil && m.screen == screenStatus && m.live.page != "" {
-			if m.live.page == "remedies" && m.details {
+			if m.details && (m.live.page == "remedies" || m.live.page == "install-confirm") {
 				m.details, m.scroll = false, 0
 				return nil
 			}
@@ -845,7 +846,9 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.scroll = 0
 		} else if m.live != nil && m.screen == screenStatus {
 			switch m.live.page {
-			case "inventory", "proposal", "remedies", "install-confirm":
+			case "install-confirm":
+				return m.liveAction("install-inventory")
+			case "inventory", "proposal", "remedies":
 				m.details = !m.details
 				m.scroll = 0
 			case "":
@@ -868,12 +871,9 @@ func (m *ui) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.scroll = max(0, min(bounds.end, min(m.scroll, bounds.end)+delta))
 	case "space":
 		if m.live != nil && m.screen == screenStatus && m.live.page == "feature-bundles" {
-			if m.live.servingSelected() {
-				m.live.bundleChoice = []string{}
-			} else {
-				m.live.bundleChoice = []string{core.InferenceBundleID}
+			if m.cursor < len(items) && items[m.cursor].key == "toggle-serving" {
+				return m.liveAction("toggle-serving")
 			}
-			m.cursor, m.scroll = 0, 0
 			return nil
 		}
 		if m.screen == screenBundles {

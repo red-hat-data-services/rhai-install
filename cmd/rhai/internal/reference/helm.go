@@ -38,6 +38,13 @@ var pins string
 type inputs map[string][]byte
 
 // Keep the verified bytes in memory through execution.
+// CheckInputs verifies the pinned local files without contacting a cluster.
+// Preparation reads and verifies them again before constructing the plan.
+func CheckInputs(dir string) error {
+	_, err := readInputs(dir)
+	return err
+}
+
 func readInputs(dir string) (inputs, error) {
 	files := inputs{}
 	for _, line := range strings.Split(strings.TrimSpace(pins), "\n") {

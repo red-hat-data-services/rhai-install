@@ -56,6 +56,7 @@ func nextLiveFrame(id int) tea.Cmd {
 }
 
 type inspected struct {
+	install    guidedInstall
 	generation int
 	report     core.Inspection
 }
@@ -99,9 +100,15 @@ func (m *ui) inspectTarget(name string) tea.Cmd {
 	id := l.generation
 	progress := &discoveryProgress{}
 	l.progress, l.frame = progress, 0
+	guided := m.guidedMode()
 	return tea.Batch(func() tea.Msg {
 		defer cancel()
-		return inspected{id, l.reader.Inspect(ctx, name, progress.update)}
+		msg := inspected{generation: id, report: l.reader.Inspect(ctx, name, progress.update)}
+		if guided && reference.Eligible(msg.report) == nil {
+			progress.update("Checking pinned test packages")
+			msg.install = checkPackages()
+		}
+		return msg
 	}, nextLiveFrame(id))
 }
 
@@ -163,8 +170,14 @@ func (m *ui) liveAction(key string) tea.Cmd {
 	case "save-review":
 		m.pathInput = []rune(time.Now().UTC().Format("./rhai-review-20060102-150405Z.json"))
 		m.set(screenSavePlan)
-	case "select-serving":
-		m.live.bundleChoice = []string{core.InferenceBundleID}
+	case "toggle-serving":
+		if m.live.servingSelected() {
+			m.live.bundleChoice = []string{}
+		} else {
+			m.live.bundleChoice = []string{core.InferenceBundleID}
+		}
+	case "install-inventory":
+		m.details, m.cursor, m.scroll = !m.details, 0, 0
 	case "proposal":
 		if core.ValidateInferenceSelection(m.live.bundleChoice) == nil {
 			m.openStatusPage(key)
@@ -251,25 +264,26 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			if m.details {
 				title = "Prerequisite details"
 			}
-			body = prerequisites(core.PreviewInference(r), m.width, compact, m.details)
+			if m.testTarget() {
+				body = m.testPrerequisites()
+			} else {
+				body = prerequisites(core.PreviewInference(r), m.width, compact, m.details)
+			}
 		case m.live.page == "gateway-guide":
 			title = "GatewayClass guidance"
 			_, body = gatewayGuide(r)
 		case m.live.page == "feature-bundles":
 			title = "Select feature bundles"
-			mark, count := "[x]", "1 bundle selected"
+			count := "1 bundle selected"
 			if !m.live.servingSelected() {
-				mark, count = "[ ]", "Select at least one bundle to continue."
+				count = "Select at least one bundle to continue."
 			}
-			body = mark + " " + core.InferenceBundleLabel + "\n    Deploy and serve models on CPU.\n\n    Models as a Service · Coming soon\n\n" + count
-			return m.render(title, "", body, "", "Space Toggle    ↑↓ Move    Enter Select    Esc Back")
+			body = "Inference Serving includes the CPU runtime.\nModels as a Service · Coming soon\n\n" + count
+			return m.render(title, "", body, "", "↑↓ Move    Space Toggle    Enter Select    Esc Back")
 		case m.live.page == "proposal":
 			p := core.PreviewInference(r)
 			title, body = "Proposed installation", proposalSummary(p)
-			if m.canInstall() {
-				title = "Review installation"
-				body = "Unsigned test install · confirmation required\n\n+ Inference Serving and CPU runtime\n+ Shared cert-manager and CRDs\n+ Private HTTPS Gateway and OPT-125m"
-			} else if !m.live.rehearsal && r.HasWarnings() {
+			if !m.live.rehearsal && r.HasWarnings() {
 				body = "Installation blocked · check cluster warnings.\n" + body
 			}
 			if m.details {
@@ -297,21 +311,15 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 			}
 			body = inspectionBody(r, compact)
 			if p := core.PreviewInference(r); p != nil && r.ServedAPIs != nil {
-				title, body = "Installation readiness", inferenceSummary(r, p)
-				if m.canInstall() {
-					body = strings.Replace(body, "Preview only · save a review or exit", "Private test installation available", 1)
-				}
+				title, body = "Installation readiness", m.readinessBody(p)
 				if !m.live.rehearsal && r.HasWarnings() {
 					body += "\n! " + clusterWarnings(r)[0].title
 				}
 				if m.height >= 20 {
 					note = m.feedback
 				}
-				if m.live.simulation != nil {
-					body = strings.Replace(body, "Preview only · save a review or exit", "Offline simulation · no cluster changes.", 1)
-					if run := m.live.recorded; run != nil {
-						title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
-					}
+				if run := m.live.recorded; m.live.simulation != nil && run != nil {
+					title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
 				}
 			}
 		}
@@ -354,7 +362,7 @@ func (m *ui) openStatusPage(page string) {
 	}
 	l.history = append(l.history, pos)
 	l.page = page
-	if page == "feature-bundles" || page == "inventory" || page == "proposal" || page == "remedies" || page == "gateway-guide" {
+	if page == "install-check" || page == "feature-bundles" || page == "inventory" || page == "proposal" || page == "remedies" || page == "gateway-guide" {
 		m.details = false
 	}
 	if page == "warnings" {
@@ -371,6 +379,10 @@ func (m *ui) backToStatus() {
 	m.details, l.warning, m.feedback = false, nil, ""
 	n := len(l.history) - 1
 	pos := l.history[n]
+	// Returning from an optional view should resume the main task.
+	if l.page == "inventory" || pos.page == "" && m.canInstall() {
+		pos.action, pos.scroll = "", 0
+	}
 	l.page, l.history = pos.page, l.history[:n]
 	m.scroll = pos.scroll
 	m.cursor = max(0, slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == pos.action }))
@@ -422,11 +434,15 @@ func (m *ui) statusActions() []menuItem {
 			up.label = "Back to cluster details"
 		}
 	}
+	review := menuItem{"Review and install", "prepare-install"}
 	switch l.page {
 	case "install-check", "install-run":
 		return nil
 	case "install-confirm":
-		return []menuItem{{"Cancel", "return"}, {"Confirm and install", "approve-install"}}
+		if m.details {
+			return []menuItem{{"Back to confirmation", "install-inventory"}}
+		}
+		return []menuItem{{"Back", "return"}, {"Confirm and install", "approve-install"}, {"View resource inventory", "install-inventory"}}
 	case "install-error":
 		return []menuItem{up, {"Exit", "exit"}}
 	case "install-complete", "install-incomplete":
@@ -455,6 +471,12 @@ func (m *ui) statusActions() []menuItem {
 	case "gateway-guide":
 		return []menuItem{up}
 	case "remedies":
+		if m.canInstall() {
+			return []menuItem{review, up, {"Refresh checks", "retry"}}
+		}
+		if m.testTarget() && l.install.packageError != "" {
+			return []menuItem{{"Refresh checks", "retry"}, up}
+		}
 		items := []menuItem{{"Refresh checks", "retry"}, up}
 		if label, _ := gatewayGuide(r); label != "" {
 			items = slices.Insert(items, 0, menuItem{label, "gateway-guide"})
@@ -464,9 +486,13 @@ func (m *ui) statusActions() []menuItem {
 		return items
 	case "feature-bundles":
 		if !l.servingSelected() {
-			return []menuItem{{"Select Inference Serving", "select-serving"}, up}
+			return []menuItem{{"[ ] Inference Serving", "toggle-serving"}, up}
 		}
-		return []menuItem{{"Review proposed installation", "proposal"}, up}
+		items := []menuItem{{"[x] Inference Serving", "toggle-serving"}}
+		if m.canInstall() {
+			return append(items, review, menuItem{"Save preview and exit", "save-review"}, up)
+		}
+		return append(items, menuItem{"Review proposed installation", "proposal"}, up)
 	case "proposal":
 		if l.simulation != nil {
 			if l.recorded != nil {
@@ -478,9 +504,6 @@ func (m *ui) statusActions() []menuItem {
 			items := []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up, {"Exit without saving", "exit"}}
 			if !l.rehearsal && r.HasWarnings() {
 				return slices.Insert(items, 0, menuItem{"View cluster warnings", "warnings"})
-			}
-			if m.canInstall() {
-				return []menuItem{{"Install selected bundles", "prepare-install"}, {"View resource and image inventory", "inventory"}, {"Change feature bundles", "return"}, {"Save preview and exit", "save-review"}, {"Cancel", "exit"}}
 			}
 			if !l.rehearsal && referenceReviewCommand(r) != "" {
 				items = slices.Insert(items, 1, menuItem{"Print test install review command and exit", "reference-review"})
@@ -507,7 +530,14 @@ func (m *ui) statusActions() []menuItem {
 	items := []menuItem{details, {"View cluster details", "cluster"}, retry, back, exit}
 	if p := core.PreviewInference(r); r.ServedAPIs != nil && p != nil {
 		items = []menuItem{{"Select feature bundles", "feature-bundles"}, {"Resolve prerequisites", "remedies"}, {"View cluster details", "cluster"}, {"Refresh checks", "retry"}, back, exit}
-		if l.simulation == nil && p.Readiness().State == "blocked" {
+		if m.canInstall() {
+			items[0].label = "Change feature bundles"
+			items[1].label = "View prerequisites"
+			items = slices.Insert(items, 0, review)
+		} else if m.testTarget() && l.install.packageError != "" {
+			items[1].label = "Resolve test packages"
+			items[0], items[1] = items[1], items[0]
+		} else if l.simulation == nil && p.Readiness().State == "blocked" {
 			items[0], items[1] = items[1], items[0]
 		} else if !l.rehearsal {
 			items[1].label = "View prerequisites"
@@ -595,6 +625,10 @@ func (m *ui) finishInspection(r core.Inspection) {
 		if p := core.PreviewInference(r); p != nil && p.Readiness().State == "blocked" {
 			m.feedback = "Checks refreshed · prerequisites still need attention"
 		}
+		return
+	}
+	if l.page == "" && m.testTarget() {
+		m.cursor = 0
 		return
 	}
 	if i := slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == "retry" }); i >= 0 {

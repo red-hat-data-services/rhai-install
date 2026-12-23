@@ -199,6 +199,9 @@ func (m *ui) taskBanner(width, height int) []string {
 	mode := "Local demo"
 	if m.live != nil && !m.live.rehearsal {
 		mode = "Live · Read-only"
+		if m.testTarget() {
+			mode = "Live · Test install"
+		}
 		switch m.live.page {
 		case "install-confirm":
 			mode = "Live · Confirm"

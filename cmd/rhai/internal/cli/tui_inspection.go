@@ -93,7 +93,7 @@ func installationRecords(r core.Inspection, compact bool) string {
 
 func prerequisiteDetails(r core.Inspection) string {
 	if p := core.PreviewInference(r); p != nil {
-		return inferenceSummary(r, p)
+		return inferenceSummary(r, p, true, "")
 	}
 	var lines statusLines
 	lines.field("Fresh install", eligibilityLabel(r))
@@ -138,7 +138,7 @@ func clusterDetails(r core.Inspection) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
+func inferenceSummary(r core.Inspection, p *core.InferencePreview, selected bool, status string) string {
 	platform := r.Platform + " " + r.Kubernetes
 	if r.Platform == "OpenShift" {
 		platform = r.Platform + " " + r.OpenShift
@@ -150,15 +150,17 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 			lines[0] += "s"
 		}
 	}
-	lines = append(lines, "✓ No known installation conflicts", "Feature bundle · "+core.InferenceBundleLabel+" (default)")
-	return strings.Join(lines, "\n") + "\n" + readinessSummary(p)
-}
-
-func readinessSummary(p *core.InferencePreview) string {
-	lines := []string{"Preview only · signed release pending"}
-	if p.Readiness().State != "blocked" {
-		lines[0] = "Preview only · save a review or exit"
+	bundle := "No feature bundles selected"
+	if selected {
+		bundle = "Feature bundle · " + core.InferenceBundleLabel + " (default)"
 	}
+	if status == "" {
+		status = "Preview only · save a review or exit"
+		if p.Readiness().State == "blocked" {
+			status = "Preview only · signed release pending"
+		}
+	}
+	lines = append(lines, "✓ No known installation conflicts", bundle, status)
 	for _, check := range p.Readiness().Checks {
 		icon, _ := checkLabel(check.State)
 		switch check.State {

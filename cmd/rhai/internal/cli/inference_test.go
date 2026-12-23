@@ -172,6 +172,11 @@ func TestInferenceRehearsal(t *testing.T) {
 			m.key(tea.KeyPressMsg{Code: 'd'})
 			requireContent(t, m.View().Content, "kserve", core.PreviewInference(m.live.report).ReviewDigest)
 			chooseStatusAction(t, m, "View resource and image inventory")
+			m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
+			if m.cursor != 0 || m.live.page != "proposal" {
+				t.Fatal("inventory did not return to the primary action")
+			}
+			chooseStatusAction(t, m, "View resource and image inventory")
 			requireContent(t, m.View().Content, "kserve", "vllm-cpu", "storage-initializer", "ClusterServingRuntime")
 			chooseStatusAction(t, m, "Save review and exit")
 			requireContent(t, m.View().Content, "Save installation review", "./rhai-review-", ".json", "Ctrl+U", "cannot be applied")
@@ -372,7 +377,7 @@ func TestInferenceBundlePicker(t *testing.T) {
 	requireContent(t, m.View().Content, "[x] Inference Serving", "Models as a Service · Coming soon", "1 bundle selected", "Space Toggle")
 	t.Log(m.View().Content)
 	m.key(tea.KeyPressMsg{Code: tea.KeySpace})
-	requireContent(t, m.View().Content, "[ ] Inference Serving", "Select at least one bundle", "> Select Inference Serving")
+	requireContent(t, m.View().Content, "[ ] Inference Serving", "Select at least one bundle", "> [ ] Inference Serving")
 	if strings.Contains(m.View().Content, "Review proposed installation") {
 		t.Fatal("empty review offered")
 	}

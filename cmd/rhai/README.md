@@ -86,9 +86,9 @@ rhai --demo install --product rhai-inference --dry-run --context demo-kind --out
 rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
-**Guided test installation** is available on a clean, eligible OpenShift 4.22 test cluster with the [pinned reference inputs](packaging/reference.md). Launch `rhai`, choose the target, then **Select feature bundles** → **Review proposed installation** → **Install selected bundles**. This last step checks the target and renders the inventory without making changes.
+**Guided test installation** is available on a clean, eligible OpenShift 4.22 test cluster with the [pinned reference inputs](packaging/reference.md). Launch `rhai`, choose the target, then choose **Review and install**. Discovery verifies the pinned test packages. Review rechecks the target and renders the inventory without making changes. Use **Change feature bundles** to edit the default selection.
 
-On **Confirm installation**, check the API server, cluster ID and shared resources. Press **d** to inspect the resource list and approval digest. **Cancel** is selected by default. Select **Confirm and install** to authorize the unsigned test deployment. The TUI rechecks the target and plan, shows each stage and waits for model readiness. A failed or interrupted run can leave partial resources. No automatic rollback or prediction request is performed.
+On **Confirm installation**, check the API server, cluster ID and shared resources. Choose **View resource inventory** or press **d** for the full target identity, resource list and approval digest. **Back** is selected by default. Select **Confirm and install** to authorize the unsigned test deployment. The TUI rechecks the target and plan, shows each stage and waits for model readiness. A failed or interrupted run can leave partial resources. No automatic rollback or prediction request is performed.
 
 The product preview and saved JSON reviews remain non-executable. A cluster warning can block the test installation. Check the warning and refresh after resolving it.
 
@@ -114,7 +114,7 @@ For Gateway API v1, the CLI lists GatewayClasses and checks accepted classes aga
 
 If the cert-manager API group, matching deployments, known cert-manager Helm records and residual cert-manager CRDs are absent, the review automatically proposes the shared cert-manager chart and CRDs before KServe. Try this on `demo-ocp`. On `demo-kind`, inspect the existing provider candidate. Refreshing discovery rebuilds the proposal. Partial installations or denied reads never trigger this suggestion. A proposal grants no permission to install. Verified artifacts, ownership checks, an issuer binding and explicit approval covering the shared provider are still required.
 
-Choose **Select feature bundles** on a fresh target. Inference Serving starts selected. Press **Space** to toggle it. At least one bundle must be selected before **Review proposed installation** becomes available. Inference Serving is the only installable bundle today. It includes KServe and the CPU runtime. Models as a Service (MaaS) is listed for visibility and cannot be selected.
+Choose **Change feature bundles** on an eligible test target or **Select feature bundles** in preview mode. Inference Serving starts selected. Focus the bundle and press **Space** or **Enter** to toggle it. Select at least one bundle to continue to review. Inference Serving is the only installable bundle today. It includes KServe and the CPU runtime. Models as a Service (MaaS) is listed for visibility and cannot be selected.
 
 Run `rhai bundles` to inspect the catalog without contacting a cluster. Add `--format json` for component IDs. Use `rhai install --context NAME --enable inference-serving` for a read-only preview. The same selection works with `--dry-run`, the private reference installer and the Inference demo. An explicit selection and the same default selection produce identical reviews.
 
