@@ -157,7 +157,7 @@ func inferenceSummary(r core.Inspection, p *core.InferencePreview) string {
 func readinessSummary(p *core.InferencePreview) string {
 	lines := []string{"Preview only · signed release pending"}
 	if p.Readiness().State != "blocked" {
-		lines[0] = "Preview only · this build cannot install"
+		lines[0] = "Preview only · save a review or exit"
 	}
 	for _, check := range p.Readiness().Checks {
 		icon, _ := checkLabel(check.State)

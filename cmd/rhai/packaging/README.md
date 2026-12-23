@@ -45,4 +45,4 @@ The package inputs are examples, independent of the user's current cluster. Name
 
 ## Private OpenShift experiment
 
-For a real test deployment, use the [separate reference procedure](reference.md). It generates different charts and requires explicit administrator actions. The offline review inventory cannot authorize those actions.
+For a real test deployment, use the [separate reference procedure](reference.md). It generates different charts for a digest-approved CLI install or a manual walkthrough. The offline review inventory cannot authorize those actions.

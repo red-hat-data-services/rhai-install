@@ -52,6 +52,9 @@ func (a *app) liveStatus(cmd *cobra.Command) error {
 			text += "\nNext          " + displayField(p.Readiness().NextAction)
 			if displayField(r.Context) == r.Context && r.Context != "" {
 				text += "\nReview        rhai install --context " + shellArgument(r.Context) + " --dry-run"
+				if review := referenceReviewCommand(r); review != "" {
+					text += "\nTest cluster  " + review
+				}
 			}
 		}
 		if a.verbose && core.PreviewInference(r) != nil {
@@ -160,6 +163,11 @@ func installationSummary(r core.Inspection, compact bool) statusLines {
 	if !identifiedInstallation(r) {
 		if r.ReferenceModel != "" {
 			var lines statusLines
+			source := "External Helm records · no CLI receipt"
+			if r.ReferenceReceipt {
+				source = "Helm · CLI reference receipt found"
+			}
+			lines.field("Source", source)
 			lines.field("Test model", "rhai-models/opt-125m · "+r.ReferenceModel)
 			lines.field("Prediction", "Not checked by this CLI")
 			lines.field("Fresh install", "Blocked · existing Helm records")

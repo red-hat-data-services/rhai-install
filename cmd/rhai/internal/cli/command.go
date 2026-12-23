@@ -42,7 +42,7 @@ func newCommand(store Backend, reader ClusterReader, terminal bool) *cobra.Comma
 	root := &cobra.Command{
 		Use:   "rhai",
 		Short: "Red Hat AI · read-only cluster discovery",
-		Long:  "Red Hat AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nUse rhai install --context NAME --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.",
+		Long:  "Red Hat AI · read-only cluster discovery\nRun rhai to choose a kubeconfig context or rhai status to check the current target.\nUse rhai install --context NAME --dry-run for the RHAI Inference preview. For a disposable OpenShift cluster, review the private experiment with rhai install --context NAME --reference DIR --dry-run. Use --demo for local fixtures.",
 		Example: `  rhai status
   rhai status --context NAME --format json
   rhai install --context NAME --dry-run
@@ -197,6 +197,8 @@ func (a *app) output(cmd *cobra.Command, text string, fields map[string]any) err
 	if cmd.Name() != "version" {
 		if a.demo {
 			text = "RHAI mock · local fixtures\n" + text
+		} else if fields["referenceWrite"] == true {
+			text = "Live · OpenShift reference installation\n" + text
 		} else {
 			text = "Live · Read-only\n" + text
 		}

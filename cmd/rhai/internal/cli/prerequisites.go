@@ -79,7 +79,7 @@ func prerequisites(p *core.InferencePreview, width int, compact, details bool) s
 	if !details {
 		switch len(urgent) {
 		case 0:
-			lines = append(lines, "Live installation is unavailable in this build.")
+			lines = append(lines, "This review cannot install. For a disposable OpenShift test cluster, see rhai install --help.")
 		case 1:
 			lines = append(lines, "1 prerequisite needs administrator action")
 		default:

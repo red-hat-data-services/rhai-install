@@ -1,6 +1,7 @@
 """Check repeatability, offline CLI inventory coverage and negative cases."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,10 @@ def main():
             subprocess.run([sys.executable, "-B", Path(__file__).with_name("reference.py"),
                             args.sources, path / "reference"], check=True)
         reference = a / "reference"
+        for line in (Path(__file__).resolve().parents[1] / "internal/reference/pins.txt").read_text().splitlines():
+            digest, name = line.split()
+            if hashlib.sha256((reference / name).read_bytes()).hexdigest() != digest:
+                raise ValueError(f"reference input differs from CLI pin: {name}")
         gateway = json.loads((reference / "inference-gateway.yaml").read_text())
         listener, = gateway["spec"]["listeners"]
         models = {"kubernetes.io/metadata.name": "rhai-models"}

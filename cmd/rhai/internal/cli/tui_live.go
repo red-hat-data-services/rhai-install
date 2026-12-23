@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/core"
+	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/reference"
 	"github.com/red-hat-data-services/rhai-install/cmd/rhai/internal/rehearsal"
 )
 
@@ -142,6 +143,11 @@ func (m *ui) liveAction(key string) tea.Cmd {
 			m.live.approved = m.live.simulation.Digest
 			return tea.Quit
 		}
+	case "reference-review":
+		if command := referenceReviewCommand(m.live.report); command != "" && !m.live.rehearsal {
+			m.live.printCommand = command
+			return tea.Quit
+		}
 	case "save-review":
 		m.pathInput = []rune(time.Now().UTC().Format("./rhai-review-20060102-150405Z.json"))
 		m.set(screenSavePlan)
@@ -252,7 +258,7 @@ func (m *ui) liveLayout() (tea.View, scrollBounds) {
 					note = m.feedback
 				}
 				if m.live.simulation != nil {
-					body = strings.Replace(body, "Preview only · this build cannot install", "Offline simulation · no cluster changes.", 1)
+					body = strings.Replace(body, "Preview only · save a review or exit", "Offline simulation · no cluster changes.", 1)
 					if run := m.live.recorded; run != nil {
 						title, body = "Existing simulation", "Run "+displayField(run.ID)+" · "+displayField(run.Phase)+"\nA second installation will not overwrite this run."
 					}
@@ -401,7 +407,11 @@ func (m *ui) statusActions() []menuItem {
 			return []menuItem{up, {"Approve simulation on " + r.Context, "simulate"}}
 		}
 		if p := core.PreviewInference(r); p != nil && p.Readiness().State != "blocked" {
-			return []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up, {"Exit without saving", "exit"}}
+			items := []menuItem{{"Save review and exit", "save-review"}, {"View resource and image inventory", "inventory"}, up, {"Exit without saving", "exit"}}
+			if !l.rehearsal && referenceReviewCommand(r) != "" {
+				items = slices.Insert(items, 1, menuItem{"Print test install review command and exit", "reference-review"})
+			}
+			return items
 		}
 		return []menuItem{up, {"View resource and image inventory", "inventory"}, {"Save review and exit", "save-review"}}
 	case "inventory":
@@ -513,4 +523,11 @@ func (m *ui) finishInspection(r core.Inspection) {
 	if i := slices.IndexFunc(m.statusActions(), func(item menuItem) bool { return item.key == "retry" }); i >= 0 {
 		m.cursor = i
 	}
+}
+
+func referenceReviewCommand(r core.Inspection) string {
+	if reference.Eligible(r) != nil || displayField(r.Context) != r.Context {
+		return ""
+	}
+	return "rhai install --context=" + shellArgument(r.Context) + " --reference DIR --dry-run"
 }

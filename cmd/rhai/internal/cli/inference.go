@@ -190,7 +190,7 @@ func proposalSummary(p *core.InferencePreview) string {
 	}
 	lines := []string{"Install RHAI Inference · preview only · release pending"}
 	if p.Readiness().State != "blocked" {
-		lines = []string{"Install RHAI Inference · preview only", "This build can save a review but cannot install."}
+		lines = []string{"Install RHAI Inference · preview only", "This review cannot install. See rhai install --help for the OpenShift experiment."}
 	}
 	lines = append(lines, inferenceSelection(p)...)
 	if p.Gateway.State == "accepted class only" {

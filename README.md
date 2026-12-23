@@ -1,6 +1,6 @@
 # Red Hat AI Install
 
-`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. By default, the CLI and TUI inspect a real OpenShift or Kubernetes cluster with read-only requests. Installation, upgrades and recovery run only in the explicit offline demo.
+`rhai` is a prototype for installing, upgrading and recovering Red Hat AI products. The command line and guided terminal UI share a Go installer core. By default, the CLI and TUI inspect a real OpenShift or Kubernetes cluster with read-only requests. For a disposable OpenShift 4.22 cluster, the [private CPU experiment](cmd/rhai/packaging/reference.md) supports a live install with explicit digest approval. Upgrades and recovery remain offline simulations.
 
 ## Check a cluster
 

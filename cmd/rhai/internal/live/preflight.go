@@ -335,6 +335,9 @@ func (s scan) ownership(groups metav1.APIGroupList, req *Requirements) *core.Pro
 			l := v.Metadata.Labels
 			name := v.Metadata.Name
 			if path == "/api/v1/configmaps" && (strings.HasPrefix(name, "rhai-installation-") || strings.HasPrefix(name, "rhai-run-") || l["rhai.redhat.com/installation-id"] != "") {
+				if name == "rhai-installation-reference" && v.Metadata.Namespace == "rhai-inference" && l["rhai.redhat.com/reference"] == "openshift-cpu" {
+					s.report.ReferenceReceipt = true
+				}
 				s.conflict("Installer record", v)
 				return
 			}

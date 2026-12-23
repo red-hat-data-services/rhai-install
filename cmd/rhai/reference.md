@@ -2,7 +2,7 @@
 
 # rhai command reference
 
-The picker and status use read-only live discovery by default. The live `install --dry-run` shows the proposed resources, images and outstanding checks. Add `--output FILE` to save a non-executable review. Use `--demo` for simulated execution. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
+The picker and status use read-only live discovery by default. The live `install --dry-run` shows the proposed resources, images and outstanding checks. Add `--output FILE` to save a non-executable review. For the unsigned [OpenShift experiment](packaging/reference.md), review `install --reference DIR --dry-run` and explicitly approve its digest to install. Use `--demo` for simulated execution. See the [walkthrough](README.md) for runnable examples and the [CLI design](../../docs/cli/cli-interface.md) for the proposed interface.
 
 ## Commands
 
@@ -16,7 +16,7 @@ The picker and status use read-only live discovery by default. The live `install
 | [`rhai convert`](#rhai-convert) | Rehearse a management-only handoff between OLM and Helm (--demo) |
 | [`rhai doctor`](#rhai-doctor) | Explain a fixture fault and its recovery options (--demo) |
 | [`rhai images`](#rhai-images) | Write an offline inventory of fixture image references (--demo) |
-| [`rhai install`](#rhai-install) | Preview RHAI Inference or simulate installation with --demo |
+| [`rhai install`](#rhai-install) | Preview Inference, install a private OpenShift reference or simulate with --demo |
 | [`rhai resume`](#rhai-resume) | Continue a run or refresh verification (--demo) |
 | [`rhai rollback`](#rhai-rollback) | Roll back a pending run or plan restoration of OLM management (--demo) |
 | [`rhai status`](#rhai-status) | Check a live OpenShift or Kubernetes target, or inspect demo status |
@@ -33,7 +33,7 @@ The picker and status use read-only live discovery by default. The live `install
 ```text
 Red Hat AI · read-only cluster discovery
 Run rhai to choose a kubeconfig context or rhai status to check the current target.
-Use rhai install --context NAME --dry-run for the RHAI Inference preview. Execution requires --demo and uses local fixtures.
+Use rhai install --context NAME --dry-run for the RHAI Inference preview. For a disposable OpenShift cluster, review the private experiment with rhai install --context NAME --reference DIR --dry-run. Use --demo for local fixtures.
 
 Usage:
   rhai [flags]
@@ -50,7 +50,7 @@ Examples:
 
 Getting started
   convert     Rehearse a management-only handoff between OLM and Helm (--demo)
-  install     Preview RHAI Inference or simulate installation with --demo
+  install     Preview Inference, install a private OpenShift reference or simulate with --demo
   status      Check a live OpenShift or Kubernetes target, or inspect demo status
   upgrade     Upgrade a release or change feature bundles (--demo)
 
@@ -254,31 +254,36 @@ Global Flags:
 ### rhai install
 
 ```text
-Preview RHAI Inference or simulate installation with --demo
+Preview Inference, install a private OpenShift reference or simulate with --demo
 
 Usage
   rhai install [flags]
 
-Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically.
+Use --context NAME --dry-run to inspect the default RHAI Inference CPU path. Add --output FILE to save a non-executable review. Use --demo --product rhai-inference without --dry-run for an offline Helm simulation. Approve in the terminal or supply --context and --yes. Missing cert-manager is included in the proposal automatically. On a disposable OpenShift 4.22 cluster, use --reference DIR --dry-run to review the private experiment. Replace --dry-run with --approve-reference DIGEST to create shared resources and a CPU model. No automatic rollback.
 
 Examples
   rhai install --context NAME --dry-run
+  rhai install --context NAME --reference DIR --dry-run
+  rhai install --context NAME --reference DIR --approve-reference sha256:DIGEST
   rhai --demo install --product rhai-inference --context demo-kind --dry-run --output review.json
   rhai --demo install --product rhai-inference --context demo-ocp --yes
   rhai --demo install --context demo-direct --release 3.7.1 --dry-run --format json
   rhai --demo install --context demo-gitops --release 3.7.1 --output gitops-plan.json
 
 Common options
-      --config string        read selection and dependency intent from YAML
-      --context string       kubeconfig context or demo fixture name
-      --demo                 use local fixtures without reading kubeconfig
-      --dry-run              inspect live prerequisites and proposed order, or
-                             preview a demo install
-      --enable stringArray   add this feature bundle (repeatable)
-  -h, --help                 help for install
-      --output string        save a new Inference review with --dry-run or a
-                             demo plan
-      --release string       target fixture release
+      --approve-reference string   install the reference on a clean test cluster
+                                   using the reviewed digest
+      --config string              read selection and dependency intent from YAML
+      --context string             kubeconfig context or demo fixture name
+      --demo                       use local fixtures without reading kubeconfig
+      --dry-run                    inspect live prerequisites and proposed
+                                   order, or preview a demo install
+      --enable stringArray         add this feature bundle (repeatable)
+  -h, --help                       help for install
+      --output string              save a new Inference review with --dry-run or
+                                   a demo plan
+      --reference string           directory of pinned unsigned OpenShift test inputs
+      --release string             target fixture release
 
 Automation
       --format string   result format (text or json) (default "text")

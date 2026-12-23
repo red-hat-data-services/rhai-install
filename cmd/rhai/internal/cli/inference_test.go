@@ -295,7 +295,7 @@ func TestInferenceProviderChoice(t *testing.T) {
 	}
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	chooseStatusAction(t, m, "View prerequisites")
-	requireContent(t, m.View().Content, "Live installation is unavailable", "> Review proposed installation")
+	requireContent(t, m.View().Content, "This review cannot install", "> Review proposed installation")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireContent(t, m.View().Content, "cannot install", "> Save review and exit")
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -334,6 +334,26 @@ func TestHelmSimulationCommands(t *testing.T) {
 		invoke(t, store, 0, "resume", "--context", name, "--run", a["runId"].(string))
 		if status := invoke(t, store, 0, "status", "--context", name); status["result"] != "verified" {
 			t.Fatal(status)
+		}
+	}
+}
+
+func TestReferenceFlagsFailClosed(t *testing.T) {
+	for _, args := range [][]string{
+		{"--reference", "dir", "--dry-run"},
+		{"--context", "target", "--approve-reference", "digest"},
+		{"--context", "target", "--reference", "dir", "--yes"},
+		{"--context", "target", "--reference", "dir", "--dry-run", "--approve-reference", "digest"},
+		{"--context", "target", "--reference", "dir", "--dry-run", "--demo"},
+		{"--context", "target", "--reference", "dir", "--approve-reference", "digest", "--registry", "other"},
+	} {
+		reader := &fakeReader{}
+		cmd := newCommand(nil, reader, false)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs(append([]string{"install", "--format", "json"}, args...))
+		if err := cmd.Execute(); !errors.Is(err, Exit(1)) || len(reader.calls) != 0 || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "REFERENCE_INPUT_INVALID") {
+			t.Fatal(args, err, out.String())
 		}
 	}
 }

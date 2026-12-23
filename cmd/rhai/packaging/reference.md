@@ -6,7 +6,7 @@ Use a clean, disposable OpenShift 4.22 test cluster with amd64 workers. This adm
 
 [Download the pinned inputs](README.md#get-the-inputs-once) first. Keep the same shell and work directory. Confirm that the Ingress Operator has accepted the externally managed `openshift-default` GatewayClass. Check for existing providers, serving APIs, releases and namespaces. Stop on conflicts. The cluster needs registry access and outbound access to Hugging Face. Review the OPT-125m license before downloading the weights.
 
-Run each block from the repository root in Bash. Set `ctx` to the exact test context. Inspect the generated manifests and the RBAC in the packaging directory before proceeding.
+Run the preparation block from the repository root in Bash. Then choose either the CLI or manual path. Set `ctx` to the exact test context. Inspect the generated manifests and the RBAC in the packaging directory before proceeding.
 
 ```bash
 set -eu
@@ -22,7 +22,40 @@ helm list --kube-context "$ctx" -A
 cluster get crds | grep -E 'cert-manager.io|serving.kserve.io' || true
 ```
 
-## Install shared and private infrastructure
+## Install with the CLI
+
+Use Kubernetes 1.35 with verified API server TLS. Keep the same context, package directory and CLI build between review and execution. The CLI verifies the [pinned input digests](../internal/reference/pins.txt), renders five Helm releases and checks the target for conflicting resources. This experiment requires a fresh target and a single accepted GatewayClass. The CLI does not adopt a manual deployment.
+
+```bash
+cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --dry-run --verbose
+```
+
+Review the cluster ID, user, resource list, shared changes and model license. The command above uses GET requests only. A successful review exits 0 and prints an approval digest. JSON includes `reference.approvalDigest`. A regular product preview, saved review or `--yes` cannot authorize this operation. A dry run does not prove write permissions, admission or available capacity.
+
+To install, use the printed command after review, or replace the placeholder below with the complete digest including `sha256:`.
+
+```bash
+cmd/rhai/bin/rhai install --context "$ctx" --reference "$out" --approve-reference 'REPLACE_WITH_REVIEWED_DIGEST'
+cmd/rhai/bin/rhai status --context "$ctx"
+```
+
+The CLI repeats discovery, checks the digest and creates resources in stages. It waits for the shared provider, issuer, private Gateway, serving APIs, controller, webhook trust and model readiness. It creates an internal DNS alias and records completion in `rhai-inference/rhai-installation-reference`. A receipt is observation evidence only. On success, skip to [testing the endpoint](#test-the-private-endpoint). The CLI does not send a prediction.
+
+If execution fails, inspect the reported stage, `helm list --kube-context "$ctx" -A --all` and namespace events. Keep partial resources for diagnosis. Automatic cleanup and resume are unavailable. A second install on an occupied target is blocked. Use a new disposable cluster for another attempt.
+
+### Test the executor locally
+
+Use the generated inputs with the test suite to exercise the approval boundary against a local TLS API and rehearse all stages using Helm client rendering and simulated API responses. These tests do not write to a real cluster.
+
+```bash
+RHAI_TEST_REFERENCE="$out" make test
+```
+
+## Manual alternative
+
+Use the following blocks only if you skipped CLI execution. They reproduce the individual steps without writing a CLI receipt.
+
+### Install shared and private infrastructure
 
 The quota prevents a LoadBalancer Service if the Gateway implementation ignores the ClusterIP annotation. The issuer creates a private CA for the experiment. Keep the CA private key in the cluster.
 
@@ -52,7 +85,7 @@ cluster -n rhai-inference get svc inference-gateway-openshift-default
 
 Confirm the Service is ClusterIP. Stop if the listener is public or the Gateway is unhealthy.
 
-## Install Inference Serving
+### Install Inference Serving
 
 The OpenShift controller watches API server TLS profiles and Routes. It also attempts cleanup of a model-specific image volume binding, even when the binding is absent. The namespaced cleanup role covers only that name. The pod mutation webhook is limited to the test namespace. Serving API webhooks apply cluster-wide.
 

@@ -86,9 +86,9 @@ rhai --demo install --product rhai-inference --dry-run --context demo-kind --out
 rhai --demo install --product rhai-inference --dry-run --context demo-ocp --output ocp.json
 ```
 
-**Live installation is unavailable in this build.** On a fresh cluster without an actionable blocker, choose **Review proposed installation** then **Save review and exit**, or exit without saving. Refreshing cannot supply a verified release.
+**The product preview cannot install a release.** On a fresh cluster without an actionable blocker, choose **Review proposed installation** then **Save review and exit**, or exit without saving. Refreshing cannot supply a verified release.
 
-For a working cluster experiment, see the [private OpenShift reference procedure](packaging/reference.md). The administrator installs it separately. When discovery finds a deployed KServe Helm record in `rhai-inference`, it can read the marked `rhai-models/opt-125m` InferenceService. The overview and `rhai status` show its Ready condition (`referenceModel` in JSON). A missing or unreadable model omits that observation. Ownership remains unverified and fresh installation stays blocked.
+For a working cluster experiment, see the [private OpenShift reference procedure](packaging/reference.md). An administrator can run `rhai install --context NAME --reference DIR --dry-run` with the pinned test directory. Replace `--dry-run` with `--approve-reference DIGEST` to install this unsigned experiment. On a matching fresh target, the TUI offers **Print test install review command and exit**. Replace `DIR` with the generated reference directory. The TUI stays read-only. When discovery finds a deployed KServe Helm record in `rhai-inference`, it can read the marked `rhai-models/opt-125m` InferenceService. The overview and `rhai status` show its Ready condition (`referenceModel` in JSON). A missing or unreadable model omits that observation. Ownership remains unverified and fresh installation stays blocked.
 
 For a read-only run against a real cluster, replace `NAME` with an explicit kubeconfig context. Fresh targets open directly on **Installation readiness**.
 
@@ -98,7 +98,7 @@ rhai install --context NAME --dry-run
 rhai install --context NAME --dry-run --format json --output review.json
 ```
 
-The preview follows the [proposed CPU path](https://github.com/red-hat-data-services/rhai-install/pull/63) for `rhai-inference` and its required `inference-serving` bundle. It proposes direct Helm, checks for reusable providers and uses HTTPRoute for serving. Discovery reads resource names and scopes from the advertised cert-manager and Gateway API v1 discovery endpoints. An API being served does not establish readiness, permission to use it or ownership. The CLI never provisions a provider or creates a Subscription.
+The preview follows the [proposed CPU path](https://github.com/red-hat-data-services/rhai-install/pull/63) for `rhai-inference` and its required `inference-serving` bundle. It proposes direct Helm, checks for reusable providers and uses HTTPRoute for serving. Discovery reads resource names and scopes from the advertised cert-manager and Gateway API v1 discovery endpoints. An API being served does not establish readiness, permission to use it or ownership. The preview never provisions a provider or creates a Subscription.
 
 Choose **Resolve prerequisites** to see what needs administrator action first. **!** marks a missing or blocked prerequisite, **+** a proposed change and **○** a pending check. **✓** marks completed checks and **✗** marks failures. Press **d** for technical details and **Esc** to return to the summary.
 
@@ -133,7 +133,7 @@ rhai --demo resume --context demo-ocp --run RUN_ID
 
 The OpenShift fixture assumes an accepted GatewayClass and rehearses cert-manager, an issuer, an HTTPS Gateway, KServe and the CPU runtime. The Kind fixture reuses existing providers and rehearses only KServe and the runtime. The Helm SDK uses example charts, in-memory releases and a fake Kubernetes client. Only local checkpoints persist. No cluster resources or CRDs are installed.
 
-Inspect an individual run with `rhai --demo status --context demo-ocp --run RUN_ID`. After an interruption, use the resume command shown by status. A committed simulation reports `verification: postCommitPending` until the second prediction. After commit, run resume once more in a separate invocation to repeat the synthetic prediction and reach `verified`. Readiness, image checks and prediction results use fixtures. Live installation still requires verified release inputs and a live executor. Adding `--dry-run` produces an incomplete review only.
+Inspect an individual run with `rhai --demo status --context demo-ocp --run RUN_ID`. After an interruption, use the resume command shown by status. A committed simulation reports `verification: postCommitPending` until the second prediction. After commit, run resume once more in a separate invocation to repeat the synthetic prediction and reach `verified`. Readiness, image checks and prediction results use fixtures. Product installation still requires verified release inputs. Adding `--dry-run` produces an incomplete review only.
 
 ## Install and verify the CLI
 
@@ -458,7 +458,7 @@ The suite also exercises interrupted runs, plan replacement after a blocked prev
 
 ## Prototype scope
 
-The CLI and TUI share a [read-only discovery interface](internal/cli/backend.go) and [inspection results](internal/core/discovery.go). The [live reader](internal/live) has no installer or recovery methods. The [demo backend](internal/mock) supplies synthetic release data, local state, lifecycle simulations and failure scenarios. The demo cannot prove cluster readiness. Helm execution, signed release resolution and workload probes remain future work.
+The CLI and TUI share a [read-only discovery interface](internal/cli/backend.go) and [inspection results](internal/core/discovery.go). The [live reader](internal/live) has no installer or recovery methods. The [demo backend](internal/mock) supplies synthetic release data, local state, lifecycle simulations and failure scenarios. The demo cannot prove cluster readiness. The [reference executor](internal/reference) uses the Helm SDK on an explicitly approved test target. Signed product release resolution and workload probes remain future work.
 
 ## Update the reference
 

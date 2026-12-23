@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 import tempfile
 
@@ -59,6 +60,9 @@ def main():
         stages = render.assemble(work, "openshift", images)
         configure(stages, images)
         args.output.mkdir()
+        for name in ("openshift-tls.yaml", "model-cleanup.yaml", "opt-125m.yaml"):
+            shutil.copyfile(render.HERE / name, args.output / name)
+        shutil.copyfile(work / render.CERT, args.output / render.CERT)
         values = {"crds": {"enabled": True}, "startupapicheck": {"enabled": False},
                   "global": {"leaderElection": {"namespace": "cert-manager"}}}
         for role, sha in render.JETSTACK.items():
