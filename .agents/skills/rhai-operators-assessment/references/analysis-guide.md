@@ -7,12 +7,10 @@ paths; derived feasibility, proposals, and runtime-proof gaps stay labeled.
 
 1. Establish operation (read-only vs report/index update), component, refs.
    Read-only requests never authorize writes. Consult the
-   [platform knowledge](platform-knowledge.md) for known subcomponent
-   structures, definitive examples, upstream rosters, and inventory
-   findings from the 2026-12 survey — verify at the current baseline
-   rather than re-deriving from scratch.
+   [platform knowledge](platform-knowledge.md) for assessment examples
+   and integration boundaries. Verify these against the chosen baseline.
 2. Discover constituents from current platform/module registrations and
-   active deployment paths. Inventory YAML/Markdown and repo maps are leads,
+   active deployment paths. Inventory records are leads,
    not allowlists or timeless composition proof. Include the module operator;
    exclude the umbrella platform operator as a subject but read it for
    composition, pins, and contracts.
@@ -64,10 +62,9 @@ paths; derived feasibility, proposals, and runtime-proof gaps stay labeled.
 
 ## Inventory soundness (reuse with verification)
 
-Reuse `docs/inventory/dependencies.{yaml,md}` and
-`docs/architecture/module-operator-repos.yaml` entries as leads. For every
-relied-on fact: verify aliases (normalize from source identity, not
-spelling), check selected-entry YAML/Markdown agreement, and compare against
+Start at [the inventory](../../../../docs/inventory/README.md). Follow only
+the relevant module, child, operator and provider files. Verify aliases
+using source identity. Compare each relied-on fact against
 the source baseline you actually assess. Record per-claim outcomes as
 `confirmed`, `stale` (valid at its old ref, changed since), `conflicting`
 (disagrees at a comparable baseline), or `unverified`. Distinguish stale-ref

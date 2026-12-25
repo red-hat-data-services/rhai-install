@@ -1,0 +1,9 @@
+purpose: Reconcile TrainJobs and their runtime templates.
+provides:
+- clustertrainingruntimes.trainer.kubeflow.org
+- optimizationjobs.trainer.kubeflow.org
+- trainingruntimes.trainer.kubeflow.org
+- trainjobs.trainer.kubeflow.org
+coverage:
+  provides: complete
+upstream: kubeflow/trainer

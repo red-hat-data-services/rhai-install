@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RHAI modules",
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "apis": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9.-]+$"},
+      "uniqueItems": true
+    },
+    "coverage": {"enum": ["complete", "partial", "unknown"]},
+    "dependency": {
+      "type": "object",
+      "required": ["requirement"],
+      "properties": {
+        "requirement": {"enum": ["required", "conditional", "optional"]},
+        "when": {"$ref": "#/$defs/text"}
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"requirement": {"const": "conditional"}}},
+      "then": {"required": ["when"]}
+    },
+    "resources": {
+      "anyOf": [
+        {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true, "minItems": 1},
+        {"type": "null"}
+      ]
+    },
+    "webhook": {
+      "type": "object",
+      "required": ["type", "intercepts", "targets", "description"],
+      "properties": {
+        "type": {"enum": ["mutating", "validating", "conversion"]},
+        "intercepts": {"$ref": "#/$defs/resources"},
+        "targets": {"$ref": "#/$defs/resources"},
+        "description": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": ["managementAPIs", "dependencies", "consumes", "webhooks", "images", "coverage"],
+  "properties": {
+    "managementAPIs": {"$ref": "#/$defs/apis"},
+    "dependencies": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"},
+      "additionalProperties": {"$ref": "#/$defs/dependency"}
+    },
+    "consumes": {"$ref": "#/$defs/apis"},
+    "webhooks": {"type": "array", "items": {"$ref": "#/$defs/webhook"}, "uniqueItems": true},
+    "images": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^RELATED_IMAGE_[A-Z0-9_]+$"},
+      "uniqueItems": true
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["components", "provides", "webhooks", "images"],
+      "properties": {
+        "components": {"$ref": "#/$defs/coverage"},
+        "provides": {"$ref": "#/$defs/coverage"},
+        "webhooks": {"$ref": "#/$defs/coverage"},
+        "images": {"$ref": "#/$defs/coverage"}
+      },
+      "additionalProperties": false
+    },
+    "note": {"$ref": "#/$defs/text"}
+  },
+  "additionalProperties": false
+}

@@ -242,3 +242,7 @@ chart + installer stages (feasible but not the constraint).
 
 Performed checks: RBAC surface and manifest structure read from source;
 sub-component CR types identified from RBAC markers and API types.
+
+The survey counted five parts, including metering and the Envoy/Kuadrant/Istio integration. The controllers managed user resources across more than 38 API groups.
+
+[December 11 installation evidence](../../inventory/operators/ai-gateway-module-operator.md)

@@ -1,0 +1,57 @@
+managementAPIs:
+- trainers.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: conditional
+    when: chart-declared dependency path of the JobSet installation (trainer source relies on service CA/OLM
+      certificate wiring)
+  job-set:
+    requirement: required
+    when: TrainJob scheduling uses the JobSet API
+consumes:
+- jobsets.jobset.x-k8s.io
+webhooks:
+- type: mutating
+  intercepts:
+  - trainjobs.trainer.kubeflow.org
+  targets:
+  - trainjobs.trainer.kubeflow.org
+  description: Default runtime-patch timestamps on TrainJobs.
+- type: validating
+  intercepts:
+  - clustertrainingruntimes.trainer.kubeflow.org
+  targets:
+  - clustertrainingruntimes.trainer.kubeflow.org
+  description: Validate ClusterTrainingRuntime on create/update.
+- type: validating
+  intercepts:
+  - optimizationjobs.trainer.kubeflow.org
+  targets:
+  - optimizationjobs.trainer.kubeflow.org
+  description: Validate OptimizationJob on create.
+- type: validating
+  intercepts:
+  - trainingruntimes.trainer.kubeflow.org
+  targets:
+  - trainingruntimes.trainer.kubeflow.org
+  description: Validate TrainingRuntime on create/update, including replicated-job containers.
+- type: validating
+  intercepts:
+  - trainjobs.trainer.kubeflow.org
+  targets:
+  - trainjobs.trainer.kubeflow.org
+  description: Validate TrainJob, rejecting DRA introduction without the feature gate, immutable trainer/initializer
+    fields and runtime mismatches.
+images:
+- RELATED_IMAGE_ODH_TH_TORCH_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_TH_TORCH_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_TH_TORCH_ROCM_PY312_IMAGE
+- RELATED_IMAGE_ODH_TRAINER_IMAGE
+- RELATED_IMAGE_ODH_TRAINER_OPERATOR_IMAGE
+- RELATED_IMAGE_RHAII_MODEL_OPT_CUDA_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete

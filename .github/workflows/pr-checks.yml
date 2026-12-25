@@ -72,19 +72,17 @@ jobs:
             docs/**/*.md
             .agents/**/*.md
 
-      - name: Install YAML linter
-        run: |
-          python3 -m venv "$RUNNER_TEMP/yamllint"
-          "$RUNNER_TEMP/yamllint/bin/python" -m pip install yamllint==1.37.1
-
       - name: Lint YAML
-        run: git ls-files -z -- '*.yaml' '*.yml' | xargs -0 -r "$RUNNER_TEMP/yamllint/bin/yamllint" --strict
+        run: git ls-files -z -- '*.yaml' '*.yml' | xargs -0 -r pipx run --spec yamllint==1.37.1 yamllint --strict
 
       - name: Check JSON syntax
         run: git ls-files -z -- '*.json' | xargs -0 -r -n 1 python3 -m json.tool > /dev/null
 
-      - name: Validate dependency inventory and skill metadata
-        run: '"$RUNNER_TEMP/yamllint/bin/python" .github/scripts/validate-repo-data.py'
+      - name: Validate inventories and skill metadata
+        run: pipx run uv run .github/scripts/validate-repo-data.py
+
+      - name: Test inventory validation
+        run: pipx run uv run .github/scripts/test_inventory.py
 
       - name: Lint GitHub Actions workflows
         run: |

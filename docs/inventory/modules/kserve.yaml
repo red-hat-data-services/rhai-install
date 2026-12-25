@@ -1,0 +1,190 @@
+managementAPIs:
+- kserves.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: conditional
+    when: non-OpenShift Kubernetes (XKS) certificate path, or the chart-declared dependency path for LWS/JobSet/RHCL
+      installs
+  cluster-observability-operator:
+    requirement: conditional
+    when: Perses observability dashboards for KServe
+  gateway-api:
+    requirement: conditional
+    when: XKS Gateway API CRDs, installed by the cloud manager
+  job-set:
+    requirement: conditional
+    when: 'chart profile enables the JobSet dependency (default profile: enabled)'
+  lws:
+    requirement: conditional
+    when: WideEP multi-node LLMInferenceService deployments (leaderWorkerSet dependency)
+  opentelemetry-product:
+    requirement: conditional
+    when: Cluster Observability Operator installed via the chart dependency path, which declares OpenTelemetry
+  rhcl:
+    requirement: conditional
+    when: 'components.kserve.dependencies.rhcl: MaaS/gateway AuthPolicy and OCSF audit enforcement'
+  sail-operator:
+    requirement: conditional
+    when: XKS inference gateway through Istio; the cloud manager installs the Sail operator
+consumes:
+- certificates.cert-manager.io
+- gateways.gateway.networking.k8s.io
+- httproutes.gateway.networking.k8s.io
+- issuers.cert-manager.io
+- leaderworkersets.leaderworkerset.x-k8s.io
+- persesdashboards.perses.dev
+webhooks:
+- type: conversion
+  intercepts:
+  - llminferenceserviceconfigs.serving.kserve.io
+  targets:
+  - llminferenceserviceconfigs.serving.kserve.io
+  description: Convert LLMInferenceServiceConfig between its two declared API forms.
+- type: conversion
+  intercepts:
+  - llminferenceservices.serving.kserve.io
+  targets:
+  - llminferenceservices.serving.kserve.io
+  description: Convert LLMInferenceService between its two declared API forms.
+- type: mutating
+  intercepts:
+  - inferencegraphs.serving.kserve.io
+  targets:
+  - inferencegraphs.serving.kserve.io
+  description: null
+- type: mutating
+  intercepts:
+  - inferenceservices.serving.kserve.io
+  targets:
+  - inferenceservices.serving.kserve.io
+  description: Default InferenceService fields on create/update, including hardware-profile and connection
+    injection.
+- type: mutating
+  intercepts:
+  - llminferenceservices.serving.kserve.io
+  targets:
+  - llminferenceservices.serving.kserve.io
+  description: Set local-model cache labels and apply hardware-profile/connection settings on LLMInferenceService.
+- type: mutating
+  intercepts:
+  - pods
+  targets:
+  - pods
+  description: Patch InferenceService predictor and kernel-cache workload pods from the serving configuration.
+- type: validating
+  intercepts:
+  - accounts.nim.opendatahub.io
+  - inferencegraphs.serving.kserve.io
+  - inferenceservices.serving.kserve.io
+  - llminferenceservices.serving.kserve.io
+  targets:
+  - accounts.nim.opendatahub.io
+  - inferencegraphs.serving.kserve.io
+  - inferenceservices.serving.kserve.io
+  - llminferenceservices.serving.kserve.io
+  description: null
+- type: validating
+  intercepts:
+  - clusterservingruntimes.serving.kserve.io
+  - servingruntimes.serving.kserve.io
+  targets:
+  - clusterservingruntimes.serving.kserve.io
+  - servingruntimes.serving.kserve.io
+  description: Validate ServingRuntime and ClusterServingRuntime on create/update.
+- type: validating
+  intercepts:
+  - inferencegraphs.serving.kserve.io
+  targets:
+  - inferencegraphs.serving.kserve.io
+  description: Validate InferenceGraph on create/update.
+- type: validating
+  intercepts:
+  - inferenceservices.serving.kserve.io
+  targets:
+  - inferenceservices.serving.kserve.io
+  description: Validate InferenceService on create/update.
+- type: validating
+  intercepts:
+  - kernelcachecaptures/status.serving.kserve.io
+  targets:
+  - kernelcachecaptures.serving.kserve.io
+  description: Require a matching reporter on KernelCacheCapture status, rejecting terminal updates except
+    an annotation-gated retry.
+- type: validating
+  intercepts:
+  - llminferenceserviceconfigs.serving.kserve.io
+  targets:
+  - llminferenceserviceconfigs.serving.kserve.io
+  description: Validate LLMInferenceServiceConfig on create/update/delete.
+- type: validating
+  intercepts:
+  - llminferenceservices.serving.kserve.io
+  targets:
+  - llminferenceservices.serving.kserve.io
+  description: Validate LLMInferenceService on create/update.
+- type: validating
+  intercepts:
+  - localmodelcaches.serving.kserve.io
+  targets:
+  - localmodelcaches.serving.kserve.io
+  description: Validate LocalModelCache on create/update/delete.
+- type: validating
+  intercepts:
+  - trainedmodels.serving.kserve.io
+  targets:
+  - trainedmodels.serving.kserve.io
+  description: Validate TrainedModel on create/update.
+images:
+- RELATED_IMAGE_ODH_GUARDRAILS_DETECTOR_HUGGINGFACE_RUNTIME_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_AGENT_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_AUTOGLUON_SERVER_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_LLMISVC_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_LOCALMODELNODE_AGENT_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_LOCALMODEL_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_MODULE_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_ROUTER_IMAGE
+- RELATED_IMAGE_ODH_KSERVE_STORAGE_INITIALIZER_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_KV_PVC_EVICTOR_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_ROUTER_DISAGG_SIDECAR_IMAGE
+- RELATED_IMAGE_ODH_LLM_D_ROUTER_ENDPOINT_PICKER_IMAGE
+- RELATED_IMAGE_ODH_MLSERVER_CUDA_IMAGE
+- RELATED_IMAGE_ODH_MLSERVER_IMAGE
+- RELATED_IMAGE_ODH_MODELEXPRESS_IMAGE
+- RELATED_IMAGE_ODH_MODELEXPRESS_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_MODEL_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_MODEL_SERVING_API_IMAGE
+- RELATED_IMAGE_ODH_OPENVINO_MODEL_SERVER_IMAGE
+- RELATED_IMAGE_ODH_UBI_MICRO_IMAGE
+- RELATED_IMAGE_OSC_STORAGE_HELPER_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_PZ_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CPU_PZ_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_OMNI_CUDA_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE
+- RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: partial
+  images: complete
+note: The selected paths exclude the removed WVA/KEDA integration. The model-controller pin was unavailable
+  and the fetch used an unpinned branch. Unresolved effects include InferenceGraph mutation, validation
+  of NIM accounts, InferenceGraph, InferenceService and LLMInferenceService, and the model-controller
+  pods hook merged with the known predictor/kernel-cache description.

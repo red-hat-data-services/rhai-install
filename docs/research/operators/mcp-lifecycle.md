@@ -88,3 +88,7 @@ Chart-only today: not-equivalent; Replacement: undetermined; Confidence: medium.
 - Storage-version migration mechanics.
 - TLS transient-fallback behavior.
 Performed checks: controller registration surface read from source.
+
+The survey listed opendatahub-io/mcp-lifecycle as the product-side project. The upstream controller and module wrapper require separate evaluation.
+
+[December 11 installation evidence](../../inventory/operators/mcp-lifecycle-module-operator.md)

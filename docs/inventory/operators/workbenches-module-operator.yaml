@@ -1,0 +1,60 @@
+role: module
+module: workbenches
+purpose: Deploy notebook controllers and admission webhooks that check user authority.
+instances: Notebooks (kubeflow), Workspaces
+platformInputs:
+  applicationsNamespace: read
+  monitoringNamespace: unused (static NP list)
+  platformType: projected via spec.platform
+  gatewayDomain: projected via spec.gatewayDomain/ingresses
+  trustedCA: operand conventions
+  auth: unused
+  siblings: unused
+duties:
+  continuous: drift over 13 kinds, handshake requeues, notebook admission webhooks (connection + hardware
+    injection)
+  finite: namespace bootstrap, TLS bootstrap
+dscField: spec.components.workbenches
+moduleCR: components.platform.opendatahub.io/v1alpha1 Workbenches default-workbenches
+handler: internal/controller/modules/workbenches
+packaging: helm-chart
+operatorRepo: opendatahub-io/workbenches-operator
+shippedManifests: red-hat-data-services/workbenches-operator rhoai-3.6@ccf94655 charts/operator
+operandImageGroups:
+  notebook-controllers:
+  - RELATED_IMAGE_ODH_WORKBENCHES_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCHES_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_NOTEBOOK_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_KF_NOTEBOOK_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  jupyter-workbenches:
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_C9S_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_BASELINE_CPU_PY312_C9S_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_ROCM_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_DATASCIENCE_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_CUDA_PY312_IMAGE
+  codeserver-workbenches:
+  - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_BASELINE_CPU_PY312_C9S_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_MINIMAL_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_DATASCIENCE_CPU_PY312_IMAGE
+  pipeline-runtimes:
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_BASELINE_CPU_PY312_C9S_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_MINIMAL_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_DATASCIENCE_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_CUDA_PY312_IMAGE
+  notInjected:  # resolved from the module operator's own digest-pinned params.env fallback
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_C9S_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_ROCM_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_ROCM_PY312_IMAGE
+  - RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TRUSTYAI_CPU_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_ROCM_PY312_IMAGE
+  - RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_ROCM_PY312_IMAGE
+analyzedRef: main@2a03966
+historicalVerdict: controller-stays

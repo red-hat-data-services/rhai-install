@@ -1,0 +1,58 @@
+managementAPIs:
+- workbenches.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: conditional
+    when: webhook serving certificates where the OpenShift service CA is unavailable (TLS auto-detect falls
+      back to cert-manager)
+consumes:
+- apiservers.config.openshift.io
+- hardwareprofiles.infrastructure.opendatahub.io
+- imagestreams.image.openshift.io
+webhooks:
+- type: mutating
+  intercepts:
+  - notebooks.kubeflow.org
+  targets:
+  - notebooks.kubeflow.org
+  description: Apply annotation-selected hardware profiles and inject connection envFrom into Notebooks.
+- type: validating
+  intercepts:
+  - workspacekinds.kubeflow.org
+  targets:
+  - workspacekinds.kubeflow.org
+  description: null
+- type: validating
+  intercepts:
+  - workspaces.kubeflow.org
+  targets:
+  - workspaces.kubeflow.org
+  description: null
+images:
+- RELATED_IMAGE_ODH_KF_NOTEBOOK_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+- RELATED_IMAGE_ODH_NOTEBOOK_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_PIPELINE_RUNTIME_DATASCIENCE_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_PIPELINE_RUNTIME_MINIMAL_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_PIPELINE_RUNTIME_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_PIPELINE_RUNTIME_TENSORFLOW_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCHES_CONTROLLER_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCHES_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_DATASCIENCE_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_CODESERVER_MINIMAL_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_DATASCIENCE_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CPU_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_MINIMAL_ROCM_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_PYTORCH_LLMCOMPRESSOR_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_TENSORFLOW_CUDA_PY312_IMAGE
+- RELATED_IMAGE_ODH_WORKBENCH_JUPYTER_UNIVERSAL_CPU_PY312_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: partial
+  images: complete
+note: The pinned Workspaces controller repository was unavailable. Rules come from the in-tree copy.
+  Handler descriptions remain unresolved.

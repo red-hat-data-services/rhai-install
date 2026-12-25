@@ -7,7 +7,7 @@ role: migration design proposal
 
 # Migrating RHOAI Modular Operator Components to the New Installer
 
-> **Direction update, 2026-12-15:** Migration now targets independent products composed from explicitly scoped lifecycle units rather than reconstruction of one RHAI platform. [ADR 0004](../adr/0004-product-scoped-installation.md) requires removal of the RHAI Operator and module operators from the target, customer-owned infrastructure integrations by default, and product-specific status. The [Product and feature bundle pilot](../pilot-proposal.md) uses Model serving on OpenShift for OLM migration and rollback. Inference serving and Agent sandboxing exercise portable xKS deployments. The ownership, data, fencing, and recovery mechanics below remain required, but every source responsibility must be mapped to a target product, managed unit, customer-owned integration, or explicit retirement decision.
+> **Direction update, 2026-12-19.** [ADR 0009](../adr/0009-product-composition-and-release-model.md) proposes fixed product bindings and qualified runtime choices. [ADR 0004](../adr/0004-product-scoped-installation.md) removes the privileged assembly controllers from the target. Map each source responsibility to a product component, a customer-owned integration or an explicit retirement decision. The [pilot](../pilot-proposal.md) tests migration with Model serving on OpenShift. [ADR 0005](../adr/0005-same-minor-olm-helm-conversion.md) limits same-minor conversion to management changes. Select new runtimes in a separate operation.
 
 ## How to review this document
 
@@ -19,7 +19,7 @@ This document defines the considerations, engineering process, runtime handoff, 
 
 It covers two related changes:
 
-1. **Product engineering migration:** assign current packaging, lifecycle, configuration, status, and ownership responsibilities to product compositions with explicitly scoped managed units, customer-owned integrations, or explicit retirement decisions.
+1. **Product engineering migration:** assign current packaging, lifecycle, configuration, status, and ownership responsibilities to product components with explicit deployment ownership, customer-owned integrations, or explicit retirement decisions.
 2. **Customer installation migration:** transfer a live OLM-managed installation to selected target products without losing the workloads, APIs, data, configuration, or stable endpoints that each migration contract promises to preserve.
 
 These are not ordinary chart conversions. The work must replace every responsibility currently performed by the modular operator and safely transfer ownership of live resources.
@@ -59,7 +59,7 @@ For every supported API, configuration field, name, endpoint, data set, and beha
 
 ### 3.4 Enforce one writer
 
-The old modular operator and new component manager must never write the same field or shared resource concurrently. Coexistence is permitted only for disjoint ownership or read-only validation. Installer processes also require exclusive mutation rights for every affected installation and shared dependency. Kubernetes Leases, fencing epochs, and journal compare-and-swap prevent a competing or stale installer from advancing the handoff.
+The old modular operator and new component manager must never write the same field or shared resource concurrently. Coexistence is permitted only for disjoint ownership or read-only validation. [Leases coordinate installer runners](installer-architecture.md#lease-loss-and-takeover). Each ownership transfer also requires evidence that the old manager and outstanding writes can no longer affect the transferred fields.
 
 ### 3.5 Derive progress from durable state
 
@@ -75,7 +75,7 @@ Target products and feature bundles have different dependency and ownership boun
 
 ### 3.8 Bind execution to reviewed intent
 
-A saved plan is a proposal, not authorization. Guided confirmation, `--yes`, and separated approval bind to the plan's canonical digest and are recorded with distinct approval modes. `--yes` is self-approval; independent review requires a separately supplied digest or trusted attestation. Editing or replacing a saved plan changes its digest and invalidates the approval before any ownership or workload mutation. [Approval record](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation)
+Saving a plan grants no execution privileges. Direct confirmation, `--yes` and an externally supplied plan digest have distinct [approval modes](../cli/cli-automation-and-recovery.md#choose-how-to-run-an-operation). For independent review, supply the approved digest separately. A mismatch blocks ownership and workload changes.
 
 ### 3.9 Start installer integration at Technology Preview
 
@@ -237,19 +237,19 @@ The installation migration uses these durable checkpoints:
 - `committed`: target ownership for the complete installation is final and source cleanup may proceed or be retried.
 - `rolled_back`: source ownership and workload behavior are restored and verified.
 
-A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. The earlier [RHOAI 3.7 hybrid proposal](rhoai-3.7-hybrid-management-decision.md) identified 3.7 as the first planned use of such a state, but [ADR 0004](../adr/0004-product-scoped-installation.md) supersedes that commitment. If a separate release decision selects a hybrid bridge, that release record must explicitly define and qualify its manager map for fresh and upgraded installations; the earlier proposal's map is not assumed.
+A failed or interrupted run retains its last completed checkpoint and component-level journal steps. It does not invent a separate failure checkpoint. A partially migrated installation is transient and cannot be committed as a supported steady state unless its target release record explicitly defines and qualifies that mixed-management state. The earlier [RHOAI 3.7 hybrid proposal](rhoai-3.7-hybrid-management-decision.md) identified 3.7 as the first planned use of such a state, but [ADR 0004](../adr/0004-product-scoped-installation.md#treat-migration-as-a-product-transition) leaves any bridge to a separate release decision. If a separate release decision selects a hybrid bridge, that release record must explicitly define and qualify its manager map for fresh and upgraded installations; the earlier proposal's map is not assumed.
 
 ### 8.1 Saved-plan workflow
 
-Use the [saved-plan workflow](../cli/cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval and the [CI walkthrough](../cli/cli-walkthrough.md#review-and-apply-from-ci) for commands. Guided and unattended handoffs produce the same plan and run records. Before recording `prepared`, the direct executor verifies the approved digest, revalidates the cluster and acquires the required Leases and fencing epochs. Recovery reacquires those Leases and checks fresh fencing epochs against the recorded run.
+Use the [saved-plan workflow](../cli/cli-automation-and-recovery.md#saved-plans-and-ci-workflow) for approval and the [CI walkthrough](../cli/cli-walkthrough.md#review-and-apply-from-ci) for commands. Guided and unattended handoffs produce the same plan and run records. Before recording `prepared`, the direct executor verifies the approved digest, revalidates the cluster and acquires the required Leases and fencing epochs. Before recovery writes, follow [Lease loss and takeover](installer-architecture.md#lease-loss-and-takeover), reacquire the Leases and check fresh epochs against the recorded run.
 
 ### 8.2 Direct and GitOps execution
 
 Direct execution and GitOps use the same migration contract, canonical plan model, checkpoints, and postconditions. The direct executor acquires the required Leases and advances the journal through the shared core.
 
-For GitOps, follow the [shared execution contract](../cli/cli-automation-and-recovery.md#gitops-execution) for rendering, initialization and authorization. The customer GitOps controller owns chart-rendered fields. The authorizer creates a short-lived Job only for an eligible stage. It acquires the required Leases, checks fencing epochs, performs one idempotent action and records the durable result with `resourceVersion` compare-and-swap. Rollback requires a reviewed stage change from an eligible checkpoint with verified recovery prerequisites.
+For GitOps, [review the rendered change in Git](../cli/cli-automation-and-recovery.md#gitops-execution). An administrator or CI runner uses its own credentials and the same finite executor to initialize the journal before sync and perform the declared handoffs and migrations. Recheck the approved plan digest, cluster identity, Leases, epochs and journal at each step. Record results with `resourceVersion` compare-and-swap. Roll back only from an eligible checkpoint with verified prerequisites.
 
-Leases, fencing epochs, and observed journal fields are operational state. The GitOps application must not prune them or overwrite them from Git. Git contains the desired run ID, plan digest, and approved stage rather than pretending that live coordination state is declarative desired state.
+Argo CD owns the chart-rendered fields. Keep Leases, fencing epochs, the journal and finite lifecycle fields outside reconciliation and pruning. Hold sync until each handoff permits it and verify observed sync before advancing.
 
 ## 9. DSC and DSCI compatibility
 
@@ -345,7 +345,9 @@ Component, installer, QE, security, support, and product owners approve the evid
 
 One installer run executes the following sequence across every selected component and atomic dependency group. It may process groups in dependency order, but it has one source-installation commit point. The approved plan can request a pause there for a separate decision.
 
-When one source RHOAI installation maps to more than one target product, the plan contains an aggregate transition manifest: the pinned source identity; every target product release and installation identity; the responsibility mapping; all installation and provider Lease scopes; aggregate verification; and rollback actions for every target. Each target installation record remains pending under that transition. After aggregate verification, one compare-and-swap commit decision and monotonic epoch in the aggregate transition record closes the shared rollback window atomically; target records then finalize idempotently with that epoch. Status reports a committed transition as `finalizing_records` and blocks new lifecycle work and source cleanup until every target record verifies the epoch. A replacement runner resumes partial fan-out. Before that decision, a failure restores every target and the source graph; no target closes its rollback window independently. A release may instead qualify separate migrations only when the source manager can remain authoritative for the unmigrated responsibilities without overlapping target ownership.
+When one source RHOAI installation maps to several target products, the plan pins the source and every target release and installation ID. Its aggregate transition manifest maps responsibilities, lists all installation and provider Leases, and defines verification and rollback for every target.
+
+Use [one aggregate commit](installer-architecture.md#aggregate-commit). All target records stay pending until the shared decision. If rollback wins, `rolling_back` blocks commit for every target, including after an interruption. Follow the [writer recovery procedure](#17-rollback-and-commit-point) to restore the source. A release may qualify separate migrations only when the source manager can retain the responsibilities still in its scope without overlapping target ownership.
 
 ### 12.1 Discover
 
@@ -379,7 +381,7 @@ No mutation occurs until validation succeeds.
 - Verify the documented restore procedure.
 - Verify that the pinned source operator and all artifacts needed to resume OLM reconciliation are available by digest.
 - Rehearse or prove the component rollback steps that restore source-compatible ownership, APIs, and data state without a backup restore.
-- Before fencing a continuous duty, arm a runner-independent recovery mechanism with the approved restoration inputs and authority to follow the [per-writer rollback procedure](#17-rollback-and-commit-point). Budget for detecting runner loss, taking over the Lease, restoring ownership and resuming reconciliation within the declared maximum pause. Fence expiry alone must never enable writes. If recovery cannot meet the bound, qualify an atomic takeover or temporary writer before proceeding. Otherwise block migration before mutation.
+- Before fencing a continuous duty, arm a runner-independent recovery mechanism with the approved restoration inputs and authority to follow the [per-writer rollback procedure](#17-rollback-and-commit-point). Budget for detecting runner loss, excluding the old writer and accounting for late requests, taking over the Lease, restoring ownership and resuming reconciliation within the declared maximum pause. Fence expiry alone must never enable writes. If recovery cannot meet the bound, qualify an atomic takeover or temporary writer before proceeding. Otherwise block migration before mutation.
 - Record the `prepared` checkpoint only after the reviewed plan and rollback prerequisites are durable.
 
 ### 12.4 Prepare compatible APIs and the suspended target manager
@@ -436,7 +438,9 @@ Verify:
 - Direct or GitOps convergence.
 - Diagnostics and support-bundle completeness.
 
-Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. A direct run commits automatically unless the approved plan requests a pause for `rhai commit` or `rhai rollback`. For one target installation, record `committed` only after checking the required Leases and rechecking fresh aggregate evidence, fencing, journal state, and live ownership. For one source transition with several targets, first compare-and-swap the aggregate decision and commit epoch, then idempotently finalize each target record with that epoch; partial finalization is `committed · finalizing_records`, not a new rollback window. Reacquire Leases if the run paused.
+Record component verification as journal steps. Record the installation-level `verified` checkpoint only after every selected component and shared service passes all required postconditions and independent workload evidence. A direct run commits automatically unless the approved plan requests a pause for `rhai commit` or `rhai rollback`. Reacquire Leases after a pause. Before committing, recheck all required Leases, fresh verification evidence, fencing, journal state and live ownership.
+
+For multiple targets, follow the [aggregate commit protocol](installer-architecture.md#aggregate-commit). Only a pending transition can commit. If the state is `rolling_back`, continue source recovery even when the last checkpoint was `verified`. After commit, finish every target record at the same epoch. While status shows `committed · finalizing_records`, block new lifecycle operations and source cleanup.
 
 ### 12.10 Clean up
 
@@ -536,7 +540,7 @@ Wave order may change based on the dependency graph, but shared services and fin
 
 Rollback from `prepared`, `adopted` or `verified` uses each writer's durable state and observed activity. An installation checkpoint alone cannot tell which writers moved. The independent recovery mechanism uses the same procedure after runner loss.
 
-1. Reconcile the journal, handoff records and live state. Hold all required Leases, taking over expired ones under the [Lease recovery rules](installer-architecture.md#116-installation-record-and-migration-journal). Claim recovery with compare-and-swap on each affected record, preserving observed state and pending fences while binding the current epoch. This excludes further forward transitions. If activation won a race, reread the state and handle the active target.
+1. Reconcile the journal, handoff records and live state. Hold all required Leases, taking over expired ones under the [Lease recovery rules](installer-architecture.md#lease-loss-and-takeover). For multiple targets, first move the [aggregate transition](installer-architecture.md#aggregate-commit) from `pending` to `rolling_back` or confirm that this run already did so. Stop if it committed. Claim recovery with compare-and-swap on each affected writer record, preserving observed state and pending fences while binding the current epoch. This excludes further forward transitions. If activation won a race, reread the state and handle the active target.
 2. Process dependent writers in rollback order. Keep each target suspended or fenced during restoration. For GitOps, use the approved recovery declarations and verify observed sync before enabling the restored writer.
 
    | Writer state | Required action |
@@ -590,8 +594,7 @@ Each lane verifies:
 - Configuration fidelity.
 - Single-writer enforcement.
 - Competing-operation rejection for every required Lease scope.
-- Lease-renewal loss, fencing-epoch mismatch, and journal compare-and-swap failure stop a stale writer before its next mutation.
-- Replacement-runner recovery reconciles live state with the last durable journal step before an expired Lease is taken over.
+- On detected Lease loss, epoch mismatch or journal conflict, stop issuing writes. Delay a request until after the last successful check and verify that replacement waits for exclusion and reconciliation. Test stale writes against the updated journal and each handoff record separately.
 - Inject runner loss before and after the source fence takes effect, before recording `quiesced`, during partial ownership transfer and after recording restoration but before re-enabling the source. Prove the independent recovery path meets the original pause deadline without dual writers.
 - Roll back a `prepared` installation and a mixed set of writers. Verify stale epochs and illegal transitions fail, recovery excludes forward activation, source ownership is restored before writes resume and repeated rollback is idempotent.
 - Least-privileged target RBAC.
@@ -613,7 +616,7 @@ A component is considered migrated only when:
 - Adoption preserves APIs, data, endpoints, identity, and supported customization.
 - CRD, webhook, data, finalizer, and ownership transitions pass all source lanes.
 - In-place resume and rollback pass from every pre-commit checkpoint without restoring application data, the source operator reconciles after rollback, and repeated commit and rollback are idempotent.
-- The shared core rejects a missing or mismatched plan approval, a competing Lease holder, and a stale fencing epoch before unsafe writes.
+- The shared core rejects missing or mismatched approval, a competing Lease holder and a detected stale epoch. Recovery accounts for writes sent after the last successful check.
 - Runtime RBAC is narrower than or equal to the justified component scope.
 - Product health, diagnosis, mirroring, and support workflows include the component.
 - The release qualification matrix passes with the component selected and omitted.
@@ -647,7 +650,7 @@ Each component contributes the following evidence to its review:
 - RBAC comparison.
 - Dependency and shared-service map.
 - Automated clean-install, adoption, upgrade, interruption, rollback, and uninstall results.
-- Canonical plan digest and recorded approval mode, Lease and fencing-epoch traces, and durable journal transitions for the tested run. Include the independent approval digest or attestation for a separately approved plan.
+- Canonical plan digest and recorded approval mode, Lease and fencing-epoch traces, and durable journal transitions for the tested run. For a separately reviewed plan, include the independently supplied digest.
 - Direct and staged GitOps results showing equivalent checkpoints, postconditions, and final supported state.
 - Data and endpoint fidelity report.
 - Timestamped continuous workload-probe evidence covering the interval before the first cluster mutation or source Git change, target preparation, fencing, handoff, target verification, interruption, rollback, restored source reconciliation, commit, and cleanup where applicable.
@@ -664,7 +667,7 @@ This evidence is versioned with the migration contract so a later release can re
 
 **The old and new controllers fight.** Implement verified fencing, stable field managers, and single-writer assertions.
 
-**A competing or stale installer continues mutating.** Acquire every required Lease in deterministic order, verify fencing epochs before each stage, use journal `resourceVersion` preconditions, and stop immediately when renewal or compare-and-swap fails.
+**A competing or stale installer continues mutating.** A Lease check can race with the next write. [Exclude the previous executor](installer-architecture.md#lease-loss-and-takeover), reconcile outstanding writes and verify the writer handoff before continuing.
 
 **An edited plan inherits an earlier approval.** Canonically digest executable plan content; a separately reviewed saved plan requires its independently supplied approval to match that exact digest.
 

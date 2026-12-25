@@ -1,0 +1,8 @@
+purpose: Reconcile Spark applications, schedules and SparkConnect servers.
+provides:
+- scheduledsparkapplications.sparkoperator.k8s.io
+- sparkapplications.sparkoperator.k8s.io
+- sparkconnects.sparkoperator.k8s.io
+coverage:
+  provides: complete
+upstream: kubeflow/spark-operator

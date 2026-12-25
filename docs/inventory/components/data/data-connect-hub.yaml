@@ -1,0 +1,9 @@
+purpose: Run the Data Connect Hub controller and services.
+provides:
+- dataconnectservices.dataconnecthub.opendatahub.io
+- initdataconnections.dataconnecthub.opendatahub.io
+- initdataconnectiontypes.dataconnecthub.opendatahub.io
+coverage:
+  provides: complete
+when: Explicit spec.capabilities.dataConnectHub.managementState=Managed (omission means Removed).
+database: An administrator provisions external PostgreSQL.

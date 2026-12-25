@@ -1,0 +1,28 @@
+retired:
+  modelregistry:
+    dscField: spec.components.modelregistry (v2) → v3 spec.components.aiHub
+    note: The in-tree ModelRegistry component controller was deleted from the platform operator (commit 0c0c99132,
+      "migrate to out-of-tree AIHub module"). What remains are DSC v2 API types plus a v2→v3 conversion shim
+      (api/datasciencecluster/v2/datasciencecluster_conversion.go) mapping RegistriesNamespace → InstancesNamespace.
+      The shipped component is the aihub module (model-registry-operator).
+      internal/controller/components/registry is the generic DAG and runlevel registry.
+  trainingoperator:
+    dscField: spec.components.trainingoperator (still present, deprecated)
+    replacedBy: trainer module
+    note: retirement enforced by the DSC v2 validating webhook.
+    formerRepo: opendatahub-io/training-operator (Kubeflow v1 training operator)
+  llamastackoperator:
+    dscField: spec.components.llamastackoperator (still present, deprecated)
+    replacedBy: ogx module
+    note: retirement enforced by the DSC v2 validating webhook.
+    formerUpstream: llamastack/llama-stack-distribution
+  modelmeshserving:
+    dscField: none (types retained for conversion)
+    replacedBy: kserve module (raw deployment) + odh-model-controller
+    formerRepos:
+    - opendatahub-io/odh-model-controller
+    - opendatahub-io/modelmesh
+  codeflare-modelsasservice:
+    dscField: none (types retained for conversion)
+    note: codeflare was replaced by the kueue + trainer stack; modelsasservice (MaaS) survives as an AIGateway
+      submodule (maas-api, maas-controller, maas-discovery images).

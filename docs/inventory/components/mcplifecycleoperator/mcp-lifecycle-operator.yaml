@@ -1,0 +1,6 @@
+purpose: Reconcile MCP servers and their gateway bindings.
+provides:
+- mcpgatewaybindings.mcp.x-k8s.io
+- mcpservers.mcp.x-k8s.io
+coverage:
+  provides: complete

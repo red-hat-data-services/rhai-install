@@ -1,0 +1,35 @@
+managementAPIs:
+- mcplifecycleoperators.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: required
+    when: MCP operand webhook/serving PKI (the operand ships Certificate/Issuer resources)
+  rhcl:
+    requirement: conditional
+    when: Kuadrant/Authorino-protected MCPServer exposure
+consumes:
+- certificates.cert-manager.io
+- httproutes.gateway.networking.k8s.io
+- issuers.cert-manager.io
+webhooks:
+- type: conversion
+  intercepts:
+  - mcpservers.mcp.x-k8s.io
+  targets:
+  - mcpservers.mcp.x-k8s.io
+  description: Convert MCPServer between its two declared API forms.
+- type: validating
+  intercepts:
+  - mcpservers.mcp.x-k8s.io
+  targets:
+  - mcpservers.mcp.x-k8s.io
+  description: null
+images:
+- RELATED_IMAGE_ODH_MCP_LIFECYCLE_MODULE_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_MCP_LIFECYCLE_OPERATOR_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: partial
+  images: complete
+note: The external MCP operand handler source was unavailable. The validating effect remains unknown.

@@ -1,0 +1,5 @@
+purpose: Reconcile the Data Registry workload and namespace.
+provides: []
+coverage:
+  provides: complete
+when: spec.capabilities.dataRegistry.managementState (the registry namespace is fixed).

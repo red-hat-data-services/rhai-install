@@ -125,7 +125,7 @@
     <rect class="hold" x="352" y="1443.5" width="196" height="105" rx="10" stroke-width="1.5"/>
     <text class="blocked" x="450" y="1475.5">Hold release</text>
     <text x="450" y="1502.5">Keep the prior</text>
-    <text x="450" y="1529.5">decision.</text>
+    <text x="450" y="1529.5">snapshot.</text>
   </g>
   <path class="arrow" d="M155 1559V1592"/>
   <path class="tip" d="M149 1591h12l-6 10Z"/>

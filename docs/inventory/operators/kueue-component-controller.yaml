@@ -1,0 +1,27 @@
+role: in-tree
+module: kueue
+purpose: Project configuration and queue defaults into an externally installed Kueue operator.
+instances: external operator's Kueue CR
+platformInputs:
+  applicationsNamespace: read (config search)
+  monitoringNamespace: unused
+  platformType: unused
+  gatewayDomain: unused
+  trustedCA: unused
+  auth: maps adminGroups to a role binding
+  siblings: external Kueue CR + operator condition
+duties:
+  continuous: config projection + queue reactions
+  finite: none (nothing rendered)
+dscField: spec.components.kueue
+componentCR: components.platform.opendatahub.io/v1alpha1 Kueue default-kueue
+handler: internal/controller/components/kueue
+packaging: in-tree
+upstreamProject: kubernetes-sigs/kueue via external Red Hat kueue-operator (OLM/ClusterExtension, namespace
+  openshift-kueue-operator)
+note: NOT an embedded operand — the platform operator never deploys Kueue images. Only Unmanaged is supported
+  (Managed rejected by precondition); the component translates the kueue-manager-config ConfigMap into the
+  external operator's Kueue CR (cluster), optionally creates default ResourceFlavors/ClusterQueue/ LocalQueues,
+  and binds the Auth service adminGroups to a kueue admin ClusterRoleBinding. Default state in the shipped
+  sample is Removed.
+historicalVerdict: chart-direct

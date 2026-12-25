@@ -10,6 +10,26 @@
       "id": 2,
       "prompt": "Do we need an ADR for renaming a CLI flag that saves a preview?",
       "expected_output": "Separates syntax from the durable approval boundary. Points to the interface, generated reference and tests for a syntax-only change. Avoids creating a duplicate decision."
+    },
+    {
+      "id": 3,
+      "prompt": "Two products request one installer-managed provider. Evaluate a one-sided patch and a proposal to publish both consumer z-streams together.",
+      "expected_output": "Block managed sharing across installations in the baseline. For a deferred experiment require a demonstrated need, joint tests for every consumer, one approved plan, stable owner, pre-commit recovery and idempotent finalization. Reject a one-sided change."
+    },
+    {
+      "id": 4,
+      "prompt": "An implementer adds a Runtime kind for a second predictor and updates the product default whenever a new chart is built. Which decisions apply?",
+      "expected_output": "A runtime is a Component in a declared role. ADR 0009 requires a product release for a new default. ADR 0006 publishes scope rules. Optional offers are deferred. Publication never changes a deployment without a customer-approved operation."
+    },
+    {
+      "id": 5,
+      "prompt": "Should every supported installation have its own approval? A customer takes an OpenShift patch within the signed range. A security fix works for all but one still-supported source.",
+      "expected_output": "Verify permitted choices, moves and recovery against one signed scope. Keep concrete states in the local plan. Accept an in-range patch unless excluded. Allow a targeted fix only for covered sources. Keep the missing path visible with an owner and next step until general availability is justified."
+    },
+    {
+      "id": 6,
+      "prompt": "An air-gapped customer mirrors a signed release and its required artifacts without the component SBOMs. A newer payload later withdraws that release. What should the CLI and GitOps runner do?",
+      "expected_output": "Use ADR 0006 to place release gates in the protected pipeline. Check the signature, minimum CLI version, digests and cluster fit locally. The older mirror cannot see the withdrawal. A refreshed one blocks new installs and upgrades to the withdrawn target and warns existing customers. Git review approves the rendered plan. Argo CD owns the charts and a customer administrator or CI runner initializes the journal and performs finite steps."
     }
   ]
 }

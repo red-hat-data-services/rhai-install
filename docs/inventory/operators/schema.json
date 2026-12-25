@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RHAI operators",
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "operator": {
+      "type": "object",
+      "required": ["role", "module", "purpose", "handler", "dscField", "packaging", "instances", "platformInputs", "duties"],
+      "properties": {
+        "role": {"enum": ["module", "in-tree"]},
+        "module": {"$ref": "#/$defs/text"},
+        "purpose": {"$ref": "#/$defs/text"},
+        "instances": {"$ref": "#/$defs/text"},
+        "platformInputs": {
+          "type": "object",
+          "required": [
+            "applicationsNamespace", "monitoringNamespace", "platformType",
+            "gatewayDomain", "trustedCA", "auth", "siblings"
+          ],
+          "properties": {
+            "applicationsNamespace": {"$ref": "#/$defs/text"},
+            "monitoringNamespace": {"$ref": "#/$defs/text"},
+            "platformType": {"$ref": "#/$defs/text"},
+            "gatewayDomain": {"$ref": "#/$defs/text"},
+            "trustedCA": {"$ref": "#/$defs/text"},
+            "auth": {"$ref": "#/$defs/text"},
+            "siblings": {"$ref": "#/$defs/text"}
+          },
+          "additionalProperties": false
+        },
+        "duties": {
+          "type": "object",
+          "required": ["continuous", "finite"],
+          "properties": {
+            "continuous": {"$ref": "#/$defs/text"},
+            "finite": {"$ref": "#/$defs/text"}
+          },
+          "additionalProperties": false
+        },
+        "handler": {"$ref": "#/$defs/text"},
+        "dscField": {"$ref": "#/$defs/text"},
+        "packaging": {"enum": ["in-tree", "helm-chart", "kustomize-bundle"]},
+        "moduleCR": {"$ref": "#/$defs/text"},
+        "componentCR": {"$ref": "#/$defs/text"},
+        "operatorRepo": {"$ref": "#/$defs/text"},
+        "shippedManifests": {"$ref": "#/$defs/text"},
+        "analyzedRef": {"$ref": "#/$defs/text"},
+        "externalControlPlane": {"$ref": "#/$defs/text"},
+        "upstreamProject": {"$ref": "#/$defs/text"},
+        "note": {"$ref": "#/$defs/text"},
+        "siblingOperands": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+        "operatorDeployedSubsystems": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+        "historicalVerdict": {"enum": ["chart-direct", "chart-with-rehoming", "controller-stays"]},
+        "operandImageGroups": {
+          "type": "object",
+          "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true}
+        }
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"packaging": {"const": "in-tree"}}},
+      "then": {"properties": {"role": {"const": "in-tree"}}, "required": ["componentCR"]},
+      "else": {
+        "properties": {"role": {"const": "module"}},
+        "required": ["moduleCR", "operatorRepo", "shippedManifests", "analyzedRef", "operandImageGroups"]
+      }
+    },
+    "operand": {
+      "type": "object",
+      "required": ["role", "module", "component", "purpose"],
+      "properties": {
+        "role": {"const": "operand"},
+        "module": {"$ref": "#/$defs/text"},
+        "component": {"$ref": "#/$defs/text"},
+        "purpose": {"$ref": "#/$defs/text"}
+      },
+      "additionalProperties": false
+    },
+    "platform": {
+      "type": "object",
+      "required": ["role", "repo", "shippedVariant", "analyzedRef", "services", "libraries"],
+      "properties": {
+        "role": {"const": "platform"},
+        "repo": {"$ref": "#/$defs/text"},
+        "shippedVariant": {"$ref": "#/$defs/text"},
+        "analyzedRef": {"$ref": "#/$defs/text"},
+        "services": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "required": ["cr", "handler", "provides"],
+            "properties": {
+              "cr": {"$ref": "#/$defs/text"},
+              "handler": {"$ref": "#/$defs/text"},
+              "provides": {"$ref": "#/$defs/text"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "libraries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repo", "provides", "analyzedRef"],
+            "properties": {
+              "repo": {"$ref": "#/$defs/text"},
+              "provides": {"$ref": "#/$defs/text"},
+              "analyzedRef": {"$ref": "#/$defs/text"}
+            },
+            "additionalProperties": false
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "retired": {
+      "type": "object",
+      "required": ["retired"],
+      "properties": {
+        "retired": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "required": ["dscField"],
+            "properties": {
+              "dscField": {"$ref": "#/$defs/text"},
+              "note": {"$ref": "#/$defs/text"},
+              "replacedBy": {"$ref": "#/$defs/text"},
+              "formerRepo": {"$ref": "#/$defs/text"},
+              "formerUpstream": {"$ref": "#/$defs/text"},
+              "formerRepos": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/operator"}, {"$ref": "#/$defs/operand"}, {"$ref": "#/$defs/platform"}, {"$ref": "#/$defs/retired"}]
+}

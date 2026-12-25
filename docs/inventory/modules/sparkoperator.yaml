@@ -1,0 +1,79 @@
+managementAPIs:
+- sparkoperators.components.platform.opendatahub.io
+dependencies:
+  cert-manager:
+    requirement: optional
+    when: opt-in --enable-cert-manager webhook PKI
+consumes: []
+webhooks:
+- type: conversion
+  intercepts:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  targets:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  description: Webhook conversion strategy configured while a single version is declared; no cross-version
+    transformation applies.
+- type: conversion
+  intercepts:
+  - sparkapplications.sparkoperator.k8s.io
+  targets:
+  - sparkapplications.sparkoperator.k8s.io
+  description: Webhook conversion strategy configured while a single version is declared; no cross-version
+    transformation applies.
+- type: conversion
+  intercepts:
+  - sparkconnects.sparkoperator.k8s.io
+  targets:
+  - sparkconnects.sparkoperator.k8s.io
+  description: Webhook conversion strategy configured while a single version is declared; no cross-version
+    transformation applies.
+- type: mutating
+  intercepts:
+  - pods
+  targets:
+  - pods
+  description: Default Spark-launched pods.
+- type: mutating
+  intercepts:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  targets:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  description: Set default values for a ScheduledSparkApplication.
+- type: mutating
+  intercepts:
+  - sparkapplications.sparkoperator.k8s.io
+  targets:
+  - sparkapplications.sparkoperator.k8s.io
+  description: Set default values for a SparkApplication.
+- type: mutating
+  intercepts:
+  - sparkconnects.sparkoperator.k8s.io
+  targets:
+  - sparkconnects.sparkoperator.k8s.io
+  description: Set default values for a SparkConnect.
+- type: validating
+  intercepts:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  targets:
+  - scheduledsparkapplications.sparkoperator.k8s.io
+  description: Validate ScheduledSparkApplication on create/update.
+- type: validating
+  intercepts:
+  - sparkapplications.sparkoperator.k8s.io
+  targets:
+  - sparkapplications.sparkoperator.k8s.io
+  description: Validate SparkApplication on create/update.
+- type: validating
+  intercepts:
+  - sparkconnects.sparkoperator.k8s.io
+  targets:
+  - sparkconnects.sparkoperator.k8s.io
+  description: Validate SparkConnect on create/update.
+images:
+- RELATED_IMAGE_ODH_SPARK_OPERATOR_IMAGE
+- RELATED_IMAGE_ODH_SPARK_OPERATOR_MODULE_IMAGE
+coverage:
+  components: complete
+  provides: complete
+  webhooks: complete
+  images: complete

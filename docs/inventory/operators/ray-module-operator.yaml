@@ -1,0 +1,32 @@
+role: module
+module: ray
+purpose: Deploy the KubeRay controller and propagate changes to the cluster TLS profile.
+instances: Ray CRs (wrapped kuberay)
+platformInputs:
+  applicationsNamespace: projected via spec
+  monitoringNamespace: unused
+  platformType: unused (build-time)
+  gatewayDomain: unused
+  trustedCA: operand via cert-manager
+  auth: unused
+  siblings: unused
+duties:
+  continuous: drift, TLS watcher
+  finite: render/apply
+dscField: spec.components.ray
+moduleCR: components.platform.opendatahub.io/v1alpha1 Ray default-ray
+handler: internal/controller/modules/ray
+packaging: kustomize-bundle
+operatorRepo: opendatahub-io/ray-module-operator  # wraps kuberay operator
+shippedManifests: red-hat-data-services/ray-module-operator rhoai-3.6@7d1699e config
+externalControlPlane: ray-project/kuberay (kuberay-operator image is the deployment's controller image)
+operandImageGroups:
+  kuberay-stack:
+  - RELATED_IMAGE_ODH_RAY_MODULE_OPERATOR_IMAGE
+  - RELATED_IMAGE_ODH_KUBERAY_OPERATOR_CONTROLLER_IMAGE
+  - RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+  notInjected:
+  - ray cluster pod images  # user-specified, none pinned by the module
+analyzedRef: main@35ad65b
+note: The ray-project path appears in the Go module metadata. See the KubeRay component for repository lineage.
+historicalVerdict: chart-with-rehoming

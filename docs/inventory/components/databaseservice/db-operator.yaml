@@ -1,0 +1,7 @@
+purpose: Reconcile managed PostgreSQL providers, claims and schema claims.
+provides:
+- databaseclaims.infrastructure.opendatahub.io
+- databaseproviders.infrastructure.opendatahub.io
+- schemaclaims.infrastructure.opendatahub.io
+coverage:
+  provides: complete
