@@ -53,11 +53,22 @@ The current proposal uses independently managed products. [ADR 0005](docs/adr/00
 
 ## Runnable examples
 
+[Serve OPT-125m on ARM64 Kind](examples/kind-llmisvc/README.md) runs a
+restricted user's LLMInferenceService through an Istio HTTPS Gateway.
+After reinstalling the serving chart, the smoke test waits for the model
+through the Gateway and sends one HTTPS completion request.
+Use a disposable cluster because KServe can read Secrets cluster-wide.
+Run `make chart/package` followed by `make chart/smoke`.
+
 The [Helm packaging experiment](examples/helm-feature-releases/README.md) creates a local Kind cluster and OCI registry. Use `make -C examples/helm-feature-releases run-once` for an isolated run with automatic cleanup. Use `make -C examples/helm-feature-releases run` to reuse the environment across runs.
 
 <a id="current-scope"></a>
 
 ## Contributing
+
+Open the repository root with Go 1.27.5 or newer. [go.work](go.work) includes
+the root module for [chart installation tests](tests/e2e/charts) and the
+[installer](cmd/rhai/README.md) module. Use `GOWORK=off` to check a module in isolation.
 
 Start with a GitHub issue for a substantial change. Describe the use case, expected outcome and constraints. [ADR 0002](docs/adr/0002-poc-monorepo.md) describes the scope of this monorepo. The [proposed directory map](docs/adr/0008-monorepo-layout.md#where-changes-belong) lists the paths and owners for new work. Add each directory with its first working example or implementation.
 

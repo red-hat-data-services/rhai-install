@@ -1,13 +1,17 @@
 # Package RHAI Inference for OpenShift and native Kubernetes
 
+Start with the [Kind LLMInferenceService pilot](gh-56-kind-llmisvc.md).
+The dual-platform reference below remains a separate qualification target.
+
 [Issue #56](https://github.com/red-hat-data-services/rhai-install/issues/56)
 covers a fresh, connected Linux amd64 CPU installation with Helm 4. One
 `rhai-inference` product supplies the same KServe controller, runtime and
 model on both platforms. Administrators decide whether to reuse or install
 certificate services. The target platform determines how installation works.
 
-This is a plan. The charts, tests, release workflow and qualification evidence
-are future deliverables. Use a dedicated local worktree based on main.
+The [ARM64 review](gh-56-kind-llmisvc.md#acceptance-for-the-kind-preview)
+records what the Kind pilot verifies and what remains open. The rest of
+this document describes the broader qualification plan.
 Treat PRs [#61](https://github.com/red-hat-data-services/rhai-install/pull/61),
 [#62](https://github.com/red-hat-data-services/rhai-install/pull/62),
 [#63](https://github.com/red-hat-data-services/rhai-install/pull/63) and
@@ -48,16 +52,14 @@ pin and the inspected `rhoai-3.6` revision `675978d222b4af0de39117804fd0b29a9f4d
 
 ## One provider choice, two installation paths
 
-Use one optional local chart, `charts/cert-manager`, with two mutually exclusive
-templates. `certManager.enabled` is a product choice, default false. The
-resolver supplies the chart's required `platform` from the target profile.
-An unknown platform or incompatible values must fail before any writes.
+Keep the xKS deployment files unchanged on Kind. Select the entire chart
+only when provisioning is enabled. Defer OpenShift packaging to a separate step.
 
 | Selection | Render and ownership | Required checks |
 | --- | --- | --- |
 | Disabled on either platform | Omit the entire provider release, its CRDs, image pulls and permissions. The customer retains ownership. | Verify compatible APIs, controller, webhook, cainjector and a usable issuer. A missing provider blocks until the admin supplies it or opts in. |
 | Enabled on OpenShift | Render exactly one `operators.coreos.com/v1alpha1` Subscription named `openshift-cert-manager-operator` in `cert-manager-operator`. OLM and the provider own everything downstream. | Require the namespace, compatible AllNamespaces OperatorGroup, OLM and healthy catalog. Follow the InstallPlan and installed CSV to success, then verify the operand. |
-| Enabled on native Kubernetes | Pure Helm installation of the Red Hat cert-manager operator and `CertManager/cluster` using the pinned xKS templates. Stage the provider CRDs separately. No Subscription, OperatorGroup, OLM or OpenShift control plane. | Verify prerequisites, established CRDs, operator rollout, operand pods, webhook endpoints and CA injection. Prove operation on clean Kind without platform API stubs. |
+| Enabled on native Kubernetes | Pure Helm installation of the Red Hat cert-manager operator and `CertManager/cluster` using the pinned xKS templates. Install the bundled CRDs with Helm. No Subscription, OperatorGroup, OLM or OpenShift control plane. | Verify prerequisites, established CRDs, operator rollout, operand pods, webhook endpoints and CA injection. Prove operation on clean Kind without platform API stubs. |
 
 ### OpenShift details
 
@@ -73,8 +75,10 @@ not prove removal of the installed operator.
 
 ### Native Kubernetes details
 
-Copy the minimum provider sources, license and provenance from the pinned
-dependency. The [bundle import script](https://github.com/red-hat-data-services/odh-gitops/blob/c1972976822cfd5348415131048cb9deb270676d/charts/dependencies/cert-manager-operator/scripts/update-bundle.sh)
+For both xKS operators, copy `Chart.yaml`, `values.yaml`, `templates/` and
+`crds/` from the pinned dependency. Keep the upstream license and provenance.
+Leave generated API docs, snapshots and maintenance scripts upstream.
+The [bundle import script](https://github.com/red-hat-data-services/odh-gitops/blob/c1972976822cfd5348415131048cb9deb270676d/charts/dependencies/cert-manager-operator/scripts/update-bundle.sh)
 splits bundle content into CRDs and templates. Keep updates deliberate and
 reviewable. Normal builds must work offline without fetching a chart or
 running that script.
@@ -83,21 +87,12 @@ running that script.
   Inventory the operator image and all related image references in its
   [Deployment](https://github.com/red-hat-data-services/odh-gitops/blob/c1972976822cfd5348415131048cb9deb270676d/charts/dependencies/cert-manager-operator/templates/deployment-cert-manager-operator-controller-manager.yaml).
   Deduplicate identical digests and distinguish images used by optional features.
-- Prepare and retain `cert-manager-operator` and `cert-manager` namespaces.
-  Exclude the upstream Namespace template. The administrator prepares
-  both outside Helm so a retry never claims a retained namespace.
-  Bind pull Secret references to the operator and controller, webhook and
-  cainjector ServiceAccounts. Check the operator preserves those references.
-- Inventory the six certificate and ACME CRDs plus the provider's CertManager
-  and IstioCSR CRDs. Keep all eight in `components/cert-manager/` outside
-  the chart. Helm processes `crds/` independently of template conditions.
-  Apply only on native Kubernetes when provisioning is enabled, record the
-  field manager and wait for Established before Helm. The provider
-  defines its own `operator.openshift.io` APIs on Kubernetes. This does not
-  require installing an OpenShift compatibility layer. Do not enable IstioCSR.
+- Let the xKS chart create both namespaces and install its eight CRDs.
+  Store the release in `default`. Check ownership before installation.
+  Retain the APIs and namespaces on removal. Do not enable IstioCSR.
 - Review upstream cluster RBAC for signing, RBAC mutation, Routes and cluster
-  configuration. Remove unused platform grants and test startup, watches,
-  issuance and renewal. Keep provider privileges separate from KServe.
+  configuration. Test startup, watches, issuance and renewal.
+  Keep provider privileges separate from KServe.
   If the operator requires an OpenShift API on Kind, block this managed
   profile and reopen #55. Never fabricate an API or silently swap providers.
 
@@ -200,15 +195,19 @@ builds dependencies, lints, checks snapshots and regenerates docs. Its
 packages and pushes to GitHub Packages. Reuse the checks that catch concrete
 failures. Omit chart syncing, release-branch edits, registry login and pushes.
 
-- `make charts-check` runs offline Helm lint, schema rejection cases, repeated
+The Kind PoC uses `make chart/package` for linting, rendering and packaging.
+`make chart/smoke` installs those archives on ARM64 Kind. Defer the following
+checks to release qualification.
+
+- Run offline Helm lint, schema rejection cases, repeated
   renders, ownership and inventory checks. Compare external, managed and
   conflicting selections. Assert exactly one Subscription on OpenShift,
   including a render with `--include-crds`, no OLM on Kind and no provider
   resources in external mode. Check duplicate
   object identities, CRD staging and retention, webhook gates, routing and
   image pins in configuration as well as pod specs.
-- `make charts-package` builds archives and lifecycle artifacts once and
-  records versions, source revisions, SHA-256 checksums, image inventory,
+- Build archives and lifecycle artifacts once and
+  record versions, source revisions, SHA-256 checksums, image inventory,
   SBOM references and intended `quay.io/rhai-next-poc` destinations.
   Preserve the exact bytes for #58. Report output paths and missing evidence.
 - Generate validated SPDX 2.3 JSON per chart and lifecycle artifact with
