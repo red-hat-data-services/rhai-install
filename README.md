@@ -4,7 +4,7 @@
 
 ## Run the CLI and TUI mock
 
-With Go 1.26 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.
+With Go 1.27.5 or later, open the guided demo from `main` in a terminal without cloning the repository or installing `rhai`.
 
 ```bash
 go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main --demo

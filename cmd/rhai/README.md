@@ -16,7 +16,7 @@ This build defaults to demo mode while live discovery is under development. Use 
 
 ### Try the CLI without installing it
 
-With Go 1.26 or later, run the guided demo from any directory. Go resolves `@main` on each run and caches dependencies and build outputs.
+With Go 1.27.5 or later, run the guided demo from any directory. Go resolves `@main` on each run and caches dependencies and build outputs.
 
 ```bash
 go run github.com/red-hat-data-services/rhai-install/cmd/rhai@main --demo
@@ -43,7 +43,7 @@ RHAI_MOCK_STATE="$(mktemp -d)/state.json" \
 
 ### Install with Go
 
-Use `go install` with Go 1.26 or later to keep `rhai` on your `PATH`. Rerun the install command to update the binary.
+Use `go install` with Go 1.27.5 or later to keep `rhai` on your `PATH`. Rerun the install command to update the binary.
 
 ```bash
 go install github.com/red-hat-data-services/rhai-install/cmd/rhai@main
@@ -86,7 +86,7 @@ The CLI is a nested Go module. Its Git tag includes the directory prefix, for ex
 
 ## Run from the repository root
 
-Build with Go 1.26 or later and run from a terminal. Use an isolated state file to start each rehearsal with fresh fixtures.
+Build with Go 1.27.5 or later and run from a terminal. Use an isolated state file to start each rehearsal with fresh fixtures.
 
 ```bash
 demo_dir="$(mktemp -d)"
