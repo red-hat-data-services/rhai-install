@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["controller", "storageInitializer", "componentTLS", "gatewayScheme", "routeNamespace"],
+  "properties": {
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "imagePullPolicy", "replicas", "resources"],
+      "properties": {
+        "image": {"type": "string", "minLength": 1},
+        "imagePullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]},
+        "imagePullSecrets": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {"name": {"type": "string", "minLength": 1}}
+          }
+        },
+        "replicas": {"type": "integer", "minimum": 1},
+        "resources": {"type": "object"},
+        "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+        "tolerations": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "storageInitializer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "memoryRequest", "memoryLimit", "cpuRequest", "cpuLimit"],
+      "properties": {
+        "image": {"type": "string", "minLength": 1},
+        "memoryRequest": {"type": "string", "minLength": 1},
+        "memoryLimit": {"type": "string", "minLength": 1},
+        "cpuRequest": {"type": "string", "minLength": 1},
+        "cpuLimit": {"type": "string", "minLength": 1}
+      }
+    },
+    "routeNamespace": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+    },
+    "gatewayScheme": {"enum": ["http", "https"]},
+    "gatewayRef": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$"
+    },
+    "componentTLS": {
+      "type": "object", "additionalProperties": false, "required": ["issuerRef", "signingSecret"],
+      "properties": {
+        "signingSecret": {
+          "type": "object", "additionalProperties": false, "required": ["namespace", "name"],
+          "properties": {
+            "namespace": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "issuerRef": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "name"],
+          "properties": {
+            "kind": {"enum": ["Issuer", "ClusterIssuer"]},
+            "name": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"}
+          }
+        }
+      }
+    }
+  }
+}

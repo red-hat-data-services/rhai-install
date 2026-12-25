@@ -1,0 +1,50 @@
+# The controller and webhook run in kserve, as required by the bundled CRDs.
+controller:
+  # Full image reference, including a tag or digest. Keep the digest when mirroring.
+  image: registry.redhat.io/rhoai/odh-kserve-llmisvc-controller-rhel9@sha256:b01e2160289ba912726a3b338b3ffcbbc2f935b94ffceb3fbd18bb4325db1b55
+  imagePullPolicy: Always
+  # Existing pull Secrets in kserve, e.g. [{name: registry}]. Kind uses node credentials.
+  imagePullSecrets: []
+  # One replica leads reconciliation. All ready replicas serve webhooks.
+  replicas: 1
+  # Kubernetes resource requests and limits for the controller container.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 300Mi
+    limits:
+      cpu: 100m
+      memory: 300Mi
+  # Apply only to controller pods. Configure model placement in its workload spec.
+  nodeSelector: {}
+  tolerations: []
+
+# KServe downloads the model in an init container in the workload namespace.
+# Use a full image reference and quote Kubernetes quantities, including whole CPUs.
+storageInitializer:
+  image: registry.redhat.io/rhoai/odh-kserve-storage-initializer-rhel9@sha256:6439e5472112449c16c75f655df5b053ea8fe5752421623352f12a9eed5cd0ef
+  memoryRequest: "100Mi"
+  memoryLimit: "1Gi"
+  cpuRequest: "100m"
+  cpuLimit: "1"
+
+# The reconciler can write Deployments and Secrets in this namespace.
+# Choose a dedicated workload namespace to isolate the controller and signing CA.
+# Match the inference-gateway routeNamespace when routing is enabled.
+routeNamespace: models
+
+componentTLS:
+  # Existing CA Secret used to sign model workload certificates.
+  signingSecret:
+    namespace: cert-manager
+    name: serving-ca
+  # Issue the webhook certificate with a ClusterIssuer or an Issuer in kserve.
+  issuerRef:
+    name: serving-issuer
+    kind: ClusterIssuer
+
+# Set namespace/name to use a programmed Gateway and grant HTTPRoute writes.
+# Empty disables ingress creation. Use port forwarding for direct access.
+gatewayRef: ""
+# URL scheme for the selected Gateway. Set to http for a plaintext listener.
+gatewayScheme: https

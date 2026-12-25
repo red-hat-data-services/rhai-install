@@ -1,0 +1,4 @@
+apiVersion: v2
+name: kserve-llmisvc
+description: KServe LLMInferenceService controller for isolated Kind clusters
+version: 0.2.0

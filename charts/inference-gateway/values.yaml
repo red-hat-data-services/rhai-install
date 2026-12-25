@@ -1,0 +1,35 @@
+# Istio GatewayClass. The generated Service name is <release>-<class>.
+gatewayClassName: istio
+# Istio Service type. Keep ClusterIP for the unauthenticated Kind example.
+# NodePort and LoadBalancer can expose the listener outside the cluster.
+serviceType: ClusterIP
+# Only HTTPRoutes in this namespace may attach. Match kserve-llmisvc.routeNamespace.
+routeNamespace: models
+# Optional listener hostname, also included in the issued certificate.
+# Empty allows any hostname. The Kind client uses the internal Service DNS name.
+hostname: ""
+# DNS suffix used for the Service name in the issued certificate.
+clusterDomain: cluster.local
+
+# Only the port for the active protocol is used.
+ports:
+  http: 80
+  https: 443
+
+tls:
+  # Set false for HTTP only and set gatewayScheme=http on kserve-llmisvc.
+  enabled: true
+  # Use a TLS Secret in the Gateway namespace, skipping certificate issuance.
+  # Empty asks cert-manager to populate <release>-tls.
+  existingSecret: ""
+  # The remaining settings apply only when cert-manager issues the certificate.
+  # Choose a ClusterIssuer or an Issuer in the Gateway namespace.
+  issuerRef:
+    name: serving-issuer
+    kind: ClusterIssuer
+  # Extra DNS names in addition to the Service DNS name and optional hostname.
+  additionalSANs: []
+  # Certificate lifetime and renewal window, e.g. 2160h and 360h.
+  # Empty values leave both to cert-manager.
+  duration: ""
+  renewBefore: ""

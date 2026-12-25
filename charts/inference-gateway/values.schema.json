@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gatewayClassName", "serviceType", "routeNamespace", "clusterDomain", "ports", "tls"],
+  "properties": {
+    "gatewayClassName": {"type": "string", "minLength": 1},
+    "serviceType": {"enum": ["ClusterIP", "LoadBalancer", "NodePort"]},
+    "routeNamespace": {"type": "string", "minLength": 1},
+    "hostname": {"type": "string"},
+    "clusterDomain": {"type": "string", "minLength": 1},
+    "ports": {
+      "type": "object", "additionalProperties": false, "required": ["http", "https"],
+      "properties": {
+        "http": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "https": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "tls": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "issuerRef"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingSecret": {"type": "string"},
+        "issuerRef": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "name"],
+          "properties": {
+            "kind": {"enum": ["Issuer", "ClusterIssuer"]},
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "additionalSANs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "duration": {"type": "string"},
+        "renewBefore": {"type": "string"}
+      }
+    }
+  }
+}

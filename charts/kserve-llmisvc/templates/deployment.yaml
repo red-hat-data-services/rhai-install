@@ -1,0 +1,111 @@
+{{- if ne .Release.Namespace "kserve" }}
+  {{- fail "use --namespace kserve to match the conversion webhooks" }}
+{{- end }}
+{{- $controller := .Values.controller }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llmisvc-controller-manager
+  namespace: kserve
+spec:
+  replicas: {{ $controller.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llmisvc-controller-manager
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      {{- if .Values.gatewayRef }}
+      annotations:
+        serving.kserve.io/gateway-scheme: {{ .Values.gatewayScheme | quote }}
+        serving.kserve.io/gateway-ref: {{ .Values.gatewayRef | quote }}
+      {{- end }}
+      labels:
+        app.kubernetes.io/name: llmisvc-controller-manager
+    spec:
+      serviceAccountName: llmisvc-controller-manager
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $controller.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $controller.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $controller.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: manager
+          image: {{ $controller.image | quote }}
+          imagePullPolicy: {{ $controller.imagePullPolicy }}
+          command: [/manager]
+          args:
+            - --metrics-addr=127.0.0.1:8443
+            - --leader-elect
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LLMISVC_SCC_DISABLED
+              value: "true"
+            - name: LLMISVC_MONITORING_DISABLED
+              value: "true"
+            - name: LLMISVC_AUTH_DISABLED
+              value: "true"
+            - name: SERVICE_CA_SIGNING_SECRET_NAMESPACE
+              value: {{ .Values.componentTLS.signingSecret.namespace | quote }}
+            - name: SERVICE_CA_SIGNING_SECRET_NAME
+              value: {{ .Values.componentTLS.signingSecret.name | quote }}
+          ports:
+            - name: webhook-server
+              containerPort: 9443
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            {{- toYaml $controller.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: cert
+              mountPath: /tmp/k8s-webhook-server/serving-certs
+              readOnly: true
+      volumes:
+        - name: cert
+          secret:
+            secretName: llmisvc-webhook-server-cert
+            defaultMode: 420

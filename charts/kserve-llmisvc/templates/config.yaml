@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inferenceservice-config
+  namespace: kserve
+data:
+  # KServe requires ingressGateway even when endpoint creation is disabled.
+  ingress: |
+    {
+      "ingressGateway": "unused",
+      {{- if .Values.gatewayRef }}
+      "enableGatewayApi": true,
+      "kserveIngressGateway": {{ .Values.gatewayRef | quote }},
+      "urlScheme": {{ .Values.gatewayScheme | quote }},
+      {{- else }}
+      "disableIngressCreation": true,
+      {{- end }}
+      "disableIstioVirtualHost": true,
+      "enableLLMInferenceServiceTLS": false
+    }
+  deploy: '{"defaultDeploymentMode":"Standard"}'
+  storageInitializer: |
+    {{- merge (dict "enableModelcar" false) .Values.storageInitializer | toPrettyJson | nindent 4 }}

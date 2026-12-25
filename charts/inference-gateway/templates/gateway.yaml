@@ -1,0 +1,65 @@
+{{- $tls := .Values.tls }}
+{{- $secret := default (printf "%s-tls" .Release.Name) $tls.existingSecret }}
+{{- if and $tls.enabled (not $tls.existingSecret) }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ $secret | quote }}
+  issuerRef:
+    {{- toYaml $tls.issuerRef | nindent 4 }}
+  dnsNames:
+    - {{ .Release.Name }}-{{ .Values.gatewayClassName }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}
+    {{- with .Values.hostname }}
+    - {{ . | quote }}
+    {{- end }}
+    {{- range $tls.additionalSANs }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- with $tls.duration }}
+  duration: {{ . | quote }}
+  {{- end }}
+  {{- with $tls.renewBefore }}
+  renewBefore: {{ . | quote }}
+  {{- end }}
+---
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    networking.istio.io/service-type: {{ .Values.serviceType }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClassName | quote }}
+  infrastructure:
+    labels:
+      serving.kserve.io/gateway: kserve-ingress-gateway
+  listeners:
+    {{- if $tls.enabled }}
+    - name: https
+      protocol: HTTPS
+      port: {{ .Values.ports.https }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ $secret | quote }}
+    {{- else }}
+    - name: http
+      protocol: HTTP
+      port: {{ .Values.ports.http }}
+    {{- end }}
+      {{- with .Values.hostname }}
+      hostname: {{ . | quote }}
+      {{- end }}
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.routeNamespace | quote }}

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: gateway-api-crds
+description: Standard Gateway API definitions retained on uninstall
+version: 1.4.1
+appVersion: v1.4.1
+sources:
+  - https://github.com/kubernetes-sigs/gateway-api

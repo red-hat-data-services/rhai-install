@@ -1,0 +1,2 @@
+Helm installs missing Gateway API CRDs and retains them on uninstall.
+Coordinate upgrades with the cluster administrator.
