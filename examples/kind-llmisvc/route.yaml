@@ -1,0 +1,30 @@
+# The xKS path rule for a single workload, without an InferencePool.
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceServiceConfig
+metadata:
+  name: kserve-config-llm-router-route
+  namespace: models
+spec:
+  router:
+    route:
+      http:
+        spec:
+          parentRefs:
+            - name: "{{ .GlobalConfig.IngressGatewayName }}"
+              namespace: "{{ .GlobalConfig.IngressGatewayNamespace }}"
+          rules:
+            - name: v1-catch-all-path
+              matches:
+                - path:
+                    type: PathPrefix
+                    value: "/{{ .ObjectMeta.Namespace }}/{{ .ObjectMeta.Name }}"
+              filters:
+                - type: URLRewrite
+                  urlRewrite:
+                    path:
+                      type: ReplacePrefixMatch
+                      replacePrefixMatch: /
+              backendRefs:
+                - kind: Service
+                  name: '{{ ChildName .ObjectMeta.Name `-kserve-workload-svc` }}'
+                  port: 8000

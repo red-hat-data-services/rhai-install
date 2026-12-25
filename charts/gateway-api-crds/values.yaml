@@ -1,0 +1,3 @@
+# No configurable values. Helm installs missing standard CRDs from crds/.
+# The cluster administrator owns upgrades and removal.
+{}

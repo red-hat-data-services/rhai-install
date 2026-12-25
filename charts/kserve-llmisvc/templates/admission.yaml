@@ -1,0 +1,56 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: llminferenceservice.serving.kserve.io
+  annotations:
+    cert-manager.io/inject-ca-from: kserve/llmisvc-serving-cert
+webhooks:
+{{- range $version := list "v1alpha1" "v1alpha2" }}
+  - name: llminferenceservice.kserve-webhook-server.{{ $version }}.defaulter
+    admissionReviewVersions: [v1, v1beta1]
+    clientConfig:
+      service:
+        name: llmisvc-webhook-server-service
+        namespace: kserve
+        path: /mutate-serving-kserve-io-{{ $version }}-llminferenceservice
+    failurePolicy: Fail
+    matchPolicy: Exact
+    sideEffects: None
+    rules:
+      - apiGroups: [serving.kserve.io]
+        apiVersions: [{{ $version }}]
+        operations: [CREATE, UPDATE]
+        resources: [llminferenceservices]
+{{- end }}
+{{- range $resource := list "llminferenceservice" "llminferenceserviceconfig" }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ $resource }}.serving.kserve.io
+  annotations:
+    cert-manager.io/inject-ca-from: kserve/llmisvc-serving-cert
+webhooks:
+{{- range $version := list "v1alpha2" "v1alpha1" }}
+  - name: {{ $resource }}.kserve-webhook-server.{{ $version }}.validator
+    admissionReviewVersions: [v1, v1beta1]
+    clientConfig:
+      service:
+        name: llmisvc-webhook-server-service
+        namespace: kserve
+        path: /validate-serving-kserve-io-{{ $version }}-{{ $resource }}
+    failurePolicy: Fail
+    matchPolicy: Exact
+    sideEffects: None
+    rules:
+      - apiGroups: [serving.kserve.io]
+        apiVersions: [{{ $version }}]
+        operations:
+          - CREATE
+          - UPDATE
+          {{- if eq $resource "llminferenceserviceconfig" }}
+          - DELETE
+          {{- end }}
+        resources: [{{ $resource }}s]
+{{- end }}
+{{- end }}

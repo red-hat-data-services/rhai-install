@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: llmisvc-controller-manager, namespace: kserve}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kserve-llmisvc-manager-role}
+rules:
+- apiGroups: ['']
+  resources: [secrets]
+  verbs: [list, watch]
+- apiGroups: ['']
+  resources: [pods, configmaps, persistentvolumeclaims, serviceaccounts, services]
+  verbs: [get, list, watch]
+# KServe watches these APIs at startup whenever their CRDs exist.
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, gatewayclasses, httproutes]
+  verbs: [get, list, watch]
+- apiGroups: [networking.istio.io]
+  resources: [destinationrules]
+  verbs: [get, list, watch]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies, ingresses]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch]
+- apiGroups: [autoscaling]
+  resources: [horizontalpodautoscalers]
+  verbs: [get, list, watch]
+- apiGroups: [resource.k8s.io]
+  resources: [resourceclaims, resourceclaimtemplates]
+  verbs: [get, list, watch]
+- apiGroups: [serving.kserve.io]
+  resources: [llminferenceservices, llminferenceserviceconfigs, servingruntimes, clusterservingruntimes]
+  verbs: [get, list, watch]
+- apiGroups: [apiextensions.k8s.io]
+  resources: [customresourcedefinitions]
+  verbs: [get, list, watch]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  verbs: [get, list, watch]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [rolebindings, clusterrolebindings]
+  verbs: [list, watch]
+- apiGroups: [llmd.ai]
+  resources: [variantautoscalings]
+  verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: llmisvc-manager-rolebinding}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kserve-llmisvc-manager-role}
+subjects:
+- {kind: ServiceAccount, name: llmisvc-controller-manager, namespace: kserve}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: llmisvc-leader-election-role, namespace: kserve}
+rules:
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  verbs: [get, update, create, watch, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: llmisvc-leader-election-rolebinding, namespace: kserve}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: llmisvc-leader-election-role}
+subjects:
+- {kind: ServiceAccount, name: llmisvc-controller-manager, namespace: kserve}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: llmisvc-reconciler
+  namespace: {{ .Values.routeNamespace | quote }}
+rules:
+- apiGroups: [serving.kserve.io]
+  resources: [llminferenceserviceconfigs, llminferenceservices, llminferenceserviceconfigs/status, llminferenceservices/status]
+  verbs: [patch, update]
+- apiGroups: ['']
+  resources: [events]
+  verbs: [create, patch]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [create, patch, update, delete]
+- apiGroups: ['']
+  resources: [services]
+  verbs: [create, patch, update, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [create, patch, update, delete]
+{{- if .Values.gatewayRef }}
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [httproutes]
+  verbs: [create, patch, update, delete]
+{{- end }}
+# KServe submits the merged preset for server-side dry-run validation.
+- apiGroups: ['serving.kserve.io']
+  resources: [llminferenceservices]
+  verbs: [create]
+# Workload certificates are reconciled in the model namespace.
+- apiGroups: ['']
+  resources: [secrets]
+  verbs: [get, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: llmisvc-reconciler
+  namespace: {{ .Values.routeNamespace | quote }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: llmisvc-reconciler}
+subjects:
+- {kind: ServiceAccount, name: llmisvc-controller-manager, namespace: kserve}

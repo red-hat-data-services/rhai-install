@@ -1,0 +1,32 @@
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: opt-125m
+  namespace: models
+spec:
+  model:
+    name: facebook/opt-125m
+    uri: hf://facebook/opt-125m:27dcfa74d334bc871f3234de431e71c6eeba5dd6
+  replicas: 1
+  baseRefs:
+    - name: vllm-cpu-arm64
+  template:
+    containers:
+      - name: main
+        command: [vllm, serve, /mnt/models]
+        args:
+          - --served-model-name=facebook/opt-125m
+          - --max-model-len=128
+          - --max-num-seqs=1
+          - --kv-cache-memory-bytes=134217728
+          - --enforce-eager
+        env:
+          - name: OMP_NUM_THREADS
+            value: "2"
+          - name: USER
+            value: nonroot
+          - name: HOME
+            value: /tmp
+        resources:
+          requests: {cpu: "1", memory: 2Gi}
+          limits: {cpu: "2", memory: 2600Mi}

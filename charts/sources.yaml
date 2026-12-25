@@ -1,0 +1,17 @@
+revisions:
+  odh-gitops: c1972976822cfd5348415131048cb9deb270676d
+  kserve: f4d172447ecc578535743eab64bb582ff0fae6de
+  RHOAI-Build-Config: 250dc8a62d0b3bf2b842550530205d74c9e0cbeb
+
+# Local file or directory to repository and path. Exact files take precedence.
+paths:
+  cert-manager-operator/LICENSE: odh-gitops/LICENSE
+  cert-manager-operator/: odh-gitops/charts/dependencies/cert-manager-operator/
+  sail-operator/LICENSE: odh-gitops/LICENSE
+  sail-operator/: odh-gitops/charts/dependencies/sail-operator/
+  kserve-llmisvc/crds/: kserve/charts/kserve-llmisvc-crd/templates/
+  kserve-runtimes/files/csr-kserve-vllm-cpu-x86.yaml: kserve/kserve-module/prefetched-manifests-rhoai/modelcontroller/runtimes/vllm/csr-kserve-vllm-cpu-x86.yaml
+
+gateway:
+  version: v1.4.1
+  file: gateway-api-crds/crds/standard-install.yaml

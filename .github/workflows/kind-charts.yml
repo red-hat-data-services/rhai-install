@@ -1,0 +1,72 @@
+name: Kind Helm charts
+
+on:
+  pull_request:
+    paths: &chart-paths
+      - 'charts/**'
+      - 'components/**'
+      - 'examples/kind-llmisvc/**'
+      - 'tests/e2e/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'go.work*'
+      - 'Makefile'
+      - '.github/workflows/kind-charts.yml'
+  push:
+    branches: [main]
+    paths: *chart-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  charts:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            cmd/rhai/go.sum
+            go.sum
+            go.work.sum
+      - name: Install Helm
+        run: go install helm.sh/helm/v4/cmd/helm@v4.3.3
+      - name: Lint, render and package charts
+        run: make chart/package
+      - name: Dry-run the packaged Kind releases
+        run: CHART_DIR=dist/charts go test -short -count=1 -v ./tests/e2e/...
+      - name: Preserve chart packages
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kind-charts-${{ github.sha }}
+          path: dist/charts/*.tgz
+          if-no-files-found: error
+
+      - name: Install Kind
+        if: github.ref == 'refs/heads/main'
+        run: go install sigs.k8s.io/kind@v0.33.0
+
+      - name: Prepare read-only registry credentials for Kind
+        if: github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_AUTH: ${{ secrets.KIND_REGISTRY_AUTH_JSON }}
+        run: |
+          : "${REGISTRY_AUTH:?Set the KIND_REGISTRY_AUTH_JSON repository secret}"
+          umask 077
+          mkdir -p "$HOME/tmp"
+          printf '%s' "$REGISTRY_AUTH" > "$HOME/tmp/auth.json"
+
+      - name: Run ARM64 inference on Kind
+        if: github.ref == 'refs/heads/main'
+        run: make chart/smoke
+
+      - name: Remove registry credentials
+        if: always() && github.ref == 'refs/heads/main'
+        run: rm -f "$HOME/tmp/auth.json"

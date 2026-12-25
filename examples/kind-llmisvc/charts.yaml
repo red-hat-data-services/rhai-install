@@ -1,0 +1,27 @@
+cert-manager-operator:
+  name: cert-manager
+  namespace: default
+  values:
+    imagePullSecrets: []
+
+gateway-api-crds:
+  name: gateway-api
+  namespace: gateway-system
+
+sail-operator:
+  name: sail-operator
+  namespace: default
+  values:
+    imagePullSecrets: []
+
+inference-gateway:
+  name: inference-gateway
+  namespace: kserve
+  # The test waits for the Gateway to report Programmed before probing HTTPS.
+  skipWait: true
+
+kserve-llmisvc:
+  name: kserve
+  namespace: kserve
+  values:
+    gatewayRef: kserve/inference-gateway

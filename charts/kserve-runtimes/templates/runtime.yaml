@@ -1,0 +1,1 @@
+{{- .Files.Get "files/csr-kserve-vllm-cpu-x86.yaml" | replace "$(vllm-cpu-x86-image)" (.Values.image | quote) }}
