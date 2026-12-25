@@ -60,7 +60,10 @@ jobs:
       - name: Check local links and anchors
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --offline --include-fragments --no-progress --hidden 'README.md' 'cmd/rhai/**/*.md' 'docs/**/*.md' '.agents/skills/**/*.md'
+          args: >-
+            --offline --include-fragments --no-progress --hidden
+            'README.md' 'cmd/rhai/**/*.md' 'docs/**/*.md' '.agents/skills/**/*.md'
+            'charts/**/*.md' 'components/**/*.md' 'examples/kind-llmisvc/*.md'
           fail: true
 
       - name: Lint Markdown
@@ -69,6 +72,9 @@ jobs:
           globs: |
             README.md
             cmd/rhai/**/*.md
+            charts/**/*.md
+            components/**/*.md
+            examples/kind-llmisvc/*.md
             docs/**/*.md
             .agents/**/*.md
 
