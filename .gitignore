@@ -7,3 +7,4 @@
 docs/cli/cli-preview.md
 /cmd/rhai/bin/
 /cmd/rhai/dist/
+/dist/

@@ -1,0 +1,13 @@
+# Upstream vLLM 0.23.0 for ARM64 Kind tests only. No model is deployed.
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceServiceConfig
+metadata:
+  name: vllm-cpu-arm64
+  namespace: models
+spec:
+  template:
+    nodeSelector:
+      kubernetes.io/arch: arm64
+    containers:
+      - name: main
+        image: docker.io/vllm/vllm-openai-cpu@sha256:3732dc3183478eb6e215f8d0aae863c79ce8eead4f601d185bd6983dc2e31392
